@@ -181,15 +181,24 @@ func (r *runner) inheritBenchGrades(successor, ancestor string) {
 	}
 }
 
-// successorInherits is the drive's model following the lineage at every mint the record admits: where
-// args is a mint naming --supersedes, the gap its answer names carries each named ancestor's bench-held
-// axes (inheritBenchGrades). THE RECORD HOLDS A SUCCESSOR TO ITS ANCESTOR'S BENCH GRADES WHICHEVER DRIVE
-// MINTED IT, and the model holds what the record holds: a successor the model takes for free has an
-// axis the lens's next drawn regrade moves, and the lock refuses the move. So the model inherits where
-// every call of the binary passes (execCall), and no drive that lands a superseding mint carries the
+// mintAdmitted is the drive's model taking a gap at the mint the record admitted, where every call of
+// the binary passes (execCall): its minter, then, where the mint names --supersedes, each named
+// ancestor's bench-held axes (inheritBenchGrades).
+//
+// THE RECORD HOLDS A SUCCESSOR TO ITS ANCESTOR'S BENCH GRADES WHICHEVER DRIVE MINTED IT, and the model
+// holds what the record holds: a successor the model takes for free has an axis the lens's next drawn
+// regrade moves, and the lock refuses the move. So no drive that lands a superseding mint carries the
 // lineage by hand. A superseding mint admitted with no gap id in its answer is the run's failure: the
 // model cannot follow a successor it cannot name.
-func (r *runner) successorInherits(args []string, out string) {
+//
+// THE MINTER BEFORE THE GRADES. The lenses of an epoch sit at once, and a sibling's arm reads the model
+// between any two writes of it. lensMovesBenchAxis takes a gap the model holds bench grades of whose
+// minter is the sitting lens, and minterOf answers the first lens for a gap the model holds no minter
+// of: a successor in the model with its grades and without its minter is the first lens's to move,
+// and the record refuses that move by the originator rule, ahead of the lock the arm drives. A gap
+// is in the model with its minter before any reader of the bench's grades can meet it. The count a
+// lens's stock is read against stays the mint site's (noteMint), which knows whether the gap is a find.
+func (r *runner) mintAdmitted(args []string, out string) {
 	// THE COMMAND PATH CARRIES ITS ROLE (commandPathOf), and a gap is a lens's to mint.
 	if commandPathOf(args) != "lens mint" {
 		return
@@ -200,16 +209,16 @@ func (r *runner) successorInherits(args []string, out string) {
 			ancestors = append(ancestors, args[i+1])
 		}
 	}
-	if len(ancestors) == 0 {
+	gap := gapIDOf(out)
+	if gap == "" {
+		if len(ancestors) > 0 {
+			r.noteActErr("an admitted mint --supersedes " + strings.Join(ancestors, ", ") + " names no gap id in its answer, so the drive cannot carry the bench's grades to the successor: " + firstLine(out))
+		}
 		return
 	}
-	successor := gapIDOf(out)
-	if successor == "" {
-		r.noteActErr("an admitted mint --supersedes " + strings.Join(ancestors, ", ") + " names no gap id in its answer, so the drive cannot carry the bench's grades to the successor: " + firstLine(out))
-		return
-	}
+	r.noteMinter(seatOfArgs(args), gap)
 	for _, a := range ancestors {
-		r.inheritBenchGrades(successor, a)
+		r.inheritBenchGrades(gap, a)
 	}
 }
 

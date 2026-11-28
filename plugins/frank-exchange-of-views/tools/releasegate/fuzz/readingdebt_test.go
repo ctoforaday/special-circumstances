@@ -968,8 +968,8 @@ func (r *runner) rereadLost(seatID string, b record.Blocker) {
 
 // remedyReadingDebts is blue's remedies of the reading debts standing on the board, each on a coin:
 // a citation a lens's reading finds against is retired (its computations first), which ends the
-// debt; an uncited sentence a found source was read `absent` for is cited, which ends it. A subject
-// a forced drive reserves is left to that drive.
+// debt; an uncited sentence a found source was read `absent` for is cited where the report still holds
+// it, which ends it. A subject a forced drive reserves is left to that drive.
 func (r *runner) remedyReadingDebts(seatID string) {
 	for _, b := range r.readingDebts() {
 		if r.reservedDebtSubject(b.Subject) || !r.coin(50) {
@@ -984,7 +984,11 @@ func (r *runner) remedyReadingDebts(seatID string) {
 				set("--reason", "fuzz: a lens's reading finds the source against the sentence, so the sentence stands without it").admit(); ok {
 				r.debtDischargedBy(b.Owner, b.Subject, "retire", "blue's retire of the citation")
 			}
-		case obligedClassOf(b) == classUnsourced && b.Lost() == 0:
+		// THE CITE QUOTES THE DEBT'S OWN WORDS, so it is blue's remedy where the report holds them
+		// (Unlocated, the record's word from the read that listed the debt). A debt whose sentence an
+		// edit reworded — a sub-bound one names no edit, so Lost alone does not say — is the lens's, by
+		// its reading of the sentence the edit left (rereadLost).
+		case obligedClassOf(b) == classUnsourced && !b.Unlocated():
 			path := fmt.Sprintf("/debt-cite-%d", foundSources.Add(1))
 			if r.lifecycleCite(seatID, debtSubjectWords(b.Subject), path, "") != "" {
 				r.debtDischargedBy(b.Owner, b.Subject, "cite", "blue's cite of the sentence")

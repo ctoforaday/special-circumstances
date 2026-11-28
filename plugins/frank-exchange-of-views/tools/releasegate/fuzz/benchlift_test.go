@@ -14,8 +14,8 @@ import (
 const liftLens = "red-lens-logic"
 
 // liftRun is a record holding one material gap of liftLens's, minted with the scenario given, and a docket motion blue filed on it: the bench's first hearing stands before it. Every
-// coin of its runner lands tails, so every 20% arm alone declines.
-func liftRun(t *testing.T, ledger *benchOrderLedger, scenario string) (*runner, string) {
+// coin of its runner lands tails, so every 20% arm alone declines. siblings are further lenses of its cast.
+func liftRun(t *testing.T, ledger *benchOrderLedger, scenario string, siblings ...string) (*runner, string) {
 	t.Helper()
 	bin := buildBinary(t)
 	runDir := recordtest.TmpRun(t)
@@ -29,7 +29,7 @@ func liftRun(t *testing.T, ledger *benchOrderLedger, scenario string) (*runner, 
 		t.Fatal(err)
 	}
 	if _, err := record.Append(record.Identity{Run: stageRun, SeatID: record.HarnessSeat},
-		&recordpb.Cast{SeatIds: []string{liftLens, "red-chair", "blue-lane-1", "blue-synthesize", "blue-respond", "judge"}, LaneSeatIds: []string{"blue-lane-1"}}); err != nil {
+		&recordpb.Cast{SeatIds: append([]string{liftLens, "red-chair", "blue-lane-1", "blue-synthesize", "blue-respond", "judge"}, siblings...), LaneSeatIds: []string{"blue-lane-1"}}); err != nil {
 		t.Fatal(err)
 	}
 	recordtest.SettleQuestion(t, stageRun.Dir()) // the question is not this fixture's subject
