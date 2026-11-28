@@ -5819,6 +5819,10 @@ func (r *runner) answerEvidenceDemand(id, name string) bool {
 	if r.blueClosingsOnly() {
 		return false
 	}
+	// A DEMAND ON A GAP NO EVIDENCE ANSWERS STANDS, and the gap stays open (evidenceAnswers).
+	if !r.evidenceAnswers(id, "§ fuzz sentence") {
+		return false
+	}
 	kind := d.AnswerKind
 	// A SEAT REGISTERS BEFORE IT APPENDS (#664): a close driven from the chair's branch in round 1 can
 	// come before blue-respond ever registered. register() is idempotent and waits for the register.
@@ -6375,8 +6379,9 @@ func (r *runner) extras(role, seatID string, open []string) {
 			// SOME COMPUTATIONS BACK THE SENTENCE THE EDIT DRIVE REWRITES, as some citations do: anchored
 			// only in the sentence no edit touches, no judged computation is ever reopened, and the
 			// routing of a reopened computation to its owner (anchorOwnerOf) is unreached.
+			quote := r.sentenceOrEdited()
 			pv := r.do("compute", seatID).
-				set("--quote", r.sentenceOrEdited()).
+				set("--quote", quote).
 				set("--dir", dir).
 				set("--reason", "fuzz: computing rather than arguing").
 				runs(argv)
@@ -6387,8 +6392,11 @@ func (r *runner) extras(role, seatID string, open []string) {
 			}
 			// ANSWER a real gap most of the time: a computation check closes only on a computation
 			// that names it, so without this the guard would only ever be seen refusing.
+			// Only of a gap whose subject the computation changes.
 			if len(open) > 0 && r.coin(70) {
-				pv = pv.set("--answers", pick(r.rng, open))
+				if g := pick(r.rng, open); r.evidenceAnswers(g, quote) {
+					pv = pv.set("--answers", g)
+				}
 			}
 			// THE KEY NAMES THE COMPUTATION, everything it states with the program's body: a retry of the
 			// same act under it is idempotent, and the record refuses a key naming another.
@@ -8602,7 +8610,7 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 			case dirCompute, dirComputeDrifts:
 				// The chain must be VISIBLE ON THE RECORD, not merely to have happened: a computation
 				// answering this gap, and the gap closed only behind a reproduction that held.
-				if !proved[id] {
+				if !proved[id] && r.evidenceAnswers(id, "§ fuzz sentence") {
 					res.err = "scenario COMPUTE: " + id + " has no computation answering it — the computation the scenario specified left no artifact red could re-run"
 					return res
 				}
@@ -8625,7 +8633,7 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 				// AND A PARTY'S ANSWER CLOSED IT where the raiser took blue's proposed close (takeProposals)
 				// or conceded a docketing on it by closing (closeBeforeTheBench): the gap closes with no
 				// edit of blue's.
-				if !answered[id] && !(g.HasClosed && g.ClosedByBench) && !r.applyHeldByFreeze(id) && !(!g.Open && r.closedByParty(board.Events, id)) {
+				if !answered[id] && !r.noEditChanges(id) && !(g.HasClosed && g.ClosedByBench) && !r.applyHeldByFreeze(id) && !(!g.Open && r.closedByParty(board.Events, id)) {
 					r.mu.Lock()
 					why := cmp.Or(r.unanswered[id], "no refusal of blue's edit answering it was recorded")
 					r.mu.Unlock()
@@ -10504,6 +10512,10 @@ func (r *runner) blueRespondTo(seatID string, open []string) {
 			}
 			r.disputeFiled.add(id)
 		case dirCompute, dirComputeDrifts:
+			// A GAP NO COMPUTATION OF THE SENTENCE ANSWERS takes none (evidenceAnswers).
+			if !r.evidenceAnswers(id, "§ fuzz sentence") {
+				continue
+			}
 			// SETTLE IT BY COMPUTING. The program is written into a bundle of its own and the tool
 			// runs it TWICE in fresh copies, so this drives the real interpreter, the store, the
 			// anchor splice and the reproducible/variant grading — and --answers ties the execution
@@ -10564,18 +10576,18 @@ func (r *runner) heldUnexchanged(gapID string) bool {
 	return false
 }
 
+// noSubjectEdit opens why blue answered a gap with no edit: none of the report's changes what it is about.
+const noSubjectEdit = "no edit of the report changes the gap's subject: "
+
 // counterEdit makes a real edit that is NOT red's proposed text.
 func (r *runner) counterEdit(seatID, gapID string) {
 	cur, err := record.RenderRun(r.run())
 	if err != nil {
 		return
 	}
-	oldSpan, newSpan := "rising over time", "climbing sharply"
-	if !strings.Contains(string(cur), oldSpan) {
-		oldSpan, newSpan = newSpan, oldSpan
-	}
-	if !strings.Contains(string(cur), oldSpan) {
-		r.noteUnanswered(gapID, "neither of the counter-edit's spans stands in the report")
+	oldSpan, newSpan, why := r.counterPair(string(cur), gapID)
+	if why != "" {
+		r.noteUnanswered(gapID, noSubjectEdit+why)
 		return
 	}
 	run := r.edgeRun(cur, oldSpan)
@@ -10590,6 +10602,13 @@ func (r *runner) counterEdit(seatID, gapID string) {
 	default:
 		r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
 	}
+}
+
+// noEditChanges reports whether blue's latest act on gapID found no edit of the report that changes it.
+func (r *runner) noEditChanges(gapID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return strings.HasPrefix(r.unanswered[gapID], noSubjectEdit)
 }
 
 // noteUnanswered keeps why blue's latest edit answering gapID did not land, which the APPLY oracle reads

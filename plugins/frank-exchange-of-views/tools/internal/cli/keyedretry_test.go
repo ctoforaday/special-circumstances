@@ -98,11 +98,11 @@ func TestAKeyedRetryIsHeldToTheActItRepeats(t *testing.T) {
 			},
 			names: map[string]string{"--new": `--new "is capped"`, "--quote": `--quote "is bounded"`, "--reason": `--reason "plainer"`}},
 		{verb: "edit", seat: blueSeat, typ: recordpb.EventType_EVENT_TYPE_BLUE_EDIT, gaps: true,
-			args:   []string{"--key", "E2", "--quote", "drains in order", "--new", "drains first in, first out", "--answers", "{G1}", "--reason", "exact"},
-			differ: map[string][]string{"--answers": {"--answers", "{G2}"}},
-			names:  map[string]string{"--answers": `--answers "{G1}"`},
+			args:   []string{"--key", "E2", "--quote", "drains in order", "--new", "drains first in, first out", "--answers", "{G2}", "--reason", "exact"},
+			differ: map[string][]string{"--answers": {"--answers", "{G1}"}},
+			names:  map[string]string{"--answers": `--answers "{G2}"`},
 			restated: map[string][]string{
-				"no --accept": {"--key", "E2", "--accept", "{G1}", "--reason", "exact"},
+				"no --accept": {"--key", "E2", "--accept", "{G2}", "--reason", "exact"},
 			}},
 	} {
 		t.Run(c.verb+" "+c.args[1], func(t *testing.T) {

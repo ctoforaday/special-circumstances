@@ -159,7 +159,8 @@ func TestEveryArchivedGapIsItsMinters(t *testing.T) {
 
 // T-B20. ARCHIVED RUNS CARRY THEIR TOMBSTONES (§III.B12). The replay's write path writes each row right
 // after the act that owes it: an estoppel placement after every archived blue edit that applied a
-// gap's fix_new verbatim, an end after each reword of such a sentence, a ruling placement after each
+// gap's fix_new verbatim and still answers it (the 6 of the three August runs, whose record holds no report
+// text at the act, answer none: Translation 8), an end after each reword of such a sentence, a ruling placement after each
 // non-remand docket ruling the replay keeps, and a ruling's end after blue's reword of its gap's
 // sentence (m29's two, on docketings Translation 7 keeps). Counted per run, bundle-store's m37 and m38
 // included, the ends and the rulings by gap; no
@@ -167,9 +168,6 @@ func TestEveryArchivedGapIsItsMinters(t *testing.T) {
 // read point or served head names a row.
 func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 	wantPlaced := map[string]int{
-		"2026-08-22_record-store-authority.tar.gz":       3,
-		"2026-08-23_research-loop-counterparts.tar.gz":   1,
-		"2026-09-02_quadratic-formula.tar.gz":            2,
 		"2026-10-17_is-91-prime-m26.tar.gz":              2,
 		"2026-10-17_is-91-prime-m27.tar.gz":              2,
 		"2026-10-18_is-91-prime-m28.tar.gz":              2,
@@ -280,8 +278,8 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 	if !maps.EqualFunc(gotRuledEnded, wantRuledEnded, slices.Equal) {
 		t.Errorf("ruling ends %v, want %v", gotRuledEnded, wantRuledEnded)
 	}
-	if total != 54 {
-		t.Errorf("%d tombstone rows over the archives, want 54: 37 estoppel placements, 5 ends, 10 rulings, 2 ruling ends", total)
+	if total != 48 {
+		t.Errorf("%d tombstone rows over the archives, want 48: 31 estoppel placements, 5 ends, 10 rulings, 2 ruling ends", total)
 	}
 }
 

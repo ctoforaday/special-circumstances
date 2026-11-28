@@ -267,7 +267,7 @@ func newEdit() *cobra.Command {
 	flags.Text(c, flags.Quote, flags.DescQuote+". In a rewrite, an anchor standing at its end stays where it is unless the quote carries it; a cut of whole sentences takes their anchors, those at the end included")
 	seat.RequiredUnlessGiven(c, flags.Quote, flags.Accept)
 	flags.Text(c, flags.New, "the text that span should become. Where an anchor the quote leaves out stands at the span's end, leave the closing punctuation off: a replacement that ends its own sentence there is refused")
-	c.Flags().Var(flags.GapID().WithCheck(record.GapExists), flags.Answers, "the gap id this edit responds to — the provenance join key; omit only for an edit that answers no gap")
+	c.Flags().Var(flags.GapID().WithCheck(record.GapExists), flags.Answers, "the gap id this edit answers — the provenance join key; an edit answers only a gap whose subject it changes (its sentence, its section, or the anchor it is about), so omit it for an edit at another site, a sweep of the same defect included")
 	c.Flags().Var(flags.GapID().WithCheck(record.GapExists), flags.Accept, flags.DescAccept)
 	// The handler refuses an edit with no argument; the marker says so where the seat reads.
 	return seat.SaysRequired(c, flags.Reason)

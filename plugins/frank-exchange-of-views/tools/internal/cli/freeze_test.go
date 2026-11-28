@@ -91,9 +91,13 @@ func TestRedsTextIsAppliedWhenTheBenchSidesWithRed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		later, err := mintQuote(t, runDir, "later", freezeLater, "--class", otherClass)
+		if err != nil {
+			t.Fatal(err)
+		}
 		exchangeOn(t, runDir, gap)
 		m := proposeClose(t, runDir, blueSeat, gap, "defect_owed_elsewhere", "the engine owns this")
-		if out, err := blueEditOf(t, runDir, "before", gap, freezeLater, "Volume recovered by June."); err != nil {
+		if out, err := blueEditOf(t, runDir, "before", later, freezeLater, "Volume recovered by June"); err != nil {
 			t.Fatalf("an edit before red's closing stands: %v\n%s", err, out)
 		}
 		if out, err := redStates(t, runDir, gap); err != nil {
@@ -179,20 +183,21 @@ func TestNoProposalOutlivesARulingOfItsGap(t *testing.T) {
 // ruled for red in the one sitting, in order.
 func TestTheDocketsFirstIsRuledAndALaterBrokenStatementLosesNamingTheRuling(t *testing.T) {
 	const steep = "Costs rose steeply across the first quarter."
-	setup := func(t *testing.T) (runDir, g, h, dg, dh string) {
+	setupOn := func(t *testing.T, hQuote string) (runDir, g, h, dg, dh string) {
 		t.Helper()
 		runDir = acceptRun(t)
 		var err error
 		if g, err = mintQuote(t, runDir, "G", acceptS+"."); err != nil {
 			t.Fatal(err)
 		}
-		if h, err = mintQuote(t, runDir, "H", acceptS+".", "--class", otherClass); err != nil {
+		if h, err = mintQuote(t, runDir, "H", hQuote, "--class", otherClass); err != nil {
 			t.Fatal(err)
 		}
 		dg = docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 		dh = docketNow(t, runDir, h, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 		return runDir, g, h, dg, dh
 	}
+	setup := func(t *testing.T) (runDir, g, h, dg, dh string) { return setupOn(t, acceptS+".") }
 
 	t.Run("the head's text applies over a later road, which then loses for red naming the ruling; for blue lands", func(t *testing.T) {
 		runDir, g, h, dg, dh := setup(t)
@@ -288,8 +293,18 @@ func TestTheDocketsFirstIsRuledAndALaterBrokenStatementLosesNamingTheRuling(t *t
 		}
 	})
 
+	// EACH STATEMENT IS CHECKED WHEN STATED AS ITS APPLICATION WOULD BE (§III.B2): the answer for red
+	// applies the pair as an edit answering H, so a pair that changes nothing H is about is refused.
+	t.Run("a pair off the gap's sentence is refused when stated", func(t *testing.T) {
+		runDir, _, h, _, _ := setup(t)
+		out, err := redStates(t, runDir, h, "--quote", freezeLater, "--new", "Volume recovered by June.")
+		if err == nil || !strings.Contains(err.Error()+out, "changes nothing "+h+" is about") {
+			t.Fatalf("red's closing on H with a pair on another sentence = %v; want refused\n%s", err, out)
+		}
+	})
+
 	t.Run("the head's text leaves the later road planning: both ruled for red in one sitting, in order", func(t *testing.T) {
-		runDir, g, h, dg, dh := setup(t)
+		runDir, g, h, dg, dh := setupOn(t, freezeLater)
 		if out, err := redStates(t, runDir, g); err != nil {
 			t.Fatalf("red's closing on G: %v\n%s", err, out)
 		}

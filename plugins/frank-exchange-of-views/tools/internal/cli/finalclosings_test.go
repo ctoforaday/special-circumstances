@@ -46,7 +46,7 @@ func TestRedGetsItsClosingAtTheFinalSitting(t *testing.T) {
 		actRefusedOnRecord(t, runDir, "the lens's regrade", lens, final, "regrade", "--id", boardGap, "--severity", "low", "--reason", "the harm needs two failures")
 		actRefusedOnRecord(t, runDir, "the lens's mint", lens, final, "mint", "--about-kind", "section", "--about", "Findings", "--class", "spec_underspecification",
 			"--problem", "p", "--fix", "f", "--check-kind", "document", "--check", "c", "--severity", "low", "--likelihood", "low", "--impact", "low", "--reason", "late")
-		actRefusedOnRecord(t, runDir, "blue's edit", "blue-respond", final, "edit", "--quote", "# report", "--new", "# the report", "--answers", boardGap, "--reason", "late")
+		actRefusedOnRecord(t, runDir, "blue's edit", "blue-respond", final, "edit", "--quote", "The findings stand here.", "--new", "The findings stand there.", "--answers", boardGap, "--reason", "late")
 		actRefusedNaming(t, runDir, "blue's proposal", "blue-respond", []string{"epoch limit of 5", "Nothing was recorded"},
 			append([]string{"motion", "docket", "file", "close", "--id", boardGap, "--reason", "late"}, closeFlags("not_a_defect")...)...)
 		asSeat(t, runDir, "blue-respond", "closing", "--id", boardGap, "--reason", "blue's position at the final sitting")
@@ -126,7 +126,7 @@ func TestRedGetsItsClosingAtTheFinalSitting(t *testing.T) {
 		}
 		asSeat(t, runDir, "blue-respond", "register")
 		actRefusedOnRecord(t, runDir, "blue's edit", "blue-respond", []string{"epoch limit of 6", "this is the final sitting", "Nothing was recorded"},
-			"edit", "--quote", "# report", "--new", "# the report", "--answers", limitGap, "--reason", "late")
+			"edit", "--quote", "The findings stand here.", "--new", "The findings stand there.", "--answers", limitGap, "--reason", "late")
 		asSeat(t, runDir, "blue-respond", "closing", "--id", limitGap, "--reason", "blue's position at the final sitting")
 		asSeat(t, runDir, "judge", "register", "--occasion", "terminal")
 		ruleProposalDocketing(t, runDir, m)
@@ -158,7 +158,7 @@ func TestRedGetsItsClosingAtTheFinalSitting(t *testing.T) {
 		}
 		held := []string{"no lens sits after this sitting to audit an act of blue's", "Nothing was recorded"}
 		asSeat(t, runDir, "blue-respond", "register")
-		actRefusedOnRecord(t, runDir, "held-out blue's edit", "blue-respond", held, "edit", "--quote", "# report", "--new", "# the report", "--answers", boardGap, "--reason", "late")
+		actRefusedOnRecord(t, runDir, "held-out blue's edit", "blue-respond", held, "edit", "--quote", "The findings stand here.", "--new", "The findings stand there.", "--answers", boardGap, "--reason", "late")
 		t.Run("held-out blue's retire and inquiry fate", func(t *testing.T) {
 			t.Skip("no citation, computation or inquiry on this board to retire or fate; the act judge's held-out arm is the edit's above")
 		})

@@ -1,6 +1,8 @@
 package lens
 
 import (
+	"errors"
+
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/proto"
 
@@ -103,11 +105,20 @@ func closingRed() *cobra.Command {
 					}
 					where = "the section's heading, or its opening block"
 				}
-				if _, err := blue.PlanAccept(report, gapID, loc, fix); err != nil {
+				ed := &recordpb.BlueEdit{Answers: proto.String(gapID)}
+				if err := blue.AcceptPair(l, ed, gapID, loc, fix); err != nil {
 					return feov.Errorf(feov.Validation,
 						"--quote and --new are no pair blue's `edit --accept` applies to the report as it stands: %v. Quote %s, word for word, and what it becomes; where an anchor stands inside every span you can quote, no pair can be stated — file --no-text. Nothing was recorded", err, where)
 				}
-				return nil
+				// THE STATEMENT IS CHECKED AS ITS APPLICATION WOULD BE (§III.B2): the answer for red, and
+				// blue's accept, write the pair as an edit answering the gap, which must change its subject.
+				err = l.ClosingPairRefusal(ed)
+				var unchanged *record.UnchangedSubjectError
+				if errors.As(err, &unchanged) {
+					return feov.Errorf(feov.Validation,
+						"--quote and --new are an edit that changes nothing %s is about, and the answer for you and blue's `edit --accept` apply them as an edit answering it. Quote %s and state what it becomes. Nothing was recorded", gapID, where)
+				}
+				return err
 			}))
 		case body.GetRetire():
 			guards = append(guards, record.Check(func(l *record.Landing) error {

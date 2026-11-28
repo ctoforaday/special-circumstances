@@ -39,13 +39,15 @@ func stageRetiredLens(t *testing.T, runDir string, withGap bool) {
 	}
 	evs := []*record.Event{
 		at("harness", &recordpb.Cast{SeatIds: []string{"red-lens-evidence", "red-chair", "blue-respond", "judge"}}),
-		at("harness", &recordpb.ReportPart{Text: proto.String("# report")}),
+		at("harness", &recordpb.ReportPart{Text: proto.String("# report\n\n## Findings\n\nThe findings stand here.\n")}),
 		at("red-chair", &recordpb.Register{}), lens(), at("red-lens-evidence", &recordpb.Register{}), served(),
 	}
 	if withGap {
 		evs = append(evs, at("red-lens-evidence", &recordpb.Mint{AboutKind: recordpb.AboutKind_ABOUT_KIND_SECTION.Enum(), AboutRef: proto.String("Findings"), GapId: proto.String(limitGap), Class: recordpb.GapClass_GAP_CLASS_SPEC_UNDERSPECIFICATION.Enum(), Problem: proto.String("p"),
 			AcceptanceCheck: proto.String("c"), CheckKind: recordtest.P(recordpb.CheckKind_CHECK_KIND_DOCUMENT),
 			Severity: recordtest.P(recordpb.Grade_GRADE_HIGH), Likelihood: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Impact: recordtest.P(recordpb.Grade_GRADE_MEDIUM)}),
+			// the section gap's token, at the end of its heading (§III.B0 "Sections")
+			at("red-lens-evidence", &recordpb.Anchor{Id: proto.String(limitGap), Location: proto.String("## Findings")}),
 			at("red-chair", &recordpb.Dispatch{Pin: proto.Int64(2), SeatId: proto.String("blue-respond"), GapIds: []string{limitGap}}),
 			at("blue-respond", &recordpb.Register{}), at("blue-respond", &recordpb.Register{}))
 	}

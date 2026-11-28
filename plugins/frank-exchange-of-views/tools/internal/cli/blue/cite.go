@@ -199,7 +199,7 @@ func newCite() *cobra.Command {
 	c.Flags().String(flags.SourceLines, "", "the other way to name the source's words — this or --"+flags.SourceSpan+", never both: `N` or `N-M`, lines of the source's text as `show source` numbers them, from 1, with --"+flags.TextSha+". "+
 		"No boundary rule and no repeat check apply: the lines are found by number. The citation records their words, trimmed of blanks at either end, exactly as it records a quoted span")
 	c.Flags().String(flags.TextSha, "", "with --"+flags.SourceLines+": the `text_sha` `show source` printed beside the line numbers — the text they count in (on an OCR source, the page's reading). A text the source no longer holds is refused, never counted in another")
-	c.Flags().Var(flags.GapID().WithCheck(record.GapExists), flags.Answers, "the gap id this citation is placed as the answer to — while it stands it answers that gap; the page says what a gap's close demands. Omit only for a citation that answers no gap")
+	c.Flags().Var(flags.GapID().WithCheck(record.GapExists), flags.Answers, "the gap id this citation is placed as the answer to — while it stands it answers that gap; the page says what a gap's close demands. A citation answers a gap about a sentence or an anchor, or one about the section it is placed in; omit it otherwise")
 	c.Flags().String(flags.Key, "", flags.DescKey+"; the TOOL mints the citation's id. A repeat under the handle with another --quote, --url, --title, source words, --answers or --reason is refused: a handle names one citation")
 	return c
 }

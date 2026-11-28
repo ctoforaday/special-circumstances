@@ -104,6 +104,14 @@ type Manifest struct {
 	// sitting owes no engagement on the record as migrated (EventSchema 80). A stated empty list where
 	// there is none.
 	UnowedEngagements []int64 `json:"unowed_engagements"`
+	// UnchangedAnswers is the source id of each edit, retire, citation or computation written without
+	// the gap it named as its answer: the act changes nothing that gap is about (record's subject check,
+	// EventSchema 86). The act is kept. A stated empty list where there is none.
+	UnchangedAnswers []int64 `json:"unchanged_answers"`
+	// ReasonAnswers is each edit written answering the gap its reason names, whose subject it changes,
+	// where it answered none once its own answer was asked (record's reason rule, EventSchema 86). A
+	// stated empty list where there is none.
+	ReasonAnswers []ReasonAnswer `json:"reason_answers"`
 	// SupersedeLinks is Translation 7 (EventSchema 82): every archived mint that superseded a gap, and
 	// what it became — an amend of the chain's first gap, or its own gap with the link dropped and why.
 	// A stated empty list where there is none.
@@ -278,6 +286,13 @@ type DocketResidue struct {
 	// InquiryChecks is each inquiry check whose inquiry only gaps the bench's dropped closes had closed
 	// hold wanting on the migrated record, which refuses a check while one stands.
 	InquiryChecks []int64 `json:"inquiry_checks"`
+}
+
+// ReasonAnswer is one archived edit and the gap migrate wrote as its answer.
+type ReasonAnswer struct {
+	// OldID is the edit's source id; Gap the gap its reason names, as migrated.
+	OldID int64  `json:"old_id"`
+	Gap   string `json:"gap"`
 }
 
 // SupersedeLink is one archived supersede link and what Translation 7 made of it.

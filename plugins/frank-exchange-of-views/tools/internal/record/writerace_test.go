@@ -143,9 +143,9 @@ func TestAWriteIsCheckedAgainstTheRecordItLandsOn(t *testing.T) {
 			acts:  func(t *testing.T) []*Event { return []*Event{recordtest.At(t, evLens, "race:mint:G5", highMint("G5"))} },
 			seat:  "blue-respond", body: func() proto.Message {
 				return &recordpb.BlueEdit{Old: proto.String("was"), New: proto.String("is"), EditKey: proto.String("E-race"),
-					Text: proto.String("G5: the sentence overclaims")}
+					Text: proto.String("G5: the sentence overclaims"), Reopened: []string{"G5"}} // the edit's stamp: it met G5's section
 			},
-			want: "--reason names gap G5 but --answers is empty",
+			want: "--reason names gap G5, whose subject this edit changes, but --answers is empty",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {

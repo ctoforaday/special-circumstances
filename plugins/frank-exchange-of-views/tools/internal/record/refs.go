@@ -440,9 +440,9 @@ func requireClosedGaps(q recordsql.Querier, ids []string, flag string) error {
 	return nil
 }
 
-// gapNamedIn returns the first gap id from the board that appears as a WHOLE TOKEN in
-// prose, or "". It exists for one refusal: `blue edit` prose that names the gap the edit
-// answers while `--answers` is empty (validate, case "blue_edit").
+// gapsNamedIn returns each gap id from the board that appears as a WHOLE TOKEN in prose, in
+// order, once each. It exists for one refusal: `blue edit` prose that names a gap whose subject
+// the edit changes while `--answers` is empty (validate, case "blue_edit").
 //
 // It matches against the BOARD, never against a pattern. A regex for "gap-id-shaped" would
 // have to guess the shape (G5, G11 today) and would fire on any prose that happens to
@@ -452,25 +452,26 @@ func requireClosedGaps(q recordsql.Querier, ids []string, flag string) error {
 //
 // Tokens break on anything outside [A-Za-z0-9-], so "G5: Quantify…" yields "G5" with
 // its trailing colon shed, and a longer id is never matched by a shorter one's prefix.
-func gapNamedIn(q recordsql.Querier, prose string) (string, error) {
+func gapsNamedIn(q recordsql.Querier, prose string) ([]string, error) {
 	if strings.TrimSpace(prose) == "" {
-		return "", nil
+		return nil, nil
 	}
 	ids, err := allGapIDs(q)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(ids) == 0 {
-		return "", nil
+		return nil, nil
 	}
+	var out []string
 	for _, tok := range strings.FieldsFunc(prose, func(r rune) bool {
 		return !(r == '-' || (r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z'))
 	}) {
-		if ids[tok] {
-			return tok, nil
+		if ids[tok] && !slices.Contains(out, tok) {
+			out = append(out, tok)
 		}
 	}
-	return "", nil
+	return out, nil
 }
 
 // gavel is who rules a motion: the seat holding its gavel ("" for a subject this binary does not

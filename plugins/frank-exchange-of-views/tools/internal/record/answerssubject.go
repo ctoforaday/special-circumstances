@@ -2,6 +2,16 @@ package record
 
 import (
 	"fmt"
+	"slices"
+	"strings"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchortext"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/bluedoc"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/claimcount"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/reportproj"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
@@ -133,15 +143,264 @@ func requireAboutGap(q recordsql.Querier, seatID string, m *recordpb.Mint) error
 	return nil
 }
 
-// requireAnswersAuthor is an edit's, an evidence-anchor retire's, a citation's or a computation's
+// requireAnswersChange is an edit's, an evidence-anchor retire's, a citation's or a computation's
 // `answers` (validate): a gap on the record whose author is seatID — the bench's application in its
-// ruling's transaction aside. Which gaps' subjects such an act changes is not asked here.
-func requireAnswersAuthor(q recordsql.Querier, seatID, g string) error {
+// ruling's transaction aside — and whose subject the act changes (AnswersSubjectRefusal).
+func requireAnswersChange(q recordsql.Querier, seatID string, body proto.Message) error {
+	g := answersOf(body)
 	if g == "" {
 		return nil
 	}
-	_, _, err := answeredSubject(q, seatID, g)
-	return err
+	kind, ref, err := answeredSubject(q, seatID, g)
+	if err != nil {
+		return err
+	}
+	return subjectUnchanged(q, kind, ref, g, body)
+}
+
+// answersOf is the gap an edit, a retire, a citation or a computation names as its answer.
+func answersOf(body proto.Message) string {
+	switch b := body.(type) {
+	case *recordpb.BlueEdit:
+		return b.GetAnswers()
+	case *recordpb.Retire:
+		return b.GetAnswers()
+	case *recordpb.Cite:
+		return b.GetAnswers()
+	case *recordpb.Computation:
+		return b.GetAnswers()
+	}
+	return ""
+}
+
+// AN ACT ANSWERS ONLY A GAP WHOSE SUBJECT IT CHANGES (§III.B0's "Acts that change S" column; lead
+// rulings 2026-11-28). A sweep that repairs a sibling of G's defect elsewhere changes nothing G is
+// about, so it answers no gap: G's raiser re-audits G's own subject. Each row below is one way an act
+// changes a subject, so a test can remove each in turn (TestEverySubjectChangeRowIsNeeded):
+//
+//   - an edit whose `reopened` lists G's token (its sentence reworded, its section met), or the anchor
+//     an anchor gap is about;
+//   - an edit whose `removed_anchors` lists G's token or that anchor: a pure cut took the subject;
+//   - an edit whose span meets the sentence G's token (or the anchor's) stands in and changes at least
+//     one word: an addition at the sentence repairs it while the sentence's own words stay, and a move
+//     of an anchor alone changes no word;
+//   - a retire taking the anchor an anchor gap is about, or an anchor standing in a sentence gap's
+//     sentence;
+//   - a citation or a computation on a sentence or an anchor gap, and one placed inside the section a
+//     section gap's token heads.
+//
+// An inquiry-kind gap and a gap on a gap are answered by their own acts (requireInquiryAnswers,
+// requireQuestionPartAnswers, requireGapAnswers), never by one of these four.
+
+// AnswersSubjectRefusal is the subject check asked of one act, as validate asks it once the author
+// check passes: the refusal of body's `answers` where the act changes nothing its gap is about, else
+// nil. Migrate's replay asks this one function and drops the link where it refuses, so an archived
+// answer migrate drops is exactly one the live write refuses.
+func AnswersSubjectRefusal(q recordsql.Querier, seatID string, body proto.Message) error {
+	g := answersOf(body)
+	if g == "" {
+		return nil
+	}
+	kind, ref, err := answeredSubject(q, seatID, g)
+	if err != nil {
+		return nil // the author check's refusal, which the write returns
+	}
+	return subjectUnchanged(q, kind, ref, g, body)
+}
+
+// UnchangedSubjectError is the subject check's refusal: the act names a gap whose subject it does not
+// change. It reaches the seat coded validation; migrate's replay finds it by type.
+type UnchangedSubjectError struct{ msg string }
+
+func (e *UnchangedSubjectError) Error() string { return e.msg }
+
+// subjectUnchanged is the refusal of body naming g, about (kind, ref), where no row changes it.
+func subjectUnchanged(q recordsql.Querier, kind recordpb.AboutKind, ref, g string, body proto.Message) error {
+	ok, err := changesSubject(q, kind, ref, g, body)
+	if err != nil || ok {
+		return err
+	}
+	msg := fmt.Sprintf("--answers names %s, which is about %s, and this %s changes nothing %s is about — an act answers only the gap whose subject it changes. A repair of the same defect elsewhere answers no gap: name none, and %s's raiser re-audits its own subject", g, subjectWords(kind, ref), actWord(body), g, g)
+	return feov.Wrap(feov.Validation, &UnchangedSubjectError{msg}, "%s", msg)
+}
+
+// actWord is the act a subject refusal names.
+func actWord(body proto.Message) string {
+	switch body.(type) {
+	case *recordpb.Retire:
+		return "retire"
+	case *recordpb.Cite:
+		return "citation"
+	case *recordpb.Computation:
+		return "computation"
+	}
+	return "edit"
+}
+
+// changesSubject reports whether body changes gap g's subject (kind, ref), by the rows above. It reads
+// the report as q holds it before the act, so it is asked before the act is written; an edit's
+// `reopened` and `removed_anchors` are the tool's stamps.
+func changesSubject(q recordsql.Querier, kind recordpb.AboutKind, ref, g string, body proto.Message) (bool, error) {
+	quote := kind == recordpb.AboutKind_ABOUT_KIND_UNSPECIFIED
+	onAnchor := kind == recordpb.AboutKind_ABOUT_KIND_ANCHOR
+	section := kind == recordpb.AboutKind_ABOUT_KIND_SECTION
+	if !quote && !onAnchor && !section {
+		return false, nil
+	}
+	ids := []string{g}
+	if onAnchor && ref != "" {
+		ids = append(ids, ref)
+	}
+	switch b := body.(type) {
+	case *recordpb.BlueEdit:
+		for _, id := range ids {
+			if slices.Contains(b.GetReopened(), id) || slices.Contains(b.GetRemovedAnchors(), id) {
+				return true, nil
+			}
+		}
+		if section {
+			return false, nil
+		}
+		before, ok, err := reportBefore(q)
+		if err != nil || !ok {
+			return false, err
+		}
+		return editMeetsSentence(before, ids, b), nil
+	case *recordpb.Retire:
+		if onAnchor {
+			return slices.Contains(b.GetAnchors(), ref), nil
+		}
+		if !quote {
+			return false, nil
+		}
+		before, ok, err := reportBefore(q)
+		if err != nil || !ok {
+			return false, err
+		}
+		gs, found := bluedoc.SentenceAround(before, anchor.Token(g))
+		if !found {
+			return false, nil
+		}
+		for _, a := range b.GetAnchors() {
+			if s, found := bluedoc.SentenceAround(before, anchor.Token(a)); found && s == gs {
+				return true, nil
+			}
+		}
+		return false, nil
+	case *recordpb.Cite:
+		return placedOn(q, kind, g, b.GetLocation())
+	case *recordpb.Computation:
+		return placedOn(q, kind, g, b.GetLocation())
+	}
+	return false, nil
+}
+
+// ReasonNamedAnswer is the first gap an edit's reason names whose subject the edit changes, or "":
+// the gap the reason rule (#267) asks the edit to name with --answers. --reason lands in
+// BlueEdit.text: the flag a seat types and the field the schema carries are two vocabularies, and
+// this is the one place the edit's argument lives. Migrate's replay asks this one function and
+// links an archived edit to the gap it returns, so the link migrate writes is exactly the one the
+// live write asks for.
+func ReasonNamedAnswer(q recordsql.Querier, b *recordpb.BlueEdit) (string, error) {
+	named, err := gapsNamedIn(q, b.GetText())
+	if err != nil {
+		return "", err
+	}
+	for _, g := range named {
+		k, ref, err := subjectOf(q, g)
+		if err != nil {
+			return "", err
+		}
+		changes, err := changesSubject(q, k, ref, g, b)
+		if err != nil {
+			return "", err
+		}
+		if changes {
+			return g, nil
+		}
+	}
+	return "", nil
+}
+
+// ClosingPairRefusal is the subject check asked of ed, the edit red's closing's pair on ed's gap is
+// when applied, on the record the closing lands on (§III.B2, each statement is checked when stated as
+// its application would be). Where the question before the bench takes no text it is nil: the write
+// refuses the pair in its own words (requireClosingStatement).
+func (l *Landing) ClosingPairRefusal(ed *recordpb.BlueEdit) error {
+	takes, _, err := closingTakesText(l.w.q, ed.GetAnswers())
+	if err != nil || !takes {
+		return err
+	}
+	return AnswersSubjectRefusal(l.w.q, benchSeat, ed)
+}
+
+// reportBefore is the report as q holds it, and false where no part of it is recorded yet: an act
+// before any part changes no sentence or section a gap is about.
+func reportBefore(q recordsql.Querier) (string, bool, error) {
+	doc, err := RenderAt(q)
+	if err != nil {
+		if err.Error() == reportproj.NoPart {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	return doc, true, nil
+}
+
+// editMeetsSentence reports whether the edit's located span meets the sentence the first of ids'
+// tokens standing in before stands in — abutting counts — and changes at least one word of it: its
+// old and new differ once anchors are stripped and whitespace runs read as one (bluedoc.SameSentence).
+func editMeetsSentence(before string, ids []string, b *recordpb.BlueEdit) bool {
+	if bluedoc.SameSentence(b.GetOld(), b.GetNew()) {
+		return false
+	}
+	pos := -1
+	for _, id := range ids {
+		if pos = strings.Index(before, anchor.Token(id)); pos >= 0 {
+			break
+		}
+	}
+	if pos < 0 {
+		return false
+	}
+	start, end, ok := bluedoc.SpliceSpan(before, b.GetOld(), b.GetExactSpan())
+	if !ok {
+		return false
+	}
+	sent, found := [2]int{}, false
+	for _, sp := range anchor.Sentences(before) {
+		if sp[0] <= pos {
+			sent, found = sp, true
+		}
+	}
+	return found && start <= sent[1] && end >= sent[0]
+}
+
+// placedOn reports whether a citation or a computation placed at location changes gap g's subject: any
+// placement for a sentence or an anchor gap, and one inside the section g's token heads for a section
+// gap — from that heading to the next at its level or above.
+func placedOn(q recordsql.Querier, kind recordpb.AboutKind, g, location string) (bool, error) {
+	if kind != recordpb.AboutKind_ABOUT_KIND_SECTION {
+		return true, nil
+	}
+	loc := flatWords(location)
+	if loc == "" {
+		return false, nil
+	}
+	before, ok, err := reportBefore(q)
+	if err != nil || !ok {
+		return false, err
+	}
+	h, found := anchortext.HeadingHolding(before, g)
+	if !found {
+		return false, nil
+	}
+	return strings.Contains(flatWords(before[h.Start:h.End(before)]), loc), nil
+}
+
+// flatWords is s with its anchors stripped and its whitespace runs read as one space.
+func flatWords(s string) string {
+	return strings.Join(strings.Fields(claimcount.StripAnchors(s)), " ")
 }
 
 // answeredSubject is gap g's subject, read off its mint, once g is on the record and seatID is its
@@ -157,6 +416,11 @@ func answeredSubject(q recordsql.Querier, seatID, g string) (recordpb.AboutKind,
 	if seatID != author && seatclass.RoleOfSeat(seatID) != "bench" {
 		return 0, "", feov.Errorf(feov.RoleViolation, "--answers names %s, whose subject's author is %s — only a gap's author answers it, and this seat is %s", g, author, seatID)
 	}
+	return subjectOf(q, g)
+}
+
+// subjectOf is gap g's subject, read off its mint: the sentence kind for an unknown gap.
+func subjectOf(q recordsql.Querier, g string) (recordpb.AboutKind, string, error) {
 	var kind, ref string
 	if _, err := queryRowAt(q, []any{&kind, &ref},
 		`SELECT COALESCE("about_kind", ''), COALESCE("about_ref", '') FROM "mint" WHERE "gap_id" = ?`, g); err != nil {

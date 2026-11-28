@@ -58,7 +58,7 @@ func TestAComputationCheckCannotBeClosedWithoutAComputation(t *testing.T) {
 // — the convention blue_edit's --answers replaced after measuring 73% reliable.
 func TestAComputationAnsweringTheGapClosesIt(t *testing.T) {
 	runDir := newRun(t)
-	writeReport(t, runDir, "# H\n\nSeven is prime.\n")
+	writeReport(t, runDir, "# H\n\n## Findings\n\nSeven is prime.\n")
 	mintComputation(t, runDir, "G1")
 	s := script(t, runDir, "seven.js", "console.log([2,3,4,5,6].filter(n=>7%n===0).length===0);")
 
@@ -79,7 +79,7 @@ func TestAComputationAnsweringTheGapClosesIt(t *testing.T) {
 // decorative.
 func TestAComputationForAnotherGapDoesNotClose(t *testing.T) {
 	runDir := newRun(t)
-	writeReport(t, runDir, "# H\n\nSeven is prime.\nNine is composite.\n")
+	writeReport(t, runDir, "# H\n\n## Findings\n\nSeven is prime.\nNine is composite.\n")
 	mintComputation(t, runDir, "G1")
 	mintComputation(t, runDir, "G2")
 	s := script(t, runDir, "nine.js", "console.log(9%3===0);")

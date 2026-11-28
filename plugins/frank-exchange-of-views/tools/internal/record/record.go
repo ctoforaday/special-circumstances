@@ -995,7 +995,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		// and a dangling reference is refused HERE rather than accepted and dropped at
 		// replay. It is optional — a computation can back a claim nobody challenged — but a
 		// `computation` gap can be closed ONLY by one that names it (see `lens close`).
-		if err := requireAnswersAuthor(q, seatID, b.GetAnswers()); err != nil {
+		if err := requireAnswersChange(q, seatID, b); err != nil {
 			return err
 		}
 		// That the citation is still live is the act's to answer (judgeAct): an archived computation
@@ -1016,7 +1016,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		// --answers names the gap this edit responds to, and it is checked against the board
 		// like every other reference in this file (refs.go: twelve of twelve were once
 		// unchecked, and a dangling reference is ACCEPTED here and DROPPED at replay).
-		if err := requireAnswersAuthor(q, seatID, b.GetAnswers()); err != nil {
+		if err := requireAnswersChange(q, seatID, b); err != nil {
 			return err
 		}
 		// And the convention it replaces is REFUSED, not merely deprecated. Measured on the
@@ -1026,18 +1026,16 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		// `required_fix` to the change blue actually made; a 73% join silently drops the
 		// quarter of the data most likely to be the interesting quarter.
 		//
-		// Only a gap the board actually knows triggers this, so prose is not pattern-policed:
-		// blue may write anything that is not the name of a real open question it is
-		// answering without saying so.
+		// Only a gap the board actually knows triggers this, and only one whose subject the edit
+		// changes: an edit whose reason names a gap it repairs a sibling of answers none, and says so
+		// in its argument (§III.B1, lead ruling 2026-11-28 on #267).
 		if b.GetAnswers() == "" {
-			// --reason lands in BlueEdit.text: the flag a seat types and the field the schema
-			// carries are two vocabularies, and this is the one place the edit's argument lives.
-			named, err := gapNamedIn(q, b.GetText())
+			g, err := ReasonNamedAnswer(q, b)
 			if err != nil {
 				return err
 			}
-			if named != "" {
-				return fmt.Errorf("--reason names gap %s but --answers is empty — say it with --answers %s so the edit joins to the fix red asked for; --reason is the argument, not the key", named, named)
+			if g != "" {
+				return fmt.Errorf("--reason names gap %s, whose subject this edit changes, but --answers is empty — say it with --answers %s so the edit joins to the fix red asked for; --reason is the argument, not the key", g, g)
 			}
 		}
 	case *recordpb.Declare:
@@ -1391,7 +1389,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		//
 		// --answers is the key blue_edit carries too, checked against the board the same way: a retire
 		// changes the report's anchors where an edit changes its text, and either may answer a gap.
-		if err := requireAnswersAuthor(q, seatID, b.GetAnswers()); err != nil {
+		if err := requireAnswersChange(q, seatID, b); err != nil {
 			return err
 		}
 	case *recordpb.Cast:
@@ -1567,7 +1565,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 	case *recordpb.Cite:
 		// THE GAP A CITATION ANSWERS RESOLVES, as a computation's does: a dangling --answers is refused
 		// here rather than accepted and dropped at replay.
-		if err := requireAnswersAuthor(q, seatID, b.GetAnswers()); err != nil {
+		if err := requireAnswersChange(q, seatID, b); err != nil {
 			return err
 		}
 		// WHERE THE CITED TEXT CAME FROM IS THE TOOL'S TO STAMP, and an unstamped cite is a tool

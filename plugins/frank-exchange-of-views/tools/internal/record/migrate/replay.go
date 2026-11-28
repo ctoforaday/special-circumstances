@@ -49,6 +49,8 @@ type Result struct {
 	QuotelessReadings   []int64                       // source ids of the readings whose quote held only tokens the fold takes out, written as no event (EventSchema 80)
 	SettledEdits        []int64                       // source ids of the edits whose change a finding's token kept from standing, written as no event (EventSchema 80)
 	UnowedEngagements   []int64                       // source ids of the engagements whose sitting owes none on the migrated record, written as no event (EventSchema 80)
+	UnchangedAnswers    []int64                       // source ids of the edits, retires, citations and computations written without the answer they named, whose subject they change nothing of (EventSchema 86)
+	ReasonAnswers       []migration.ReasonAnswer      // the edits written answering the gap their reason names and whose subject they change, where they named no answer (EventSchema 86)
 	SupersedeLinks      []migration.SupersedeLink     // Translation 7: every archived supersede link and what it became (supersede.go)
 	RekeyedAnchors      []int64                       // Translation 7: source ids of an amended successor's marker placements, written as no event
 	AmendedAncestorActs []int64                       // Translation 7: source ids of a close or regrade naming a gap an amended link restated, after it, written as no event
@@ -763,6 +765,32 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 				res.Refusals = append(res.Refusals, migration.Refusal{OldID: old.ID, Word: old.Word, Err: refused(err)})
 				continue
 			}
+			// AN ARCHIVED ANSWER WHOSE ACT CHANGES NOTHING ITS GAP IS ABOUT IS WRITTEN WITHOUT THE LINK
+			// (§III.B8; lead ruling 2026-11-28): the act stands, naming no gap. A sweep of a sibling site
+			// and an edit the record holds no report text for are the archive's two shapes of it. It is
+			// asked after place.step, which stamps the edit's reopened, and before the write, so the
+			// reason rule then reads the edit as one answering no gap.
+			if err := record.AnswersSubjectRefusal(batch.Querier(), id.SeatID, body); err != nil {
+				var u *record.UnchangedSubjectError
+				if !errors.As(err, &u) {
+					return nil, err
+				}
+				dropAnswers(body)
+				res.UnchangedAnswers = append(res.UnchangedAnswers, old.ID)
+			}
+			// AN ARCHIVED EDIT WHOSE REASON NAMES A GAP WHOSE SUBJECT IT CHANGES ANSWERS THAT GAP (§III.B8;
+			// gblock 2026-11-28): the reason rule asks the live write to name it, so the migrated edit
+			// names it.
+			if b, ok := body.(*recordpb.BlueEdit); ok && b.GetAnswers() == "" {
+				g, err := record.ReasonNamedAnswer(batch.Querier(), b)
+				if err != nil {
+					return nil, err
+				}
+				if g != "" {
+					b.Answers = proto.String(g)
+					res.ReasonAnswers = append(res.ReasonAnswers, migration.ReasonAnswer{OldID: old.ID, Gap: g})
+				}
+			}
 			// A SITTING CLOSED BEFORE ENVELOPES WERE RECORDED AS ADMITTED IS ADMITTED AT ITS CLOSE
 			// (admissionBefore), so no past sitting reads as failed.
 			if cl, ok := body.(*recordpb.SittingClose); ok && admits {
@@ -880,7 +908,10 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 	}
 	res.QuotelessReadings, res.SettledEdits = statedIDs(res.QuotelessReadings), statedIDs(res.SettledEdits)
 	res.UnowedEngagements, res.RekeyedAnchors = statedIDs(res.UnowedEngagements), statedIDs(res.RekeyedAnchors)
-	res.AmendedAncestorActs = statedIDs(res.AmendedAncestorActs)
+	res.AmendedAncestorActs, res.UnchangedAnswers = statedIDs(res.AmendedAncestorActs), statedIDs(res.UnchangedAnswers)
+	if res.ReasonAnswers == nil {
+		res.ReasonAnswers = []migration.ReasonAnswer{}
+	}
 	d := &res.Dockets
 	d.Opinions, d.PartyDockets = statedIDs(d.Opinions), statedIDs(d.PartyDockets)
 	d.EndedRulings, d.BenchRegrades, d.SpotChecks, d.InquiryChecks = statedIDs(d.EndedRulings), statedIDs(d.BenchRegrades), statedIDs(d.SpotChecks), statedIDs(d.InquiryChecks)
@@ -1245,4 +1276,19 @@ func writeAmend(batch *record.Replay, id record.Identity, ts time.Time, amend *r
 		res.Out[wordOf(rev)]++
 	}
 	return actID, nil
+}
+
+// dropAnswers takes the answer, and the accept that supplied it, off an edit, a retire, a citation or
+// a computation.
+func dropAnswers(body proto.Message) {
+	switch b := body.(type) {
+	case *recordpb.BlueEdit:
+		b.Answers, b.Accepted = nil, nil
+	case *recordpb.Retire:
+		b.Answers, b.Accepted = nil, nil
+	case *recordpb.Cite:
+		b.Answers = nil
+	case *recordpb.Computation:
+		b.Answers = nil
+	}
 }

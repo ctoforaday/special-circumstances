@@ -154,7 +154,10 @@ func TestACitedSentenceIsNotCutToItsAnchor(t *testing.T) {
 func TestACitationRetireAnsweringAGapIsInItsChangeLog(t *testing.T) {
 	runDir := citedRun(t, "https://sky/1")
 	label := citeSentence(t, runDir, "The sky is blue.", "https://sky/1")
-	gap := mintGap(t, runDir, "dead-source", "spec_underspecification")
+	gap, err := mintQuote(t, runDir, "dead-source", "The sky is blue.")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := run(t, "retire", "--run", runDir, "--seat-id", blueSeat, "--anchor", label,
 		"--answers", gap, "--reason", "the source cannot be read"); err != nil {
 		t.Fatalf("retire --anchor %s --answers %s: %v", label, gap, err)

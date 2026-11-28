@@ -79,9 +79,12 @@ func TestAnEvidenceAnchorLivesOneLifecycle(t *testing.T) {
 			}
 
 			// A GAP ABOUT IT IS ADMITTED WHILE IT STANDS.
-			if _, err := mintWith(t, runDir, "--key", "about-live", "--about-kind", "anchor", "--about", id); err != nil {
+			liveOut, err := mintWith(t, runDir, "--key", "about-live", "--about-kind", "anchor", "--about", id)
+			if err != nil {
 				t.Fatalf("a gap about a live %s was refused: %v", kind, err)
 			}
+
+			aboutLive := gapID(liveOut)
 
 			// EVERY DOCUMENT AND THE EVIDENCE TABLE CARRY IT WHILE IT STANDS: evidence.md's entry names
 			// the sentence it backs.
@@ -94,13 +97,13 @@ func TestAnEvidenceAnchorLivesOneLifecycle(t *testing.T) {
 			}
 
 			// RETIRED ALONE, ITS SENTENCE KEPT.
-			out, err := run(t, "retire", "--run", runDir, "--seat-id", blueSeat, "--anchor", id, "--answers", gap, "--reason", "it does not hold")
+			out, err := run(t, "retire", "--run", runDir, "--seat-id", blueSeat, "--anchor", id, "--answers", aboutLive, "--reason", "it does not hold")
 			if err != nil {
 				t.Fatalf("retire --anchor %s alone: %v", id, err)
 			}
 			ev := lastBody(t, runDir, &recordpb.Retire{})
-			if !slices.Equal(ev.GetAnchors(), []string{id}) || ev.GetClaim() != sentence || ev.GetAnswers() != gap {
-				t.Errorf("the retire recorded claim %q anchors %v answers %q, want %q, [%s], %s", ev.GetClaim(), ev.GetAnchors(), ev.GetAnswers(), sentence, id, gap)
+			if !slices.Equal(ev.GetAnchors(), []string{id}) || ev.GetClaim() != sentence || ev.GetAnswers() != aboutLive {
+				t.Errorf("the retire recorded claim %q anchors %v answers %q, want %q, [%s], %s", ev.GetClaim(), ev.GetAnchors(), ev.GetAnswers(), sentence, id, aboutLive)
 			}
 			if !strings.Contains(out, "retired "+kind+" "+id) {
 				t.Errorf("the retire's result does not name the %s by its kind:\n%s", kind, out)

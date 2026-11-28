@@ -45,14 +45,17 @@ func TestQueriesAgreeWithTheFoldsTheyReplaced(t *testing.T) {
 		m.FixNew = proto.String("the sky is blue at noon")
 	})
 	mint("G2", recordpb.CheckKind_CHECK_KIND_DOCUMENT, nil)
-	mint("G3", recordpb.CheckKind_CHECK_KIND_COMPUTATION, nil)
+	// G3 is about the finding's sentence: the computation answering it is placed in the report.
+	mint("G3", recordpb.CheckKind_CHECK_KIND_COMPUTATION, func(m *recordpb.Mint) {
+		m.AboutKind, m.AboutRef, m.Location = nil, nil, proto.String("The finding stands.")
+	})
 
 	// The regrade overlay: impact moves MEDIUM -> HIGH on G1; every other axis keeps the mint's.
 	if _, err := Append(lens, &recordpb.Regrade{GapId: proto.String("G1"),
 		Impact: recordtest.P(recordpb.Grade_GRADE_HIGH), Basis: proto.String("new evidence")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Append(blue, &recordpb.Computation{Argv: []string{"python3", "script.py"}, Basis: recordpb.Basis_BASIS_REPRODUCIBLE.Enum(), ComputationId: proto.String("K-0000e003"), Answers: proto.String("G3"), BundleSha: proto.String("sha-7"),
+	if _, err := Append(blue, &recordpb.Computation{Argv: []string{"python3", "script.py"}, Basis: recordpb.Basis_BASIS_REPRODUCIBLE.Enum(), ComputationId: proto.String("K-0000e003"), Answers: proto.String("G3"), BundleSha: proto.String("sha-7"), Location: proto.String("The finding stands."),
 		Text: proto.String("7 is prime"), Exit: proto.Int32(0)}); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +70,9 @@ func TestQueriesAgreeWithTheFoldsTheyReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := Append(blue, &recordpb.BlueEdit{Answers: proto.String("G2"),
-		Old: proto.String("we claim the moon is cheese"), New: proto.String("retracted"), Text: proto.String("r")}); err != nil {
+		Old: proto.String("we claim the moon is cheese"), New: proto.String("retracted"), Text: proto.String("r"),
+		Reopened: []string{"G2"}, // the edit's stamp: it met G2's section
+	}); err != nil {
 		t.Fatal(err)
 	}
 

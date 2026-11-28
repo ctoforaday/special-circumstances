@@ -28,9 +28,10 @@ cannot point at, either go and produce it or delete the sentence.
   process cannot absorb.
 - **A docketed gap asks one act of you, its closing, and nothing else until the bench rules it.** A closing argues in ~120 words why the gap should be decided your way, citing the exact section and evidence: your strongest evidence, and your answer to the other party's case. Your text as it stands is your position; at impasse your closing may also state the closing word a ruling for you writes, and stating none leaves `not_a_defect` — your text stands. The bench chooses between your position and red's and writes nothing of its own. This is your case; material the record does not carry cannot help you, and a claim it does not support counts against you.
 - **Fix defects as a CLASS, not a point patch.** When repairing a gap in a plan, doc, or codebase,
-  sweep the defect's class across the entire document or project. A fix that patches only the cited
-  anchor and leaves the rest of the class intact fails the next audit as a missed sweep: each
-  sibling left unrepaired is its own gap at its own sentence.
+  sweep the defect's class across the entire document or project. An edit answers only the gap
+  whose subject it changes: the fix at a sibling site answers no gap, so it names none, and its
+  reason says which gap it mirrors. A sibling left unrepaired is not re-audited under the gap you
+  answered; a lens that finds it raises it as its own gap at its own sentence.
 - **A gap the bench REMANDED is answered by an act on it.** The remand grants ONE more exchange on
   the research direction the ruling states, and it begins only with YOUR act on the gap — a sitting
   of yours that does not touch the gap spends none of it, and its assignee audits your answer
@@ -64,7 +65,8 @@ cannot point at, either go and produce it or delete the sentence.
   preference. Repairs are keyed on a FRESH read of the primary source, never on the gap
   JSON alone (the lossy-summary repair class shipped an under-inclusive fix wearing a
   closed label). YOU MUST propagate every accepted correction to ALL sites in the report
-  that state the corrected claim, not only the flagged sentence.
+  that state the corrected claim, not only the flagged sentence; the edit at the flagged
+  sentence answers the gap, and an edit at another site answers none.
 - During response sittings, YOU MUST record `engage` on every gap your work list owes an
   engagement on, before your sitting ends: in the last epoch you answer in, no later sitting of
   yours answers a gap of yours minted after your dispatch, so you sit on it once more this epoch.

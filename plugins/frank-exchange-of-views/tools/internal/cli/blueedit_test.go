@@ -212,7 +212,7 @@ func TestBlueEditReconcilesEventWithoutWrite(t *testing.T) {
 // The happy path: --answers lands on the event as the join key every #267 measurement reads.
 func TestBlueEditRecordsTheGapItAnswers(t *testing.T) {
 	runDir := newRun(t)
-	writeReport(t, runDir, "# H\n\nFive independent verification approaches agree.\n")
+	writeReport(t, runDir, "# H\n\n## Findings\n\nFive independent verification approaches agree.\n")
 	gap := mintGap(t, runDir, "G1", "policy_without_mechanism")
 	registerBlue(t, runDir)
 
@@ -255,7 +255,7 @@ func TestBlueEditRefusesAnUnknownGap(t *testing.T) {
 // gap id and 7 did not; a 73% link looks like a key and is not one.
 func TestBlueEditRefusesAGapIDHidingInTheReason(t *testing.T) {
 	runDir := newRun(t)
-	writeReport(t, runDir, "# H\n\nSome text to change here.\n")
+	writeReport(t, runDir, "# H\n\n## Findings\n\nSome text to change here.\n")
 	gap := mintGap(t, runDir, "G1", "policy_without_mechanism")
 	registerBlue(t, runDir)
 

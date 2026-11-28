@@ -56,6 +56,19 @@ func cutAnswering(t *testing.T, runDir, g, answers string) {
 	}
 }
 
+// siblingOnGrass mints a second gap on raiserBoard's G sentence, of another class, and returns it.
+func siblingOnGrass(t *testing.T, runDir string) string {
+	t.Helper()
+	out, err := run(t, "mint", "--run", runDir, "--seat-id", lensSeat, "--key", "G-sibling", "--quote", "The grass is green.",
+		"--class", otherClass, "--problem", "the claim skips a step", "--fix", "state the step",
+		"--check", "the sentence states its step", "--check-kind", "document", "--severity", "high", "--likelihood", "high", "--impact", "high",
+		"--complexity", "low")
+	if err != nil {
+		t.Fatalf("mint the sibling: %v\n%s", err, out)
+	}
+	return gapID(out)
+}
+
 // lensItems is the What of every item on lensSeat's work list.
 func lensItems(t *testing.T, runDir string) []string {
 	t.Helper()
@@ -96,19 +109,21 @@ func lensEngagedOn(t *testing.T, runDir, g string) bool {
 func TestACutReadiesItsRaiser(t *testing.T) {
 	const gone = "is open and its anchor is no longer in the report — judge whether the report as it stands meets your acceptance check"
 	for _, by := range []string{"another gap", "no gap"} {
-		answering := func(h string) string {
+		// ANOTHER GAP the cut answers is a second gap on G's sentence: a cut answers only a gap whose
+		// subject it takes (§III.B1), and it takes both markers.
+		answering := func(runDir string) string {
 			if by == "another gap" {
-				return h
+				return siblingOnGrass(t, runDir)
 			}
 			return ""
 		}
 		t.Run("the turn/"+by, func(t *testing.T) {
-			runDir, g, h := raiserBoard(t)
+			runDir, g, _ := raiserBoard(t)
 			closes := countType(t, runDir, recordpb.EventType_EVENT_TYPE_CLOSE)
 			if lensEngagedOn(t, runDir, g) {
 				t.Fatalf("the lens is engaged on %s before any act on it", g)
 			}
-			cutAnswering(t, runDir, g, answering(h))
+			cutAnswering(t, runDir, g, answering(runDir))
 			if n := countType(t, runDir, recordpb.EventType_EVENT_TYPE_CLOSE); n != closes {
 				t.Errorf("the cut wrote %d close(s): the record writes none, the lens closes", n-closes)
 			}
@@ -120,27 +135,27 @@ func TestACutReadiesItsRaiser(t *testing.T) {
 			}
 		})
 		t.Run("the turn of a retired minter/"+by, func(t *testing.T) {
-			runDir, g, h := raiserBoard(t)
+			runDir, g, _ := raiserBoard(t)
 			for range 3 {
 				lensRereads(t, runDir)
 			}
 			registerChairOnce(t, runDir)
-			cutAnswering(t, runDir, g, answering(h))
+			cutAnswering(t, runDir, g, answering(runDir))
 			if !lensEngagedOn(t, runDir, g) {
 				t.Errorf("the cut of %s's marker did not ready its retired minter on it", g)
 			}
 		})
 		t.Run("the gone item/"+by, func(t *testing.T) {
-			runDir, g, h := raiserBoard(t)
-			cutAnswering(t, runDir, g, answering(h))
+			runDir, g, _ := raiserBoard(t)
+			cutAnswering(t, runDir, g, answering(runDir))
 			if items := lensItems(t, runDir); !anyHas(items, "gap "+g+" "+gone) {
 				t.Errorf("no gone item on %s; the lens's list:\n  %s", g, strings.Join(items, "\n  "))
 			}
 		})
 		t.Run("the stale close, then moot/"+by, func(t *testing.T) {
-			runDir, g, h := raiserBoard(t)
+			runDir, g, _ := raiserBoard(t)
 			lensRereads(t, runDir) // its whole re-read, so the sitting after the cut is handed the change
-			cutAnswering(t, runDir, g, answering(h))
+			cutAnswering(t, runDir, g, answering(runDir))
 			err := lensClose(t, runDir, lensSeat, g, "moot")
 			if err == nil || !strings.Contains(err.Error(), "the text around "+g+" changed after your delivery was cut") {
 				t.Fatalf("a close on a delivery that predates the cut was not refused by the delivered-text rule: %v", err)
@@ -164,7 +179,7 @@ func TestACutReadiesItsRaiser(t *testing.T) {
 			}
 			if !slices.ContainsFunc(cutD.Pieces, func(p record.DeliveryPiece) bool {
 				return strings.Contains(p.Label, "THE PASSAGE OF GAP "+g+", AS IT STOOD BEFORE THE LATEST EDIT THAT CHANGED OR CUT ITS SENTENCE") &&
-					strings.Contains(p.Text, "The grass is green"+anchor.Token(g))
+					strings.Contains(p.Text, "The grass is green<!--") && strings.Contains(p.Text, anchor.Token(g))
 			}) {
 				t.Errorf("%s's passage is not the cut's old paragraph: %+v", g, cutD.Pieces)
 			}
