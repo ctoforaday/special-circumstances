@@ -53,6 +53,9 @@ type Positions struct {
 	Ruled bool
 
 	at int64 // the docketing's row
+	// roadAt is the row of Road's closing, 0 with none: a statement filed in a proposal's window stands
+	// from there, before the docketing's row.
+	roadAt int64
 	// bench is the bench's acts on G written since the docketing's row: the statement a ruling applies,
 	// written in its transaction before it.
 	bench []benchAct
@@ -224,7 +227,7 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 			switch e.GetSeatId() {
 			case assignee:
 				if p.Road == nil && seatclass.RoleOfSeat(assignee) == "lens" {
-					p.Road = b
+					p.Road, p.roadAt = b, ids[i]
 				}
 			case author:
 				if b.ClosureClass != nil && p.BlueWord == nil && d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE {

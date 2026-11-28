@@ -634,21 +634,25 @@ func (l *Landing) RaiserRulingSince(id string) (string, error) {
 	return raiserRulingSinceAt(l.w.q, id)
 }
 
-// raiserRulingSinceAt is the latest docketing other than id ruled for its raiser after id's row on q's
-// record — the earlier ruling in the docket order whose applied statement can have broken a statement
-// stated on id — "" for none.
+// raiserRulingSinceAt is the latest docketing other than id ruled for its raiser since the statement
+// stated on id stood on q's record — the earlier ruling in the docket order whose applied statement can
+// have broken it — "" for none. The statement stands from its closing's row, which on a proposal's
+// docketing can precede the docketing's own (a closing filed in the proposal's window), and from the
+// docketing's row where no closing states one.
 func raiserRulingSinceAt(q recordsql.Querier, id string) (string, error) {
+	p, found, err := positionsAt(q, id)
+	if err != nil || !found {
+		return "", err
+	}
+	at := p.at
+	if p.roadAt != 0 {
+		at = p.roadAt
+	}
 	evs, win, err := eventsAt(q)
 	if err != nil {
 		return "", err
 	}
 	ds := docketingsAt(evs, win.IDs(evs))
-	var at int64
-	for _, d := range ds {
-		if d.ID == id {
-			at = d.at
-		}
-	}
 	broke, latest := "", int64(0)
 	for _, d := range ds {
 		if d.ID != id && d.ruled > at && d.ruled > latest && d.Docket().GetSidedWith() == recordpb.SidedWith_SIDED_WITH_RAISER {
