@@ -689,6 +689,10 @@ type runner struct {
 	// and before its mint of kind is issued: a deterministic test lands there the sibling lens's write
 	// that a sweep's concurrent lenses land at will. nil in the sweep.
 	betweenBareMintReadAndAct func(kind string)
+	// betweenRefusalAndItsItems is called after refusedOverLeftDebt read the record's refusal of
+	// seatID's envelope and before it reads the items that refusal is over: a deterministic test lands
+	// there the other seat's act that a sweep's concurrent seats land at will. nil in the sweep.
+	betweenRefusalAndItsItems func(seatID string)
 	// actErr is the run's first act the tool answered otherwise than the drive expects
 	// (acts_test.go): an admitted act refused, or a refused act admitted or refused for another
 	// reason. driveDebate fails the run on it ahead of every oracle downstream of the act.
@@ -2627,6 +2631,9 @@ func (r *runner) execCall(agent string, owed bool, args ...string) (string, erro
 		err = fmt.Errorf("%s: %w\n  %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 		return string(out), err
 	}
+	// A GAP IS IN THE DRIVE'S MODEL FROM THE MINT THE RECORD ADMITTED, with its minter (mintAdmitted):
+	// every mint passes here.
+	r.mintAdmitted(args, string(out))
 	// THE WRITER HANDS THE SEAT ITS NEXT ITEM AFTER A CALL THAT SUCCEEDED, as the PostToolUse hook does;
 	// a refused call reaches PostToolUseFailure, which hands nothing.
 	if seat != "" {
@@ -3087,9 +3094,9 @@ const (
 )
 
 // minterOf is the seat that may close or regrade gapID: the lens whose mint created it. Every gap
-// this driver puts on the board goes through r.mint, which records the minter, so a miss here is
-// a gap the driver did not mint — it falls back to the first lens and the record's originator
-// refusal says so in the tally rather than the driver guessing silently.
+// this driver puts on the board is noted with its minter at the mint the record admitted
+// (mintAdmitted), so a miss here is a gap the driver did not mint — it falls back to the first lens
+// and the record's originator refusal says so in the tally rather than the driver guessing silently.
 func (r *runner) minterOf(gapID string) string {
 	r.mu.Lock()
 	m, ok := r.minter[gapID]
@@ -3189,6 +3196,20 @@ func (r *runner) landedMints(seatID string) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.lensMints[seatID]
+}
+
+// noteMinter records seatID as gapID's originator, and counts nothing.
+func (r *runner) noteMinter(seatID, gapID string) {
+	if seatID == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.minter == nil {
+		r.minter = map[string]string{}
+		r.lensMints = map[string]int{}
+	}
+	r.minter[gapID] = seatID
 }
 
 // noteMint records that seatID's mint of gapID landed — the originator, and the count its stock
@@ -11174,13 +11195,18 @@ func (r *runner) owesNaming(seatID, standing string) (bool, error) {
 // the inquiry owner's — so a lens clears what it now owes and offers the envelope
 // again, at most four times, as a parallel blue can place more than once. The check that decides is
 // the last one, with nothing of the seat's own between it and the envelope.
+//
+// A REFUSAL OVER NOTHING BUT READING DEBTS THE SITTING LEAVES IS ANSWERED BY NO PASS, and ends the
+// sitting at the check that reads it (refusedOverLeftDebt): each check returns the record's last
+// answer, with what it is over read between two answers that agree, so another seat's act landing
+// under the check is answered by the next pass, or admits the envelope where it ended the debt.
 func (r *runner) envelopeEnds(seatID string) bool {
-	refusal, err := record.EnvelopeRefusal(r.run(), seatID, true)
-	for i := 0; i < 4 && err == nil && refusal != "" && (strings.HasPrefix(seatID, "red-lens-") || seatID == "blue-respond"); i++ {
+	refusal, left, err := r.refusedOverLeftDebt(seatID)
+	for i := 0; i < 4 && err == nil && refusal != "" && !left && (strings.HasPrefix(seatID, "red-lens-") || seatID == "blue-respond"); i++ {
 		// BLUE'S REMEDY OF A CHECK A LENS SITTING ALONGSIDE FAILED after blue's pass is owed the same way.
 		r.dischargeOwed(seatID)
 		if seatID == "blue-respond" {
-			refusal, err = record.EnvelopeRefusal(r.run(), seatID, true)
+			refusal, left, err = r.refusedOverLeftDebt(seatID)
 			continue
 		}
 		r.answerFailed(seatID)
@@ -11189,12 +11215,12 @@ func (r *runner) envelopeEnds(seatID string) bool {
 		// its check.
 		r.checkInquiries(seatID)
 		r.checkQuestionParts(seatID)
-		refusal, err = record.EnvelopeRefusal(r.run(), seatID, true)
+		refusal, left, err = r.refusedOverLeftDebt(seatID)
 	}
 	switch {
 	case err != nil:
 		r.noteActErr(seatID + "'s envelope could not be checked against the record: " + err.Error())
-	case refusal != "" && r.leftDebtOnly(seatID):
+	case left:
 		// A READING DEBT THE LENS LEAVES STANDING REFUSES ITS ENVELOPE, and the sitting ends without one,
 		// as a live seat's does when the hook denies its call: the debt holds the PASS with the lens named
 		// until its next sitting mints the gap or reads again, or blue's remedy ends it.

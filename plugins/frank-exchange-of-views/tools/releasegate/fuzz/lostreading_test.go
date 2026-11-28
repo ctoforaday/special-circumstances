@@ -1,6 +1,7 @@
 package fuzz
 
 import (
+	"math/rand"
 	"strings"
 	"testing"
 
@@ -134,4 +135,63 @@ func TestAOneGapRefusalOverAGapClosedUnderTheDriveIsNoted(t *testing.T) {
 	if r.actErr != "" || r.reading.debtsDischarged["other_seat_gap"] != 1 {
 		t.Fatalf("over the closed gap: discharged %d (%s)", r.reading.debtsDischarged["other_seat_gap"], r.actErr)
 	}
+}
+
+// BLUE CITES A DEBT'S SENTENCE WHERE THE REPORT HOLDS IT, AND LEAVES ONE IT DOES NOT TO THE LENS. A found
+// source read `absent` for an uncited sentence is a debt blue ends by citing the sentence
+// (remedyReadingDebts). The debt keeps the words the reading read: once a sub-bound edit rewords the
+// sentence the debt names no edit (lost stays 0), its words are no longer on the page, and a cite
+// quoting them is refused for a quote the report does not hold. The record says which debt that is
+// (Blocker.Unlocated), and that debt is the lens's, cleared by its reading of the sentence the edit
+// left (rereadLost).
+func TestBlueCitesADebtsSentenceOnlyWhereTheReportHoldsIt(t *testing.T) {
+	const blue, lens = "blue-respond", "red-lens-voice"
+	line := "The cost is rising over time across the whole sampled corpus."
+	stage := func(t *testing.T) *runner {
+		r := stagedRunner(t)
+		if err := r.stagePart(lanePartText("blue-lane-1") + "\n" + lanePartText("blue-lane-2") + "\n" + lanePartText("blue-lane-3")); err != nil {
+			t.Fatalf("record the lanes' parts: %v", err)
+		}
+		r.sit("lens", lens)
+		if r.readFound(lens, foundSourceURL(lens), line, "absent") == 0 {
+			t.Fatalf("the reading: %s", r.actErr)
+		}
+		if b, stands := r.debtOf(lens, line); !stands || obligedClassOf(b) != classUnsourced || b.Unlocated() {
+			t.Fatalf("after the reading the debt stands %v, obliging %q, unlocated %v: want a located debt an unsourced_claim gap or blue's cite ends", stands, obligedClassOf(b), b.Unlocated())
+		}
+		r.sit("blue", blue)
+		// Every coin lands heads: blue takes the remedy of each debt it may.
+		r.rng = &lockedRand{r: rand.New(steadySource(0))}
+		return r
+	}
+	t.Run("a sentence the report holds is cited", func(t *testing.T) {
+		r := stage(t)
+		r.remedyReadingDebts(blue)
+		if r.actErr != "" || len(r.readingDebts()) != 0 || r.reading.debtsDischarged["cite"] != 1 {
+			t.Fatalf("after blue's remedy: %d debt(s), %d ended by a cite (%s)", len(r.readingDebts()), r.reading.debtsDischarged["cite"], r.actErr)
+		}
+	})
+	t.Run("a sentence a sub-bound edit reworded is left to the lens", func(t *testing.T) {
+		r := stage(t)
+		if _, ok := r.do("edit", blue).set("--quote", "rising over time").set("--new", "climbing sharply").
+			set("--reason", "fuzz edit: sharper phrasing, answering no gap").admit(); !ok {
+			t.Fatalf("blue's edit: %s", r.actErr)
+		}
+		if b, stands := r.debtOf(lens, line); !stands || b.Lost() != 0 || !b.Unlocated() {
+			t.Fatalf("after the sub-bound edit the debt stands %v, lost %d, unlocated %v: want standing, no edit named, its sentence off the page", stands, b.Lost(), b.Unlocated())
+		}
+		r.remedyReadingDebts(blue)
+		if r.actErr != "" {
+			t.Errorf("blue's remedy of a debt whose sentence the report no longer holds: %s", r.actErr)
+		}
+		if _, stands := r.debtOf(lens, line); !stands || r.reading.debtsDischarged["cite"] != 0 {
+			t.Errorf("the debt stands %v with %d ended by a cite, want it standing for the lens's re-read", stands, r.reading.debtsDischarged["cite"])
+		}
+		// THE LENS CLEARS IT, by its reading of the sentence the edit left.
+		r.sit("lens", lens)
+		r.answerReadingDebt(lens)
+		if r.actErr != "" || len(r.readingDebts()) != 0 {
+			t.Errorf("after the lens's answer: %d debt(s) (%s)", len(r.readingDebts()), r.actErr)
+		}
+	})
 }

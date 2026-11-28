@@ -150,6 +150,22 @@ func (r *runner) benchGrades(gapID string) map[string]string {
 	return out
 }
 
+// mintAdmitted is the drive's model taking a gap at the mint the record admitted, where every call of
+// the binary passes (execCall): its minter, before any reader can meet the bench's grades on it. The
+// lenses of an epoch sit at once, and a sibling's arm reads the model between the mint and whatever its
+// mint site notes after it; lensMovesBenchAxis takes a gap whose minter is the sitting lens, and
+// minterOf answers the first lens for a gap the model holds no minter of. The count a lens's stock is
+// read against stays the mint site's (noteMint), which knows whether the gap is a find.
+func (r *runner) mintAdmitted(args []string, out string) {
+	// THE COMMAND PATH CARRIES ITS ROLE (commandPathOf), and a gap is a lens's to mint.
+	if commandPathOf(args) != "lens mint" {
+		return
+	}
+	if gap := gapIDOf(out); gap != "" {
+		r.noteMinter(seatOfArgs(args), gap)
+	}
+}
+
 // lensMovesBenchAxis is the assignee reaching to move an axis the bench set on an open gap of its
 // own, which the record refuses as a conflict naming the bench's grade and its place.
 func (r *runner) lensMovesBenchAxis(seatID string) {

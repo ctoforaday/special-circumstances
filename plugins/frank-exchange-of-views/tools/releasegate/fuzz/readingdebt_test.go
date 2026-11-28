@@ -11,6 +11,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchortext"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
 // A GAP IS THE ONE PASS-HOLDER (plans/gap-is-the-one-holder.md, §III.10). A reading records; the
@@ -611,34 +612,63 @@ func (r *runner) debtTriedWords(seatID string) string {
 }
 
 // leftDebtOnly reports whether seatID's envelope stands refused over reading debts its sitting
-// leaves and nothing else: every item the sitting owes is a reading debt, and the sitting leaves
-// them (debtLeftBy). The mark is spent.
+// leaves and nothing else (refusedOverLeftDebt). The mark is spent.
+func (r *runner) leftDebtOnly(seatID string) bool {
+	_, left, err := r.refusedOverLeftDebt(seatID)
+	if err != nil {
+		r.noteActErr(seatID + "'s envelope could not be checked against the record: " + err.Error())
+	}
+	return left
+}
+
+// refusedOverLeftDebt is the record's answer to seatID's envelope, asked now — its refusal, empty
+// where it admits the envelope — and whether that refusal is over reading debts the sitting leaves
+// and nothing else: every item the sitting owes is a reading debt, and the sitting leaves them
+// (debtLeftBy). Where it is, the mark is spent.
+//
+// THE ITEMS ARE READ BETWEEN TWO ANSWERS THAT AGREE. The refusal names what the seat owed at its
+// read, and the items are a later read of the same list; a seat sitting alongside can move the list
+// between the two — any seat's unsourced_claim on the sentence ends every lens's `absent` debt on
+// it, and blue's cite while the citation owner sits lands an item beside the debt. So the envelope is
+// asked again after the items are read: the same refusal on both sides is the refusal those items
+// are of, and one that differs is the answer the items are read against next. The answer returned
+// is the last one asked, so the items read never decide for an answer they were not read under. A
+// list that moves under eight reads running is an error naming the last two answers, never a wait.
 //
 // A DEBT ON A SUBJECT A FORCED CHAIN RESERVES (reservedDebtSubject) is left whatever the sitting's mark:
 // answerReadingDebt clears none of them, and the chain's end is the debt standing.
-func (r *runner) leftDebtOnly(seatID string) bool {
-	w, err := record.WorkOfSeat(r.run(), "lens", seatID)
-	if err != nil {
-		return false
-	}
-	owed, _ := w.Sitting.Owed()
-	if len(owed) == 0 {
-		return false
-	}
-	reserved := true
-	for _, it := range owed {
-		if it.Kind != record.ItemKind(record.BlockerReadingDebt) {
-			return false
+func (r *runner) refusedOverLeftDebt(seatID string) (refusal string, left bool, err error) {
+	refusal, err = record.EnvelopeRefusal(r.run(), seatID, true)
+	for moved := 0; err == nil && refusal != "" && strings.HasPrefix(seatID, "red-lens-"); {
+		if r.betweenRefusalAndItsItems != nil {
+			r.betweenRefusalAndItsItems(seatID)
 		}
-		reserved = reserved && it.Subject != nil && r.reservedDebtSubject(it.Subject.ID)
+		var w record.WorkJSON
+		if w, err = record.WorkOfSeat(r.run(), seatclass.RoleOfSeat(seatID), seatID); err != nil {
+			break
+		}
+		var again string
+		if again, err = record.EnvelopeRefusal(r.run(), seatID, true); err != nil || again != refusal {
+			if moved++; err == nil && moved == 8 {
+				err = fmt.Errorf("its refusal differed on each side of %d reads of its items, the last two %q and %q", moved, refusal, again)
+			}
+			refusal = again
+			continue
+		}
+		owed, _ := w.Sitting.Owed()
+		if len(owed) == 0 || slices.ContainsFunc(owed, func(it record.Item) bool { return it.Kind != record.ItemKind(record.BlockerReadingDebt) }) {
+			break
+		}
+		reserved := !slices.ContainsFunc(owed, func(it record.Item) bool { return it.Subject == nil || !r.reservedDebtSubject(it.Subject.ID) })
+		if !reserved && !r.debtLeftBy(seatID) {
+			break
+		}
+		r.mu.Lock()
+		delete(r.debtLeft, seatID)
+		r.mu.Unlock()
+		return refusal, true, nil
 	}
-	if !reserved && !r.debtLeftBy(seatID) {
-		return false
-	}
-	r.mu.Lock()
-	delete(r.debtLeft, seatID)
-	r.mu.Unlock()
-	return true
+	return refusal, false, err
 }
 
 // readThisSitting reports whether seatID has verified or reproduced anchor in its sitting in
@@ -973,8 +1003,8 @@ func (r *runner) rereadLost(seatID string, b record.Blocker) {
 
 // remedyReadingDebts is blue's remedies of the reading debts standing on the board, each on a coin:
 // a citation a lens's reading finds against is retired (its computations first), which ends the
-// debt; an uncited sentence a found source was read `absent` for is cited, which ends it. A subject
-// a forced drive reserves is left to that drive.
+// debt; an uncited sentence a found source was read `absent` for is cited where the report still holds
+// it, which ends it. A subject a forced drive reserves is left to that drive.
 func (r *runner) remedyReadingDebts(seatID string) {
 	for _, b := range r.readingDebts() {
 		if r.reservedDebtSubject(b.Subject) || !r.coin(50) {
@@ -989,7 +1019,11 @@ func (r *runner) remedyReadingDebts(seatID string) {
 				set("--reason", "fuzz: a lens's reading finds the source against the sentence, so the sentence stands without it").admit(); ok {
 				r.debtDischargedBy(b.Owner, b.Subject, "retire", "blue's retire of the citation")
 			}
-		case obligedClassOf(b) == classUnsourced && b.Lost() == 0:
+		// THE CITE QUOTES THE DEBT'S OWN WORDS, so it is blue's remedy where the report holds them
+		// (Unlocated, the record's word from the read that listed the debt). A debt whose sentence an
+		// edit reworded — a sub-bound one names no edit, so Lost alone does not say — is the lens's, by
+		// its reading of the sentence the edit left (rereadLost).
+		case obligedClassOf(b) == classUnsourced && !b.Unlocated():
 			path := fmt.Sprintf("/debt-cite-%d", foundSources.Add(1))
 			if r.lifecycleCite(seatID, debtSubjectWords(b.Subject), path, "") != "" {
 				r.debtDischargedBy(b.Owner, b.Subject, "cite", "blue's cite of the sentence")
