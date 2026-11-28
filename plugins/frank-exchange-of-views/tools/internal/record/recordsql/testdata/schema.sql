@@ -66,7 +66,13 @@ CREATE TABLE "events" (
   -- the row went in without the write path deciding — a forged event, which the readers used to
   -- have to agree about in six places and disagreed about in three. It is refused instead: the
   -- forger holds the file, but it does not hold the trigger.
-  CHECK ("type" <> 'register' OR "sitting_id" IS NOT NULL)
+  CHECK ("type" <> 'register' OR "sitting_id" IS NOT NULL),
+  -- AN OPENING IS A REGISTER OR A SITTING_OPEN: a row whose sitting_id is its own id is one of the
+  -- two. The write path (recordsql.sittingOf) gives an event its own id only where
+  -- recordpb.SeatOpeningSitting says it opens a sitting; every other event joins its seat's latest
+  -- sitting or none. The stored sitting state (recordsql.SittingStateDDL) rests on it: its triggers
+  -- sit on those two body tables, and an opening of a third type would fire none.
+  CHECK ("sitting_id" IS NULL OR "sitting_id" <> "id" OR "type" IN ('register', 'sitting_open'))
 ) STRICT;
 
 CREATE UNIQUE INDEX "events_key" ON "events" ("key") WHERE "key" IS NOT NULL;
@@ -1079,6 +1085,10 @@ CREATE INDEX "mint_supersedes_value" ON "mint_supersedes" ("value", "event_id");
 -- sentence, whose stamped old paragraphs still hold it, and the first after a head is the change that
 -- touched it since; an edit that took its sentence lists it in removed_anchors instead.
 CREATE INDEX "blue_edit_reopened_value" ON "blue_edit_reopened" ("value", "event_id");
+-- An agent's closes and admissions in order: one after an opening and before a later one, which
+-- sitting_closed and sitting_admitted ask per sitting for closed, sat_through and admitted.
+CREATE INDEX "sitting_close_agent" ON "sitting_close" ("agent_id", "event_id");
+CREATE INDEX "envelope_admitted_agent" ON "envelope_admitted" ("agent_id", "event_id");
 
 CREATE TABLE "demand_lineage" (
   "gap_id"   TEXT NOT NULL REFERENCES "mint" ("gap_id"),
@@ -1248,6 +1258,93 @@ END;
 CREATE TRIGGER "gap_dirty_reproduce" AFTER INSERT ON "reproduce" BEGIN
   INSERT OR IGNORE INTO "gap_dirty" ("gap_id")
   SELECT "x" FROM (SELECT NULL AS "x" WHERE 0 UNION SELECT "gap_id" FROM "demand_reach" WHERE "anchor" = NEW."computation_id") WHERE "x" IS NOT NULL;
+END;
+
+-- ONE ROW PER OPENING, one with no agent included: the sitting and its ends as the record now holds
+-- them. sitting_id is the opening event's id; seat_id, sitting, epoch and agent_id are the opening's
+-- (sitting_opened), agent_id NULL where it names no agent. next_opening is the seat's next opening,
+-- NULL for its latest sitting, and over says there is one (sitting_next). closed is a sitting_close of
+-- the agent after the opening with no opening of that agent between them, and sat_through is a close
+-- of the agent after the opening and before the seat's next opening, 1 for a sitting whose opening
+-- names no agent (sitting_closed). admitted is closed's rule for an envelope_admitted
+-- (sitting_admitted).
+CREATE TABLE "sitting_state" (
+  "sitting_id"   INTEGER PRIMARY KEY,
+  "seat_id"      TEXT    NOT NULL,
+  "sitting"      INTEGER NOT NULL,
+  "epoch"        INTEGER NOT NULL,
+  "agent_id"     TEXT,
+  "next_opening" INTEGER,
+  "over"         INTEGER NOT NULL,
+  "closed"       INTEGER NOT NULL,
+  "admitted"     INTEGER NOT NULL,
+  "sat_through"  INTEGER NOT NULL
+) STRICT;
+-- The sittings an agent opened, in order: the rows its close or its admission can change, and its
+-- next opening after one of them.
+CREATE INDEX "sitting_state_agent" ON "sitting_state" ("agent_id");
+-- A seat's sittings in order: its latest, and its next opening after one of them.
+CREATE INDEX "sitting_state_seat" ON "sitting_state" ("seat_id");
+-- The sittings not sat through.
+CREATE INDEX "sitting_state_not_sat_through" ON "sitting_state" ("sitting_id") WHERE NOT "sat_through";
+-- The sittings closed and not admitted.
+CREATE INDEX "sitting_state_closed_unadmitted" ON "sitting_state" ("sitting_id") WHERE "closed" AND NOT "admitted";
+
+-- A COMPLETED DELIVERY OF REPORT TEXT TO A SEAT, one row per report_read, written once at its insert.
+-- seat_id and sitting_id are its event's (sitting_id NULL for a row in no sitting); head is the report
+-- head its text was cut at. whole is a lens's: whether the delivery was the whole report, by
+-- wholeDeliverySQL's rule asked of the row as it is written; NULL for a seat that is not a lens.
+CREATE TABLE "seat_delivery" (
+  "event_id"   INTEGER PRIMARY KEY,
+  "seat_id"    TEXT    NOT NULL,
+  "sitting_id" INTEGER,
+  "head"       INTEGER NOT NULL,
+  "whole"      INTEGER
+) STRICT;
+-- A seat's deliveries in record order: its pin, and the earlier deliveries a lens's whole is counted over.
+CREATE INDEX "seat_delivery_seat" ON "seat_delivery" ("seat_id", "event_id");
+
+CREATE TRIGGER "seat_delivery_is_append_only_update" BEFORE UPDATE ON "seat_delivery" BEGIN
+  SELECT RAISE(ABORT, 'a delivery is fixed at its report read: it cannot be edited after it is written');
+END;
+CREATE TRIGGER "seat_delivery_is_append_only_delete" BEFORE DELETE ON "seat_delivery" BEGIN
+  SELECT RAISE(ABORT, 'a delivery is fixed at its report read: it cannot be removed after it is written');
+END;
+
+-- A REPORT READ IS ITS SEAT'S DELIVERY: the row seat_delivery_refresh gives for it, stored. whole is
+-- stored as the rows stand at the insert, and no later append moves it: a sitting holds one report
+-- read (record.requireReportRead), an earlier sitting's sat_through is fixed once its seat opens a
+-- later one, and a row in no sitting counts as sat through.
+CREATE TRIGGER "seat_delivery_report_read" AFTER INSERT ON "report_read" BEGIN
+  INSERT INTO "seat_delivery" ("event_id", "seat_id", "sitting_id", "head", "whole")
+  SELECT v."event_id", v."seat_id", v."sitting_id", v."head", v."whole"
+  FROM "seat_delivery_refresh" v WHERE v."event_id" = NEW."event_id";
+END;
+CREATE TRIGGER "sitting_state_register" AFTER INSERT ON "register" BEGIN
+  INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "over", "closed", "admitted", "sat_through")
+  SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, 0, CASE WHEN o."agent_id" IS NULL THEN 1 ELSE 0 END
+  FROM "sitting_opened" o WHERE o."sitting_id" = NEW."event_id";
+  UPDATE "sitting_state" SET ("next_opening", "over") = (SELECT v."next_opening", v."over" FROM "sitting_next" v WHERE v."sitting_id" = "sitting_state"."sitting_id")
+    WHERE "sitting_id" = (SELECT max(p."sitting_id") FROM "sitting_state" p
+      WHERE p."seat_id" = (SELECT o."seat_id" FROM "sitting_state" o WHERE o."sitting_id" = NEW."event_id")
+        AND p."sitting_id" < NEW."event_id");
+END;
+CREATE TRIGGER "sitting_state_sitting_open" AFTER INSERT ON "sitting_open" BEGIN
+  INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "over", "closed", "admitted", "sat_through")
+  SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, 0, CASE WHEN o."agent_id" IS NULL THEN 1 ELSE 0 END
+  FROM "sitting_opened" o WHERE o."sitting_id" = NEW."event_id";
+  UPDATE "sitting_state" SET ("next_opening", "over") = (SELECT v."next_opening", v."over" FROM "sitting_next" v WHERE v."sitting_id" = "sitting_state"."sitting_id")
+    WHERE "sitting_id" = (SELECT max(p."sitting_id") FROM "sitting_state" p
+      WHERE p."seat_id" = (SELECT o."seat_id" FROM "sitting_state" o WHERE o."sitting_id" = NEW."event_id")
+        AND p."sitting_id" < NEW."event_id");
+END;
+CREATE TRIGGER "sitting_state_sitting_close" AFTER INSERT ON "sitting_close" BEGIN
+  UPDATE "sitting_state" SET ("closed", "sat_through") = (SELECT v."closed", v."sat_through" FROM "sitting_closed" v WHERE v."sitting_id" = "sitting_state"."sitting_id")
+    WHERE "agent_id" = NEW."agent_id";
+END;
+CREATE TRIGGER "sitting_state_envelope_admitted" AFTER INSERT ON "envelope_admitted" BEGIN
+  UPDATE "sitting_state" SET ("admitted") = (SELECT v."admitted" FROM "sitting_admitted" v WHERE v."sitting_id" = "sitting_state"."sitting_id")
+    WHERE "agent_id" = NEW."agent_id";
 END;
 
 -- A SITTING IS A ROW THAT NAMES ITSELF, and this view is the one place that says so.
@@ -2118,3 +2215,83 @@ JOIN (SELECT m."event_id" AS "minted_event",
 LEFT JOIN "met" em ON em."gap_id" = k."gap_id"
 LEFT JOIN "latest_remand" lr ON lr."gap_id" = k."gap_id"
 LEFT JOIN "answered" an ON an."gap_id" = k."gap_id";
+
+-- AN OPENING AND WHOSE IT IS, one row per sitting: a row of events whose sitting_id is its own id,
+-- owned by the seat its bracket names where it has one, else the seat on its envelope ("sittings"),
+-- with the rank and epoch stamped on it. Its agent is the one the opening names (a hook bracket's, or
+-- a register no bracket preceded), NULL where it names none. sitting_state's first five columns.
+CREATE VIEW "sitting_opened" AS
+SELECT e."id" AS "sitting_id", COALESCE(NULLIF(so."seat_id", ''), e."seat_id") AS "seat_id",
+       e."sitting" AS "sitting", e."epoch" AS "epoch",
+       COALESCE(NULLIF(so."agent_id", ''), NULLIF(r."agent_id", '')) AS "agent_id"
+FROM "events" e
+LEFT JOIN "sitting_open" so ON so."event_id" = e."id"
+LEFT JOIN "register" r ON r."event_id" = e."id"
+WHERE e."sitting_id" = e."id";
+
+-- WHAT AN OPENING CHANGES, per stored sitting: next_opening is the seat's next opening, NULL for its
+-- latest sitting; over says the seat opened a later sitting, so this one has ended, closed or not.
+CREATE VIEW "sitting_next" AS
+SELECT s."sitting_id" AS "sitting_id",
+  (SELECT min(n."sitting_id") FROM "sitting_state" n
+     WHERE n."seat_id" = s."seat_id" AND n."sitting_id" > s."sitting_id") AS "next_opening",
+  (SELECT min(n."sitting_id") FROM "sitting_state" n
+     WHERE n."seat_id" = s."seat_id" AND n."sitting_id" > s."sitting_id") IS NOT NULL AS "over"
+FROM "sitting_state" s;
+
+-- WHAT A CLOSE CHANGES, per stored sitting. closed is a sitting_close of the sitting's agent after its
+-- opening and before that agent's next opening: a close belongs to the latest sitting its agent
+-- opened before it. sat_through is a close of the agent after the opening and before the SEAT's next
+-- opening — the sitting the pin, the retirement count and a debt's lapse read as over — and a sitting
+-- whose opening names no agent is sat through (satThroughSQL).
+CREATE VIEW "sitting_closed" AS
+SELECT s."sitting_id" AS "sitting_id",
+  EXISTS (SELECT 1 FROM "sitting_close" c
+           WHERE c."agent_id" = s."agent_id" AND c."event_id" > s."sitting_id"
+             AND c."event_id" < COALESCE((SELECT min(n."sitting_id") FROM "sitting_state" n
+              WHERE n."agent_id" = s."agent_id" AND n."sitting_id" > s."sitting_id"), 9223372036854775807)) AS "closed",
+  CASE WHEN s."agent_id" IS NULL THEN 1 ELSE EXISTS (SELECT 1 FROM "sitting_close" c
+           WHERE c."agent_id" = s."agent_id" AND c."event_id" > s."sitting_id"
+             AND c."event_id" < COALESCE((SELECT min(n."sitting_id") FROM "sitting_state" n
+     WHERE n."seat_id" = s."seat_id" AND n."sitting_id" > s."sitting_id"), 9223372036854775807)) END AS "sat_through"
+FROM "sitting_state" s;
+
+-- WHAT AN ADMISSION CHANGES, per stored sitting: admitted is closed's rule for an envelope_admitted.
+-- A seat the harness nudged is closed at its first stop and admitted after it: one sitting that
+-- finished.
+CREATE VIEW "sitting_admitted" AS
+SELECT s."sitting_id" AS "sitting_id",
+  EXISTS (SELECT 1 FROM "envelope_admitted" a
+           WHERE a."agent_id" = s."agent_id" AND a."event_id" > s."sitting_id"
+             AND a."event_id" < COALESCE((SELECT min(n."sitting_id") FROM "sitting_state" n
+              WHERE n."agent_id" = s."agent_id" AND n."sitting_id" > s."sitting_id"), 9223372036854775807)) AS "admitted"
+FROM "sitting_state" s;
+
+-- EVERY DELIVERY BY THE RULES, one row per report_read in seat_delivery's column order: the seat and
+-- the sitting on its event, the head its text was cut at, and for a lens whether it was the whole
+-- report (wholeDeliverySQL's rule over the stored deliveries before it); NULL for a seat that is not
+-- a lens. The report read's trigger stores its row, and the refresh oracle reads them all.
+CREATE VIEW "seat_delivery_refresh" AS
+SELECT r."event_id" AS "event_id", e."seat_id" AS "seat_id", e."sitting_id" AS "sitting_id", r."head" AS "head",
+       CASE WHEN e."seat_id" IN ('red-lens-adversary','red-lens-architecture','red-lens-computation','red-lens-dark-side','red-lens-evidence','red-lens-logic','red-lens-voice') THEN ((SELECT COUNT(*) FROM (SELECT 1 FROM "seat_delivery" p
+          WHERE p."seat_id" = e."seat_id" AND p."event_id" < r."event_id"
+            AND COALESCE((SELECT a."sat_through" FROM "sitting_state" a WHERE a."sitting_id" = p."sitting_id"), 1)
+          LIMIT 2)) < 2
+     OR EXISTS (SELECT 1 FROM "motion_rule_position" u WHERE u."ruling" = 'upheld' AND u."lens" = e."seat_id"
+                  AND u."event_id" < r."event_id"
+                  AND NOT EXISTS (SELECT 1 FROM "seat_delivery" p
+                                   WHERE p."seat_id" = e."seat_id" AND p."event_id" > u."event_id" AND p."event_id" < r."event_id"))) END AS "whole"
+FROM "report_read" r JOIN "events" e ON e."id" = r."event_id";
+
+-- EVERY SITTING BY THE RULES, one row per opening on the record in sitting_state's column order: the
+-- opening off the events, and each end as its view gives it. The refresh oracle
+-- (recordsql.SittingStateRefreshDiff) is its reader; an opening sitting_state does not hold has no ends.
+CREATE VIEW "sitting_refresh" AS
+SELECT o."sitting_id" AS "sitting_id", o."seat_id" AS "seat_id", o."sitting" AS "sitting", o."epoch" AS "epoch",
+       o."agent_id" AS "agent_id",
+       (SELECT v."next_opening" FROM "sitting_next" v WHERE v."sitting_id" = o."sitting_id") AS "next_opening",
+       (SELECT v."over" FROM "sitting_next" v WHERE v."sitting_id" = o."sitting_id") AS "over",
+       (SELECT v."closed" FROM "sitting_closed" v WHERE v."sitting_id" = o."sitting_id") AS "closed",
+       (SELECT v."admitted" FROM "sitting_admitted" v WHERE v."sitting_id" = o."sitting_id") AS "admitted",
+       (SELECT v."sat_through" FROM "sitting_closed" v WHERE v."sitting_id" = o."sitting_id") AS "sat_through"
+FROM "sitting_opened" o;

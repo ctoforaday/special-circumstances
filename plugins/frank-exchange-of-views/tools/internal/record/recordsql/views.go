@@ -712,7 +712,7 @@ WITH "lens" AS (
 SELECT b."seat_id" AS "seat_id", h."event_id" AS "change"
 FROM "bound" b
 JOIN "head_move" h ON h."event_id" > b."after";
-` + GapRefreshViewDDL()
+` + GapRefreshViewDDL() + SittingRefreshViewDDL()
 
 // NotActs is every event type that is not an act of its seat's — the one definition of an act, read
 // by seat_metrics's `acts` (ViewsDDL), the work list's empty sitting (sittingRecordedNothing) and the
@@ -816,14 +816,19 @@ func WholeDeliverySQL(row, seat string) string { return wholeDeliverySQL(row, se
 // LIMIT is the question as asked — fewer than two — so a lens's hundredth delivery reads its first
 // two and no more.
 func wholeDeliverySQL(row, seat string) string {
-	return `(SELECT COUNT(*) FROM (SELECT 1 FROM "report_read" p CROSS JOIN "events" pe ON pe."id" = p."event_id"
-          WHERE pe."seat_id" = ` + seat + ` AND p."event_id" < ` + row + `
-            AND COALESCE((SELECT a."sat_through" FROM "agent_sitting" a WHERE a."sitting_id" = pe."sitting_id"), 1)
+	return wholeDeliveryOver(computedDeliveries, row, seat)
+}
+
+// wholeDeliveryOver is wholeDeliverySQL's rule over the deliveries d reads: the bodies and
+// agent_sitting (computedDeliveries), or the stored rows (storedDeliveries), which the trigger that
+// stores a delivery's whole and the refresh oracle read.
+func wholeDeliveryOver(d deliveryRows, row, seat string) string {
+	return `(SELECT COUNT(*) FROM (SELECT 1 FROM ` + d.earlier + seat + ` AND p."event_id" < ` + row + `
+            AND COALESCE((SELECT a."sat_through" FROM ` + d.ends + ` a WHERE a."sitting_id" = ` + d.sitting + `), 1)
           LIMIT 2)) < 2
      OR EXISTS (SELECT 1 FROM "motion_rule_position" u WHERE u."ruling" = 'upheld' AND u."lens" = ` + seat + `
                   AND u."event_id" < ` + row + `
-                  AND NOT EXISTS (SELECT 1 FROM "report_read" p JOIN "events" pe ON pe."id" = p."event_id"
-                                   WHERE pe."seat_id" = ` + seat + ` AND p."event_id" > u."event_id" AND p."event_id" < ` + row + `))`
+                  AND NOT EXISTS (SELECT 1 FROM ` + d.between + seat + ` AND p."event_id" > u."event_id" AND p."event_id" < ` + row + `))`
 }
 
 // notActsSQL is NotActs as the quoted words of events.type, comma-separated.

@@ -25,6 +25,8 @@ import (
 //   - anchor_removal agrees with the text: its rows are the placed anchors absent from the replayed
 //     report, each keyed on the act after which its token is first absent (removalsDisagree);
 //   - the stored gap_state is a fresh gap_refresh over every gap (recordsql.GapStateRefreshDiff);
+//   - the stored sitting_state and seat_delivery are sitting_refresh over every opening and every
+//     delivery recomputed (recordsql.SittingStateRefreshDiff);
 //   - no computation in the report names a citation absent from it (citesAbsent), read off the
 //     replayed text and the computation table, never off the refusal's own query
 //     (requireCitationUncited), so the rule cannot vouch for itself.
@@ -178,6 +180,13 @@ func (r *runner) anchorOracleMsg() string {
 	}
 	if d != "" {
 		return "the stored gap state is not the refresh of every gap: " + d
+	}
+	d, err = recordsql.SittingStateRefreshDiff(db)
+	if err != nil {
+		return "the stored sitting state could not be held to the rules asked of every sitting: " + err.Error()
+	}
+	if d != "" {
+		return "the stored sitting state is not the rules asked of every sitting: " + d
 	}
 	return ""
 }

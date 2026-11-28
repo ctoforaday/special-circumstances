@@ -208,15 +208,26 @@ change it. `demand_lineage` is the case: a gap's demand lineage is fixed at its 
 `mint` and `mint_supersedes` write the whole of it once, and `demand_reach` reads it with no
 recursion instead of walking the supersedes chain on every read.
 
-`gap_state` is the second, and the one that is UPDATEd: a projection, so a row replaced is not an
-edit of the record. Its rules are too large to compile into every insert on the twelve body tables
+`gap_state` is the second, and with `sitting_state` one of the two that are UPDATEd: a projection,
+so a row replaced is not an edit of the record. Its rules are too large to compile into every insert on the twelve body tables
 that can change a gap, so the work is split. Each of those tables' trigger only names the gaps its
 row touches (`gap_dirty`); at the end of the append the writer asks whether any gap was named and,
 only then, inserts the one `gap_flush` row, whose trigger runs the gap view's rules over the named
 gaps (`gap_refresh`) and clears both tables. An append that touches no gap compiles one `EXISTS`.
 
+`sitting_state` — each sitting's ends — is kept in ONE stage, inside the marked table's own
+trigger, with no named-rows table and no flush row: every insert on `register`, `sitting_open`,
+`sitting_close` and `envelope_admitted` changes sitting state, so there is no append to spare the
+work. Its rules are one view per kind of append (`sitting_next`, `sitting_closed`,
+`sitting_admitted`, and `sitting_opened` for the opening itself), and each trigger sets only the
+columns its table can change, on the sittings it can change, to what its view gives: a trigger's
+program is compiled into the insert that fires it and a view it reads is resolved whole, so a view
+of one append's columns is what keeps a process's first such insert cheap. `sitting_refresh` is
+every view at once, the rows the refresh oracle holds the table to. `seat_delivery` is written
+once, at its `report_read`, as `demand_lineage` is at its mint.
+
 **The triggers that earn their place** are the append-only guards — on `events`,
-`report_checkpoint` and `demand_lineage` — a stored projection's maintenance under the rule
+`report_checkpoint`, `demand_lineage` and `seat_delivery` — a stored projection's maintenance under the rule
 above, and the refusals that keep every state a projection folds one the write path reaches (a
 docket ruling with no filing behind it). A guard refuses an unconditionally illegal state (editing a written event), and its
 static message is adequate precisely because there is nothing conditional to explain: you

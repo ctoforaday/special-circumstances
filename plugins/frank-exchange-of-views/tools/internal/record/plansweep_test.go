@@ -46,10 +46,11 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 		_, _ = motionGaps(db, "M1")
 		_ = requireReportRead(db, evLens, &recordpb.ReportRead{Head: proto.Int64(1)})
 	}
-	// The release fuzz's gap-state oracle (releasegate/fuzz/anchororacle_test.go); its rows are
-	// asserted by recordsql's gap-state tests.
+	// The release fuzz's gap-state and sitting-state oracles (releasegate/fuzz/anchororacle_test.go);
+	// their rows are asserted by recordsql's gap-state and sitting-state tests.
 	if db, err := openRun(run); err == nil && db != nil {
 		_, _ = recordsql.GapStateRefreshDiff(db)
+		_, _ = recordsql.SittingStateRefreshDiff(db)
 	}
 	_, _ = MergedEvents(run) // decodes every arm some row names, the position motion's included
 

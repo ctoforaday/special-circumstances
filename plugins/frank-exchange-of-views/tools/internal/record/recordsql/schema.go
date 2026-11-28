@@ -106,7 +106,13 @@ CREATE TABLE "events" (
   -- the row went in without the write path deciding — a forged event, which the readers used to
   -- have to agree about in six places and disagreed about in three. It is refused instead: the
   -- forger holds the file, but it does not hold the trigger.
-  CHECK ("type" <> 'register' OR "sitting_id" IS NOT NULL)
+  CHECK ("type" <> 'register' OR "sitting_id" IS NOT NULL),
+  -- AN OPENING IS A REGISTER OR A SITTING_OPEN: a row whose sitting_id is its own id is one of the
+  -- two. The write path (recordsql.sittingOf) gives an event its own id only where
+  -- recordpb.SeatOpeningSitting says it opens a sitting; every other event joins its seat's latest
+  -- sitting or none. The stored sitting state (recordsql.SittingStateDDL) rests on it: its triggers
+  -- sit on those two body tables, and an opening of a third type would fire none.
+  CHECK ("sitting_id" IS NULL OR "sitting_id" <> "id" OR "type" IN ('register', 'sitting_open'))
 ) STRICT;
 
 CREATE UNIQUE INDEX "events_key" ON "events" ("key") WHERE "key" IS NOT NULL;
@@ -292,6 +298,10 @@ CREATE INDEX "mint_supersedes_value" ON "mint_supersedes" ("value", "event_id");
 -- sentence, whose stamped old paragraphs still hold it, and the first after a head is the change that
 -- touched it since; an edit that took its sentence lists it in removed_anchors instead.
 CREATE INDEX "blue_edit_reopened_value" ON "blue_edit_reopened" ("value", "event_id");
+-- An agent's closes and admissions in order: one after an opening and before a later one, which
+-- sitting_closed and sitting_admitted ask per sitting for closed, sat_through and admitted.
+CREATE INDEX "sitting_close_agent" ON "sitting_close" ("agent_id", "event_id");
+CREATE INDEX "envelope_admitted_agent" ON "envelope_admitted" ("agent_id", "event_id");
 `
 
 func Schema() (string, error) {
@@ -322,6 +332,7 @@ func Schema() (string, error) {
 	b.WriteString(QueryIndexDDL)
 	b.WriteString(DemandLineageDDL)
 	b.WriteString(GapStateDDL)
+	b.WriteString(SittingStateDDL)
 	return b.String(), nil
 }
 
