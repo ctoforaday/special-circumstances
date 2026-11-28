@@ -94,7 +94,7 @@ func TestEveryDocketingDutyIsKeyedOnTheDocketing(t *testing.T) {
 		runDir, m := proposalInWindow(t)
 		for _, seat := range []string{"blue-respond", lens} {
 			asSeat(t, runDir, seat, "register")
-			asSeat(t, runDir, seat, "closing", "--id", boardGap, "--reason", "the position of "+seat)
+			asSeat(t, runDir, seat, closingArgs(seat, "--id", boardGap, "--reason", "the position of "+seat)...)
 		}
 		asSeat(t, runDir, lens, "register") // the window is over
 		asSeat(t, runDir, "red-chair", "register")
@@ -159,7 +159,7 @@ func TestEveryDocketingDutyIsKeyedOnTheDocketing(t *testing.T) {
 		runDir, d := impasseDocketed(t)
 		for _, seat := range []string{"blue-respond", lens} {
 			asSeat(t, runDir, seat, "register")
-			asSeat(t, runDir, seat, "closing", "--id", boardGap, "--reason", "the position of "+seat)
+			asSeat(t, runDir, seat, closingArgs(seat, "--id", boardGap, "--reason", "the position of "+seat)...)
 		}
 		asSeat(t, runDir, "red-chair", "register")
 		if plan := planOf(t, asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")); !slices.ContainsFunc(plan.Parties, func(p record.Party) bool { return p.SeatID == "judge" }) {

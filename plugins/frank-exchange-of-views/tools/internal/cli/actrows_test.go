@@ -100,7 +100,7 @@ func actRows() map[string]actRow {
 				return nil
 			},
 			act: func(_ actVars, text string) []string {
-				return []string{"closing", "--id", "G1", "--reason", text}
+				return closingArgs(seatID, "--id", "G1", "--reason", text)
 			}}
 	}
 	return map[string]actRow{

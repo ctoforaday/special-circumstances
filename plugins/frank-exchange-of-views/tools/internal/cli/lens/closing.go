@@ -4,6 +4,7 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchortext"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli/blue"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli/enumhelp"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli/seat"
@@ -89,9 +90,22 @@ func closingRed() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				// A SECTION GAP'S PAIR IS PLANNED WITHIN ITS SECTION, which the heading holding its marker
+				// bounds (blue.PlanAccept): with no heading holding it, no pair over the section can be.
+				heading, section, err := l.AboutSection(gapID)
+				if err != nil {
+					return err
+				}
+				where := "the span ending at " + gapID + "'s marker"
+				if section {
+					if _, ok := anchortext.HeadingHolding(report, gapID); !ok {
+						return feov.Errorf(feov.Validation, "gap %s is about the section %q, and no heading of the report holds its marker, so no pair within that section can be planned: file --no-text. Nothing was recorded", gapID, heading)
+					}
+					where = "the section's heading, or its opening block"
+				}
 				if _, err := blue.PlanAccept(report, gapID, loc, fix); err != nil {
 					return feov.Errorf(feov.Validation,
-						"--quote and --new are no pair blue's `edit --accept` applies to the report as it stands: %v. Quote the span ending at %s's marker, word for word, and what it becomes; where an anchor stands inside every span you can quote, no pair can be stated — file --no-text. Nothing was recorded", err, gapID)
+						"--quote and --new are no pair blue's `edit --accept` applies to the report as it stands: %v. Quote %s, word for word, and what it becomes; where an anchor stands inside every span you can quote, no pair can be stated — file --no-text. Nothing was recorded", err, where)
 				}
 				return nil
 			}))

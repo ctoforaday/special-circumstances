@@ -232,7 +232,7 @@ func answerDrives() []answerDrive {
 		// A CLOSING ARGUES A DOCKETING, so each drive dockets G1 first.
 		{name: "closing, the lens", row: rowClosing, helps: []string{"lens closing"}, drive: func(d drive) {
 			d.docketMotion("docket G1", "blue-respond")
-			oncePerSitting(rowClosing, lensSeat, "closing", "--id", "G1")(d)
+			oncePerSitting(rowClosing, lensSeat, "closing", "--id", "G1", "--no-text")(d)
 		}},
 		{name: "closing, blue", row: rowClosing, helps: []string{"blue closing"}, drive: func(d drive) {
 			d.docketMotion("docket G1", "blue-respond")

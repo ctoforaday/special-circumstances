@@ -34,8 +34,9 @@ type Positions struct {
 	// GapOpen is whether G is open; AboutKind what it is about ("" for a sentence).
 	GapOpen   bool
 	AboutKind string
-	// AboutRef is the anchor G is about, on a gap about a citation or a computation: the road's retire
-	// retires it.
+	// AboutRef is what G is about as its mint names it: the anchor, on a gap about a citation or a
+	// computation, whose retire the road's retire is; the heading, on a gap about a section; the gap, on a
+	// gap about a gap.
 	AboutRef string
 	// TextSide is the side whose statement is text — red's at impasse and against a close or a
 	// supersede on open G, the assignee's against another red seat's — zero where neither side's is.
@@ -74,7 +75,7 @@ type benchAct struct {
 
 // Stated reports whether side stated a position the tool can apply: every side but the text side
 // states one by the record itself; the text side states one by a road in its closing — the pair, or the
-// anchor's retire — on a gap about a sentence, a citation or a computation.
+// anchor's retire — on a gap about a sentence, a citation, a computation or a section of blue's text.
 func (p Positions) Stated(side recordpb.SidedWith) bool {
 	if side != p.TextSide || side == 0 {
 		return true
@@ -85,8 +86,12 @@ func (p Positions) Stated(side recordpb.SidedWith) bool {
 // missingText is why the text side states no text, "" where it does.
 func (p Positions) missingText() string {
 	switch p.AboutKind {
-	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_INQUIRY), recordpb.Word(recordpb.AboutKind_ABOUT_KIND_SECTION):
-		return fmt.Sprintf("gap %s is about %s %s, where no road of red's text exists", p.GapID, article(p.AboutKind), p.AboutKind)
+	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_INQUIRY):
+		return fmt.Sprintf("gap %s is about an inquiry, where no road of red's text exists", p.GapID)
+	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_SECTION):
+		if composedSection(p.AboutRef) {
+			return fmt.Sprintf("gap %s is about the section %q, which assembly composes, where no road of red's text exists", p.GapID, p.AboutRef)
+		}
 	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_GAP):
 		switch {
 		case p.Road == nil:
@@ -557,6 +562,19 @@ func (l *Landing) AboutAnchor(gapID string) (string, error) {
 		return "", nil
 	}
 	return ref.String, nil
+}
+
+// AboutSection is the heading a gap about a section of blue's text names on the record the write lands
+// on (HeadingSection), false for any other gap: its raiser's pair is planned within that section.
+func (l *Landing) AboutSection(gapID string) (string, bool, error) {
+	var kind, ref sql.NullString
+	if _, err := queryRowAt(l.w.q, []any{&kind, &ref}, `SELECT "about_kind", "about_ref" FROM "mint" WHERE "gap_id" = ?`, gapID); err != nil {
+		return "", false, err
+	}
+	if kind.String != recordpb.Word(recordpb.AboutKind_ABOUT_KIND_SECTION) || composedSection(ref.String) {
+		return "", false, nil
+	}
+	return ref.String, true, nil
 }
 
 // AboutGap reports whether gapID is a gap about a gap on the record the write lands on: its statement is

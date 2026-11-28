@@ -77,12 +77,7 @@ func ruleAtImpasse(t *testing.T, runDir string, remand bool) string {
 		asSeat(t, runDir, seat, "register")
 	}
 	asSeat(t, runDir, "blue-respond", "closing", "--id", boardGap, "--as", "not_a_defect", "--reason", "the survey is the source")
-	red := []string{"closing", "--id", boardGap, "--reason", "the sentence still misleads"}
-	if lastMintAboutSection(t, runDir) {
-		asSeat(t, runDir, "red-lens-evidence", red...)
-	} else {
-		asSeat(t, runDir, "red-lens-evidence", append(red, "--no-text")...)
-	}
+	asSeat(t, runDir, "red-lens-evidence", "closing", "--id", boardGap, "--reason", "the sentence still misleads", "--no-text")
 	asSeat(t, runDir, "red-chair", "register")
 	asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 	asSeat(t, runDir, "judge", "register", "--occasion", "docket")
@@ -305,21 +300,6 @@ func TestABenchRulingIsFinalForItsText(t *testing.T) {
 			}
 		}
 	})
-}
-
-// lastMintAboutSection is whether the board's gap is about a section, where red's closing takes no text.
-func lastMintAboutSection(t *testing.T, runDir string) bool {
-	t.Helper()
-	evs, _, err := record.EventsOf(runtest.Open(t, runDir), recordpb.EventType_EVENT_TYPE_MINT)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range evs {
-		if m, ok := recordpb.BodyAs[*recordpb.Mint](e); ok && m.GetGapId() == boardGap {
-			return m.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_SECTION
-		}
-	}
-	return false
 }
 
 // redRoad is the text red's closing states for ruledSentence on a for-raiser ruling.

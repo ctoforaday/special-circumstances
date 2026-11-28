@@ -62,9 +62,9 @@ func stageRetiredLens(t *testing.T, runDir string, withGap bool) {
 // convenes the bench for its docketing: no party's closing is then awaited.
 func argue(t *testing.T, runDir string) {
 	t.Helper()
-	for _, seat := range []string{"blue-respond", "red-lens-evidence"} {
-		asSeat(t, runDir, seat, "closing", "--id", limitGap, "--reason", "the case of "+seat)
-	}
+	asSeat(t, runDir, "blue-respond", "closing", "--id", limitGap, "--reason", "the case of blue-respond")
+	// limitGap is about a section: red's closing states its road or that it states none.
+	asSeat(t, runDir, "red-lens-evidence", "closing", "--id", limitGap, "--reason", "the case of red-lens-evidence", "--no-text")
 }
 
 // setEpochLimit writes the run's epoch limit where setup records it.

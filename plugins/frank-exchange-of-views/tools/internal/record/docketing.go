@@ -474,8 +474,10 @@ func ClosingTakesText(run Run, gapID string) (takes bool, err error) {
 // closingTakesText reports whether red's closing on gapID states text (L37, L49): the gap is open and
 // about a sentence, a citation or a computation, and before the bench at impasse, or for a close or a
 // supersede a party proposed on it — standing in its assignee's window, or held by its docketing. On a
-// regrade proposal red's statement is the gap's grades, at grade movement the recorded grades, and a
-// gap about an inquiry or a section has no road (F-T2 (a)); a closed gap takes none (L46).
+// regrade proposal red's statement is the gap's grades, at grade movement the recorded grades; a gap
+// about a section of blue's text takes the pair its heading's token locates (§III.B0 "Sections"), and a
+// gap about an inquiry or a section assembly composes has no road (F-T2 (a), #1942); a closed gap takes
+// none (L46).
 func closingTakesText(q recordsql.Querier, gapID string) (takes bool, aboutKind string, err error) {
 	var open bool
 	var about, docketing, proposal sql.NullString
@@ -485,8 +487,13 @@ func closingTakesText(q recordsql.Querier, gapID string) (takes bool, aboutKind 
 		return false, about.String, err
 	}
 	switch about.String {
-	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_INQUIRY), recordpb.Word(recordpb.AboutKind_ABOUT_KIND_SECTION):
+	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_INQUIRY):
 		return false, about.String, nil
+	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_SECTION):
+		var ref sql.NullString
+		if _, err := queryRowAt(q, []any{&ref}, `SELECT "about_ref" FROM "mint" WHERE "gap_id" = ?`, gapID); err != nil || composedSection(ref.String) {
+			return false, about.String, err
+		}
 	}
 	motion := proposal.String
 	if docketing.String != "" {
@@ -574,7 +581,7 @@ func requireClosingStatement(q recordsql.Querier, seatID string, c *recordpb.Clo
 	}
 	switch {
 	case !takes && n > 0:
-		return feov.Errorf(feov.Validation, "red's closing on %s states no text: the question before the bench there takes none (a regrade, grade movement, a closed gap, or a gap about an inquiry or a section). Nothing was recorded", c.GetGapId())
+		return feov.Errorf(feov.Validation, "red's closing on %s states no text: the question before the bench there takes none (a regrade, grade movement, a closed gap, or a gap about an inquiry or a section assembly composes). Nothing was recorded", c.GetGapId())
 	case takes && n != 1:
 		return feov.Errorf(feov.Validation, "red's closing on %s states its text: exactly one of a road — --quote with --new, or --retire on a gap about a citation or a computation — and --no-text, where every road red can state is refused. Nothing was recorded", c.GetGapId())
 	case c.GetRetire() && about != recordpb.Word(recordpb.AboutKind_ABOUT_KIND_ANCHOR):

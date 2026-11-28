@@ -29,7 +29,7 @@ const (
 func argued(t *testing.T, run Run, blue Identity) {
 	t.Helper()
 	mustAppend(t, blue, &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("blue's case")})
-	mustAppend(t, sit(t, run, evLens), &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("the lens's case")})
+	mustAppend(t, sit(t, run, evLens), &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("the lens's case"), NoText: proto.Bool(true)})
 }
 
 // docketBoard is the plan over one open gap and the parties it engages, by seat.

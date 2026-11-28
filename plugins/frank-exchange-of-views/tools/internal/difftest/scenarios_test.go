@@ -285,7 +285,7 @@ func scenarios() []scenario {
 				// disposition on the ruling.
 				proposeClose("blue-respond", "GAP001", "not_a_defect", "the figure stands as stated, and the bench should say so"),
 				// THE PARTIES ARGUE THE DOCKETED GAP before the bench rules: its assignee and blue.
-				base("closing", "--run", "{RUN}", "--seat-id", "red-lens-evidence", "--id", "GAP001", "--reason", "the lens's closing"),
+				base("closing", "--run", "{RUN}", "--seat-id", "red-lens-evidence", "--id", "GAP001", "--reason", "the lens's closing", "--no-text"),
 				base("closing", "--run", "{RUN}", "--seat-id", "blue-respond", "--id", "GAP001", "--reason", "blue's closing"),
 			}, windowEnds, convene, []cmd{
 				base("register", "--run", "{RUN}", "--seat-id", "red-chair"),
@@ -336,7 +336,7 @@ func scenarios() []scenario {
 			}, exchange, []cmd{
 				// Blue's proposed close is `repaired`: the rulings below side with blue, which applies it.
 				proposeClose("blue-respond", "GAP001", "repaired", "repaired, and the bench should say so"),
-				base("closing", "--run", "{RUN}", "--seat-id", "red-lens-evidence", "--id", "GAP001", "--reason", "the lens's closing"),
+				base("closing", "--run", "{RUN}", "--seat-id", "red-lens-evidence", "--id", "GAP001", "--reason", "the lens's closing", "--no-text"),
 				base("closing", "--run", "{RUN}", "--seat-id", "blue-respond", "--id", "GAP001", "--reason", "blue's closing"),
 			}, windowEnds, convene, []cmd{
 				base("motion", "docket", "rule", "--run", "{RUN}", "--seat-id", "judge", "--id", "DOCKETING001",

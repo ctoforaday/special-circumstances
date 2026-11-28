@@ -107,3 +107,32 @@ func AttachToHeading(doc, id, ref string) (string, string, error) {
 	}
 	return string(next), loc, nil
 }
+
+// HeadingHolding is the heading of doc whose line holds gap id's token: the heading a section gap
+// stands on (§III.B0 "Sections"), false where no heading holds it.
+func HeadingHolding(doc, id string) (Heading, bool) {
+	tok := anchor.Token(id)
+	for _, h := range Headings(doc) {
+		if strings.Contains(doc[h.Start:h.Stop], tok) {
+			return h, true
+		}
+	}
+	return Heading{}, false
+}
+
+// OpeningBlock is the first block of h's section in doc ([start, end), anchor.Blocks' bounds): the block
+// after the heading, before the section's end; false where the section opens with a heading — a
+// subsection — or holds no block.
+func (h Heading) OpeningBlock(doc string) (start, end int, ok bool) {
+	stop := h.End(doc)
+	for _, b := range anchor.Blocks(doc) {
+		if b.Start < h.Stop {
+			continue
+		}
+		if b.Start >= stop || b.Kind == anchor.Heading {
+			return 0, 0, false
+		}
+		return b.Start, b.End, true
+	}
+	return 0, 0, false
+}

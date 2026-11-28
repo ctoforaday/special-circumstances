@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli/seat"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordtest"
 )
 
@@ -97,6 +98,23 @@ func requiredProbes() map[string]requiredProbe {
 			args: func(v actVars) []string { return row.act(v, "the argument for this act") }}
 	}
 	fixed := func(args ...string) func(actVars) []string { return func(actVars) []string { return args } }
+	// RED'S CLOSING WHERE ITS QUESTION TAKES NO TEXT — a gap about a section assembly composes — so
+	// --no-text and the road are refused, not one-of: every other flag is measured alone.
+	probes["lens closing"] = requiredProbe{seat: lensSeat,
+		setup: func(t *testing.T, runDir string) actVars {
+			out, err := runMint(t, "--run", runDir, "--seat-id", lensSeat, "--key", "C-probe", "--class", "spec_underspecification",
+				"--about-kind", "section", "--about", "Future research directions", "--problem", "the section omits a direction",
+				"--check-kind", "document", "--check", "c", "--severity", "low", "--likelihood", "low", "--impact", "low")
+			if err != nil {
+				t.Fatalf("the composed section's gap: %v\n%s", err, out)
+			}
+			g := gapID(out)
+			docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+			return actVars{"g": g}
+		},
+		args: func(v actVars) []string {
+			return []string{"closing", "--id", v["g"], "--reason", "the argument for this act"}
+		}}
 	// THE LOGIC LENS CHECKS A COVERED PART, in a sitting opened after its coverage.
 	probes["lens question check"] = requiredProbe{seat: "red-lens-logic",
 		setup: func(t *testing.T, runDir string) actVars {

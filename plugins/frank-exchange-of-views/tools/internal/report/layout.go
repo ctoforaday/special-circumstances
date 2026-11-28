@@ -561,6 +561,24 @@ func orderName(s Section) string {
 	return "`## " + s.Heading + "`"
 }
 
+// fixedHeading is whether a row of the text's order (textRows) is a section under a heading the
+// layout names, the row's place keyed by that heading: neither a line nor the body.
+func (s Section) fixedHeading() bool { return s.Line == "" && !s.embeds }
+
+// LayoutFixedHeading is whether heading keys (reportheading.HeadingKey) a row of the order the report's
+// text stands in (TextOrder): a section whose place the layout fixes by its heading, so a rename takes
+// it out of its row.
+func LayoutFixedHeading(heading string) bool {
+	rows, _ := textRows()
+	key := reportheading.HeadingKey(heading)
+	for _, s := range rows {
+		if s.fixedHeading() && reportheading.HeadingKey(s.Heading) == key {
+			return true
+		}
+	}
+	return false
+}
+
 // TextOrder is the order the report's text stands in, as a seat reads it.
 var TextOrder = func() string {
 	rows, _ := textRows()
@@ -656,7 +674,7 @@ func stands(text ParsedText) (out []stand, rows []Section, body int) {
 		case isHeading:
 			rank := body
 			for i, s := range rows {
-				if s.Line == "" && !s.embeds && reportheading.HeadingKey(s.Heading) == key {
+				if s.fixedHeading() && reportheading.HeadingKey(s.Heading) == key {
 					rank = i
 				}
 			}

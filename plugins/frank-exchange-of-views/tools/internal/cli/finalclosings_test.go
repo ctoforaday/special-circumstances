@@ -50,7 +50,7 @@ func TestRedGetsItsClosingAtTheFinalSitting(t *testing.T) {
 		actRefusedNaming(t, runDir, "blue's proposal", "blue-respond", []string{"epoch limit of 5", "Nothing was recorded"},
 			append([]string{"motion", "docket", "file", "close", "--id", boardGap, "--reason", "late"}, closeFlags("not_a_defect")...)...)
 		asSeat(t, runDir, "blue-respond", "closing", "--id", boardGap, "--reason", "blue's position at the final sitting")
-		asSeat(t, runDir, lens, "closing", "--id", boardGap, "--reason", "red's position at the final sitting")
+		asSeat(t, runDir, lens, "closing", "--id", boardGap, "--reason", "red's position at the final sitting", "--no-text")
 	}
 	// terminalBench is the terminal bench's ruling of the docketing on boardGap, for blue.
 	terminalBench := func(t *testing.T, runDir string) {
@@ -99,7 +99,7 @@ func TestRedGetsItsClosingAtTheFinalSitting(t *testing.T) {
 		}
 		actRefusedOnRecord(t, runDir, "the lens's regrade", lens, final, "regrade", "--id", boardGap, "--severity", "low", "--reason", "the harm needs two failures")
 		asSeat(t, runDir, "blue-respond", "closing", "--id", boardGap, "--reason", "blue's position at the final sitting")
-		asSeat(t, runDir, lens, "closing", "--id", boardGap, "--reason", "red's position at the final sitting")
+		asSeat(t, runDir, lens, "closing", "--id", boardGap, "--reason", "red's position at the final sitting", "--no-text")
 		terminalBench(t, runDir)
 	})
 
@@ -115,7 +115,7 @@ func TestRedGetsItsClosingAtTheFinalSitting(t *testing.T) {
 			t.Fatalf("plan = %+v, want epoch 5 of 6 readying %s's window", plan, m)
 		}
 		asSeat(t, runDir, lens, "register")
-		asSeat(t, runDir, lens, "closing", "--id", limitGap, "--reason", "red's position in its window")
+		asSeat(t, runDir, lens, "closing", "--id", limitGap, "--reason", "red's position in its window", "--no-text")
 		asSeat(t, runDir, "red-chair", "register")
 		plan := planOf(t, asSeat(t, runDir, "red-chair", "dispatch", "next", "--json"))
 		if d := lastDocketing(t, runDir, limitGap); d.GetCause() != recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL || d.GetMotionId() != m {
@@ -164,7 +164,7 @@ func TestRedGetsItsClosingAtTheFinalSitting(t *testing.T) {
 		})
 		asSeat(t, runDir, "blue-respond", "closing", "--id", boardGap, "--reason", "blue's position, held out")
 		asSeat(t, runDir, lens, "register")
-		asSeat(t, runDir, lens, "closing", "--id", boardGap, "--reason", "red's position")
+		asSeat(t, runDir, lens, "closing", "--id", boardGap, "--reason", "red's position", "--no-text")
 		// The next chair sitting opens the final epoch; no closing is awaited, so the docketing waits
 		// on the bench alone.
 		asSeat(t, runDir, "red-chair", "register")

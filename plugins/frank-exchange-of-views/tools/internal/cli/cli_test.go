@@ -712,7 +712,7 @@ func TestActResultsNameTheirIDByKind(t *testing.T) {
 		t.Errorf("mint --json result %v, want gap_id G1", g)
 	}
 	docketFile(t, runDir, "blue-respond", gid, "the bench's to settle")
-	if c := result("closing", "--run", runDir, "--seat-id", lensSeat, "--id", gid, "--reason", "argued"); c["gap_id"] != gid {
+	if c := result("closing", "--run", runDir, "--seat-id", lensSeat, "--id", gid, "--reason", "argued", "--no-text"); c["gap_id"] != gid {
 		t.Errorf("closing --json result %v, want gap_id %s", c, gid)
 	}
 }
@@ -1336,7 +1336,7 @@ func TestClosingIsKeyedPerGap(t *testing.T) {
 	for _, id := range strings.Fields(handleText(t, runDir, "G1 G2")) {
 		docketFile(t, runDir, "blue-respond", id, "the bench's to settle")
 		if _, err := run(t, "closing", "--run", runDir, "--seat-id", seatID,
-			"--id", id, "--reason", "argued "+id); err != nil {
+			"--id", id, "--reason", "argued "+id, "--no-text"); err != nil {
 			t.Fatal(err)
 		}
 	}

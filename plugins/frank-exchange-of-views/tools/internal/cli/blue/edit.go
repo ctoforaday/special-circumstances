@@ -432,6 +432,10 @@ func PlanAccept(report, gapID, loc, fix string) (Accepted, error) {
 	if err := typedPair(old, new); err != nil {
 		return Accepted{}, err
 	}
+	// A SECTION GAP'S PAIR IS PLANNED WITHIN ITS SECTION (planSection): its token stands on the heading.
+	if h, ok := anchortext.HeadingHolding(report, gapID); ok {
+		return planSection(report, gapID, h, old, new)
+	}
 	if _, _, err := anchortext.LocateOnce(report, old, anchortext.CrossParagraphs); errors.Is(err, anchortext.ErrAmbiguous) && strings.Contains(old, anchor.Token(gapID)) {
 		if a, ok, err := planExact(report, old, new); ok {
 			return a, err

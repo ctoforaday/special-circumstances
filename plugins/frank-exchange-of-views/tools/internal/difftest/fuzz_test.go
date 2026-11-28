@@ -274,7 +274,7 @@ func replay(t *testing.T, bin, writer string, cmds []cmd, cast []string) replayR
 		seat("motion docket file close", "blue-respond", "--id", "GAP002", "--as", "not_a_defect", "--verified-by", "blue-respond",
 			"--verified-with", "the report read", "--verified-against", "report.md#S2", "--reason", "the gap is not a defect, and the bench should say so"),
 		seat("closing", "blue-respond", "--id", "GAP002", "--reason", "blue's closing on the docketed gap"),
-		seat("closing", "red-lens-evidence", "--id", "GAP002", "--reason", "the lens's closing on the docketed gap"),
+		seat("closing", "red-lens-evidence", "--id", "GAP002", "--reason", "the lens's closing on the docketed gap", "--no-text"),
 		seat("register", "red-lens-evidence"),
 		seat("register", "red-lens-evidence"),
 		seat("register", "red-chair"),
@@ -526,7 +526,7 @@ var tourArms = []fuzzArm{
 		func(name string) []cmd {
 			return []cmd{fuzzStep(name+" · setup", []string{"register"}, "blue-respond")}
 		}),
-	tourArm("lens closing", []string{"red-lens-evidence"}, []string{"closing"}, func(t string) []string { return []string{"--id", "GAP002", "--reason", t} },
+	tourArm("lens closing", []string{"red-lens-evidence"}, []string{"closing"}, func(t string) []string { return []string{"--id", "GAP002", "--reason", t, "--no-text"} },
 		func(name string) []cmd {
 			return []cmd{fuzzStep(name+" · setup", []string{"register"}, "red-lens-evidence")}
 		}),

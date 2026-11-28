@@ -105,7 +105,7 @@ motion MOTION001 filed (docket, proposing a close)
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — split it before your sitting ends: one `question split` for each part of the question a reader would ask answered, in the subject's terms. A part not split out is a part nothing holds the report to, and the PASS is refused while the question has none
   · gap GAP001 is before the bench (proposal MOTION001 in its assignee's window) and the closing argument of blue-respond on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
 
-$ closing --run {RUN} --seat-id red-lens-evidence --id GAP001 --reason the lens's closing
+$ closing --run {RUN} --seat-id red-lens-evidence --id GAP001 --reason the lens's closing --no-text
 exit 0
 stdout:
 closing filed for GAP001
@@ -274,7 +274,7 @@ ALL CLEAR — nothing blocks you and you may end your turn (3 item(s) stay open 
 {"key":"blue-respond:register:#1","register":{"run_via":"flag","tool_version":"REVISION"},"seat_id":"blue-respond","ts":12,"type":"EVENT_TYPE_REGISTER"}
 {"key":"blue-respond:register:#2","register":{"run_via":"flag","tool_version":"REVISION"},"seat_id":"blue-respond","ts":13,"type":"EVENT_TYPE_REGISTER"}
 {"key":"blue-respond:motion:#1","motion":{"basis":"the figure stands as stated, and the bench should say so","close":{"anchor_seat":"blue-respond","anchor_target":"report.md#S2","anchor_tool":"the report read","closure_class":"DISPOSITION_NOT_A_DEFECT","gap_id":"GAP001","prose":"the figure stands as stated, and the bench should say so"},"docket":{"gap_id":"GAP001"},"motion_id":"MOTION001"},"seat_id":"blue-respond","ts":14,"type":"EVENT_TYPE_MOTION"}
-{"closing":{"gap_id":"GAP001","text":"the lens's closing"},"key":"red-lens-evidence:closing:#1:GAP001","seat_id":"red-lens-evidence","ts":15,"type":"EVENT_TYPE_CLOSING"}
+{"closing":{"gap_id":"GAP001","no_text":true,"text":"the lens's closing"},"key":"red-lens-evidence:closing:#1:GAP001","seat_id":"red-lens-evidence","ts":15,"type":"EVENT_TYPE_CLOSING"}
 {"closing":{"gap_id":"GAP001","text":"blue's closing"},"key":"blue-respond:closing:#2:GAP001","seat_id":"blue-respond","ts":16,"type":"EVENT_TYPE_CLOSING"}
 {"key":"red-lens-evidence:register:#2","register":{"run_via":"flag","tool_version":"REVISION"},"seat_id":"red-lens-evidence","ts":17,"type":"EVENT_TYPE_REGISTER"}
 {"key":"red-lens-evidence:register:#3","register":{"run_via":"flag","tool_version":"REVISION"},"seat_id":"red-lens-evidence","ts":18,"type":"EVENT_TYPE_REGISTER"}

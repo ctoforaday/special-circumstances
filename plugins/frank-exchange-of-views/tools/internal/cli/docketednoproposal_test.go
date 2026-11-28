@@ -79,7 +79,7 @@ func TestADocketedGapTakesNoProposalAtEveryKMax(t *testing.T) {
 			actRefusedNaming(t, runDir, "a non-party lens's proposal of a regrade on the docketed gap", otherLens, []string{"its author blue-respond"},
 				"motion", "docket", "file", "regrade", "--id", boardGap, "--severity", "low", "--reason", "the harm needs two failures")
 			asSeat(t, runDir, "blue-respond", "closing", "--id", boardGap, "--as", "defect_owed_elsewhere", "--reason", "the report already owes this elsewhere")
-			asSeat(t, runDir, "red-lens-evidence", "closing", "--id", boardGap, "--reason", "the section still misleads")
+			asSeat(t, runDir, "red-lens-evidence", "closing", "--id", boardGap, "--reason", "the section still misleads", "--no-text")
 
 			// THE BENCH'S DOCKET SITTING holds D and rules it: no motion id, docketing id D.
 			asSeat(t, runDir, "red-chair", "register")
@@ -122,7 +122,7 @@ func TestADocketedGapTakesNoProposalAtEveryKMax(t *testing.T) {
 		asSeat(t, runDir, "blue-respond", "register")
 		asSeat(t, runDir, "blue-respond", "closing", "--id", boardGap, "--reason", "not a defect")
 		asSeat(t, runDir, "red-lens-evidence", "register")
-		asSeat(t, runDir, "red-lens-evidence", "closing", "--id", boardGap, "--reason", "the section still misleads")
+		asSeat(t, runDir, "red-lens-evidence", "closing", "--id", boardGap, "--reason", "the section still misleads", "--no-text")
 		d := docketsUnaccepted(t, runDir, "red-lens-evidence", boardGap)
 		if d.GetMotionId() != m {
 			t.Fatalf("the window's end wrote %+v, want PROPOSAL holding %s", d, m)

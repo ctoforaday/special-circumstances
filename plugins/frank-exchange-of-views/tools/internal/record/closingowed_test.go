@@ -192,11 +192,21 @@ func TestTheWorkListBlocksEachPartyOnItsOwnClosing(t *testing.T) {
 // unruled docket motion stands on.
 func TestTheWritePathAdmitsAClosingOnlyFromAPartyOnADocketedGap(t *testing.T) {
 	run := docketed(t).mint(evLens, "G2", "medium").seed()
+	// The board's gaps are about a section, where red's closing states its road or --no-text.
 	closingOn := func(gap string) *recordpb.Closing {
 		return &recordpb.Closing{GapId: proto.String(gap), Text: proto.String("the case")}
 	}
+	redClosingOn := func(gap string) *recordpb.Closing {
+		c := closingOn(gap)
+		c.NoText = proto.Bool(true)
+		return c
+	}
 	for _, seat := range []string{evLens, "blue-respond"} {
-		if err := validateRun(run, seat, recordpb.EventType_EVENT_TYPE_CLOSING, closingOn("G1")); err != nil {
+		c := closingOn("G1")
+		if seat == evLens {
+			c = redClosingOn("G1")
+		}
+		if err := validateRun(run, seat, recordpb.EventType_EVENT_TYPE_CLOSING, c); err != nil {
 			t.Errorf("%s is a party to docketed G1 and its closing is refused: %v", seat, err)
 		}
 	}

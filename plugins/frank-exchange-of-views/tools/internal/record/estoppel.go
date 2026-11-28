@@ -294,18 +294,22 @@ func ProposalOver(report, gapID, loc, fix string) (string, string) {
 // redTextAppliedAt reports whether an act already did what red's pair road on gapID does: a recorded
 // edit replaced exactly the words the road quotes with exactly the words it states, anchors aside, and
 // the report still holds those words at the gap's place — an occurrence of fix whose span or abutting
-// anchor run holds the gap's token. The freeze admits such an edit, and the answer for red then applies
-// nothing more (gblock 2026-11-23, as for a retire road). An edit that rewords the span otherwise, or
-// adds words to red's, matches neither half and is held.
+// anchor run holds the gap's token, or, on a section gap, one within its section. The freeze admits such
+// an edit, and the answer for red then applies nothing more (gblock 2026-11-23, as for a retire road).
+// An edit that rewords the span otherwise, or adds words to red's, matches neither half and is held.
 func redTextAppliedAt(q recordsql.Querier, report, gapID, loc, fix string) (bool, error) {
 	if strings.TrimSpace(fix) == "" {
 		return false, nil
 	}
 	tok := anchor.Token(gapID)
+	// A SECTION GAP'S PLACE IS ITS SECTION: its token stands on the heading, and a pair over the
+	// section's opening block holds no token of its own.
+	h, onHeading := anchortext.HeadingHolding(report, gapID)
 	stands := false
 	for _, sp := range anchortext.LocateAll(report, fix) {
 		after := strings.TrimLeft(report[sp[1]:], anchortext.TrailingPunct)
-		if strings.Contains(report[sp[0]:sp[1]], tok) || strings.Contains(after[:anchor.SkipRun(after, 0)], tok) {
+		inSection := onHeading && sp[0] >= h.Start && sp[1] <= h.End(report)
+		if inSection || strings.Contains(report[sp[0]:sp[1]], tok) || strings.Contains(after[:anchor.SkipRun(after, 0)], tok) {
 			stands = true
 			break
 		}
