@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -275,4 +277,68 @@ func TestACitationThatBreaksAStandingPairIsRefused(t *testing.T) {
 	if out, err := run(t, "cite", "--run", runDir, "--seat-id", blueSeat, "--quote", "Volume recovered later.", "--url", "https://costs/1", "--title", "Source"); err != nil {
 		t.Errorf("a cite outside red's span: %v %s", err, out)
 	}
+}
+
+// OWED EVIDENCE THE FREEZE HOLDS DOES NOT HOLD BLUE'S SITTING EITHER (gblock 2026-11-23, the citation
+// and computation arm): a `source` gap on a sentence owes blue a citation placed on it as its answer;
+// where red's text on another gap, docketed, quotes the span the gap's marker stands in, the freeze
+// refuses that citation, so the item does not hold blue's sitting, and the gap still holds the PASS.
+// With no statement standing, the item holds the sitting.
+func TestOwedEvidenceTheFreezeHoldsDoesNotHoldBluesSitting(t *testing.T) {
+	setup := func(t *testing.T, stated bool) (runDir, src string) {
+		t.Helper()
+		runDir, gap, _ := positionsRun(t)
+		var err error
+		src, err = mintQuote(t, runDir, "S", acceptS+".", "--class", "unsourced_claim", "--check-kind", "source", "--check", "a source states the claim")
+		if err != nil {
+			t.Fatalf("the source gap: %v", err)
+		}
+		if stated {
+			if out, err := redStates(t, runDir, gap); err != nil {
+				t.Fatalf("red's text over the sentence: %v %s", err, out)
+			}
+		}
+		dispatchBlueOnto(t, runDir, src)
+		registerBlue(t, runDir)
+		return runDir, src
+	}
+	item := func(t *testing.T, runDir, src string) record.Item {
+		t.Helper()
+		out, err := run(t, "show", "work", "--run", runDir, "--seat-id", blueSeat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w record.WorkJSON
+		if err := json.Unmarshal([]byte(out), &w); err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range w.Sitting.Open {
+			if it.Kind == record.ItemAwaitingEvidence && strings.Contains(it.What, src) {
+				return it
+			}
+		}
+		t.Fatalf("blue's list holds no evidence item for %s: %s", src, out)
+		return record.Item{}
+	}
+	t.Run("frozen", func(t *testing.T) {
+		runDir, src := setup(t, true)
+		out, err := run(t, "cite", "--run", runDir, "--seat-id", blueSeat, "--quote", acceptS+".", "--url", "https://costs/1", "--title", "Source", "--answers", src)
+		heldRefusal(t, "the citation "+src+" is owed, inside red's quoted span", out, err, "holds until its ruling")
+		if it := item(t, runDir, src); it.Blocks || !strings.Contains(it.What, "does not hold your sitting") {
+			t.Errorf("the frozen evidence item blocks %v: %q", it.Blocks, it.What)
+		}
+		bs, err := record.PassBlockers(runtest.Open(t, runDir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(bs, func(b record.Blocker) bool { return b.Subject == src }) {
+			t.Errorf("%s no longer holds the PASS: %+v", src, bs)
+		}
+	})
+	t.Run("no statement", func(t *testing.T) {
+		runDir, src := setup(t, false)
+		if it := item(t, runDir, src); !it.Blocks {
+			t.Errorf("the evidence item with no statement standing does not block: %q", it.What)
+		}
+	})
 }

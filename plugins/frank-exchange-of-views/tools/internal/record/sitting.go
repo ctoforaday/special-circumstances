@@ -121,6 +121,8 @@ type sittingReads struct {
 	unverifiable unverifiableFunc
 	// frozen: why the freeze holds every remedy of blue's for an evidence anchor (frozenIn).
 	frozen unverifiableFunc
+	// frozenDemand: why the freeze holds the evidence a gap is owed (frozenDemandIn).
+	frozenDemand unverifiableFunc
 	// blueOut: the record is in the epoch that holds blue out under the run's terms (blueHeldOut).
 	blueOut bool
 	// closingsOnly: the seat sits for its closings alone — a party in the final epoch, or blue in the
@@ -332,6 +334,11 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 				may(ItemAwaitingEvidence, gap, "gap "+id+what+" — this sitting is not engaged on it")
 			case moved[id]:
 				may(ItemAwaitingEvidence, gap, "gap "+id+what+" — your motion this sitting on it puts the demand before its ruler, and the lens's close stays refused until the demand is met")
+			// OWED BUT FROZEN DOES NOT BLOCK (gblock 2026-11-23), as a failed check's remedy does not: where
+			// the freeze refuses the citation or computation the gap is owed, no act of blue's places it
+			// before the ruling; the gap still holds the PASS.
+			case reads.frozenDemand != nil && reads.frozenDemand(id) != "":
+				may(ItemAwaitingEvidence, gap, "gap "+id+what+" — "+reads.frozenDemand(id)+": it does not hold your sitting until that ruling; it still holds the PASS")
 			default:
 				add(ItemAwaitingEvidence, gap, "gap "+id+what)
 			}

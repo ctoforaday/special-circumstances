@@ -1383,6 +1383,20 @@ func WorkJSONOfRun(run Run) (WorkJSON, error) {
 // of the sentence both change that span (cli/blue's roadsHold) — or "" where none does. A retire road
 // holds nothing: the anchor's retire is red's text itself. nil reads no anchor as held.
 func frozenIn(r workReads) unverifiableFunc {
+	return frozenSaying(r, "its token stands in the span red's text on gap %s quotes, which %s holds until its ruling, and blue's retire of it and its edit of the sentence are refused while it stands")
+}
+
+// frozenDemandIn says which standing statement of red's text the freeze holds a gap's owed evidence
+// under — the gap's marker stands in the span a pair road quotes, so a citation or computation placed
+// on its sentence as its answer changes that span (roadsHold holds cite and compute as it holds edit
+// and retire) — or "" where none does. nil reads no gap as held.
+func frozenDemandIn(r workReads) unverifiableFunc {
+	return frozenSaying(r, "its marker stands in the span red's text on gap %s quotes, which %s holds until its ruling, and a citation or computation placed on its sentence is refused while it stands")
+}
+
+// frozenSaying is the freeze's read for an anchor or gap id: the first standing pair road whose quoted
+// span holds its token, said with why (its road's gap, then the docketing or proposal holding it).
+func frozenSaying(r workReads, why string) unverifiableFunc {
 	if len(r.roads) == 0 {
 		return nil
 	}
@@ -1405,7 +1419,7 @@ func frozenIn(r workReads) unverifiableFunc {
 				continue
 			}
 			if old, _ := ProposalOver(report, rd.GapID, rd.Location, rd.FixNew); strings.Contains(old, tok) {
-				return fmt.Sprintf("its token stands in the span red's text on gap %s quotes, which %s holds until its ruling, and blue's retire of it and its edit of the sentence are refused while it stands", rd.GapID, rd.By)
+				return fmt.Sprintf(why, rd.GapID, rd.By)
 			}
 		}
 		return ""
@@ -1530,7 +1544,7 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 		return WorkJSON{}, err
 	}
 	last := win.LastEpoch(evs)
-	reads := sittingReads{unverifiable: unverifiableIn(r), frozen: frozenIn(r), blueOut: blueHeldOut(params, last), closingsOnly: closingsOnlyFor(params, last, role), found: r.found, parts: r.parts, wholeQuestion: r.wholeQuestion}
+	reads := sittingReads{unverifiable: unverifiableIn(r), frozen: frozenIn(r), frozenDemand: frozenDemandIn(r), blueOut: blueHeldOut(params, last), closingsOnly: closingsOnlyFor(params, last, role), found: r.found, parts: r.parts, wholeQuestion: r.wholeQuestion}
 	w.Sitting = sittingOf(evs, win.IDs(evs), win, gaps, role, seatID, reads)
 	w.sitting = win.LatestSittingOf(seatID)
 	textItems, err := reportTextItems(run, role, seatID, w.Sitting.Open)
