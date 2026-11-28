@@ -143,3 +143,54 @@ func TestASuccessorMintedOverAPrescriptionCarriesTheBenchsGradesInTheDrive(t *te
 		t.Errorf("the lens's drawn regrade of %s: %s", successor, r.actErr)
 	}
 }
+
+// A SUCCESSOR'S BENCH GRADES ARE NEVER IN THE DRIVE'S MODEL WITHOUT ITS MINTER. The lenses of an epoch
+// sit at once, so a sibling's sitting reads the model between the minting lens's mint and whatever
+// its mint site notes after it; the sibling here is the first lens, the one minterOf answers for a
+// gap the model holds no minter of. Its arm that moves a bench-set axis (lensMovesBenchAxis) takes
+// the minting lens's gaps alone: the successor is not the sibling's to move, and a move of it is
+// refused by the originator rule, ahead of the lock the arm drives.
+//
+// The fixture is that interleaving, in order: the bench locks an axis of the gap and remands it, its
+// minter mints the successor, and the first lens's arm runs before the mint site notes anything. The
+// sweep owes the lift, so the arm is taken wherever the model offers it a gap.
+func TestASuccessorsBenchGradesAreNeverInTheModelWithoutItsMinter(t *testing.T) {
+	sibling := fuzzLensSeats[0]
+	if sibling == liftLens {
+		t.Fatalf("the first lens is %s, the fixture's minter: the sibling is the lens minterOf answers for an unknown gap, and another seat than the minter", liftLens)
+	}
+	r, gap := liftRun(t, &benchOrderLedger{}, dirIgnore, sibling)
+	r.hearing(t, gap)
+	held := r.benchGrades(gap)
+	if len(held) != 1 {
+		t.Fatalf("after the hearing the bench holds %v of %s, want one axis", held, gap)
+	}
+
+	r.chairPlans(t)
+	r.dispatchSits("lens", liftLens)
+	r.dispatchSits("lens", sibling)
+	r.mustExec(t, "--json", "--seat-id", liftLens, "show", "report")
+	r.mustExec(t, "--json", "--seat-id", sibling, "show", "report")
+	out := r.mustExec(t, r.keepingBenchGrades([]string{"--json", "mint", "--seat-id", liftLens, "--quote", "A § fuzz sentence to anchor findings.",
+		"--class", "false_universal", "--check-kind", "document", "--check", "acc", "--problem", "fuzz problem, restated",
+		"--fix", dirIgnore, "--severity", "high", "--impact", "high", "--likelihood", "high", "--reason", "fuzz reason",
+		"--supersedes", gap})...)
+	successor := gapIDOf(out)
+	if successor == "" || !maps.Equal(r.benchGrades(successor), held) {
+		t.Fatalf("the model holds %v of the bench's on successor %q, want %v: %s", r.benchGrades(successor), successor, held, firstLine(out))
+	}
+
+	// THE SIBLING'S ARM, before the mint site notes the mint: the successor is not its to move.
+	if got := r.lensMovesBenchAxis(sibling); got != "" || r.lockRefused != 0 || r.actErr != "" {
+		t.Errorf("%s's arm regraded %q with %d move(s) refused by the lock, want none of a gap %s minted: %s", sibling, got, r.lockRefused, liftLens, r.actErr)
+	}
+	if got := r.minterOf(successor); got != liftLens {
+		t.Errorf("the model holds %q the minter of successor %s, want %s", got, successor, liftLens)
+	}
+
+	// THE MINTER'S ARM STILL REACHES THE SUCCESSOR, and meets the lock its lineage carries.
+	r.actErr = ""
+	if got := r.lensMovesBenchAxis(liftLens); got != successor || r.lockRefused != 1 || r.actErr != "" {
+		t.Errorf("%s regraded %q with %d move(s) of the locked axis refused, want %s regraded after one refusal: %s", liftLens, got, r.lockRefused, successor, r.actErr)
+	}
+}

@@ -2412,9 +2412,9 @@ func (r *runner) execCall(agent string, owed bool, args ...string) (string, erro
 		err = fmt.Errorf("%s: %w\n  %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 		return string(out), err
 	}
-	// A SUCCESSOR CARRIES ITS ANCESTOR'S BENCH GRADES IN THE DRIVE'S MODEL, as on the record
-	// (successorInherits): every superseding mint the record admits passes here.
-	r.successorInherits(args, string(out))
+	// A GAP IS IN THE DRIVE'S MODEL FROM THE MINT THE RECORD ADMITTED, its minter and the bench grades
+	// its lineage carries (mintAdmitted): every mint passes here.
+	r.mintAdmitted(args, string(out))
 	// THE WRITER HANDS THE SEAT ITS NEXT ITEM AFTER A CALL THAT SUCCEEDED, as the PostToolUse hook does;
 	// a refused call reaches PostToolUseFailure, which hands nothing.
 	if seat != "" {
@@ -2875,9 +2875,9 @@ const (
 )
 
 // minterOf is the seat that may close or regrade gapID: the lens whose mint created it. Every gap
-// this driver puts on the board goes through r.mint, which records the minter, so a miss here is
-// a gap the driver did not mint — it falls back to the first lens and the record's originator
-// refusal says so in the tally rather than the driver guessing silently.
+// this driver puts on the board is noted with its minter at the mint the record admitted
+// (mintAdmitted), so a miss here is a gap the driver did not mint — it falls back to the first lens
+// and the record's originator refusal says so in the tally rather than the driver guessing silently.
 func (r *runner) minterOf(gapID string) string {
 	r.mu.Lock()
 	m, ok := r.minter[gapID]
@@ -2977,6 +2977,20 @@ func (r *runner) landedMints(seatID string) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.lensMints[seatID]
+}
+
+// noteMinter records seatID as gapID's originator, and counts nothing.
+func (r *runner) noteMinter(seatID, gapID string) {
+	if seatID == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.minter == nil {
+		r.minter = map[string]string{}
+		r.lensMints = map[string]int{}
+	}
+	r.minter[gapID] = seatID
 }
 
 // noteMint records that seatID's mint of gapID landed — the originator, and the count its stock
