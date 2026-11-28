@@ -65,6 +65,8 @@ HOST_HOME="$HOME"
 HOST_XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOST_HOME/.cache}"
 HOST_XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}"
 HOST_XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOST_HOME/.config}"
+HOST_XDG_DATA_HOME="${XDG_DATA_HOME:-$HOST_HOME/.local/share}"
+HOST_XDG_STATE_HOME="${XDG_STATE_HOME:-}"
 WORKDIR="${WORKDIR:-$HOST_HOME/.claude/scratch/universe}"
 MARKETPLACE_NAME=special-circumstances
 PLUGINS=(prosthetic-conscience frank-exchange-of-views sleeper-service gray-area)
@@ -352,8 +354,11 @@ with os.fdopen(fd, "w") as f:
     json.dump(d, f)
 os.replace(tmp, p)
 EOF
-  ( unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR CLAUDE_CODE_OAUTH_TOKEN
-    cd "$WORKDIR" && claude -p "Reply with the single word ok" --model haiku --max-turns 1 ) >/dev/null 2>&1
+  ( unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR CLAUDE_CODE_OAUTH_TOKEN SC_RELEASE_BASE_URL
+    if [ -n "$HOST_XDG_RUNTIME_DIR" ]; then export XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR"; else unset XDG_RUNTIME_DIR; fi
+    if [ -n "$HOST_XDG_STATE_HOME" ]; then export XDG_STATE_HOME="$HOST_XDG_STATE_HOME"; else unset XDG_STATE_HOME; fi
+    export XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME" XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME" XDG_DATA_HOME="$HOST_XDG_DATA_HOME"
+    cd "$WORKDIR" && claude -p "Reply with the single word ok" --model haiku --max-turns 1 </dev/null ) >/dev/null 2>&1
 }
 
 # Called by every command that starts a claude which talks to the model: run, resume, shell.
@@ -385,15 +390,20 @@ lend_access_token() {
 # shared/testhome), strip refresh_token fail-closed (asserting no refresh_token key exists anywhere
 # in the output), and cmd_supervise/cmd_shell delete the lent file via an EXIT trap.
 AGY_TOKEN_MIN_MINUTES="${AGY_TOKEN_MIN_MINUTES:-15}"
-AGY_REFRESH_THRESHOLD_SEC="${AGY_REFRESH_THRESHOLD_SEC:-300}"
-AGY_REFRESH_MARGIN_SEC="${AGY_REFRESH_MARGIN_SEC:-5}"
-AGY_MAX_REFRESH_WAIT_SEC="${AGY_MAX_REFRESH_WAIT_SEC:-90}"
+readonly AGY_REFRESH_THRESHOLD_SEC=300
+readonly AGY_REFRESH_MARGIN_SEC=5
+readonly AGY_MAX_REFRESH_WAIT_SEC=90
 
 agy_token_plan() {
   python3 - "$1" "$AGY_TOKEN_MIN_MINUTES" "$AGY_REFRESH_THRESHOLD_SEC" "$AGY_REFRESH_MARGIN_SEC" "$AGY_MAX_REFRESH_WAIT_SEC" <<'PY'
 import datetime, json, math, sys
 
-path, min_m, thresh_s, margin_s, max_wait_s = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+try:
+    path = sys.argv[1]
+    min_m, thresh_s, margin_s, max_wait_s = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+except Exception as e:
+    sys.stderr.write(f"invalid agy token planner arguments: {e}\n")
+    raise SystemExit(1)
 try:
     d = json.load(open(path))
 except Exception as e:
@@ -445,51 +455,78 @@ lend_agy_access_token() {
   read -r action left_s _ _ _ <<< "$plan"
 
   if [ "$action" != "stage" ]; then
+    command -v flock >/dev/null 2>&1 || die "flock not on PATH — cannot serialize host antigravity token renewal"
     local lock_dir="$HOST_XDG_CACHE_HOME/special-circumstances"
     local lock_file="$lock_dir/agy-renew.lock"
-    mkdir -p "$lock_dir" && chmod 700 "$lock_dir" 2>/dev/null || true
-    (
-      if command -v flock >/dev/null 2>&1; then
-        flock 9 || die "failed to lock $lock_file"
-      fi
-      # Re-check inside the cross-process lock in case another process already renewed.
-      local p2 act2 left2 wait2 retry2 before_exp_us
-      p2="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token at $host_tok"
-      read -r act2 left2 wait2 retry2 before_exp_us <<< "$p2"
-      if [ "$act2" = "stage" ]; then
-        exit 0
-      fi
-      local eff_thresh=$((AGY_REFRESH_THRESHOLD_SEC - AGY_REFRESH_MARGIN_SEC))
+    ( umask 077 && mkdir -p "$lock_dir" ) || die "could not create lock dir $lock_dir"
+
+    exec 9>"$lock_file"
+    trap 'exec 9>&- 2>/dev/null || true; exit 143' TERM INT HUP
+    flock 9 || { exec 9>&- 2>/dev/null || true; trap - TERM INT HUP; die "failed to lock $lock_file"; }
+
+    # Re-check inside the cross-process lock in case another process already renewed.
+    local p2 act2 left2 wait2 retry2 before_exp_us
+    p2="$(agy_token_plan "$host_tok" 9>&-)" || { exec 9>&-; trap - TERM INT HUP; die "invalid host antigravity token at $host_tok"; }
+    read -r act2 left2 wait2 retry2 before_exp_us <<< "$p2"
+    local eff_thresh=$((AGY_REFRESH_THRESHOLD_SEC - AGY_REFRESH_MARGIN_SEC))
+
+    if [ "$act2" != "stage" ]; then
       if [ "$act2" = "fail" ]; then
+        exec 9>&-; trap - TERM INT HUP
         die "antigravity token wait exceeds max: ${left2}s left (< ${AGY_TOKEN_MIN_MINUTES}m min), agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s (wait ${wait2}s or retry after ${retry2}; ${host_tok})"
       fi
       if [ "$act2" = "wait" ]; then
         log "antigravity access token has ${left2}s left (above ${eff_thresh}s refresh cutoff): waiting ${wait2}s before renewing through the host login"
-        sleep "$wait2"
-        p2="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token at $host_tok"
+        sleep "$wait2" 9>&- &
+        local wait_pid=$!
+        trap 'kill "$wait_pid" 2>/dev/null; exec 9>&- 2>/dev/null || true; exit 143' TERM INT HUP
+        wait "$wait_pid"
+        trap 'exec 9>&- 2>/dev/null || true; exit 143' TERM INT HUP
+        p2="$(agy_token_plan "$host_tok" 9>&-)" || { exec 9>&-; trap - TERM INT HUP; die "invalid host antigravity token at $host_tok"; }
         read -r act2 left2 wait2 retry2 before_exp_us <<< "$p2"
-        if [ "$act2" = "stage" ]; then
-          exit 0
+      fi
+      if [ "$act2" = "fail" ]; then
+        exec 9>&-; trap - TERM INT HUP
+        die "antigravity token wait exceeds max: ${left2}s left (< ${AGY_TOKEN_MIN_MINUTES}m min), agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s (wait ${wait2}s or retry after ${retry2}; ${host_tok})"
+      fi
+      if [ "$act2" = "wait" ]; then
+        exec 9>&-; trap - TERM INT HUP
+        die "antigravity token wait exceeds max: ${left2}s still left after waiting (need <= ${eff_thresh}s before renewing; ${host_tok})"
+      fi
+      if [ "$act2" = "renew" ]; then
+        log "antigravity access token has ${left2}s left (<= ${eff_thresh}s): renewing through the host login"
+        local renew_rc=0
+        (
+          unset SC_RELEASE_BASE_URL
+          local v
+          for v in $(compgen -v ANTIGRAVITY_ CLAUDE_ FEOV_); do
+            unset "$v"
+          done
+          if [ -n "$HOST_XDG_RUNTIME_DIR" ]; then export XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR"; else unset XDG_RUNTIME_DIR; fi
+          if [ -n "$HOST_XDG_STATE_HOME" ]; then export XDG_STATE_HOME="$HOST_XDG_STATE_HOME"; else unset XDG_STATE_HOME; fi
+          cd "$HOST_HOME" || exit 1
+          HOME="$HOST_HOME" XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME" XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME" XDG_DATA_HOME="$HOST_XDG_DATA_HOME" \
+            timeout -k 5 45 agy -p "Reply with ok." --model "$AGY_MODEL" --output-format text --print-timeout 30s
+        ) 9>&- </dev/null >/dev/null 2>&1 || renew_rc=$?
+        if [ "$renew_rc" -ne 0 ]; then
+          exec 9>&-; trap - TERM INT HUP
+          die "failed to renew host antigravity access token (exit $renew_rc)"
         fi
-        if [ "$act2" = "fail" ]; then
-          die "antigravity token wait exceeds max: ${left2}s left (< ${AGY_TOKEN_MIN_MINUTES}m min), agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s (wait ${wait2}s or retry after ${retry2}; ${host_tok})"
+        local p3 act3 left3 after_exp_us
+        p3="$(agy_token_plan "$host_tok" 9>&-)" || { exec 9>&-; trap - TERM INT HUP; die "invalid host antigravity token after renewal at $host_tok"; }
+        read -r act3 left3 _ _ after_exp_us <<< "$p3"
+        if [ "$act3" != "stage" ]; then
+          exec 9>&-; trap - TERM INT HUP
+          if [ "$after_exp_us" -le "$before_exp_us" ]; then
+            die "agy did not refresh host antigravity access token (${left3}s left; agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s; ${host_tok})"
+          fi
+          die "antigravity access token still has only $((left3 / 60)) min (${left3}s) after renewal (need >= ${AGY_TOKEN_MIN_MINUTES}m; ${host_tok})"
         fi
       fi
-      log "antigravity access token has ${left2}s left (<= ${eff_thresh}s): renewing through the host login"
-      ( if [ -n "$HOST_XDG_RUNTIME_DIR" ]; then export XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR"; else unset XDG_RUNTIME_DIR; fi
-        HOME="$HOST_HOME" XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME" XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME" XDG_DATA_HOME="$HOST_HOME/.local/share" \
-        agy -p "Reply with ok." --model "$AGY_MODEL" --output-format text --print-timeout 30s ) >/dev/null 2>&1 \
-        || die "failed to renew host antigravity access token"
-      local p3 act3 left3 after_exp_us
-      p3="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token after renewal at $host_tok"
-      read -r act3 left3 _ _ after_exp_us <<< "$p3"
-      if [ "$act3" != "stage" ]; then
-        if [ "$after_exp_us" -le "$before_exp_us" ]; then
-          die "agy did not refresh host antigravity access token (${left3}s left; agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s; ${host_tok})"
-        fi
-        die "antigravity access token still has only $((left3 / 60)) min (${left3}s) after renewal (need >= ${AGY_TOKEN_MIN_MINUTES}m; ${host_tok})"
-      fi
-    ) 9>"$lock_file" || exit 1
+    fi
+
+    exec 9>&-
+    trap - TERM INT HUP
     plan="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token at $host_tok"
     read -r action left_s _ _ _ <<< "$plan"
     [ "$action" = "stage" ] || die "antigravity access token still has only $((left_s / 60)) min (${left_s}s) after renewal (need >= ${AGY_TOKEN_MIN_MINUTES}m)"

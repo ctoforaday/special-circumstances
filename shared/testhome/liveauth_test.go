@@ -188,14 +188,14 @@ func TestStageAgyAccessTokenFromAndRenewal(t *testing.T) {
 		t.Fatalf("expected fail-closed error on unparseable expiry, got %v", err)
 	}
 	shortExp := time.Now().Add(30 * time.Second).UTC().Format(time.RFC3339)
-	if err := testhome.StageAgyAccessTokenFrom(writeTok(fmt.Sprintf(`{"token":{"access_token":"ya29.short","expiry":%q}}`, shortExp)), t.TempDir(), 15*time.Minute); err == nil || !strings.Contains(err.Error(), "expires in") {
-		t.Fatalf("expected below-floor lifetime error for 30s token, got %v", err)
+	if err := testhome.StageAgyAccessTokenFrom(writeTok(fmt.Sprintf(`{"token":{"access_token":"ya29.short","expiry":%q}}`, shortExp)), t.TempDir(), 15*time.Minute); err == nil || !strings.Contains(err.Error(), "expires in") || !strings.Contains(err.Error(), "refreshes only below 5m0s") {
+		t.Fatalf("expected below-floor lifetime error naming 5m0s refresh threshold for 30s token, got %v", err)
 	}
 
 	// Pure renewal decision + boundary table + StageAgyAccessTokenWithRenew (closes X4, X5, M7, M8).
-	if testhome.DefaultAgyMinTokenLifetime != testhome.AgyRefreshThreshold+testhome.AgyTestRuntimeBudget {
-		t.Fatalf("DefaultAgyMinTokenLifetime (%s) != AgyRefreshThreshold (%s) + AgyTestRuntimeBudget (%s)",
-			testhome.DefaultAgyMinTokenLifetime, testhome.AgyRefreshThreshold, testhome.AgyTestRuntimeBudget)
+	if testhome.AgyRefreshThreshold != 5*time.Minute || testhome.AgyTestRuntimeBudget != 10*time.Minute || testhome.DefaultAgyMinTokenLifetime != 15*time.Minute {
+		t.Fatalf("unexpected agy lifetime constants: threshold=%s budget=%s defaultMin=%s (want 5m, 10m, 15m)",
+			testhome.AgyRefreshThreshold, testhome.AgyTestRuntimeBudget, testhome.DefaultAgyMinTokenLifetime)
 	}
 	if testhome.DefaultClaudeMinTokenLifetime != 15*time.Minute {
 		t.Fatalf("DefaultClaudeMinTokenLifetime = %s, want 15m", testhome.DefaultClaudeMinTokenLifetime)

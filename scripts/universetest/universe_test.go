@@ -41,6 +41,7 @@ const stubClaude = `#!/usr/bin/env bash
 if [ -z "${CLAUDE_CONFIG_DIR:-}" ]; then
   r=$(ls "$STUB_DIR" | grep -c '^renew\.' )
   : > "$STUB_DIR/renew.$((r + 1))"
+  env > "$STUB_DIR/renew_env.$((r + 1))"
   [ -n "${STUB_RENEW_FAIL:-}" ] && exit 0
   python3 -c 'import json,sys,time; json.dump({"claudeAiOauth":{"accessToken":"renewed-token","refreshToken":"host-refresh","expiresAt":int((time.time()+480*60)*1000)}}, open(sys.argv[1],"w"))' "$HOME/.claude/.credentials.json"
   exit 0
@@ -862,6 +863,9 @@ func TestAShortTokenIsRenewedThroughTheHostLoginFirst(t *testing.T) {
 	}
 	if got := u.readStub("token.1"); got != "renewed-token" {
 		t.Errorf("the run was lent %q, want the renewed token", got)
+	}
+	if renewEnv := u.readStub("renew_env.1"); strings.Contains(renewEnv, "SC_RELEASE_BASE_URL=") {
+		t.Errorf("host claude renewal inherited SC_RELEASE_BASE_URL:\n%s", renewEnv)
 	}
 }
 
