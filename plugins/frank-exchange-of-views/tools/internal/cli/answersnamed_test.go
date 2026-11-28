@@ -109,6 +109,15 @@ func TestAFateOrAPartAnswersTheGapItNames(t *testing.T) {
 		t.Errorf("the question parts carry answers %q; want %s and %s", got, onPart, onQuestion)
 	}
 
+	// THE CHANGE VIEW SCOPED TO A GAP LISTS THE PARTS NAMING IT (item 5): the coverage naming onPart
+	// and the split naming onQuestion, each a part.
+	for gap, want := range map[string]string{onPart: `"kind": "part"`, onQuestion: `"kind": "part"`} {
+		out, err := run(t, "show", "--run", runDir, "--seat-id", blueSeat, "--json", "changes", "--id", gap)
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("show changes --id %s = %v; want a part listed:\n%s", gap, err, out)
+		}
+	}
+
 	// AN INQUIRY KIND HAS NO STATEMENT TO ACCEPT (#1942, "as built"): none of its verbs mounts --accept.
 	for _, verb := range [][]string{{"inquiry", "record", "--id", q, "--as", "confirmed", "--reason", "r"}, {"question", "cover", "--id", part, "--as", "covered", "--reason", "r"}, {"question", "split", "--text", "t"}} {
 		args := append(append([]string{}, verb[:2]...), "--run", runDir, "--seat-id", blueSeat, "--accept", onInquiry)

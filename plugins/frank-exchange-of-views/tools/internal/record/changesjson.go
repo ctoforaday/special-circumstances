@@ -31,10 +31,30 @@ type ChangesJSON struct {
 	// anchor off a sentence the report keeps word for word — and on the scoped form every one answering the gap. NOT omitempty: an empty list is "blue recorded
 	// no edit", which on a run past epoch 0 is itself a defect, and an absent key would read as a
 	// projection that does not carry edits.
-	Edits  []EditJSON `json:"edits"`
-	Counts struct {
-		Edits int `json:"edits"`
+	Edits []EditJSON `json:"edits"`
+	// FatesAndParts is, on the form scoped to one gap, each inquiry fate and each question part blue
+	// recorded naming the gap (Inquiry.answers, QuestionPart.answers): the author's answer to a gap about
+	// an inquiry or the question, which changes no report text and so is no edit. Empty on the unscoped
+	// form, which lists the report's changes. NOT omitempty, as Edits.
+	FatesAndParts []FateOrPartJSON `json:"fates_and_parts"`
+	Counts        struct {
+		Edits         int `json:"edits"`
+		FatesAndParts int `json:"fates_and_parts"`
 	} `json:"counts"`
+}
+
+// FateOrPartJSON is one inquiry fate or question part recorded naming a gap.
+type FateOrPartJSON struct {
+	EventID int64  `json:"event_id"`
+	Seat    string `json:"seat"`
+	Sitting int    `json:"sitting"`
+	Epoch   int    `json:"epoch"`
+	// Kind is "fate" (an inquiry record) or "part" (a question part's coverage or split).
+	Kind string `json:"kind"`
+	// ID is the inquiry's or the part's id; Word the fate or the coverage recorded.
+	ID     string `json:"id"`
+	Word   string `json:"word"`
+	Reason string `json:"reason"`
 }
 
 // ChangesGapJSON is what a gap asks of blue now: the defect, the fix, the exact text where the lens
@@ -112,7 +132,7 @@ type EditJSON struct {
 // the character delta where every reader can see them, so asking about the edits does not scale with
 // the size of the whole record. The gap and its edits are read on one snapshot.
 func ChangesOf(run Run, gapID string) (ChangesJSON, error) {
-	out := ChangesJSON{Edits: []EditJSON{}}
+	out := ChangesJSON{Edits: []EditJSON{}, FatesAndParts: []FateOrPartJSON{}}
 	err := readSnapshot(run, func(q recordsql.Querier) error {
 		if gapID != "" {
 			var g ChangesGapJSON
@@ -165,12 +185,16 @@ func ChangesOf(run Run, gapID string) (ChangesJSON, error) {
 			}
 			out.Edits = append(out.Edits, ed)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil || gapID == "" {
+			return err
+		}
+		out.FatesAndParts, err = fatesAndPartsAt(q, gapID)
+		return err
 	})
 	if err != nil {
 		return ChangesJSON{}, err
 	}
-	out.Counts.Edits = len(out.Edits)
+	out.Counts.Edits, out.Counts.FatesAndParts = len(out.Edits), len(out.FatesAndParts)
 	return out, nil
 }
 
@@ -187,6 +211,31 @@ func ChangesJSONBytes(run Run, gapID string) ([]byte, error) {
 		return nil, err
 	}
 	return append(b, '\n'), nil
+}
+
+// fatesAndPartsAt is each inquiry fate and question part on q's record naming gapID, in record order.
+func fatesAndPartsAt(q recordsql.Querier, gapID string) ([]FateOrPartJSON, error) {
+	out := []FateOrPartJSON{}
+	rows, err := q.Query(`SELECT x."event_id", e."seat_id", e."sitting", e."epoch", x."kind", x."id", x."word", x."reason"
+	  FROM (SELECT i."event_id" AS "event_id", 'fate' AS "kind", COALESCE(i."inquiry_id", '') AS "id", i."status" AS "word",
+	               COALESCE(i."reason", '') AS "reason"
+	          FROM "inquiry" i WHERE i."answers" = ?
+	        UNION ALL
+	        SELECT p."event_id", 'part', COALESCE(p."part_id", ''), COALESCE(p."coverage", ''), COALESCE(p."reason", '')
+	          FROM "question_part" p WHERE p."answers" = ?) x
+	  JOIN "events" e ON e."id" = x."event_id" ORDER BY x."event_id"`, gapID, gapID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the fates and parts naming gap %s: %w", gapID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f FateOrPartJSON
+		if err := rows.Scan(&f.EventID, &f.Seat, &f.Sitting, &f.Epoch, &f.Kind, &f.ID, &f.Word, &f.Reason); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
 }
 
 // gapVersionsAt is gapID's amends on q's record, in record order, each with the wording it stamped.

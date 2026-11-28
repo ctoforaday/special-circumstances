@@ -452,7 +452,7 @@ Usage:
 
 Available Commands:
   board       EVERY GAP THE RUN HAS, yours or not — open and closed, with grades, fates and closure prose. `work` narrows this to what is yours and blocking. Written by the lens's `mint`, `close` and `regrade`, the bench's rulings, and blue's `retire` and `edit`
-  changes     HOW THE REPORT GOT THAT WAY — every edit and every retire of an anchor off a sentence the report keeps, in record order, and with `--id <gap>` the fix red asked for beside the changes answering it. Written by blue's `edit` and `retire`
+  changes     HOW THE REPORT GOT THAT WAY — every edit and every retire of an anchor off a sentence the report keeps, in record order, and with `--id <gap>` the fix red asked for beside the changes, fates and parts answering it. Written by blue's `edit` and `retire`
   evidence    WHAT BACKS A CLAIM, AND WHAT RED MADE OF IT — the lookup table for an anchor you are holding while reading, and with `--anchor <id>` on a computation, its bundle's files and the output it recorded. Written by blue's `cite`, `compute`, `retire` and `edit` (whose cut takes the anchors on the cut text out), and the lens's `verify` and `reproduce`
   inquiries   WHICH INQUIRIES THE RESEARCH TOOK UP AND WHAT BECAME OF EACH — every inquiry with its current fate, the reason for it, and the check that stands on it. Written by blue's `inquiry propose` and `inquiry record` and the logic lens's `inquiry check`
   question    WHICH PARTS OF THE QUESTION THE REPORT ANSWERS — every question part with its coverage, the reason for it, and the check that stands on it. Written by blue's `question split` and `question cover` and the logic lens's `question check`
@@ -483,9 +483,9 @@ Flags:
       --quote text      → SHARED §9
 ========
 $ feov-record show changes --help
-every recorded change to the report, in record order — each edit, and each anchor blue retired from a sentence the report keeps, named by its kind; add --id <gap> to put red's required_fix and the changes answering it SIDE BY SIDE — the comparison that replaces inferring whether a gap was fixed. With --id the gap's wording is its current version, and `versions` lists each amend of it in order with the wording it left. Written by blue's `edit` and `retire`, and the lens's `amend`
+every recorded change to the report, in record order — each edit, and each anchor blue retired from a sentence the report keeps, named by its kind; add --id <gap> to put red's required_fix and the changes answering it SIDE BY SIDE — the comparison that replaces inferring whether a gap was fixed — with each inquiry fate and question part blue recorded naming the gap, which change no report text. With --id the gap's wording is its current version, and `versions` lists each amend of it in order with the wording it left. Written by blue's `edit` and `retire`, and the lens's `amend`
 
-OUTPUT (JSON, with --json — the bare call is the markdown form): {gap:{id,problem,required_fix,acceptance_check,location,fix_new,fix_basis,versions:[{event_id,reason,problem,required_fix,acceptance_check,fix_new,fix_basis}]},edits:[{event_id,seat,sitting,epoch,answers,old,new,delta,reason,applied_verbatim,accepted,retired}],counts:{edits}}
+OUTPUT (JSON, with --json — the bare call is the markdown form): {gap:{id,problem,required_fix,acceptance_check,location,fix_new,fix_basis,versions:[{event_id,reason,problem,required_fix,acceptance_check,fix_new,fix_basis}]},edits:[{event_id,seat,sitting,epoch,answers,old,new,delta,reason,applied_verbatim,accepted,retired}],fates_and_parts:[{event_id,seat,sitting,epoch,kind,id,word,reason}],counts:{edits,fates_and_parts}}
 
 (FREE TEXT AND THE SHELL. Bash RU…) → SHARED §5
 

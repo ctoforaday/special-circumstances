@@ -152,6 +152,19 @@ func changesForGap(sel record.ChangesJSON) []byte {
 		out = append(out, "**The defect**: "+problem, "")
 	}
 
+	// A FATE OR A PART NAMING THE GAP is blue's answer to a gap about an inquiry or the question: no
+	// report text changes, so it is listed beside the edits rather than among them.
+	if len(sel.FatesAndParts) > 0 {
+		out = append(out, fmt.Sprintf("## Fates and parts blue recorded naming it (%d)", len(sel.FatesAndParts)), "")
+		for _, f := range sel.FatesAndParts {
+			noun := "inquiry " + f.ID + " recorded " + f.Word
+			if f.Kind == "part" {
+				noun = "question part " + f.ID + " recorded " + f.Word
+			}
+			out = append(out, fmt.Sprintf("- (event %d) `%s` #%d · %s — %s", f.EventID, f.Seat, f.Sitting, noun, f.Reason))
+		}
+		out = append(out, "")
+	}
 	if len(sel.Edits) == 0 {
 		out = append(out,
 			"## Changes blue recorded against it: NONE",
