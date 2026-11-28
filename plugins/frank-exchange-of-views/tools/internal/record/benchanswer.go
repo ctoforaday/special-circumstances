@@ -336,11 +336,12 @@ func requireBenchAnswerApplied(q recordsql.Querier, r *recordpb.MotionRule) erro
 		}
 	}
 	// ON A GAP ABOUT A GAP the bench's regrade of the gap it is about is the raiser's statement applied,
-	// as its amend is, never a grade of the docketed gap's own.
+	// as its amend is, never a grade of the docketed gap's own; its regrade of the docketed gap itself —
+	// the restoring regrade at grade movement — is a grade like any gap's.
 	onGap := p.AboutKind == recordpb.Word(recordpb.AboutKind_ABOUT_KIND_GAP)
 	var regrades, texts []benchAct
 	for _, a := range p.bench {
-		if _, ok := a.body.(*recordpb.Regrade); ok && !onGap {
+		if rg, ok := a.body.(*recordpb.Regrade); ok && (!onGap || rg.GetGapId() == p.GapID) {
 			regrades = append(regrades, a)
 		} else {
 			texts = append(texts, a)

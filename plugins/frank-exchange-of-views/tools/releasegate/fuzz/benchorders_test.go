@@ -205,6 +205,10 @@ func (r *runner) reconsider(seatID string) {
 	}
 	var ruled []string
 	for _, e := range w.Estopped {
+		// A GAP ABOUT A LENS'S GAP IS NOT BLUE'S TO PROPOSE ON: its author is that lens.
+		if _, author := r.subjectOfGapOnGap(e.ID); author != "" {
+			continue
+		}
 		if !r.beforeTheBench(e.ID) && r.exchanged(e.ID) {
 			ruled = append(ruled, e.ID)
 		}

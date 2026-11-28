@@ -36,6 +36,14 @@ func TestTheLensTurnOracleReadsEvidenceActs(t *testing.T) {
 		recordtest.At(t, "red-lens-logic", "", mint("G4", recordpb.AboutKind_ABOUT_KIND_GAP, "G3")),
 		recordtest.At(t, lens, "", &recordpb.Amend{GapId: proto.String("G3"), Answers: proto.String("G4"), Problem: proto.String("restated")}),
 		recordtest.At(t, lens, "", &recordpb.Regrade{GapId: proto.String("G3"), Answers: proto.String("G4")}),
+		recordtest.At(t, lens, "", &recordpb.Amend{GapId: proto.String("G3"), AcceptanceCheck: proto.String("restated")}),
+		recordtest.At(t, "red-chair", "", &recordpb.Close{GapId: proto.String("G3")}),
+		recordtest.At(t, "judge", "", &recordpb.Amend{GapId: proto.String("G3"), Answers: proto.String("G4"), Problem: proto.String("stated")}),
+		recordtest.At(t, "judge", "", &recordpb.Regrade{GapId: proto.String("G3")}),
+		recordtest.At(t, lens, "", &recordpb.Close{GapId: proto.String("G3")}),
+		recordtest.At(t, "red-lens-voice", "", mint("G5", recordpb.AboutKind_ABOUT_KIND_GAP, "G1")),
+		recordtest.At(t, "red-lens-logic", "", mint("G6", recordpb.AboutKind_ABOUT_KIND_GAP, "G1")),
+		recordtest.At(t, lens, "", &recordpb.Amend{GapId: proto.String("G1"), Answers: proto.String("G5"), Problem: proto.String("restated")}),
 	}
 	acts, changes, _ := actsOnGaps(evs, map[string][]string{"C-2": {"G3"}})
 	for _, w := range []struct {
@@ -54,6 +62,16 @@ func TestTheLensTurnOracleReadsEvidenceActs(t *testing.T) {
 		{"the raiser's amend", "G1", lens, 10, false},
 		{"the minter's amend naming a gap about its gap", "G4", lens, 12, false},
 		{"the minter's regrade naming a gap about its gap", "G4", lens, 13, false},
+		// AN ACT ON A GAP NAMING NO GAP CHANGES WHAT EACH GAP ABOUT IT IS ABOUT (§III.B7): its minter's
+		// amend, regrade or close, or the bench's application, entered under the minter — the raiser's turn.
+		{"the minter's amend naming no gap, on a gap about its gap", "G4", lens, 14, true},
+		{"the bench's application of a statement, on the gap", "G3", lens, 16, false},
+		{"the bench's application of a statement, on the gap it answers", "G4", lens, 16, false},
+		{"the bench's restore of the gap, on a gap about it", "G4", lens, 17, true},
+		{"the bench's restore of the gap, its own act there", "G3", "judge", 17, false},
+		{"the minter's close, on a gap about its gap", "G4", lens, 18, true},
+		{"the minter's amend answering another gap about its gap", "G6", lens, 21, true},
+		{"the minter's amend answering a gap about its gap, there", "G5", lens, 21, false},
 	} {
 		in, other := acts, changes
 		if w.change {
@@ -71,6 +89,12 @@ func TestTheLensTurnOracleReadsEvidenceActs(t *testing.T) {
 			return a.seat == w.seat && a.at == w.at
 		}) {
 			t.Errorf("%s is not read as an act on %s: %+v", w.name, w.gap, acts[w.gap])
+		}
+	}
+	// A CARRY OF THE GAP'S CLOSE BY THE CHAIR IS NO CHANGE TO IT: nothing reaches the gap about it.
+	for _, a := range slices.Concat(acts["G4"], changes["G4"]) {
+		if a.at == 15 {
+			t.Errorf("the chair's carried close of G3 is read on G4: %+v", a)
 		}
 	}
 }

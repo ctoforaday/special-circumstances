@@ -46,6 +46,10 @@ var proposalGateKeys = []struct{ key, what string }{
 	{"accept:proposal:concession", "takes of a proposal its docketing held, the raiser's concession"},
 	{"concession:raiser:close", "the raiser's closes of a docketed gap, its concession"},
 	{"concession:author:edit", "the author's accepts of the raiser's text on a docketed gap (edit --accept), its concession"},
+	{"gog:raised", "material gaps on a gap gapOnGapSeed's lens raised"},
+	{"gog:statement", "raisers' closings on a docketed gap about a gap stating its wording or grades"},
+	{"gog:author_word", "author lenses' closings on a gap about their gap docketed at impasse, stating their word (--as)"},
+	{"concession:author:amend", "author lenses' takes of the raiser's statement on a docketed gap about their gap (amend --accept), its concession"},
 }
 
 // proposalOracles is every proposalOracle key, each a defect at ANY count.
@@ -237,7 +241,8 @@ func TestEveryProposalGateKeyIsOneItsCountersWrite(t *testing.T) {
 		"closing_no_text": true, "closings_only_refused": true,
 		"final_sitting_closings:red": true, "final_sitting_closings:blue": true,
 		"accept:proposal:regrade": true, "accept:proposal:close": true, "accept:proposal:concession": true,
-		"concession:raiser:close": true, "concession:author:edit": true}
+		"concession:raiser:close": true, "concession:author:edit": true,
+		"gog:raised": true, "gog:statement": true, "gog:author_word": true, "concession:author:amend": true}
 	// ONLY THE AUTHOR FILES A PROPOSAL (record.requireFiledByAuthor), so blue is the one filer role.
 	roles := map[string]bool{"blue": true}
 	acts := map[string]bool{}

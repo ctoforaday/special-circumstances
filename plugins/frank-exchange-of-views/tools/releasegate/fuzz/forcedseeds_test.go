@@ -45,6 +45,7 @@ const (
 	blueFailsSeed           = 26 // blue's failed sittings in a row stop the run (failedblue_test.go)
 	fateTurnSeed            = 27 // a lens's turn a changed fate brought (fateturnseed_test.go)
 	authorProposalSeed      = 28 // the author's proposals, left to the bench (authorproposal_test.go)
+	gapOnGapSeed            = 29 // a gap on a gap docketed, stated, conceded and ruled (gapongapseed_test.go)
 )
 
 // stalenessSeeds are the seeds whose runs are FORCED through the staleness arm (judgedsentence_test.go):

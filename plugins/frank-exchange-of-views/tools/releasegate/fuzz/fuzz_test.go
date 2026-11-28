@@ -669,6 +669,14 @@ type runner struct {
 	forceAuthorProposal bool
 	// authorProposalsFiled counts this run's forced author proposals.
 	authorProposalsFiled int
+	// forceGapOnGap is gapOnGapSeed's run: a lens raises a material gap on another lens's gap, the
+	// dispatch dockets it at impasse, both lenses file their closings on it, and its author concedes
+	// one docketing by taking the raiser's statement (gapongapseed_test.go). gogMints counts the gaps
+	// the drive raised, gogLive is the latest, and gogConceded is set once the author's take landed.
+	forceGapOnGap bool
+	gogMints      int
+	gogLive       string
+	gogConceded   bool
 	// betweenStaleRetries is called after each stale refusal admitFresh records again, before the
 	// act is recorded again: a deterministic test lands the other seats' acts there that a sweep's
 	// concurrent seats land at will. nil in the sweep.
@@ -1429,6 +1437,10 @@ func (r *runner) fileClosing(seatID, id string) bool {
 		_, ok := r.admitFresh(id, append(args, r.blueClosingWord(seatID, id)...)...)
 		return ok
 	}
+	// ON A GAP ABOUT A GAP the raiser states that gap's wording and grades, and the author lens its word.
+	if subject, author := r.subjectOfGapOnGap(id); subject != "" {
+		return r.fileGapOnGapClosing(seatID, id, author, args)
+	}
 	takes, err := record.ClosingTakesText(r.runHandle, id)
 	if err != nil {
 		r.noteActErr("whether " + id + "'s closing takes text could not be read: " + err.Error())
@@ -1473,6 +1485,11 @@ func (r *runner) fileClosing(seatID, id string) bool {
 	}
 	return ok
 }
+
+// amendFixTurn alternates the minter's amend between its acceptance check and its prescription across
+// the sweep, where the gap holds a prescription: a coin on a branch this rare can leave --fix-new
+// unpassed on an honest sweep.
+var amendFixTurn atomic.Int64
 
 // redRoadText is the replacement red's closing on gap id states for words: its own text, keeping the
 // phrasing of the cost sentence the edit drives swap where words hold one. A ruling for red applies the
@@ -1529,6 +1546,10 @@ func (r *runner) blueClosingWord(seatID, id string) []string {
 // closing is red's and the gap's question takes text, none otherwise.
 func (r *runner) statesNoText(seatID, id string) []string {
 	if seatclass.RoleOfSeat(seatID) != "lens" {
+		return nil
+	}
+	// THE AUTHOR LENS OF A GAP ABOUT ITS GAP states its word or none, never --no-text.
+	if _, author := r.subjectOfGapOnGap(id); author == seatID {
 		return nil
 	}
 	if takes, err := record.ClosingTakesText(r.runHandle, id); err == nil && takes {
@@ -5514,6 +5535,11 @@ func (r *runner) closeGap(chairID, id string) {
 	if !r.openOnRecord(id) {
 		return
 	}
+	// A GAP LOCKED BY A DOCKETED GAP ABOUT IT is its minter's to change only by taking that gap's
+	// statement (record/gaplock.go): it stays open for the ruling there.
+	if r.lockedByGapOnGap(id) || r.heldForGapOnGap(id) {
+		return
+	}
 	r.heldByCheck.remove(id)
 	closer := r.minterOf(id)
 	// A GAP BEFORE THE BENCH: under a docketing the raiser's close is its concession, on the concession
@@ -6838,6 +6864,12 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 			if !r.openOnRecord(id) {
 				continue
 			}
+			// A GAP ABOUT THIS LENS'S GAP IS THIS LENS'S TO ANSWER AS ITS AUTHOR, by an act on its own gap
+			// naming it, never by an act on the gap itself; and its own gap, while a gap about it is
+			// docketed, is locked to every act but the take of that gap's statement (authorTakesGapOnGap).
+			if _, author := r.subjectOfGapOnGap(id); author == seatID || r.lockedByGapOnGap(id) {
+				continue
+			}
 			d := r.scenarioOf(id)
 			if r.presented.has(id) {
 				r.evaluated.add(id)
@@ -6867,7 +6899,20 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 				// THE MINTER RESTATES ITS GAP'S WORDING NOW AND THEN (§III.B7): an amend of the acceptance
 				// check, the field no voice check reads, on the gap's one id — the author's turn on the
 				// amended demand.
+				//
+				// ON A GAP WHOSE PRESCRIPTION STANDS, every other amend restates the prescription instead
+				// (amendFixTurn): verified against the report it lands on as the mint's --new is, over the
+				// location the mint fixed. Its outcome is the draw's — an edit since the read may have taken
+				// the location — and the tally counts both.
 				r.maybe(8, func() {
+					if cur, err := record.RenderRun(r.run()); err == nil {
+						if gid, _, fn := r.proposalFor(id, cur); gid != "" && amendFixTurn.Add(1)%2 == 0 {
+							args := []string{"amend", "--seat-id", seatID, "--id", id, "--fix-new", fn,
+								"--reason", "amend-prescription-for-" + id}
+							noteEither(args, "the minter's restated prescription, verified against the report it lands on", r.drawnFresh(id, args...))
+							return
+						}
+					}
 					r.admitFresh(id, "amend", "--seat-id", seatID, "--id", id, "--acceptance-check", "fuzz: the check for "+id+", restated",
 						"--reason", "amend-basis-for-"+id)
 				})
@@ -6895,6 +6940,8 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		}
 		r.auditComposedSources(seatID)
 		r.staleOnASubject(seatID)
+		r.raiseGapOnGap(seatID)
+		r.closeTakenGapOnGap(seatID)
 		r.mintAboutFateSection(seatID)
 		r.mintHeldTrifle(seatID)
 		r.closeNamedOnTurn(seatID, engaged)
@@ -6977,6 +7024,9 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 				r.answerFailed(seatID)
 				// ITS CLOSING ON EACH GAP OF ITS OWN THAT IS DOCKETED: the lens is one of the gap's two parties.
 				r.fileClosings(seatID)
+				// AND, AS THE AUTHOR OF A GAP ABOUT ITS GAP, ITS TAKE OF THAT GAP'S STATEMENT, after its own
+				// closing, so a raiser sitting beside it has had its sitting's time to state.
+				r.authorTakesGapOnGap(seatID)
 				// EVERY SETTLED INQUIRY NO CHECK STANDS ON IS CHECKED BY ITS OWNER: its item blocks the
 				// owner's envelope. Every other lens drives the owner's refusal.
 				r.checkInquiries(seatID)
@@ -7916,6 +7966,7 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 	r.forceStaleness = slices.Contains(stalenessSeeds, seed)
 	r.forceBenchOrders = seed == benchOrdersSeed
 	r.forceAuthorProposal = seed == authorProposalSeed
+	r.forceGapOnGap = seed == gapOnGapSeed
 	r.forceParts = seed == partsSeed
 	r.maxEpochs = runEpochLimit(seed)
 	if seed == limitSeed {
@@ -9907,9 +9958,26 @@ func (r *runner) retireDrawnAnchor(seatID string) {
 	}
 }
 
+// aboutKindOf is the subject kind gap id's mint names, unspecified where the record holds no such gap.
+func (r *runner) aboutKindOf(id string) recordpb.AboutKind {
+	fam, err := record.FamilyOf(r.run())
+	if err != nil {
+		return recordpb.AboutKind_ABOUT_KIND_UNSPECIFIED
+	}
+	if g := fam.Gap(id); g != nil && g.Mint != nil {
+		return g.Mint.GetAboutKind()
+	}
+	return recordpb.AboutKind_ABOUT_KIND_UNSPECIFIED
+}
+
 // retireOneAnchor is retireDrawnAnchor's retire of id.
 func (r *runner) retireOneAnchor(seatID, id string) {
 	reason := "fuzz: the anchor cannot stand on its sentence"
+	// A SECTION GAP'S TOKEN SITS ON ITS HEADING, on no sentence, and a retire takes an anchor off a
+	// sentence: it is no anchor this drive can draw.
+	if anchor.Kind(id) == "gap" && r.aboutKindOf(id) == recordpb.AboutKind_ABOUT_KIND_SECTION {
+		return
+	}
 	if anchor.Kind(id) == "gap" && slices.Contains(r.openGaps(), id) {
 		out, err := r.do("retire", seatID).set("--anchor", id).set("--reason", reason).result()
 		if err == nil || !strings.Contains(out, id) {

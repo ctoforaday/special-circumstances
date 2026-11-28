@@ -216,3 +216,32 @@ func TestAnAmendOfAGapEndsItsDocketing(t *testing.T) {
 		})
 	}
 }
+
+// AT GRADE MOVEMENT ON A GAP ABOUT A GAP, --restore WRITES THE DOCKETED GAP'S OWN GRADE BACK: the bench's
+// regrade of G2 itself is the restoring regrade, as on any gap, and only its regrade of G is the raiser's
+// statement applied (requireBenchAnswerApplied). Pinned by the sweep's gapOnGapSeed, whose raiser moved
+// its gap's severity and whose bench's restore was refused as applying no grade.
+func TestARestoreAtGradeMovementOnAGapAboutAGapLands(t *testing.T) {
+	runDir := seatRun(t)
+	g := mintGap(t, runDir, "under", "spec_underspecification")
+	asSeat(t, runDir, otherLens, "register")
+	g2, err := mintOnGap(t, runDir, otherLens, "on-gap", g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runAt(t, "regrade", "--run", runDir, "--seat-id", otherLens, "--id", g2, "--severity", "high", "--reason", "the move"); err != nil {
+		t.Fatalf("the raiser's move: %v\n%s", err, out)
+	}
+	d := docketNow(t, runDir, g2, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, "")
+	conveneBench(t, runDir, g2)
+	if out, err := answerDocketing(t, runDir, d, "restore"); err != nil {
+		t.Fatalf("--restore on a gap about a gap: %v\n%s", err, out)
+	}
+	rs := benchActs(t, runDir, recordpb.EventType_EVENT_TYPE_REGRADE)
+	if len(rs) != 1 {
+		t.Fatalf("the bench wrote %d regrades, want the restore", len(rs))
+	}
+	if r, _ := recordpb.BodyAs[*recordpb.Regrade](rs[0]); r.GetGapId() != g2 || r.GetSeverity() != recordpb.Grade_GRADE_MEDIUM {
+		t.Errorf("the restore = %v, want %s's severity back to medium", r, g2)
+	}
+}

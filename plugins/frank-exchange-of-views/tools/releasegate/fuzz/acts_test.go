@@ -313,7 +313,7 @@ func (r *runner) admitFresh(gapID string, args ...string) (string, bool) {
 		}
 		env, ok := refusalEnvelopeIn(out)
 		if !ok || env.Code != string(feov.Conflict) || !r.staleMoved(seatID, gapID, before) {
-			if !heldUntilItsRuling(args, out) && !r.lockedByRuling(args, out) {
+			if !heldUntilItsRuling(args, out) && !r.lockedByRuling(args, out) && !lockedBySubjectDocketing(args, out) {
 				r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
 			}
 			return out, false

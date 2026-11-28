@@ -74,6 +74,10 @@ func (r *runner) closeDocketed(seatID string) {
 // first whatever the docket says: the verb's guard runs before the write. A gap that moved under the
 // seat's reading refuses first; the same close then lands on the refusal this drive drives.
 func (r *runner) closeBeforeTheBench(seatID, gapID string) {
+	// A GAP A DOCKETED GAP ABOUT IT LOCKS is refused naming that docketing first (record/gaplock.go).
+	if r.lockedByGapOnGap(gapID) {
+		return
+	}
 	if d, ok := r.demandOf(gapID); !ok || d.Unmet() {
 		return
 	}
@@ -328,7 +332,16 @@ func (r *runner) answerRemands(seatID string) {
 			continue
 		}
 		if role == "lens" {
-			r.noteActErr(fmt.Sprintf("%s's remand item on gap %s blocks its list — the exchange begins with blue's act, so the assignee owes the gap nothing before it", seatID, g.ID))
+			// THE AUTHOR OF A GAP ABOUT ITS GAP OWES THE REMAND'S ACT, as blue owes it on a gap about the
+			// report: its amend of its own gap naming the remanded one.
+			if subject, author := r.subjectOfGapOnGap(g.ID); author == seatID {
+				args := []string{"amend", "--seat-id", seatID, "--id", subject, "--answers", g.ID,
+					"--acceptance-check", "fuzz: the check for " + subject + ", restated on the remand of " + g.ID,
+					"--reason", "fuzz: the remand's direction on " + g.ID}
+				r.admitFresh(subject, args...)
+				continue
+			}
+			r.noteActErr(fmt.Sprintf("%s's remand item on gap %s blocks its list — the exchange begins with its author's act, so the assignee owes the gap nothing before it", seatID, g.ID))
 			continue
 		}
 		// OWEDCOMPUTATIONSEED'S RUN RECORDS NO COMPUTATION BUT computeOwed's: its blue answers the remand
