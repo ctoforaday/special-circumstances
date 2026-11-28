@@ -354,11 +354,17 @@ with os.fdopen(fd, "w") as f:
     json.dump(d, f)
 os.replace(tmp, p)
 EOF
-  ( unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR CLAUDE_CODE_OAUTH_TOKEN SC_RELEASE_BASE_URL
-    if [ -n "$HOST_XDG_RUNTIME_DIR" ]; then export XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR"; else unset XDG_RUNTIME_DIR; fi
-    if [ -n "$HOST_XDG_STATE_HOME" ]; then export XDG_STATE_HOME="$HOST_XDG_STATE_HOME"; else unset XDG_STATE_HOME; fi
-    export XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME" XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME" XDG_DATA_HOME="$HOST_XDG_DATA_HOME"
-    cd "$WORKDIR" && claude -p "Reply with the single word ok" --model haiku --max-turns 1 </dev/null ) >/dev/null 2>&1
+  local host_env=(-u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_PLUGIN_CACHE_DIR -u CLAUDE_CODE_OAUTH_TOKEN -u SC_RELEASE_BASE_URL)
+  [ -z "$HOST_XDG_RUNTIME_DIR" ] && host_env+=(-u XDG_RUNTIME_DIR)
+  [ -z "$HOST_XDG_STATE_HOME" ] && host_env+=(-u XDG_STATE_HOME)
+  host_env+=(
+    XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME"
+    XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME"
+    XDG_DATA_HOME="$HOST_XDG_DATA_HOME"
+  )
+  [ -n "$HOST_XDG_RUNTIME_DIR" ] && host_env+=(XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR")
+  [ -n "$HOST_XDG_STATE_HOME" ] && host_env+=(XDG_STATE_HOME="$HOST_XDG_STATE_HOME")
+  ( cd "$WORKDIR" && env "${host_env[@]}" claude -p "Reply with the single word ok" --model haiku --max-turns 1 </dev/null ) >/dev/null 2>&1
 }
 
 # Called by every command that starts a claude which talks to the model: run, resume, shell.
@@ -495,18 +501,25 @@ lend_agy_access_token() {
       fi
       if [ "$act2" = "renew" ]; then
         log "antigravity access token has ${left2}s left (<= ${eff_thresh}s): renewing through the host login"
+        local agy_env=(-u SC_RELEASE_BASE_URL)
+        local v
+        for v in $(compgen -v ANTIGRAVITY_ CLAUDE_ FEOV_); do
+          agy_env+=(-u "$v")
+        done
+        [ -z "$HOST_XDG_RUNTIME_DIR" ] && agy_env+=(-u XDG_RUNTIME_DIR)
+        [ -z "$HOST_XDG_STATE_HOME" ] && agy_env+=(-u XDG_STATE_HOME)
+        agy_env+=(
+          HOME="$HOST_HOME"
+          XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME"
+          XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME"
+          XDG_DATA_HOME="$HOST_XDG_DATA_HOME"
+        )
+        [ -n "$HOST_XDG_RUNTIME_DIR" ] && agy_env+=(XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR")
+        [ -n "$HOST_XDG_STATE_HOME" ] && agy_env+=(XDG_STATE_HOME="$HOST_XDG_STATE_HOME")
         local renew_rc=0
         (
-          unset SC_RELEASE_BASE_URL
-          local v
-          for v in $(compgen -v ANTIGRAVITY_ CLAUDE_ FEOV_); do
-            unset "$v"
-          done
-          if [ -n "$HOST_XDG_RUNTIME_DIR" ]; then export XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR"; else unset XDG_RUNTIME_DIR; fi
-          if [ -n "$HOST_XDG_STATE_HOME" ]; then export XDG_STATE_HOME="$HOST_XDG_STATE_HOME"; else unset XDG_STATE_HOME; fi
           cd "$HOST_HOME" || exit 1
-          HOME="$HOST_HOME" XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME" XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME" XDG_DATA_HOME="$HOST_XDG_DATA_HOME" \
-            timeout -k 5 45 agy -p "Reply with ok." --model "$AGY_MODEL" --output-format text --print-timeout 30s
+          env "${agy_env[@]}" timeout -k 5 45 agy -p "Reply with ok." --model "$AGY_MODEL" --output-format text --print-timeout 30s
         ) 9>&- </dev/null >/dev/null 2>&1 || renew_rc=$?
         if [ "$renew_rc" -ne 0 ]; then
           exec 9>&-; trap - TERM INT HUP

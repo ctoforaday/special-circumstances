@@ -244,10 +244,15 @@ func TestRenewHostAgyEnvAndLockPath(t *testing.T) {
 		}
 	}
 
-	// Lock path must live under XDG_CACHE_HOME/special-circumstances/agy-renew.lock (shared with universe.sh).
+	// Lock path must live under the user cache dir (XDG_CACHE_HOME on Linux, LocalAppData on Windows).
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
-	if lp, wantLP := agyRenewLockPath(host), filepath.Join(cache, "special-circumstances", "agy-renew.lock"); lp != wantLP {
+	t.Setenv("LocalAppData", cache)
+	wantCache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatalf("os.UserCacheDir: %v", err)
+	}
+	if lp, wantLP := agyRenewLockPath(host), filepath.Join(wantCache, "special-circumstances", "agy-renew.lock"); lp != wantLP {
 		t.Errorf("agyRenewLockPath = %q, want %q", lp, wantLP)
 	}
 }
