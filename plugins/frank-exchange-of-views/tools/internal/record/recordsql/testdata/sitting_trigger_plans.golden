@@ -1,0 +1,75 @@
+== seat_delivery_report_read
+-- INSERT INTO "seat_delivery" ("event_id", "seat_id", "sitting_id", "head", "whole") SELECT v."event_id", v."seat_id", v."sitting_id", v."head", v."whole" FROM "seat_delivery_refresh" v WHERE v."event_id" = 7
+  SEARCH r USING INTEGER PRIMARY KEY (rowid=?)
+  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+  CORRELATED SCALAR SUBQUERY
+    CO-ROUTINE (subquery)
+      SEARCH p USING INDEX seat_delivery_seat (seat_id=? AND event_id<?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
+    SCAN (subquery)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH u USING INTEGER PRIMARY KEY (rowid<?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH p USING COVERING INDEX seat_delivery_seat (seat_id=? AND event_id>? AND event_id<?)
+
+== sitting_state_envelope_admitted
+-- UPDATE "sitting_state" SET ("admitted") = (SELECT v."admitted" FROM "sitting_admitted" v WHERE v."sitting_id" = "sitting_state"."sitting_id") WHERE "agent_id" = 'a'
+  SEARCH sitting_state USING INDEX sitting_state_agent (agent_id=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH a USING COVERING INDEX envelope_admitted_agent (agent_id=? AND event_id>? AND event_id<?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH n USING COVERING INDEX sitting_state_agent (agent_id=? AND rowid>?)
+
+== sitting_state_register
+-- INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "closed", "admitted", "sat_through") SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, CASE WHEN o."agent_id" IS NULL THEN 1 ELSE 0 END FROM "sitting_opened" o WHERE o."sitting_id" = 7
+  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+  SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+  SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+
+== sitting_state_register
+-- UPDATE "sitting_state" SET ("next_opening") = (SELECT v."next_opening" FROM "sitting_next" v WHERE v."sitting_id" = "sitting_state"."sitting_id") WHERE "sitting_id" = (SELECT max(p."sitting_id") FROM "sitting_state" p WHERE p."seat_id" = (SELECT o."seat_id" FROM "sitting_state" o WHERE o."sitting_id" = 7) AND p."sitting_id" < 7)
+  SEARCH sitting_state USING INTEGER PRIMARY KEY (rowid=?)
+  SCALAR SUBQUERY
+    SEARCH p USING COVERING INDEX sitting_state_seat (seat_id=? AND rowid<?)
+    SCALAR SUBQUERY
+      SEARCH o USING INTEGER PRIMARY KEY (rowid=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH n USING COVERING INDEX sitting_state_seat (seat_id=? AND rowid>?)
+
+== sitting_state_sitting_close
+-- UPDATE "sitting_state" SET ("closed", "sat_through") = (SELECT v."closed", v."sat_through" FROM "sitting_closed" v WHERE v."sitting_id" = "sitting_state"."sitting_id") WHERE "agent_id" = 'a'
+  SEARCH sitting_state USING INDEX sitting_state_agent (agent_id=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>? AND event_id<?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH n USING COVERING INDEX sitting_state_agent (agent_id=? AND rowid>?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>? AND event_id<?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH n USING COVERING INDEX sitting_state_seat (seat_id=? AND rowid>?)
+
+== sitting_state_sitting_open
+-- INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "closed", "admitted", "sat_through") SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, CASE WHEN o."agent_id" IS NULL THEN 1 ELSE 0 END FROM "sitting_opened" o WHERE o."sitting_id" = 7
+  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+  SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+  SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+
+== sitting_state_sitting_open
+-- UPDATE "sitting_state" SET ("next_opening") = (SELECT v."next_opening" FROM "sitting_next" v WHERE v."sitting_id" = "sitting_state"."sitting_id") WHERE "sitting_id" = (SELECT max(p."sitting_id") FROM "sitting_state" p WHERE p."seat_id" = (SELECT o."seat_id" FROM "sitting_state" o WHERE o."sitting_id" = 7) AND p."sitting_id" < 7)
+  SEARCH sitting_state USING INTEGER PRIMARY KEY (rowid=?)
+  SCALAR SUBQUERY
+    SEARCH p USING COVERING INDEX sitting_state_seat (seat_id=? AND rowid<?)
+    SCALAR SUBQUERY
+      SEARCH o USING INTEGER PRIMARY KEY (rowid=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH n USING COVERING INDEX sitting_state_seat (seat_id=? AND rowid>?)
+

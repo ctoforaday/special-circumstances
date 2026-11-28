@@ -9,71 +9,40 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/migrate"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
-	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
-
-// storedAreaChangeSQL is area_change asked of the stored rows: each lens's bound is the later of its
-// pin — the head of its latest delivery in a sitting sat through, a delivery in no sitting counting —
-// read off seat_delivery and sitting_state, and the last change the chair has borne for it.
-func storedAreaChangeSQL() string {
-	lenses := seatclass.SeatsOfRole("lens")
-	words := make([]string, len(lenses))
-	for i, id := range lenses {
-		words[i] = "'" + id + "'"
-	}
-	return `WITH "lens" AS (
-  SELECT DISTINCT v."value" AS "seat_id" FROM "cast_seat_ids" v WHERE v."value" IN (` + strings.Join(words, ",") + `)
-), "bound" AS MATERIALIZED (
-  SELECT l."seat_id",
-         MAX(COALESCE((SELECT MAX(d."head") FROM "seat_delivery" d
-                        WHERE d."seat_id" = l."seat_id"
-                          AND COALESCE((SELECT s."sat_through" FROM "sitting_state" s WHERE s."sitting_id" = d."sitting_id"), 1)), 0),
-             COALESCE((SELECT MAX(c."value") FROM "spot_check_changes" c
-                        WHERE c."event_id" = (SELECT MAX(a."event_id") FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after"
-  FROM "lens" l
-)
-SELECT b."seat_id" AS "seat_id", h."event_id" AS "change"
-FROM "bound" b
-JOIN "head_move" h ON h."event_id" > b."after"`
-}
 
 // THE STORED SITTING STATE EQUALS THE COMPUTING VIEWS ON EVERY ARCHIVED RUN. Each archive is migrated
 // through the write path, so its sitting_state and seat_delivery rows are the triggers' own, kept
 // append by append. They are held to what the views compute from the bodies, both ways: agent_sitting
-// against the stored sittings that carry an agent, report_delivery (whole included) against the stored
-// deliveries with their sitting's sat_through, and area_change against the same bound read off the
-// stored rows. The refresh oracle is asked of each run as well.
+// against the stored sittings that carry an agent and report_delivery (whole included) against the
+// stored deliveries with their sitting's sat_through (recordsql.SittingStateViewsDiff), and
+// area_change against its own rule read off the stored rows (recordsql.StoredAreaChangeSQL). The
+// refresh oracle is asked of each run as well.
 //
-// A QUESTION NO ARCHIVE ANSWERS COMPARES NOTHING, so each is counted over the whole set: a count of
-// zero fails where the archives are known to answer, and a question they are known not to answer (a
-// close after the seat's next opening, a delivery to a seat that is no lens, a delivery in no sitting
-// — recordsql's seeded record holds each) fails when one starts to, so the list is moved.
+// A QUESTION NO ARCHIVE ANSWERS COMPARES NOTHING, so each is counted over the whole set and held to
+// the number the archives give: the comparison is of that many rows, and a count that moves — a new
+// archive, or a migration that writes another record — fails here with every total, to be read and
+// restated. Three are zero: no archive holds a close after the seat's next opening, a delivery to a
+// seat that is no lens or a delivery in no sitting; recordsql's seeded record holds each.
 func TestStoredSittingStateEqualsTheViewsOnEveryArchivedRun(t *testing.T) {
-	const storedDelivery = `SELECT d."event_id", d."seat_id", d."sitting_id", d."head", COALESCE(s."sat_through", 1) AS "sat_through", d."whole"
-  FROM "seat_delivery" d LEFT JOIN "sitting_state" s ON s."sitting_id" = d."sitting_id"`
-	pairs := []struct{ name, view, stored string }{
-		{"agent_sitting", `SELECT * FROM "agent_sitting"`, `SELECT * FROM "sitting_state" WHERE "agent_id" IS NOT NULL`},
-		{"report_delivery", `SELECT "event_id", "seat_id", "sitting_id", "head", "sat_through", "whole" FROM "report_delivery"`, storedDelivery},
-		{"area_change", `SELECT * FROM "area_change"`, storedAreaChangeSQL()},
-	}
 	counts := []struct {
 		question, sql string
-		answered      bool
+		want          int
 	}{
-		{"agent sittings", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL`, true},
-		{"sittings still open (not closed, not over)", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND NOT "over"`, true},
-		{"sittings over and never closed", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND "over"`, true},
-		{"sittings closed and not admitted", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "admitted"`, true},
-		{"sittings closed after the seat's next opening", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "sat_through"`, false},
-		{"sittings not sat through", `SELECT count(*) FROM "sitting_state" WHERE NOT "sat_through"`, true},
-		{"openings with no agent", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NULL`, true},
-		{"deliveries", `SELECT count(*) FROM "seat_delivery"`, true},
-		{"whole deliveries", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 1`, true},
-		{"deliveries of the changes", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 0`, true},
-		{"deliveries to a seat that is no lens", `SELECT count(*) FROM "seat_delivery" WHERE "whole" IS NULL`, false},
-		{"deliveries in a sitting not sat through", `SELECT count(*) FROM (` + storedDelivery + `) WHERE NOT "sat_through"`, true},
-		{"deliveries in no sitting", `SELECT count(*) FROM "seat_delivery" WHERE "sitting_id" IS NULL`, false},
-		{"area changes", `SELECT count(*) FROM "area_change"`, true},
+		{"agent sittings", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL`, 1633},
+		{"sittings still open (not closed, no next opening)", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND "next_opening" IS NULL`, 130},
+		{"sittings over and never closed", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND "next_opening" IS NOT NULL`, 135},
+		{"sittings closed and not admitted", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "admitted"`, 68},
+		{"sittings closed after the seat's next opening", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "sat_through"`, 0},
+		{"sittings not sat through", `SELECT count(*) FROM "sitting_state" WHERE NOT "sat_through"`, 265},
+		{"openings with no agent", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NULL`, 86},
+		{"deliveries", `SELECT count(*) FROM "seat_delivery"`, 423},
+		{"whole deliveries", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 1`, 154},
+		{"deliveries of the changes", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 0`, 269},
+		{"deliveries to a seat that is no lens", `SELECT count(*) FROM "seat_delivery" WHERE "whole" IS NULL`, 0},
+		{"deliveries in a sitting not sat through", `SELECT count(*) FROM "seat_delivery" d JOIN "sitting_state" s ON s."sitting_id" = d."sitting_id" WHERE NOT s."sat_through"`, 3},
+		{"deliveries in no sitting", `SELECT count(*) FROM "seat_delivery" WHERE "sitting_id" IS NULL`, 0},
+		{"area changes", `SELECT count(*) FROM "area_change"`, 4350},
 	}
 	totals := map[string]int{}
 	archives := migrate.ArchivedRuns(t)
@@ -86,16 +55,15 @@ func TestStoredSittingStateEqualsTheViewsOnEveryArchivedRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer db.Close()
-			for _, p := range pairs {
-				view, stored := `SELECT * FROM (`+p.view+`)`, `SELECT * FROM (`+p.stored+`)`
-				for _, q := range []string{view + ` EXCEPT ` + stored, stored + ` EXCEPT ` + view} {
-					var n int
-					if err := db.QueryRow(`SELECT count(*) FROM (` + q + `)`).Scan(&n); err != nil {
-						t.Fatalf("%s: %v\n%s", p.name, err, q)
-					}
-					if n != 0 {
-						t.Errorf("%s and the stored rows differ in %d row(s):\n%s", p.name, n, q)
-					}
+			if d, err := recordsql.SittingStateViewsDiff(db); err != nil || d != "" {
+				t.Errorf("the computing views and the stored rows differ (%v):\n%s", err, d)
+			}
+			const areaChange = `SELECT * FROM "area_change"`
+			storedAreaChange := `SELECT * FROM (` + recordsql.StoredAreaChangeSQL() + `)`
+			for _, q := range []string{areaChange + ` EXCEPT ` + storedAreaChange, storedAreaChange + ` EXCEPT ` + areaChange} {
+				var n int
+				if err := db.QueryRow(`SELECT count(*) FROM (` + q + `)`).Scan(&n); err != nil || n != 0 {
+					t.Errorf("area_change and its rule over the stored rows differ in %d row(s) (%v):\n%s", n, err, q)
 				}
 			}
 			if d, err := recordsql.SittingStateRefreshDiff(db); err != nil || d != "" {
@@ -111,14 +79,16 @@ func TestStoredSittingStateEqualsTheViewsOnEveryArchivedRun(t *testing.T) {
 		})
 	}
 	var lines []string
+	moved := false
 	for _, c := range counts {
 		lines = append(lines, fmt.Sprintf("%s: %d", c.question, totals[c.question]))
-		switch {
-		case c.answered && totals[c.question] == 0:
-			t.Errorf("no archived run answers %q: the comparison is of nothing", c.question)
-		case !c.answered && totals[c.question] != 0:
-			t.Errorf("an archived run answers %q, %d time(s): mark it answered", c.question, totals[c.question])
+		if totals[c.question] != c.want {
+			moved = true
+			t.Errorf("the archived runs answer %q %d time(s), and the comparison is stated over %d", c.question, totals[c.question], c.want)
 		}
+	}
+	if moved {
+		t.Errorf("%d archives; %s", len(archives), strings.Join(lines, "; "))
 	}
 	t.Logf("%d archives; %s", len(archives), strings.Join(lines, "; "))
 }

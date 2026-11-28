@@ -45,6 +45,10 @@ var censusExcluded = map[string]string{
 	// demand_reach's body (recordsql.demandReachSQL), rendered into the view and into gap_refresh:
 	// planned as those views.
 	`SELECT l."gap_id" AS "gap_id", l."from_gap" AS "from_gap", h."check_kind" AS "check_kind", h."event_id" AS "minted", a."about_ref" AS "anchor", e."seat_id" AS "seat", h."event_id" AS "reached" FROM … JOIN "mint" h ON h."gap_id" = l."gap_id" JOIN "mint" a ON a."gap_id" = l."from_gap" JOIN "events" e ON e."id" = a."event_id" WHERE a."about_kind" = 'anchor'`: "demand_reach's body, planned as view demand_reach and view gap_refresh",
+	// area_change's body (recordsql.areaChangeSQL), rendered into the view over the bodies: planned as
+	// that view. Its rendering over the stored rows (recordsql.StoredAreaChangeSQL) is one a test holds
+	// the view to, and no statement of the record's issues it.
+	`WITH "lens" AS ( SELECT DISTINCT v."value" AS "seat_id" FROM "cast_seat_ids" v WHERE v."value" IN ( … ) ), "bound" AS MATERIALIZED ( SELECT l."seat_id", MAX(COALESCE((SELECT MAX(p."head") FROM … l."seat_id" AND … ), 0), COALESCE((SELECT MAX(c."value") FROM "spot_check_changes" c WHERE c."event_id" = (SELECT MAX(a."event_id") FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after" FROM "lens" l ) SELECT b."seat_id" AS "seat_id", h."event_id" AS "change" FROM "bound" b JOIN "head_move" h ON h."event_id" > b."after"`: "area_change's body, planned as view area_change",
 	// The gap-state marker triggers' bodies (recordsql.gapMarkers): each reads NEW, the row its
 	// trigger fires on, and runs only inside that trigger, so it has no plan of its own.
 	`SELECT "gap_id" FROM "demand_reach" WHERE "anchor" = …`: "a gap-state marker trigger's body, over NEW",
@@ -57,7 +61,7 @@ var censusExcluded = map[string]string{
 	`SELECT NEW."answers" WHERE NEW."answers" IS NOT NULL UNION …`:                                                                                                                         "a gap-state marker trigger's body, over NEW",
 	// The sitting-state triggers' store of an opening (recordsql.sittingMarkerTriggersSQL): it reads NEW,
 	// the row its trigger fires on, and runs only inside that trigger, so it has no plan of its own.
-	`INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "over", "closed", "admitted", "sat_through") SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, 0, … FROM "sitting_opened" o WHERE o."sitting_id" = NEW."event_id";`: "a sitting-state trigger's body, over NEW",
+	`INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "closed", "admitted", "sat_through") SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, … FROM "sitting_opened" o WHERE o."sitting_id" = NEW."event_id";`: "a sitting-state trigger's body, over NEW",
 }
 
 // unindexed is each walk of a growing table that no index can serve, keyed by its shapes.golden

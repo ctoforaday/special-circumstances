@@ -118,7 +118,7 @@ func TestAReportReadIsNotAnAct(t *testing.T) {
 		t.Errorf("exchanges on G1 without a read %+v, with one %+v — want the same null turn", without, with)
 	}
 
-	m, err := MergedEvents(retBoard(t).sitUnserved(2, evLens).served(evLens, 2).served(evLens, 2).seed())
+	m, err := MergedEvents(retBoard(t).sitUnserved(2, evLens).served(evLens, 2).seed())
 	if err != nil {
 		t.Fatal(err)
 	}

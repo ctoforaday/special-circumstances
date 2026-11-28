@@ -60,12 +60,12 @@ var ViewsDDL = `
 -- this view on every archived run.
 CREATE VIEW "sittings" AS
 SELECT e."id"                                                AS "id",
-       COALESCE(NULLIF(o."seat_id", ''), e."seat_id")         AS "seat_id",
+       ` + openingOwnerSQL("o", "e") + `         AS "seat_id",
        e."ts"                                                AS "ts",
        e."type"                                              AS "opened_by"
 FROM "events" e
 LEFT JOIN "sitting_open" o ON o."event_id" = e."id"
-WHERE e."sitting_id" = e."id";
+WHERE ` + openingSQL("e") + `;
 
 -- THE AGENT -> SEAT BINDING, the one statement of the rule; every reader of "which seat is this
 -- agent" asks it here (record.SeatOfAgent, and seat_of_agent below for the windows):
@@ -649,7 +649,7 @@ CREATE VIEW "anchor_removal" AS
 CREATE VIEW "agent_sitting" AS
 WITH "opening" AS (
   SELECT s."id" AS "sitting_id", s."seat_id" AS "seat_id", e."sitting" AS "sitting", e."epoch" AS "epoch",
-         COALESCE(NULLIF(so."agent_id", ''), NULLIF(r."agent_id", '')) AS "agent_id",
+         ` + openingAgentSQL("so", "r") + ` AS "agent_id",
          n."id" AS "next_opening"
   FROM "sittings" s
   JOIN "events" e ON e."id" = s."id"
@@ -681,7 +681,7 @@ WHERE o."agent_id" IS NOT NULL;
 -- not a lens. Every term is an id comparison over the rows as they stand.
 CREATE VIEW "report_delivery" AS
 SELECT r."event_id" AS "event_id", e."seat_id" AS "seat_id", e."sitting_id" AS "sitting_id", r."head" AS "head",
-       COALESCE((SELECT a."sat_through" FROM "agent_sitting" a WHERE a."sitting_id" = e."sitting_id"), 1) AS "sat_through",
+       ` + deliverySatThroughSQL(computedDeliveries.ends, `e."sitting_id"`) + ` AS "sat_through",
        CASE WHEN e."seat_id" IN (` + lensSeatsSQL() + `) THEN (` + wholeDeliverySQL(`r."event_id"`, `e."seat_id"`) + `) END AS "whole"
 FROM "report_read" r
 JOIN "events" e ON e."id" = r."event_id";
@@ -698,21 +698,59 @@ SELECT "id" AS "event_id" FROM "events" WHERE "type" IN (` + headMovesSQL() + `)
 -- stale areas (retired, behind the head) is the plan's to say; this is every lens's list, read for
 -- the stale ones.
 CREATE VIEW "area_change" AS
-WITH "lens" AS (
+` + areaChangeSQL(computedDeliveries) + `;
+` + GapRefreshViewDDL() + SittingRefreshViewDDL()
+
+// openingSQL is what makes event ev an opening: a row whose sitting_id is its own id, stamped at the
+// write (sittingOf). One fragment, read by the "sittings" view and by sitting_opened.
+func openingSQL(ev string) string { return ev + `."sitting_id" = ` + ev + `."id"` }
+
+// openingOwnerSQL is the seat an opening's sitting belongs to: the seat its bracket's body names
+// where it has one (bracket, the opening's sitting_open row), else the seat on its envelope (ev). One
+// fragment, read by the "sittings" view and by sitting_opened; LatestSitting asks the same rule as two
+// indexed lookups and is held to the view.
+func openingOwnerSQL(bracket, ev string) string {
+	return `COALESCE(NULLIF(` + bracket + `."seat_id", ''), ` + ev + `."seat_id")`
+}
+
+// openingAgentSQL is the agent an opening names: its bracket's, or its register's where no bracket
+// preceded it; NULL where it names none. One fragment, read by agent_sitting and by sitting_opened.
+func openingAgentSQL(bracket, register string) string {
+	return `COALESCE(NULLIF(` + bracket + `."agent_id", ''), NULLIF(` + register + `."agent_id", ''))`
+}
+
+// noSittingIsSatThroughSQL is whether the sitting a delivery stands in was sat through, over the SQL
+// expression satThrough — that sitting's sat_through, NULL where no row holds one: a delivery in no
+// sitting, and on agent_sitting a sitting whose opening names no agent. Such a delivery counts as sat
+// through. The one statement of that, read by every reader of a delivery's sat_through.
+func noSittingIsSatThroughSQL(satThrough string) string { return `COALESCE(` + satThrough + `, 1)` }
+
+// deliverySatThroughSQL is noSittingIsSatThroughSQL of a delivery whose sitting is the SQL expression
+// sitting, read off ends, the relation holding a sitting's sat_through. One fragment, read by
+// report_delivery, the whole-delivery rule and a lens's pin.
+func deliverySatThroughSQL(ends, sitting string) string {
+	return noSittingIsSatThroughSQL(`(SELECT a."sat_through" FROM ` + ends + ` a WHERE a."sitting_id" = ` + sitting + `)`)
+}
+
+// areaChangeSQL is area_change's rule over the deliveries d reads: per cast lens, each head move after
+// both its pin — the head of its latest delivery in a sitting sat through — and the last change the
+// chair has borne for it. The view reads the bodies and agent_sitting (computedDeliveries);
+// StoredAreaChangeSQL is the same text over the stored rows (storedDeliveries).
+func areaChangeSQL(d deliveryRows) string {
+	return `WITH "lens" AS (
   SELECT DISTINCT v."value" AS "seat_id" FROM "cast_seat_ids" v WHERE v."value" IN (` + lensSeatsSQL() + `)
 ), "bound" AS MATERIALIZED (
   SELECT l."seat_id",
-         MAX(COALESCE((SELECT MAX(r."head") FROM "report_read" r JOIN "events" e ON e."id" = r."event_id"
-                        WHERE e."seat_id" = l."seat_id"
-                          AND COALESCE((SELECT a."sat_through" FROM "agent_sitting" a WHERE a."sitting_id" = e."sitting_id"), 1)), 0),
+         MAX(COALESCE((SELECT MAX(p."head") FROM ` + d.between + `l."seat_id"
+                          AND ` + deliverySatThroughSQL(d.ends, d.sitting) + `), 0),
              COALESCE((SELECT MAX(c."value") FROM "spot_check_changes" c
                         WHERE c."event_id" = (SELECT MAX(a."event_id") FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after"
   FROM "lens" l
 )
 SELECT b."seat_id" AS "seat_id", h."event_id" AS "change"
 FROM "bound" b
-JOIN "head_move" h ON h."event_id" > b."after";
-` + GapRefreshViewDDL() + SittingRefreshViewDDL()
+JOIN "head_move" h ON h."event_id" > b."after"`
+}
 
 // NotActs is every event type that is not an act of its seat's — the one definition of an act, read
 // by seat_metrics's `acts` (ViewsDDL), the work list's empty sitting (sittingRecordedNothing) and the
@@ -824,7 +862,7 @@ func wholeDeliverySQL(row, seat string) string {
 // stores a delivery's whole and the refresh oracle read.
 func wholeDeliveryOver(d deliveryRows, row, seat string) string {
 	return `(SELECT COUNT(*) FROM (SELECT 1 FROM ` + d.earlier + seat + ` AND p."event_id" < ` + row + `
-            AND COALESCE((SELECT a."sat_through" FROM ` + d.ends + ` a WHERE a."sitting_id" = ` + d.sitting + `), 1)
+            AND ` + deliverySatThroughSQL(d.ends, d.sitting) + `
           LIMIT 2)) < 2
      OR EXISTS (SELECT 1 FROM "motion_rule_position" u WHERE u."ruling" = 'upheld' AND u."lens" = ` + seat + `
                   AND u."event_id" < ` + row + `

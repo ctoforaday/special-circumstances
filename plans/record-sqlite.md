@@ -224,7 +224,9 @@ columns its table can change, on the sittings it can change, to what its view gi
 program is compiled into the insert that fires it and a view it reads is resolved whole, so a view
 of one append's columns is what keeps a process's first such insert cheap. `sitting_refresh` is
 every view at once, the rows the refresh oracle holds the table to. `seat_delivery` is written
-once, at its `report_read`, as `demand_lineage` is at its mint.
+once, at its `report_read`, as `demand_lineage` is at its mint, and holds one row a seat and
+sitting by a unique index: a second report read in a sitting is refused whoever writes it, which is
+what lets a delivery's `whole` be stored as the rows stand at its insert.
 
 **The triggers that earn their place** are the append-only guards — on `events`,
 `report_checkpoint`, `demand_lineage` and `seat_delivery` — a stored projection's maintenance under the rule

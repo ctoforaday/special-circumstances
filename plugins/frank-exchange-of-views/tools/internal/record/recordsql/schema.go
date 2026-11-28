@@ -38,7 +38,7 @@ import (
 // The append-only guarantee is a TRIGGER rather than a convention. The record is evidence in an
 // adversarial process: red audits what blue wrote and the bench rules on both, so a row that can be
 // edited after the fact is not evidence. Nothing in the application layer is trusted to remember.
-const EnvelopeDDL = `
+var EnvelopeDDL = `
 -- THE EPOCH IS A FIELD ON THE RECORD, not a shape a reader infers from it.
 --
 -- A reader has to know whether the binary in its hands and the record in front of it agree about
@@ -111,8 +111,9 @@ CREATE TABLE "events" (
   -- two. The write path (recordsql.sittingOf) gives an event its own id only where
   -- recordpb.SeatOpeningSitting says it opens a sitting; every other event joins its seat's latest
   -- sitting or none. The stored sitting state (recordsql.SittingStateDDL) rests on it: its triggers
-  -- sit on those two body tables, and an opening of a third type would fire none.
-  CHECK ("sitting_id" IS NULL OR "sitting_id" <> "id" OR "type" IN ('register', 'sitting_open'))
+  -- sit on those two body tables, and an opening of a third type would fire none. The list is the
+  -- tables that carry an opening's trigger (openingTypesSQL).
+  CHECK ("sitting_id" IS NULL OR "sitting_id" <> "id" OR "type" IN (` + openingTypesSQL() + `))
 ) STRICT;
 
 CREATE UNIQUE INDEX "events_key" ON "events" ("key") WHERE "key" IS NOT NULL;

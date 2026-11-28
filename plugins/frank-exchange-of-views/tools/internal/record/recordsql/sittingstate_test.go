@@ -26,15 +26,21 @@ func newSittingRecord(t *testing.T) *sittingRecord { return &sittingRecord{t: t,
 // add inserts body under seat's envelope and returns its events.id.
 func (r *sittingRecord) add(seat string, typ recordpb.EventType, body proto.Message) int64 {
 	r.t.Helper()
-	ev := event(r.t, r.n, typ, body)
-	ev.SeatId = proto.String(seat)
-	ev.Key = proto.String(fmt.Sprintf("%s:act:#%d", seat, r.n))
-	r.n++
-	id, err := Insert(r.db, ev)
+	id, err := r.try(seat, typ, body)
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	return id
+}
+
+// try is add, returning the insert's refusal.
+func (r *sittingRecord) try(seat string, typ recordpb.EventType, body proto.Message) (int64, error) {
+	r.t.Helper()
+	ev := event(r.t, r.n, typ, body)
+	ev.SeatId = proto.String(seat)
+	ev.Key = proto.String(fmt.Sprintf("%s:act:#%d", seat, r.n))
+	r.n++
+	return Insert(r.db, ev)
 }
 
 // bracket is the harness's bracket of agent on seat: it opens a sitting of seat, or joins the one
@@ -125,12 +131,13 @@ const (
 
 // sittingStateSteps is a record that moves every column of sitting_state and seat_delivery through
 // every trigger, one act per step, with the state each act leaves: the shapes no archived run holds
-// among them — an opening with no agent, one agent opening on two seats, a report read in no sitting.
+// among them — an opening with no agent, one agent opening on two seats, an agent opening again after
+// its own close, a report read in no sitting.
 func sittingStateSteps(r *sittingRecord) []sittingStep {
-	var x0, x1, x1join, x2, x3, y1, x4, x5, c1, c2, x6 int64
+	var x0, x1, x1join, x2, x3, y1, x4, x5, c1, c2, x6, x7 int64
 	var d0, d1, d2, d3, d4, d5, dChair, up int64
 	at := func(v *int64) string { return fmt.Sprint(*v) }
-	const fresh = `"next_opening" IS NULL AND NOT "over" AND NOT "closed" AND NOT "admitted"`
+	const fresh = `"next_opening" IS NULL AND NOT "closed" AND NOT "admitted"`
 	return []sittingStep{
 		// A REPORT READ IN NO SITTING: the seat has opened none. It is a delivery, in no sitting, and a
 		// lens's first is the whole report.
@@ -145,7 +152,7 @@ func sittingStateSteps(r *sittingRecord) []sittingStep {
 		// A BRACKET OPENS THE SEAT'S NEXT SITTING, which ends the one before it; the latest keeps a NULL
 		// next opening.
 		{func() { x1 = r.bracket("a1", lensX) }, func() []string {
-			return []string{sittingIs(&x0, `"next_opening" = `+at(&x1)+` AND "over" AND "sat_through" AND NOT "closed"`),
+			return []string{sittingIs(&x0, `"next_opening" = `+at(&x1)+` AND "sat_through" AND NOT "closed"`),
 				sittingIs(&x1, `"seat_id" = '`+lensX+`' AND "sitting" = 2 AND "agent_id" = 'a1' AND NOT "sat_through" AND `+fresh)}
 		}},
 		// A REGISTER JOINING ITS AGENT'S BRACKET opens nothing and changes nothing.
@@ -161,27 +168,27 @@ func sittingStateSteps(r *sittingRecord) []sittingStep {
 		// CLOSED, THEN ADMITTED AFTER A NUDGE: the first stop closes the sitting and it is sat through;
 		// the admission after it admits the same sitting; a second stop changes nothing.
 		{func() { r.close("a1") }, func() []string {
-			return []string{sittingIs(&x1, `"closed" AND NOT "admitted" AND "sat_through" AND "next_opening" IS NULL AND NOT "over"`)}
+			return []string{sittingIs(&x1, `"closed" AND NOT "admitted" AND "sat_through" AND "next_opening" IS NULL`)}
 		}},
 		{func() { r.admit("a1") }, func() []string {
 			return []string{sittingIs(&x1, `"closed" AND "admitted" AND "sat_through"`)}
 		}},
 		{func() { r.close("a1") }, func() []string {
-			return []string{sittingIs(&x1, `"closed" AND "admitted" AND "sat_through" AND NOT "over"`), sittingIs(&x0, `NOT "closed" AND NOT "admitted"`)}
+			return []string{sittingIs(&x1, `"closed" AND "admitted" AND "sat_through" AND "next_opening" IS NULL`), sittingIs(&x0, `NOT "closed" AND NOT "admitted"`)}
 		}},
 		// ONE AGENT WITH TWO OPENINGS ON ONE SEAT: its close is the later sitting's, and the earlier one,
 		// ended by the later opening before any close, is neither closed nor sat through.
 		{func() { x2 = r.register(lensX, "a2") }, func() []string {
-			return []string{sittingIs(&x1, `"next_opening" = `+at(&x2)+` AND "over" AND "closed" AND "admitted" AND "sat_through"`),
+			return []string{sittingIs(&x1, `"next_opening" = `+at(&x2)+` AND "closed" AND "admitted" AND "sat_through"`),
 				sittingIs(&x2, `"sitting" = 3 AND "agent_id" = 'a2' AND NOT "sat_through" AND `+fresh)}
 		}},
 		{func() { x3 = r.register(lensX, "a2") }, func() []string {
-			return []string{sittingIs(&x2, `"next_opening" = `+at(&x3)+` AND "over" AND NOT "closed" AND NOT "sat_through"`),
+			return []string{sittingIs(&x2, `"next_opening" = `+at(&x3)+` AND NOT "closed" AND NOT "sat_through"`),
 				sittingIs(&x3, `"sitting" = 4 AND NOT "sat_through" AND `+fresh)}
 		}},
 		{func() { r.close("a2") }, func() []string {
-			return []string{sittingIs(&x2, `NOT "closed" AND NOT "admitted" AND NOT "sat_through" AND "over"`),
-				sittingIs(&x3, `"closed" AND NOT "admitted" AND "sat_through" AND NOT "over"`)}
+			return []string{sittingIs(&x2, `NOT "closed" AND NOT "admitted" AND NOT "sat_through" AND "next_opening" IS NOT NULL`),
+				sittingIs(&x3, `"closed" AND NOT "admitted" AND "sat_through" AND "next_opening" IS NULL`)}
 		}},
 		// The third delivery: two earlier ones stand in sat-through sittings (none, and x1), so it is
 		// the changes; x2's sitting holds none.
@@ -192,14 +199,14 @@ func sittingStateSteps(r *sittingRecord) []sittingStep {
 		// through — each seat's next opening is still to come — so the close reaches every sitting the
 		// agent opened, not its latest alone. Its admission admits the later one.
 		{func() { y1 = r.register(lensY, "a3") }, func() []string {
-			return []string{sittingIs(&y1, `"seat_id" = '`+lensY+`' AND "sitting" = 1 AND NOT "sat_through" AND `+fresh), sittingIs(&x3, `NOT "over"`)}
+			return []string{sittingIs(&y1, `"seat_id" = '`+lensY+`' AND "sitting" = 1 AND NOT "sat_through" AND `+fresh), sittingIs(&x3, `"next_opening" IS NULL`)}
 		}},
 		{func() { x4 = r.register(lensX, "a3") }, func() []string {
-			return []string{sittingIs(&x3, `"next_opening" = `+at(&x4)+` AND "over" AND "closed" AND "sat_through"`),
-				sittingIs(&x4, `"sitting" = 5 AND NOT "sat_through" AND `+fresh), sittingIs(&y1, `NOT "over" AND NOT "sat_through"`)}
+			return []string{sittingIs(&x3, `"next_opening" = `+at(&x4)+` AND "closed" AND "sat_through"`),
+				sittingIs(&x4, `"sitting" = 5 AND NOT "sat_through" AND `+fresh), sittingIs(&y1, `"next_opening" IS NULL AND NOT "sat_through"`)}
 		}},
 		{func() { r.close("a3") }, func() []string {
-			return []string{sittingIs(&y1, `NOT "closed" AND "sat_through" AND NOT "over"`), sittingIs(&x4, `"closed" AND "sat_through" AND NOT "over"`)}
+			return []string{sittingIs(&y1, `NOT "closed" AND "sat_through" AND "next_opening" IS NULL`), sittingIs(&x4, `"closed" AND "sat_through" AND "next_opening" IS NULL`)}
 		}},
 		{func() { r.admit("a3") }, func() []string {
 			return []string{sittingIs(&y1, `NOT "closed" AND NOT "admitted" AND "sat_through"`), sittingIs(&x4, `"closed" AND "admitted"`)}
@@ -207,13 +214,13 @@ func sittingStateSteps(r *sittingRecord) []sittingStep {
 		// A CLOSE AFTER THE SEAT'S NEXT OPENING closes the sitting and does not sit it through: the
 		// sitting ended, unclosed, when the seat opened its next.
 		{func() { c1 = r.bracket("a4", lensY) }, func() []string {
-			return []string{sittingIs(&y1, `"next_opening" = `+at(&c1)+` AND "over" AND "sat_through"`), sittingIs(&c1, `"sitting" = 2 AND NOT "sat_through" AND `+fresh)}
+			return []string{sittingIs(&y1, `"next_opening" = `+at(&c1)+` AND "sat_through"`), sittingIs(&c1, `"sitting" = 2 AND NOT "sat_through" AND `+fresh)}
 		}},
 		{func() { c2 = r.bracket("a5", lensY) }, func() []string {
-			return []string{sittingIs(&c1, `"next_opening" = `+at(&c2)+` AND "over" AND NOT "closed" AND NOT "sat_through"`)}
+			return []string{sittingIs(&c1, `"next_opening" = `+at(&c2)+` AND NOT "closed" AND NOT "sat_through"`)}
 		}},
 		{func() { r.close("a4") }, func() []string {
-			return []string{sittingIs(&c1, `"closed" AND NOT "admitted" AND NOT "sat_through" AND "over"`), sittingIs(&c2, `NOT "closed" AND NOT "sat_through"`)}
+			return []string{sittingIs(&c1, `"closed" AND NOT "admitted" AND NOT "sat_through" AND "next_opening" IS NOT NULL`), sittingIs(&c2, `NOT "closed" AND NOT "sat_through"`)}
 		}},
 		{func() { r.admit("a4") }, func() []string {
 			return []string{sittingIs(&c1, `"closed" AND "admitted" AND NOT "sat_through"`), sittingIs(&c2, `NOT "admitted"`)}
@@ -226,7 +233,7 @@ func sittingStateSteps(r *sittingRecord) []sittingStep {
 		// not sat through, and the delivery it holds does not count toward the lens's two whole
 		// deliveries, so the next is its first again.
 		{func() { x5 = r.register(lensY, "") }, func() []string {
-			return []string{sittingIs(&c2, `"next_opening" = `+at(&x5)+` AND "over" AND NOT "closed" AND NOT "sat_through"`),
+			return []string{sittingIs(&c2, `"next_opening" = `+at(&x5)+` AND NOT "closed" AND NOT "sat_through"`),
 				sittingIs(&x5, `"agent_id" IS NULL AND "sat_through" AND "sitting" = 4 AND `+fresh)}
 		}},
 		{func() { d4 = r.read(lensY, 1) }, func() []string {
@@ -241,7 +248,7 @@ func sittingStateSteps(r *sittingRecord) []sittingStep {
 		// after that the changes.
 		{func() { up = r.uphold("P-1", lensX) }, func() []string { return []string{stored(`(SELECT count(*) FROM "seat_delivery") = 6`)} }},
 		{func() { x6 = r.bracket("a6", lensX) }, func() []string {
-			return []string{sittingIs(&x4, `"next_opening" = `+at(&x6)+` AND "over"`), stored(at(&up) + ` < ` + at(&x6))}
+			return []string{sittingIs(&x4, `"next_opening" = `+at(&x6)+``), stored(at(&up) + ` < ` + at(&x6))}
 		}},
 		{func() { d5 = r.read(lensX, 1) }, func() []string {
 			return []string{deliveryIs(&d5, `"sitting_id" = `+at(&x6)+` AND "whole" = 1`)}
@@ -249,6 +256,13 @@ func sittingStateSteps(r *sittingRecord) []sittingStep {
 		{func() { r.close("a6") }, func() []string { return []string{sittingIs(&x6, `"closed" AND "sat_through"`)} }},
 		{func() { r.bracket("a7", lensX) }, func() []string { return nil }},
 		{func() { d5 = r.read(lensX, 1) }, func() []string { return []string{deliveryIs(&d5, `"whole" = 0`)} }},
+		// AN AGENT THAT OPENS AGAIN AFTER ITS OWN CLOSE AND ADMISSION opens a sitting that holds neither: a
+		// close or an admission is a sitting's only when it follows that sitting's opening. The sitting
+		// the agent closed keeps both.
+		{func() { x7 = r.register(lensX, "a4") }, func() []string {
+			return []string{sittingIs(&x7, `"agent_id" = 'a4' AND NOT "sat_through" AND `+fresh),
+				sittingIs(&c1, `"closed" AND "admitted" AND NOT "sat_through"`)}
+		}},
 	}
 }
 
@@ -269,6 +283,19 @@ func TestTheStoredSittingStateIsTheRules(t *testing.T) {
 		if n := openingsOffTheSittingsView(t, r.db); n != 0 {
 			t.Fatalf("after step %d sitting_opened and the sittings view differ in %d opening(s) or owning seat(s)", i, n)
 		}
+		// THE WRITE PATH'S LATEST SITTING IS THE OWNER RULE'S: LatestSitting asks openingOwnerSQL's
+		// rule as two indexed lookups, and every non-opening joins the sitting it names.
+		for _, seat := range []string{lensX, lensY, "red-chair", hookSeat} {
+			open, rank, err := LatestSitting(r.db, seat)
+			var want, wantRank sql.NullInt64
+			if qerr := r.db.QueryRow(`SELECT o."sitting_id", o."sitting" FROM "sitting_opened" o
+			    WHERE o."sitting_id" = (SELECT max(x."sitting_id") FROM "sitting_opened" x WHERE x."seat_id" = ?)`, seat).Scan(&want, &wantRank); qerr != nil && qerr != sql.ErrNoRows {
+				t.Fatal(qerr)
+			}
+			if err != nil || open != want || rank != wantRank.Int64 {
+				t.Fatalf("after step %d LatestSitting(%s) = %v rank %d (%v); the latest opening sitting_opened gives the seat is %v rank %d", i, seat, open, rank, err, want, wantRank.Int64)
+			}
+		}
 	}
 	// THE FIXTURE HOLDS EVERY SHAPE IT CLAIMS: a sitting with no agent, one not sat through, one closed
 	// and not admitted, a delivery in no sitting, whole and partial deliveries, and one that is no lens's.
@@ -276,7 +303,7 @@ func TestTheStoredSittingStateIsTheRules(t *testing.T) {
 		"a sitting with no agent":              `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NULL`,
 		"a sitting not sat through":            `SELECT count(*) FROM "sitting_state" WHERE NOT "sat_through"`,
 		"a sitting closed and not admitted":    `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "admitted"`,
-		"a sitting over and never closed":      `SELECT count(*) FROM "sitting_state" WHERE "over" AND NOT "closed" AND "agent_id" IS NOT NULL`,
+		"a sitting over and never closed":      `SELECT count(*) FROM "sitting_state" WHERE "next_opening" IS NOT NULL AND NOT "closed" AND "agent_id" IS NOT NULL`,
 		"a delivery in no sitting":             `SELECT count(*) FROM "seat_delivery" WHERE "sitting_id" IS NULL`,
 		"a whole delivery":                     `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 1`,
 		"a delivery of the changes":            `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 0`,
@@ -289,25 +316,93 @@ func TestTheStoredSittingStateIsTheRules(t *testing.T) {
 	}
 }
 
-// THE COMPUTING VIEWS AND THE STORED ROWS AGREE ON THE FIXTURE, at every step: agent_sitting is
-// sitting_state's rows that carry an agent, and report_delivery is seat_delivery with its sitting's
-// sat_through, 1 for a row in no sitting.
+// THE COMPUTING VIEWS AND THE STORED ROWS AGREE ON THE FIXTURE, at every step: agent_sitting is the
+// stored sittings that carry an agent and report_delivery the stored deliveries with their sittings'
+// sat_through, 1 for a row in no sitting (SittingStateViewsDiff), and area_change is its rule read off
+// the stored rows (areaChangeOffTheStoredRows).
 func TestTheStoredSittingStateIsTheViewsOnTheFixture(t *testing.T) {
 	r := newSittingRecord(t)
+	r.add(hookSeat, recordpb.EventType_EVENT_TYPE_CAST, &recordpb.Cast{SeatIds: []string{lensX, lensY}})
+	part := r.add("blue-respond", recordpb.EventType_EVENT_TYPE_REPORT_PART, &recordpb.ReportPart{Text: proto.String("t")})
+	if part != 2 {
+		t.Fatalf("the report's part is event %d: the steps' sittings are numbered from the first step", part)
+	}
+	changes := 0
 	for i, step := range sittingStateSteps(r) {
 		step.act()
-		for name, pair := range map[string][2]string{
-			"agent_sitting": {`SELECT * FROM "agent_sitting"`, `SELECT * FROM "sitting_state" WHERE "agent_id" IS NOT NULL`},
-			"report_delivery": {`SELECT "event_id", "seat_id", "sitting_id", "head", "sat_through", "whole" FROM "report_delivery"`,
-				`SELECT d."event_id", d."seat_id", d."sitting_id", d."head", COALESCE(s."sat_through", 1), d."whole"
-				   FROM "seat_delivery" d LEFT JOIN "sitting_state" s ON s."sitting_id" = d."sitting_id"`},
-		} {
-			for _, q := range []string{pair[0] + ` EXCEPT ` + pair[1], pair[1] + ` EXCEPT ` + pair[0]} {
-				var n int
-				if err := r.db.QueryRow(`SELECT count(*) FROM (` + q + `)`).Scan(&n); err != nil || n != 0 {
-					t.Fatalf("after step %d, %s and the stored rows differ in %d row(s) (%v):\n%s", i, name, n, err, q)
-				}
+		d, err := SittingStateViewsDiff(r.db)
+		if err != nil || d != "" {
+			t.Fatalf("after step %d the computing views and the stored rows differ (%v):\n%s", i, err, d)
+		}
+		n, off := areaChangeOffTheStoredRows(t, r.db)
+		if off != 0 {
+			t.Fatalf("after step %d area_change and its rule over the stored rows differ in %d row(s)", i, off)
+		}
+		changes += n
+	}
+	if changes == 0 {
+		t.Error("area_change held no row at any step: its rule over the stored rows was compared with nothing")
+	}
+}
+
+// areaChangeOffTheStoredRows is how many rows area_change holds, and how many it and its rule read off
+// the stored rows (StoredAreaChangeSQL) do not share.
+func areaChangeOffTheStoredRows(t *testing.T, q interface {
+	QueryRow(string, ...any) *sql.Row
+}) (rows, off int) {
+	t.Helper()
+	const view = `SELECT * FROM "area_change"`
+	stored := `SELECT * FROM (` + StoredAreaChangeSQL() + `)`
+	if err := q.QueryRow(`SELECT (SELECT count(*) FROM "area_change"),
+	    (SELECT count(*) FROM (`+view+` EXCEPT `+stored+`)) + (SELECT count(*) FROM (`+stored+` EXCEPT `+view+`))`).Scan(&rows, &off); err != nil {
+		t.Fatal(err)
+	}
+	return rows, off
+}
+
+// THE COMPARISONS WITH THE VIEWS SEE A STORED ROW THE VIEWS DO NOT COMPUTE, on each pair — the views
+// diff's two and area_change's: a comparison that reports nothing on a record it was shown wrong
+// measures nothing.
+func TestTheSittingViewsDiffReportsEachPair(t *testing.T) {
+	r := newSittingRecord(t)
+	r.add(hookSeat, recordpb.EventType_EVENT_TYPE_CAST, &recordpb.Cast{SeatIds: []string{lensX}})
+	a := r.bracket("a1", lensX)
+	part := r.add("blue-respond", recordpb.EventType_EVENT_TYPE_REPORT_PART, &recordpb.ReportPart{Text: proto.String("t")})
+	r.read(lensX, part)
+	r.add("blue-respond", recordpb.EventType_EVENT_TYPE_REPORT_PART, &recordpb.ReportPart{Text: proto.String("u")})
+	if d, err := SittingStateViewsDiff(r.db); err != nil || d != "" {
+		t.Fatalf("before any drift (%v): %s", err, d)
+	}
+	var changes int
+	if err := r.db.QueryRow(`SELECT count(*) FROM "area_change"`).Scan(&changes); err != nil || changes != 2 {
+		t.Fatalf("area_change holds %d row(s) (%v), want the two parts: its pair would compare nothing", changes, err)
+	}
+	for _, c := range []struct {
+		name, pair string
+		stmts      []string
+	}{
+		{"a sitting's end", "agent_sitting", []string{fmt.Sprintf(`UPDATE "sitting_state" SET "closed" = 1 WHERE "sitting_id" = %d`, a)}},
+		{"a delivery's whole", "report_delivery", []string{`DROP TRIGGER "seat_delivery_is_append_only_update"`, `UPDATE "seat_delivery" SET "whole" = 0`}},
+		{"a lens's pin", "area_change", []string{fmt.Sprintf(`UPDATE "sitting_state" SET "sat_through" = 1 WHERE "sitting_id" = %d`, a)}},
+	} {
+		tx, err := r.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, stmt := range c.stmts {
+			if _, err := tx.Exec(stmt); err != nil {
+				t.Fatalf("%s: %v", c.name, err)
 			}
+		}
+		if c.pair == "area_change" {
+			if _, off := areaChangeOffTheStoredRows(t, tx); off == 0 {
+				t.Errorf("%s moved off the view, and area_change's rule over the stored rows gives the view's rows", c.name)
+			}
+		} else if d, err := sittingStateViewsDiff(tx); err != nil || !strings.Contains(d, c.pair+" computes ") {
+			t.Errorf("%s moved off the views, and the diff names no row %s computes (%v):\n%s", c.name, c.pair, err, d)
+		}
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
@@ -341,7 +436,10 @@ func TestEverySittingTriggerIsNeeded(t *testing.T) {
 }
 
 // AN OPENING IS A REGISTER OR A SITTING_OPEN, and the events table holds every other type to it: a row
-// of another type whose sitting_id is its own id would be a sitting no trigger stores.
+// of another type whose sitting_id is its own id would be a sitting no trigger stores. THE CHECK, THE
+// TRIGGERS AND THE WRITE PATH NAME THE SAME TYPES: over every event type, the CHECK admits an own-id
+// sitting_id exactly where sittingMarkers carries an opening's trigger, and that is exactly where
+// recordpb.SeatOpeningSitting can say the event opens a sitting.
 func TestAnOpeningIsARegisterOrASittingOpen(t *testing.T) {
 	db := store(t)
 	insert := func(id int64, typ string, sitting any, rank int) error {
@@ -349,21 +447,78 @@ func TestAnOpeningIsARegisterOrASittingOpen(t *testing.T) {
 			id, typ, sitting, rank)
 		return err
 	}
-	for _, typ := range []string{"register", "sitting_open"} {
-		if err := insert(int64(len(typ)), typ, int64(len(typ)), 1); err != nil {
-			t.Errorf("a %s whose sitting_id is its own id: %v", typ, err)
+	stores := map[string]bool{}
+	for _, m := range sittingMarkers() {
+		if m.opening {
+			stores[m.table] = true
 		}
 	}
-	for _, typ := range []string{"log", "mint", "sitting_close", "report_read"} {
-		if err := insert(100, typ, int64(100), 1); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-			t.Errorf("a %s whose sitting_id is its own id = %v, want refused by the CHECK", typ, err)
+	var opener int64
+	admitted := 0
+	for n := range recordpb.EventType_name {
+		typ := recordpb.EventType(n)
+		if typ == recordpb.EventType_EVENT_TYPE_UNSPECIFIED {
+			continue
+		}
+		word, id := recordpb.Word(typ), int64(n)
+		ev := &recordpb.Event{Type: typ.Enum()}
+		if typ == recordpb.EventType_EVENT_TYPE_SITTING_OPEN {
+			if _, err := recordpb.SetBody(ev, &recordpb.SittingOpen{SeatId: proto.String("s")}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, opens := recordpb.SeatOpeningSitting(ev); opens != stores[word] {
+			t.Errorf("the write path can open a sitting with a %s = %v, and a trigger stores an opening on that table = %v", word, opens, stores[word])
+		}
+		err := insert(id, word, id, 1)
+		switch {
+		case stores[word] && err != nil:
+			t.Errorf("a %s whose sitting_id is its own id: %v", word, err)
+		case stores[word]:
+			opener = id
+			admitted++
+		case err == nil || !strings.Contains(err.Error(), "CHECK constraint failed"):
+			t.Errorf("a %s whose sitting_id is its own id = %v, want refused by the CHECK", word, err)
 		}
 	}
-	if err := insert(101, "log", int64(len("register")), 1); err != nil {
-		t.Errorf("a log joining a register's sitting: %v", err)
+	if admitted != len(stores) || admitted == 0 {
+		t.Fatalf("%d event type(s) admitted as an opening, and %d table(s) carry an opening's trigger", admitted, len(stores))
 	}
-	if err := insert(102, "log", nil, 0); err != nil {
+	if err := insert(1001, "log", opener, 1); err != nil {
+		t.Errorf("a log joining an opening's sitting: %v", err)
+	}
+	if err := insert(1002, "log", nil, 0); err != nil {
 		t.Errorf("a log in no sitting: %v", err)
+	}
+}
+
+// ONE REPORT READ PER SEAT AND SITTING IS THE RECORD'S OWN: a second report read in a seat's sitting is
+// refused by seat_delivery's unique index whoever writes it, and writes no event. A seat that has
+// opened no sitting holds each of its deliveries in none, and a later sitting holds its own.
+func TestASittingHoldsOneStoredDelivery(t *testing.T) {
+	r := newSittingRecord(t)
+	r.read(lensX, 1)
+	r.read(lensX, 1)
+	r.bracket("a1", lensX)
+	r.read(lensX, 1)
+	var before int
+	if err := r.db.QueryRow(`SELECT count(*) FROM "events"`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.try(lensX, recordpb.EventType_EVENT_TYPE_REPORT_READ, &recordpb.ReportRead{Head: proto.Int64(1)})
+	if err == nil || !strings.Contains(err.Error(), "UNIQUE constraint failed: seat_delivery.seat_id, seat_delivery.sitting_id") {
+		t.Fatalf("a second report read in the sitting = %v, want refused by the unique index", err)
+	}
+	var events, deliveries, reads int
+	if err := r.db.QueryRow(`SELECT (SELECT count(*) FROM "events"), (SELECT count(*) FROM "seat_delivery"), (SELECT count(*) FROM "report_read")`).
+		Scan(&events, &deliveries, &reads); err != nil || events != before || deliveries != 3 || reads != 3 {
+		t.Errorf("after the refused read: %d event(s) (%d before it), %d stored deliveries, %d report reads (%v); want none written", events, before, deliveries, reads, err)
+	}
+	r.read(lensY, 1)
+	r.bracket("a2", lensX)
+	r.read(lensX, 1)
+	if d := sittingStateRefreshDiff(t, r.db); d != "" {
+		t.Errorf("the stored rows are not the rules': %s", d)
 	}
 }
 
@@ -392,9 +547,9 @@ func TestTheSittingRefreshDiffReportsEachKindOfDrift(t *testing.T) {
 	}
 	for name, stmt := range map[string]string{
 		"an end moved off the rules":        fmt.Sprintf(`UPDATE "sitting_state" SET "sat_through" = 0 WHERE "sitting_id" = %d`, b),
-		"a next opening left unset":         fmt.Sprintf(`UPDATE "sitting_state" SET "next_opening" = NULL, "over" = 0 WHERE "sitting_id" = %d`, a),
+		"a next opening left unset":         fmt.Sprintf(`UPDATE "sitting_state" SET "next_opening" = NULL WHERE "sitting_id" = %d`, a),
 		"an opening with no stored row":     fmt.Sprintf(`DELETE FROM "sitting_state" WHERE "sitting_id" = %d`, b),
-		"a stored row no opening is behind": `INSERT INTO "sitting_state" VALUES (9999, 's', 1, 0, NULL, NULL, 0, 0, 0, 1)`,
+		"a stored row no opening is behind": `INSERT INTO "sitting_state" VALUES (9999, 's', 1, 0, NULL, NULL, 0, 0, 1)`,
 	} {
 		tx, err := r.db.Begin()
 		if err != nil {
@@ -417,67 +572,5 @@ func TestTheSittingRefreshDiffReportsEachKindOfDrift(t *testing.T) {
 		if err := tx.Rollback(); err != nil {
 			t.Fatal(err)
 		}
-	}
-}
-
-// NO STATEMENT INSIDE A SITTING TRIGGER WALKS A TABLE. The query-plan guard plans the statements the
-// code issues and every view on its own; a trigger's statements run inside the insert that fires it,
-// whose plan lists none of them. So each is planned here, with a literal where it reads NEW: every
-// loop is an index or a primary-key search, the walk of a subquery's own two rows apart.
-func TestNoSittingTriggerStatementWalksATable(t *testing.T) {
-	db := store(t)
-	rows, err := db.Query(`SELECT "name", "sql" FROM sqlite_master WHERE "type" = 'trigger'
-	    AND ("name" LIKE 'sitting\_state\_%' ESCAPE '\' OR "name" = 'seat_delivery_report_read') ORDER BY "name"`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bodies := map[string]string{}
-	for rows.Next() {
-		var name, ddl string
-		if err := rows.Scan(&name, &ddl); err != nil {
-			t.Fatal(err)
-		}
-		bodies[name] = ddl[strings.Index(ddl, "BEGIN")+len("BEGIN") : strings.LastIndex(ddl, "END")]
-	}
-	if err := rows.Close(); err != nil {
-		t.Fatal(err)
-	}
-	planned := 0
-	for name, body := range bodies {
-		body = strings.NewReplacer(`NEW."event_id"`, `7`, `NEW."agent_id"`, `'a'`).Replace(body)
-		if strings.Contains(body, "NEW.") {
-			t.Fatalf("%s reads a column of NEW this test gives no literal for:\n%s", name, body)
-		}
-		for _, stmt := range strings.Split(body, ";") {
-			if strings.TrimSpace(stmt) == "" {
-				continue
-			}
-			plan, err := db.Query("EXPLAIN QUERY PLAN " + stmt)
-			if err != nil {
-				t.Fatalf("%s: %v\n%s", name, err, stmt)
-			}
-			steps := 0
-			for plan.Next() {
-				var id, parent, unused int
-				var detail string
-				if err := plan.Scan(&id, &parent, &unused, &detail); err != nil {
-					t.Fatal(err)
-				}
-				steps++
-				if strings.HasPrefix(detail, "SCAN ") && !strings.HasPrefix(detail, "SCAN (subquery") {
-					t.Errorf("%s walks a table: %s\n%s", name, detail, strings.TrimSpace(stmt))
-				}
-			}
-			if err := plan.Close(); err != nil {
-				t.Fatal(err)
-			}
-			if steps == 0 {
-				t.Errorf("%s: a statement with no plan row searches nothing, and the check reads nothing:\n%s", name, stmt)
-			}
-			planned++
-		}
-	}
-	if len(bodies) != 5 || planned != 7 {
-		t.Errorf("planned %d statement(s) of %d trigger(s); the five triggers hold seven", planned, len(bodies))
 	}
 }

@@ -1,6 +1,8 @@
 package record
 
 import (
+	"fmt"
+	"maps"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -46,11 +48,41 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 		_, _ = motionGaps(db, "M1")
 		_ = requireReportRead(db, evLens, &recordpb.ReportRead{Head: proto.Int64(1)})
 	}
-	// The release fuzz's gap-state and sitting-state oracles (releasegate/fuzz/anchororacle_test.go);
-	// their rows are asserted by recordsql's gap-state and sitting-state tests.
+	// The release fuzz's gap-state and sitting-state oracles (releasegate/fuzz/anchororacle_test.go).
+	// The gap state's rows are asserted by recordsql's gap-state tests; the sitting state's are asserted
+	// here as well, on this record: the triggers kept it through every act above.
 	if db, err := openRun(run); err == nil && db != nil {
 		_, _ = recordsql.GapStateRefreshDiff(db)
-		_, _ = recordsql.SittingStateRefreshDiff(db)
+		if d, err := recordsql.SittingStateRefreshDiff(db); err != nil || d != "" {
+			t.Errorf("the stored sitting state is not the rules asked of every sitting (%v):\n%s", err, d)
+		}
+		if d, err := recordsql.SittingStateViewsDiff(db); err != nil || d != "" {
+			t.Errorf("the stored sitting state is not what the computing views give (%v):\n%s", err, d)
+		}
+		// area_change's rule over the stored rows, which no statement of the record's issues: the view
+		// is its rule over the bodies, and the two give this record the same rows.
+		rowsOf := func(query string) map[string]bool {
+			rows, err := db.Query(query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rows.Close()
+			out := map[string]bool{}
+			for rows.Next() {
+				var seat string
+				var change int64
+				if err := rows.Scan(&seat, &change); err != nil {
+					t.Fatal(err)
+				}
+				out[fmt.Sprintf("%s %d", seat, change)] = true
+			}
+			return out
+		}
+		if view, stored := rowsOf(`SELECT * FROM "area_change"`), rowsOf(recordsql.StoredAreaChangeSQL()); !maps.Equal(view, stored) {
+			t.Errorf("area_change gives %v, and its rule over the stored rows %v", view, stored)
+		}
+	} else {
+		t.Errorf("the record could not be opened for the sitting-state oracles: %v", err)
 	}
 	_, _ = MergedEvents(run) // decodes every arm some row names, the position motion's included
 

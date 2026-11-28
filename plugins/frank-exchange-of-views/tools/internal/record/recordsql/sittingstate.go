@@ -38,16 +38,21 @@ import (
 // can change, and the new sitting has no end yet. A close or an admission can change the sittings
 // its agent opened, on whichever seat, and no other. An opening is a register or a seat-naming
 // sitting_open whose sitting_id is its own id, which the CHECK on events holds every other type to
-// (EnvelopeDDL).
+// (EnvelopeDDL, whose list of types is sittingMarkers' opening rows).
+//
+// ONE REPORT READ PER SEAT AND SITTING IS THE RECORD'S OWN, by seat_delivery's unique index. A
+// delivery's whole is stored as the rows stand at its insert and counts the seat's earlier deliveries
+// in sittings sat through; with one delivery a sitting, each earlier one stands in a sitting the seat
+// has since left, whose sat_through no later append moves.
 var SittingStateDDL = `
 -- ONE ROW PER OPENING, one with no agent included: the sitting and its ends as the record now holds
 -- them. sitting_id is the opening event's id; seat_id, sitting, epoch and agent_id are the opening's
 -- (sitting_opened), agent_id NULL where it names no agent. next_opening is the seat's next opening,
--- NULL for its latest sitting, and over says there is one (sitting_next). closed is a sitting_close of
--- the agent after the opening with no opening of that agent between them, and sat_through is a close
--- of the agent after the opening and before the seat's next opening, 1 for a sitting whose opening
--- names no agent (sitting_closed). admitted is closed's rule for an envelope_admitted
--- (sitting_admitted).
+-- NULL for its latest sitting (sitting_next): a sitting that has one is over, closed or not. closed is
+-- a sitting_close of the agent after the opening with no opening of that agent between them, and
+-- sat_through is a close of the agent after the opening and before the seat's next opening, 1 for a
+-- sitting whose opening names no agent (sitting_closed). admitted is closed's rule for an
+-- envelope_admitted (sitting_admitted).
 CREATE TABLE "sitting_state" (
   "sitting_id"   INTEGER PRIMARY KEY,
   "seat_id"      TEXT    NOT NULL,
@@ -55,7 +60,6 @@ CREATE TABLE "sitting_state" (
   "epoch"        INTEGER NOT NULL,
   "agent_id"     TEXT,
   "next_opening" INTEGER,
-  "over"         INTEGER NOT NULL,
   "closed"       INTEGER NOT NULL,
   "admitted"     INTEGER NOT NULL,
   "sat_through"  INTEGER NOT NULL
@@ -83,6 +87,9 @@ CREATE TABLE "seat_delivery" (
 ) STRICT;
 -- A seat's deliveries in record order: its pin, and the earlier deliveries a lens's whole is counted over.
 CREATE INDEX "seat_delivery_seat" ON "seat_delivery" ("seat_id", "event_id");
+-- One delivery per seat and sitting: a second report read in a sitting is refused, whoever writes it.
+-- A seat that has opened no sitting holds its deliveries in none, each counted as sat through.
+CREATE UNIQUE INDEX "seat_delivery_sitting" ON "seat_delivery" ("seat_id", "sitting_id") WHERE "sitting_id" IS NOT NULL;
 
 CREATE TRIGGER "seat_delivery_is_append_only_update" BEFORE UPDATE ON "seat_delivery" BEGIN
   SELECT RAISE(ABORT, 'a delivery is fixed at its report read: it cannot be edited after it is written');
@@ -93,8 +100,8 @@ END;
 
 -- A REPORT READ IS ITS SEAT'S DELIVERY: the row seat_delivery_refresh gives for it, stored. whole is
 -- stored as the rows stand at the insert, and no later append moves it: a sitting holds one report
--- read (record.requireReportRead), an earlier sitting's sat_through is fixed once its seat opens a
--- later one, and a row in no sitting counts as sat through.
+-- read (seat_delivery_sitting, which record.requireReportRead names first), an earlier sitting's
+-- sat_through is fixed once its seat opens a later one, and a row in no sitting counts as sat through.
 CREATE TRIGGER "seat_delivery_report_read" AFTER INSERT ON "report_read" BEGIN
   INSERT INTO "seat_delivery" ("event_id", "seat_id", "sitting_id", "head", "whole")
   SELECT v."event_id", v."seat_id", v."sitting_id", v."head", v."whole"
@@ -102,9 +109,10 @@ CREATE TRIGGER "seat_delivery_report_read" AFTER INSERT ON "report_read" BEGIN
 END;
 ` + sittingMarkerTriggersSQL()
 
-// sittingMarker is one body table whose rows change a sitting's ends: whether a row can be an
-// opening, whose sitting the trigger stores first; the ends its insert can change; the view that
-// states their rules; and the stored sittings it can change, a condition on sitting_state over NEW.
+// sittingMarker is one body table whose rows change a sitting's ends, named as events.type spells its
+// event: whether a row can be an opening, whose sitting the trigger stores first; the ends its insert
+// can change; the view that states their rules; and the stored sittings it can change, a condition on
+// sitting_state over NEW.
 type sittingMarker struct {
 	table   string
 	opening bool
@@ -129,13 +137,27 @@ const agentsSittingsSQL = `"agent_id" = NEW."agent_id"`
 // sittingMarkers is every body table whose insert changes a sitting's ends, with the ends it changes
 // and the sittings it names.
 func sittingMarkers() []sittingMarker {
-	next := []string{"next_opening", "over"}
+	next := []string{"next_opening"}
 	return []sittingMarker{
 		{"register", true, next, "sitting_next", seatsPreviousSittingSQL},
 		{"sitting_open", true, next, "sitting_next", seatsPreviousSittingSQL},
 		{"sitting_close", false, []string{"closed", "sat_through"}, "sitting_closed", agentsSittingsSQL},
 		{"envelope_admitted", false, []string{"admitted"}, "sitting_admitted", agentsSittingsSQL},
 	}
+}
+
+// openingTypesSQL is the event types whose row can open a sitting — sittingMarkers' opening rows — as
+// the quoted words of events.type, comma-separated: the list the CHECK on events holds an own-id
+// sitting_id to (EnvelopeDDL), so a type that opens a sitting is one whose table carries the trigger
+// that stores it.
+func openingTypesSQL() string {
+	var words []string
+	for _, m := range sittingMarkers() {
+		if m.opening {
+			words = append(words, "'"+m.table+"'")
+		}
+	}
+	return strings.Join(words, ", ")
 }
 
 // sittingMarkerTriggersSQL is one AFTER INSERT trigger per sittingMarkers row: it sets the row's ends
@@ -150,8 +172,8 @@ func sittingMarkerTriggersSQL() string {
 		opened := ""
 		if m.opening {
 			opened = `
-  INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "over", "closed", "admitted", "sat_through")
-  SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, 0, ` + satThroughSQL(`o."agent_id"`, `0`) + `
+  INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "closed", "admitted", "sat_through")
+  SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, ` + satThroughSQL(`o."agent_id"`, `0`) + `
   FROM "sitting_opened" o WHERE o."sitting_id" = NEW."event_id";`
 		}
 		set, get := make([]string, len(m.ends)), make([]string, len(m.ends))
@@ -178,6 +200,15 @@ func satThroughSQL(agent, closedBeforeNext string) string {
 	return `CASE WHEN ` + agent + ` IS NULL THEN 1 ELSE ` + closedBeforeNext + ` END`
 }
 
+// agentActSQL is whether an act of sitting s's agent stands on body table (aliased as) after the
+// sitting's opening and before bound, an id: the one form of closed, admitted and sat_through, which
+// differ in the table and in whose next opening bounds them.
+func agentActSQL(table, as, bound string) string {
+	return `EXISTS (SELECT 1 FROM "` + table + `" ` + as + `
+           WHERE ` + as + `."agent_id" = s."agent_id" AND ` + as + `."event_id" > s."sitting_id"
+             AND ` + as + `."event_id" < ` + bound + `)`
+}
+
 // agentsNextOpeningSQL is the bound a close or an admission of sitting s's agent must precede to be
 // that sitting's: the agent's next opening after it, on whichever seat, or no bound.
 const agentsNextOpeningSQL = `COALESCE((SELECT min(n."sitting_id") FROM "sitting_state" n
@@ -200,25 +231,24 @@ const seatsNextOpeningSQL = `(SELECT min(n."sitting_id") FROM "sitting_state" n
 // sitting_opened's rows, which the refresh oracle holds them to.
 func SittingRefreshViewDDL() string {
 	return `
--- AN OPENING AND WHOSE IT IS, one row per sitting: a row of events whose sitting_id is its own id,
--- owned by the seat its bracket names where it has one, else the seat on its envelope ("sittings"),
--- with the rank and epoch stamped on it. Its agent is the one the opening names (a hook bracket's, or
--- a register no bracket preceded), NULL where it names none. sitting_state's first five columns.
+-- AN OPENING AND WHOSE IT IS, one row per sitting: the rows and the owning seat of the "sittings"
+-- view, by the fragments that view is written from, with the rank and epoch stamped on each. Its agent
+-- is the one the opening names (a hook bracket's, or a register no bracket preceded), NULL where it
+-- names none. sitting_state's first five columns.
 CREATE VIEW "sitting_opened" AS
-SELECT e."id" AS "sitting_id", COALESCE(NULLIF(so."seat_id", ''), e."seat_id") AS "seat_id",
+SELECT e."id" AS "sitting_id", ` + openingOwnerSQL("so", "e") + ` AS "seat_id",
        e."sitting" AS "sitting", e."epoch" AS "epoch",
-       COALESCE(NULLIF(so."agent_id", ''), NULLIF(r."agent_id", '')) AS "agent_id"
+       ` + openingAgentSQL("so", "r") + ` AS "agent_id"
 FROM "events" e
 LEFT JOIN "sitting_open" so ON so."event_id" = e."id"
 LEFT JOIN "register" r ON r."event_id" = e."id"
-WHERE e."sitting_id" = e."id";
+WHERE ` + openingSQL("e") + `;
 
 -- WHAT AN OPENING CHANGES, per stored sitting: next_opening is the seat's next opening, NULL for its
--- latest sitting; over says the seat opened a later sitting, so this one has ended, closed or not.
+-- latest sitting. A sitting with one has ended, closed or not.
 CREATE VIEW "sitting_next" AS
 SELECT s."sitting_id" AS "sitting_id",
-  ` + seatsNextOpeningSQL + ` AS "next_opening",
-  ` + seatsNextOpeningSQL + ` IS NOT NULL AS "over"
+  ` + seatsNextOpeningSQL + ` AS "next_opening"
 FROM "sitting_state" s;
 
 -- WHAT A CLOSE CHANGES, per stored sitting. closed is a sitting_close of the sitting's agent after its
@@ -228,22 +258,17 @@ FROM "sitting_state" s;
 -- whose opening names no agent is sat through (satThroughSQL).
 CREATE VIEW "sitting_closed" AS
 SELECT s."sitting_id" AS "sitting_id",
-  EXISTS (SELECT 1 FROM "sitting_close" c
-           WHERE c."agent_id" = s."agent_id" AND c."event_id" > s."sitting_id"
-             AND c."event_id" < ` + agentsNextOpeningSQL + `) AS "closed",
-  ` + satThroughSQL(`s."agent_id"`, `EXISTS (SELECT 1 FROM "sitting_close" c
-           WHERE c."agent_id" = s."agent_id" AND c."event_id" > s."sitting_id"
-             AND c."event_id" < COALESCE(`+seatsNextOpeningSQL+`, `+noLaterEvent+`))`) + ` AS "sat_through"
+  ` + agentActSQL("sitting_close", "c", agentsNextOpeningSQL) + ` AS "closed",
+  ` + satThroughSQL(`s."agent_id"`, agentActSQL("sitting_close", "c", `COALESCE(`+seatsNextOpeningSQL+`, `+noLaterEvent+`)`)) + ` AS "sat_through"
 FROM "sitting_state" s;
 
--- WHAT AN ADMISSION CHANGES, per stored sitting: admitted is closed's rule for an envelope_admitted.
+-- WHAT AN ADMISSION CHANGES, per stored sitting: admitted is closed's rule for an envelope_admitted
+-- (agentActSQL).
 -- A seat the harness nudged is closed at its first stop and admitted after it: one sitting that
 -- finished.
 CREATE VIEW "sitting_admitted" AS
 SELECT s."sitting_id" AS "sitting_id",
-  EXISTS (SELECT 1 FROM "envelope_admitted" a
-           WHERE a."agent_id" = s."agent_id" AND a."event_id" > s."sitting_id"
-             AND a."event_id" < ` + agentsNextOpeningSQL + `) AS "admitted"
+  ` + agentActSQL("envelope_admitted", "a", agentsNextOpeningSQL) + ` AS "admitted"
 FROM "sitting_state" s;
 
 -- EVERY DELIVERY BY THE RULES, one row per report_read in seat_delivery's column order: the seat and
@@ -262,7 +287,6 @@ CREATE VIEW "sitting_refresh" AS
 SELECT o."sitting_id" AS "sitting_id", o."seat_id" AS "seat_id", o."sitting" AS "sitting", o."epoch" AS "epoch",
        o."agent_id" AS "agent_id",
        (SELECT v."next_opening" FROM "sitting_next" v WHERE v."sitting_id" = o."sitting_id") AS "next_opening",
-       (SELECT v."over" FROM "sitting_next" v WHERE v."sitting_id" = o."sitting_id") AS "over",
        (SELECT v."closed" FROM "sitting_closed" v WHERE v."sitting_id" = o."sitting_id") AS "closed",
        (SELECT v."admitted" FROM "sitting_admitted" v WHERE v."sitting_id" = o."sitting_id") AS "admitted",
        (SELECT v."sat_through" FROM "sitting_closed" v WHERE v."sitting_id" = o."sitting_id") AS "sat_through"
@@ -270,10 +294,11 @@ FROM "sitting_opened" o;
 `
 }
 
-// deliveryRows is where the whole-delivery rule (wholeDeliveryOver) reads a seat's deliveries and
-// their sittings' ends: the FROM term of the seat's earlier rows and of its rows between two ids, each
-// aliasing a delivery p and ending where the seat is compared; the column holding a row's sitting;
-// and the relation holding a sitting's sat_through.
+// deliveryRows is where the whole-delivery rule (wholeDeliveryOver) and a lens's pin (areaChangeSQL)
+// read a seat's deliveries and their sittings' ends: the FROM term of the seat's earlier rows, in
+// record order, and of its rows in no order (those between two ids, and all of them), each aliasing a
+// delivery p and ending where the seat is compared; the column holding a row's sitting; and the
+// relation holding a sitting's sat_through.
 type deliveryRows struct {
 	earlier, between, sitting, ends string
 }
@@ -296,6 +321,72 @@ var storedDeliveries = deliveryRows{
                                    WHERE p."seat_id" = `,
 	sitting: `p."sitting_id"`,
 	ends:    `"sitting_state"`,
+}
+
+// storedAgentSittingSQL is agent_sitting read off the stored rows, column for column: the stored
+// sittings that carry an agent, over derived from the next opening. It asks for every such sitting
+// and names the index that holds them by agent: the read is that index's range of agents, where the
+// planner left to choose walks the whole table and filters it.
+const storedAgentSittingSQL = `SELECT s."sitting_id", s."seat_id", s."sitting", s."epoch", s."agent_id", s."next_opening",
+       s."next_opening" IS NOT NULL AS "over", s."closed", s."admitted", s."sat_through"
+FROM "sitting_state" s INDEXED BY "sitting_state_agent"
+WHERE s."agent_id" IS NOT NULL`
+
+// storedReportDeliverySQL is report_delivery read off the stored rows, column for column: each
+// stored delivery joined to its sitting's stored row for sat_through, a delivery in no sitting joining
+// none (noSittingIsSatThroughSQL).
+func storedReportDeliverySQL() string {
+	return `SELECT p."event_id", p."seat_id", p."sitting_id", p."head",
+       ` + noSittingIsSatThroughSQL(`s."sat_through"`) + ` AS "sat_through", p."whole"
+FROM "seat_delivery" p
+LEFT JOIN "sitting_state" s ON s."sitting_id" = p."sitting_id"`
+}
+
+// StoredAreaChangeSQL is area_change's rule read off the stored rows (areaChangeSQL over
+// storedDeliveries), column for column with the view: what a test holds the view to.
+func StoredAreaChangeSQL() string { return areaChangeSQL(storedDeliveries) }
+
+// SittingStateViewsDiff holds the two stored tables against the views that compute the same answers
+// from the bodies, in one read transaction: agent_sitting against the stored sittings that carry an
+// agent, and report_delivery (whole and its sitting's sat_through included) against the stored
+// deliveries. It returns "" when each pair agrees row for row, else what differs.
+//
+// THE VIEWS STATE EVERY END IN THEIR OWN TEXT, OVER THE EVENTS AND THE BODIES, and read no stored row.
+// SittingStateRefreshDiff reads the views the triggers write from, so it shows a trigger that missed a
+// sitting and cannot show a rule that is wrong; this shows both.
+//
+// area_change reads the stored rows through one thing, a lens's pin — the head of its latest
+// delivery in a sitting sat through — and every term of it is a column the report_delivery pair
+// compares. Its rule over the stored rows is StoredAreaChangeSQL.
+func SittingStateViewsDiff(db *sql.DB) (string, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return sittingStateViewsDiff(tx)
+}
+
+// sittingStateViewsDiff is SittingStateViewsDiff inside the caller's transaction.
+func sittingStateViewsDiff(tx *sql.Tx) (string, error) {
+	var out []string
+	for _, p := range []struct{ view, stored string }{
+		{"agent_sitting", storedAgentSittingSQL},
+		{"report_delivery", storedReportDeliverySQL()},
+	} {
+		computed, err := rowStrings(tx, `SELECT * FROM "`+p.view+`"`)
+		if err != nil {
+			return "", err
+		}
+		stored, err := rowStrings(tx, p.stored)
+		if err != nil {
+			return "", err
+		}
+		out = append(out, sidesDiff(stored, computed,
+			"the stored rows give "+p.view+" %s, which the view does not compute",
+			p.view+" computes %s, which the stored rows do not give")...)
+	}
+	return strings.Join(out, "\n"), nil
 }
 
 // SittingStateRefreshDiff holds the stored sitting state and the stored deliveries, as the triggers
@@ -340,20 +431,26 @@ func SittingStateRefreshDiff(db *sql.DB) (string, error) {
 // rowsDiff is each row of table's stored rows the rules do not give and each row the rules give that
 // is not stored, one line each; both are in key order with the key first.
 func rowsDiff(table string, stored, ruled []string) []string {
+	return sidesDiff(stored, ruled, table+" stores %s, which the rules do not give", table+" does not store %s, which the rules give")
+}
+
+// sidesDiff is each row of a that b does not hold, said by onlyA, and each row of b that a does not
+// hold, said by onlyB: one line a row, each format taking the row.
+func sidesDiff(a, b []string, onlyA, onlyB string) []string {
 	held := map[string]bool{}
-	for _, s := range ruled {
+	for _, s := range b {
 		held[s] = true
 	}
 	var out []string
-	for _, s := range stored {
+	for _, s := range a {
 		if !held[s] {
-			out = append(out, fmt.Sprintf("%s stores %s, which the rules do not give", table, s))
+			out = append(out, fmt.Sprintf(onlyA, s))
 		}
 		delete(held, s)
 	}
-	for _, s := range ruled {
+	for _, s := range b {
 		if held[s] {
-			out = append(out, fmt.Sprintf("%s does not store %s, which the rules give", table, s))
+			out = append(out, fmt.Sprintf(onlyB, s))
 		}
 	}
 	return out

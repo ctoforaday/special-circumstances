@@ -26,7 +26,9 @@ import (
 //     report, each keyed on the act after which its token is first absent (removalsDisagree);
 //   - the stored gap_state is a fresh gap_refresh over every gap (recordsql.GapStateRefreshDiff);
 //   - the stored sitting_state and seat_delivery are sitting_refresh over every opening and every
-//     delivery recomputed (recordsql.SittingStateRefreshDiff);
+//     delivery recomputed (recordsql.SittingStateRefreshDiff), and are what agent_sitting and
+//     report_delivery compute from the bodies (recordsql.SittingStateViewsDiff): the first reads the
+//     views the triggers write from, so the second is what holds a rule itself;
 //   - no computation in the report names a citation absent from it (citesAbsent), read off the
 //     replayed text and the computation table, never off the refusal's own query
 //     (requireCitationUncited), so the rule cannot vouch for itself.
@@ -187,6 +189,13 @@ func (r *runner) anchorOracleMsg() string {
 	}
 	if d != "" {
 		return "the stored sitting state is not the rules asked of every sitting: " + d
+	}
+	d, err = recordsql.SittingStateViewsDiff(db)
+	if err != nil {
+		return "the stored sitting state could not be held to the computing views: " + err.Error()
+	}
+	if d != "" {
+		return "the stored sitting state is not what the computing views give: " + d
 	}
 	return ""
 }
@@ -394,6 +403,47 @@ func TestTheAnchorOraclesFailADoctoredRecordAtTheNextAct(t *testing.T) {
 	}
 	r.lifecycleCite("blue-respond", lifecycleClaims[1], "/doctored", "")
 	if !strings.Contains(r.actErr, "anchor oracle: the stored gap state is not the refresh of every gap") {
+		t.Errorf("the act after the doctoring left the run reading %q", r.actErr)
+	}
+}
+
+// THE COMPUTING VIEWS HOLD A SITTING RULE THE REFRESH CANNOT. The refresh of every sitting reads the
+// views the triggers write from, so a rule that is wrong there is wrong on both sides of it. With the
+// rule a close writes from replaced by one that calls every sitting closed and sat through, and the
+// stored rows following it, the stored state is still that rule's — and the next act the record admits
+// fails the run naming the computing views, which state the rule in their own text.
+func TestTheAnchorOraclesFailAWrongSittingRuleAtTheNextAct(t *testing.T) {
+	r := stagedLifecycleArms(t)
+	// A sitting under an agent, not closed: the row the wrong rule moves.
+	if _, ok := r.admitAs("wrong-rule-agent", registerArgs(otherLens, "")...); !ok {
+		t.Fatalf("the register of %s under an agent was refused (%s)", otherLens, r.actErr)
+	}
+	r.anchorOracle.head = 0
+	if msg := r.anchorOracleMsg(); msg != "" || r.actErr != "" {
+		t.Fatalf("a clean record fails the oracles: %s (%s)", msg, r.actErr)
+	}
+	db, err := recordsql.Open(filepath.Join(r.run().Records(), "record.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var open int
+	if err := db.QueryRow(`SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed"`).Scan(&open); err != nil || open == 0 {
+		t.Fatalf("the staged run holds %d agent's sitting(s) not closed (%v): the wrong rule would change no row", open, err)
+	}
+	for _, stmt := range []string{
+		`DROP VIEW "sitting_closed"`,
+		`CREATE VIEW "sitting_closed" AS SELECT s."sitting_id" AS "sitting_id", 1 AS "closed", 1 AS "sat_through" FROM "sitting_state" s`,
+		`UPDATE "sitting_state" SET "closed" = 1, "sat_through" = 1`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("doctor the close's rule: %v\n%s", err, stmt)
+		}
+	}
+	if d, err := recordsql.SittingStateRefreshDiff(db); err != nil || d != "" {
+		t.Fatalf("the refresh of every sitting reads the doctored rule and still differs from the rows that follow it (%v):\n%s", err, d)
+	}
+	r.lifecycleCite("blue-respond", lifecycleClaims[1], "/doctored", "")
+	if !strings.Contains(r.actErr, "anchor oracle: the stored sitting state is not what the computing views give") {
 		t.Errorf("the act after the doctoring left the run reading %q", r.actErr)
 	}
 }
