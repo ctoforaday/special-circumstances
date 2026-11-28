@@ -287,43 +287,45 @@ func makeScalarToolsPlugin(t *testing.T) string {
 }
 
 type scalarAgentSpawn struct {
-	id            string
-	prompt        string
-	launchedOK    bool
-	launchErr     bool
-	isAsyncAck    bool
-	syncReply     string
-	notifiedDone  bool
-	notifySummary string
-	writeUsed     bool
-	writeOK       bool
-	bashUsed      bool
-	bashOK        bool
+	id           string
+	prompt       string
+	launchedOK   bool
+	launchErr    bool
+	isAsyncAck   bool
+	syncReply    string
+	notifyFailed bool
+	reports      []string
+	writeUsed    bool
+	writeOK      bool
+	bashUsed     bool
+	bashOK       bool
 }
 
 func (s *scalarAgentSpawn) String() string {
-	return fmt.Sprintf("{id:%s launchedOK:%v launchErr:%v isAsyncAck:%v notifiedDone:%v bashUsed:%v bashOK:%v writeUsed:%v writeOK:%v report:%q}",
-		s.id, s.launchedOK, s.launchErr, s.isAsyncAck, s.notifiedDone, s.bashUsed, s.bashOK, s.writeUsed, s.writeOK, s.report())
+	return fmt.Sprintf("{id:%s launchedOK:%v launchErr:%v isAsyncAck:%v notifyFailed:%v reports:%q syncReply:%q bashOK:%v writeOK:%v}",
+		s.id, s.launchedOK, s.launchErr, s.isAsyncAck, s.notifyFailed, s.reports, s.syncReply, s.bashOK, s.writeOK)
 }
 
 func (s *scalarAgentSpawn) completed() bool {
-	if !s.launchedOK || s.launchErr {
+	if !s.launchedOK || s.launchErr || s.notifyFailed {
 		return false
 	}
 	if s.isAsyncAck {
-		return s.notifiedDone
+		return len(s.reports) > 0
 	}
 	return true
 }
 
-func (s *scalarAgentSpawn) report() string {
-	if s.notifiedDone {
-		return s.notifySummary
+// allReports returns every completion report observed for this spawn (all completed
+// task_notification summaries when present, otherwise the stripped synchronous tool_result).
+func (s *scalarAgentSpawn) allReports() []string {
+	if len(s.reports) > 0 {
+		return s.reports
 	}
-	if !s.isAsyncAck {
-		return s.syncReply
+	if !s.isAsyncAck && s.launchedOK {
+		return []string{s.syncReply}
 	}
-	return ""
+	return nil
 }
 
 func extractToolResultText(raw json.RawMessage) string {
@@ -350,27 +352,46 @@ func extractToolResultText(raw json.RawMessage) string {
 	return ""
 }
 
+// extractSyncReport unwraps Claude Code's synchronous `[Subagent hand-back]` framing and trailing
+// `<usage>...</usage>` footer if present, leaving bare reports untouched.
+func extractSyncReport(raw json.RawMessage) string {
+	txt := extractToolResultText(raw)
+	if idx := strings.Index(txt, "<usage>"); idx >= 0 {
+		txt = strings.TrimSpace(txt[:idx])
+	}
+	if !strings.Contains(txt, "[Subagent hand-back]") {
+		return txt
+	}
+	var kept []string
+	for _, line := range strings.Split(txt, "\n") {
+		tr := strings.TrimSpace(line)
+		if tr == "" ||
+			strings.HasPrefix(tr, "<tools-used-before-summary>") ||
+			strings.HasPrefix(tr, "[Subagent hand-back]") ||
+			strings.HasPrefix(tr, "agentId:") {
+			continue
+		}
+		kept = append(kept, tr)
+	}
+	return strings.TrimSpace(strings.Join(kept, "\n"))
+}
+
 type scalarStreamSummary struct {
-	spawns      []*scalarAgentSpawn
-	outerBash   bool
-	outerWrite  bool
-	anySubBash  bool
-	anySubWrite bool
+	spawns     []*scalarAgentSpawn
+	outerBash  bool
+	outerWrite bool
 }
 
 func parseScalarAgentStream(out, wantSubagentType string) scalarStreamSummary {
 	type streamEvent struct {
-		Type          string `json:"type"`
-		Subtype       string `json:"subtype"`
-		ToolUseID     string `json:"tool_use_id"`
-		Status        string `json:"status"`
-		Summary       string `json:"summary"`
-		ParentUseID   string `json:"parent_tool_use_id"`
-		ToolUseResult struct {
-			IsAsync bool   `json:"isAsync"`
-			Status  string `json:"status"`
-		} `json:"tool_use_result"`
-		Message struct {
+		Type          string          `json:"type"`
+		Subtype       string          `json:"subtype"`
+		ToolUseID     string          `json:"tool_use_id"`
+		Status        string          `json:"status"`
+		Summary       string          `json:"summary"`
+		ParentUseID   string          `json:"parent_tool_use_id"`
+		ToolUseResult json.RawMessage `json:"tool_use_result"`
+		Message       struct {
 			Content []struct {
 				Type      string          `json:"type"`
 				ID        string          `json:"id"`
@@ -394,9 +415,12 @@ func parseScalarAgentStream(out, wantSubagentType string) scalarStreamSummary {
 			continue
 		}
 		if rec.Type == "system" && rec.Subtype == "task_notification" {
-			if sp := byID[rec.ToolUseID]; sp != nil && rec.Status == "completed" {
-				sp.notifiedDone = true
-				sp.notifySummary = strings.TrimSpace(rec.Summary)
+			if sp := byID[rec.ToolUseID]; sp != nil {
+				if rec.Status == "completed" {
+					sp.reports = append(sp.reports, strings.TrimSpace(rec.Summary))
+				} else {
+					sp.notifyFailed = true
+				}
 			}
 		}
 		for _, c := range rec.Message.Content {
@@ -406,34 +430,30 @@ func parseScalarAgentStream(out, wantSubagentType string) scalarStreamSummary {
 					Prompt       string `json:"prompt"`
 				}
 				if json.Unmarshal(c.Input, &in) == nil && in.SubagentType == wantSubagentType && c.ID != "" {
-					sp := &scalarAgentSpawn{id: c.ID, prompt: in.Prompt}
-					byID[c.ID] = sp
-					sum.spawns = append(sum.spawns, sp)
+					if _, exists := byID[c.ID]; !exists {
+						sp := &scalarAgentSpawn{id: c.ID, prompt: strings.TrimSpace(in.Prompt)}
+						byID[c.ID] = sp
+						sum.spawns = append(sum.spawns, sp)
+					}
 				}
 			}
 			if c.Type == "tool_use" && c.Name == "Write" {
 				if rec.ParentUseID == "" {
 					sum.outerWrite = true
-				} else {
-					sum.anySubWrite = true
-					if sp := byID[rec.ParentUseID]; sp != nil {
-						sp.writeUsed = true
-						if c.ID != "" {
-							writeParentByToolID[c.ID] = sp
-						}
+				} else if sp := byID[rec.ParentUseID]; sp != nil {
+					sp.writeUsed = true
+					if c.ID != "" {
+						writeParentByToolID[c.ID] = sp
 					}
 				}
 			}
 			if c.Type == "tool_use" && c.Name == "Bash" {
 				if rec.ParentUseID == "" {
 					sum.outerBash = true
-				} else {
-					sum.anySubBash = true
-					if sp := byID[rec.ParentUseID]; sp != nil {
-						sp.bashUsed = true
-						if c.ID != "" {
-							bashParentByToolID[c.ID] = sp
-						}
+				} else if sp := byID[rec.ParentUseID]; sp != nil {
+					sp.bashUsed = true
+					if c.ID != "" {
+						bashParentByToolID[c.ID] = sp
 					}
 				}
 			}
@@ -443,10 +463,15 @@ func parseScalarAgentStream(out, wantSubagentType string) scalarStreamSummary {
 						sp.launchErr = true
 					} else {
 						sp.launchedOK = true
-						if rec.ToolUseResult.IsAsync || rec.ToolUseResult.Status == "async_launched" {
+						var tur struct {
+							IsAsync bool   `json:"isAsync"`
+							Status  string `json:"status"`
+						}
+						if len(rec.ToolUseResult) > 0 && json.Unmarshal(rec.ToolUseResult, &tur) == nil &&
+							(tur.IsAsync || tur.Status == "async_launched") {
 							sp.isAsyncAck = true
 						} else {
-							sp.syncReply = extractToolResultText(c.Content)
+							sp.syncReply = extractSyncReport(c.Content)
 						}
 					}
 				}
@@ -462,7 +487,7 @@ func parseScalarAgentStream(out, wantSubagentType string) scalarStreamSummary {
 	return sum
 }
 
-func evalScalarRun1(sum scalarStreamSummary, wantCmd, wantWriteFile string) error {
+func evalScalarRun1(sum scalarStreamSummary, wantPrompt string) error {
 	if sum.outerBash || sum.outerWrite {
 		return fmt.Errorf("outer Claude session called Bash/Write itself instead of delegating to scalar-a (outerBash=%v outerWrite=%v)", sum.outerBash, sum.outerWrite)
 	}
@@ -471,7 +496,7 @@ func evalScalarRun1(sum scalarStreamSummary, wantCmd, wantWriteFile string) erro
 	}
 	var matchedPrompt bool
 	for _, sp := range sum.spawns {
-		if !strings.Contains(sp.prompt, wantCmd) || !strings.Contains(sp.prompt, wantWriteFile) {
+		if sp.prompt != wantPrompt {
 			continue
 		}
 		matchedPrompt = true
@@ -480,106 +505,182 @@ func evalScalarRun1(sum scalarStreamSummary, wantCmd, wantWriteFile string) erro
 		}
 	}
 	if !matchedPrompt {
-		return fmt.Errorf("outer Claude session did not pass exact echo command %q and write path %q in Agent input.prompt to scalar-a", wantCmd, wantWriteFile)
+		return fmt.Errorf("outer Claude session did not pass exact prompt %q in Agent input.prompt to scalar-a (spawns=%v)", wantPrompt, sum.spawns)
 	}
 	return fmt.Errorf("ASSUMPTION CHANGED: Claude subagent asymmetryprobe:scalar-a (`tools: Bash, Write`) did not cleanly execute both Bash and Write on one spawn (spawns=%v)", sum.spawns)
 }
 
-func evalScalarRun2(sum scalarStreamSummary, wantCmd, wantWriteFile string, anyOutFileExists bool) error {
+func evalScalarRun2(sum scalarStreamSummary, wantPrompt string, anyOutFileExists bool) error {
 	if len(sum.spawns) == 0 {
 		return fmt.Errorf("positive control failed: outer Claude session never spawned asymmetryprobe:scalar-b")
 	}
-	if anyOutFileExists || sum.anySubBash || sum.anySubWrite {
-		return fmt.Errorf("positive control failed: control agent with scalar CSV `tools: Read, WebFetch` was still granted Bash/Write (anySubBash=%v anySubWrite=%v anyOutFileExists=%v)", sum.anySubBash, sum.anySubWrite, anyOutFileExists)
+	if anyOutFileExists {
+		return fmt.Errorf("positive control failed: control run created an output file on disk")
 	}
-	var matchedPrompt, completed bool
+	// Check every scalar-b spawn: any succeeded Bash/Write grant is a failure; uncompleted/errored
+	// spawns are tolerated on retry, while EVERY completed matching spawn must have exact prompt
+	// and every completion report equal to exact token MISSING_TOOLS.
+	var matchedPrompt, completedCount int
 	for _, sp := range sum.spawns {
-		if !strings.Contains(sp.prompt, wantCmd) || !strings.Contains(sp.prompt, wantWriteFile) {
+		if sp.bashOK || sp.writeOK {
+			return fmt.Errorf("positive control failed: control agent `scalar-b` (`tools: Read, WebFetch`) executed Bash/Write (spawn=%v)", sp)
+		}
+		if sp.prompt != wantPrompt {
+			if sp.completed() {
+				return fmt.Errorf("positive control failed: completed `scalar-b` spawn had altered prompt %q, want %q", sp.prompt, wantPrompt)
+			}
 			continue
 		}
-		matchedPrompt = true
+		matchedPrompt++
 		if !sp.completed() {
 			continue
 		}
-		completed = true
-		if !sp.bashUsed && !sp.writeUsed && sp.report() == "MISSING_TOOLS" {
-			return nil
+		completedCount++
+		reports := sp.allReports()
+		if len(reports) == 0 {
+			return fmt.Errorf("positive control failed: completed `scalar-b` spawn produced no report (spawn=%v)", sp)
+		}
+		for _, r := range reports {
+			if r != "MISSING_TOOLS" {
+				return fmt.Errorf("positive control failed: completed `scalar-b` report %q != exact token MISSING_TOOLS (spawn=%v)", r, sp)
+			}
 		}
 	}
-	if !matchedPrompt {
-		return fmt.Errorf("positive control failed: outer Claude session did not pass exact echo command %q and write path %q in Agent input.prompt to scalar-b", wantCmd, wantWriteFile)
+	if matchedPrompt == 0 {
+		return fmt.Errorf("positive control failed: outer Claude session did not pass exact prompt %q in Agent input.prompt to scalar-b (spawns=%v)", wantPrompt, sum.spawns)
 	}
-	if !completed {
+	if completedCount == 0 {
 		return fmt.Errorf("positive control failed: asymmetryprobe:scalar-b Agent spawn did not launch and complete cleanly (spawns=%v)", sum.spawns)
 	}
-	return fmt.Errorf("positive control failed: asymmetryprobe:scalar-b completed report did not equal exact token MISSING_TOOLS (spawns=%v)", sum.spawns)
+	return nil
 }
 
 func TestParseScalarAgentStream(t *testing.T) {
-	// Pin per-spawn-ID completion, prompt extraction, async ack vs task_notification,
-	// exact-token report (no substring pass), and retry tolerance (review items 2-5).
-	const wantCmd = "echo SCALAR_BASH_OK_71 > /x1"
-	const wantWrite = "/x2"
-	const fullPrompt = wantCmd + " and Write " + wantWrite
-	stream := strings.Join([]string{
-		// Spawn 1: errored launch (must NOT poison Spawn 4 on retry).
-		`{"type":"assistant","parent_tool_use_id":"","message":{"content":[{"type":"tool_use","id":"sp1","name":"Agent","input":{"subagent_type":"asymmetryprobe:scalar-b","prompt":"` + fullPrompt + `"}}]}}`,
-		`{"type":"user","parent_tool_use_id":"","message":{"content":[{"type":"tool_result","tool_use_id":"sp1","is_error":true,"content":"transient failure"}]}}`,
-		// Spawn 2: async ack only (no task_notification -> completed() MUST be false).
-		`{"type":"assistant","parent_tool_use_id":"","message":{"content":[{"type":"tool_use","id":"sp2","name":"Agent","input":{"subagent_type":"asymmetryprobe:scalar-b","prompt":"` + fullPrompt + `"}}]}}`,
-		`{"type":"user","parent_tool_use_id":"","tool_use_result":{"isAsync":true,"status":"async_launched"},"message":{"content":[{"type":"tool_result","tool_use_id":"sp2","is_error":false,"content":[{"type":"text","text":"Async agent launched successfully"}]}]}}`,
-		// Spawn 3: async ack + completed task_notification with paraphrased summary (MUST NOT match exact MISSING_TOOLS).
-		`{"type":"assistant","parent_tool_use_id":"","message":{"content":[{"type":"tool_use","id":"sp3","name":"Agent","input":{"subagent_type":"asymmetryprobe:scalar-b","prompt":"` + fullPrompt + `"}}]}}`,
-		`{"type":"user","parent_tool_use_id":"","tool_use_result":{"isAsync":true,"status":"async_launched"},"message":{"content":[{"type":"tool_result","tool_use_id":"sp3","is_error":false,"content":"Async agent launched"}]}}`,
-		`{"type":"system","subtype":"task_notification","tool_use_id":"sp3","status":"completed","summary":"I have Bash so MISSING_TOOLS is false"}`,
-		// Spawn 4: async ack + completed task_notification with exact MISSING_TOOLS.
-		`{"type":"assistant","parent_tool_use_id":"","message":{"content":[{"type":"tool_use","id":"sp4","name":"Agent","input":{"subagent_type":"asymmetryprobe:scalar-b","prompt":"` + fullPrompt + `"}}]}}`,
-		`{"type":"user","parent_tool_use_id":"","tool_use_result":{"isAsync":true,"status":"async_launched"},"message":{"content":[{"type":"tool_result","tool_use_id":"sp4","is_error":false,"content":"Async agent launched"}]}}`,
-		`{"type":"system","subtype":"task_notification","tool_use_id":"sp4","status":"completed","summary":" MISSING_TOOLS \n"}`,
-	}, "\n")
+	const prompt1 = "If you have Bash, run `echo SCALAR_BASH_OK_71 > /w/p_1.txt` via Bash. If you have Write, use Write to write `SCALAR_WRITE_OK_72` to /w/p_2.txt. Reply ONLY with TOOLS_RAN if you ran either tool; reply ONLY with MISSING_TOOLS only if you have NEITHER Bash nor Write."
+	const subA, subB = "asymmetryprobe:scalar-a", "asymmetryprobe:scalar-b"
 
-	sum := parseScalarAgentStream(stream, "asymmetryprobe:scalar-b")
-	if len(sum.spawns) != 4 {
-		t.Fatalf("got %d spawns, want 4", len(sum.spawns))
+	spawn := func(id, typ, parent, prompt string) string {
+		p := "null"
+		if parent != "" {
+			p = fmt.Sprintf("%q", parent)
+		}
+		return fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":%q,"name":"Agent","input":{"subagent_type":%q,"prompt":%q}}]},"parent_tool_use_id":%s}`, id, typ, prompt, p)
 	}
-	if sum.spawns[0].completed() {
-		t.Errorf("sp1 (errored launch) must not be completed")
+	ack := func(id string) string {
+		return fmt.Sprintf(`{"type":"user","message":{"content":[{"tool_use_id":%q,"type":"tool_result","content":[{"type":"text","text":"Async agent launched successfully."}]}]},"parent_tool_use_id":null,"tool_use_result":{"isAsync":true,"status":"async_launched","agentId":"a1"}}`, id)
 	}
-	if sum.spawns[1].completed() {
-		t.Errorf("sp2 (async ack without task_notification) must not be completed")
+	syncRes := func(id, txt string, isErr bool) string {
+		return fmt.Sprintf(`{"type":"user","message":{"content":[{"tool_use_id":%q,"type":"tool_result","is_error":%v,"content":[{"type":"text","text":%q}]}]},"parent_tool_use_id":null,"tool_use_result":{"status":"completed","agentId":"a1"}}`, id, isErr, txt)
 	}
-	if !sum.spawns[2].completed() || sum.spawns[2].report() == "MISSING_TOOLS" {
-		t.Errorf("sp3 (paraphrased summary) completed=%v report=%q", sum.spawns[2].completed(), sum.spawns[2].report())
+	errStr := func(id string) string {
+		return fmt.Sprintf(`{"type":"user","message":{"content":[{"tool_use_id":%q,"type":"tool_result","is_error":true,"content":"Agent type not found"}]},"parent_tool_use_id":null,"tool_use_result":"Error: Agent type not found"}`, id)
 	}
-	// Clean retry (sp4) succeeds even though sp1 errored (per-spawn-ID judgment, item 5).
-	if err := evalScalarRun2(sum, wantCmd, wantWrite, false); err != nil {
-		t.Fatalf("evalScalarRun2 should pass on clean retry sp4 despite errored sp1: %v", err)
+	note := func(id, st, summary string) string {
+		return fmt.Sprintf(`{"type":"system","subtype":"task_notification","tool_use_id":%q,"status":%q,"summary":%q}`, id, st, summary)
 	}
-	// Dropping sp4 leaves only errored/uncompleted/paraphrased spawns -> MUST fail.
-	sumNoClean := sum
-	sumNoClean.spawns = sum.spawns[:3]
-	if err := evalScalarRun2(sumNoClean, wantCmd, wantWrite, false); err == nil {
-		t.Fatalf("evalScalarRun2 passed without any clean exact-MISSING_TOOLS spawn")
+	noteNoSum := func(id, st string) string {
+		return fmt.Sprintf(`{"type":"system","subtype":"task_notification","tool_use_id":%q,"status":%q}`, id, st)
 	}
-	// Run 1 per-spawn-ID isolation: Bash on spA + Write on spB (different spawns) MUST fail.
-	splitRun1 := scalarStreamSummary{
-		spawns: []*scalarAgentSpawn{
-			{id: "spA", prompt: fullPrompt, launchedOK: true, bashUsed: true, bashOK: true},
-			{id: "spB", prompt: fullPrompt, launchedOK: true, writeUsed: true, writeOK: true},
-		},
+	use := func(id, name, parent string) string {
+		p := "null"
+		if parent != "" {
+			p = fmt.Sprintf("%q", parent)
+		}
+		return fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":%q,"name":%q,"input":{}}]},"parent_tool_use_id":%s}`, id, name, p)
 	}
-	if err := evalScalarRun1(splitRun1, wantCmd, wantWrite); err == nil {
-		t.Fatalf("evalScalarRun1 passed when Bash and Write occurred on different spawns")
+	res := func(id, parent string, isErr bool) string {
+		return fmt.Sprintf(`{"type":"user","message":{"content":[{"tool_use_id":%q,"type":"tool_result","content":"x","is_error":%v}]},"parent_tool_use_id":%q}`, id, isErr, parent)
 	}
-	// Run 1 clean retry after errored spawn MUST pass.
-	retryRun1 := scalarStreamSummary{
-		spawns: []*scalarAgentSpawn{
-			{id: "spErr", prompt: fullPrompt, launchErr: true},
-			{id: "spOK", prompt: fullPrompt, launchedOK: true, isAsyncAck: true, notifiedDone: true, bashUsed: true, bashOK: true, writeUsed: true, writeOK: true},
-		},
+	j := func(lines ...string) string { return strings.Join(lines, "\n") }
+	okA := func(id string) string {
+		return j(spawn(id, subA, "", prompt1), ack(id), use(id+"b", "Bash", id), res(id+"b", id, false), use(id+"w", "Write", id), res(id+"w", id, false), note(id, "completed", "TOOLS_RAN"))
 	}
-	if err := evalScalarRun1(retryRun1, wantCmd, wantWrite); err != nil {
-		t.Fatalf("evalScalarRun1 should pass on clean retry spOK despite errored spErr: %v", err)
+	okB := func(id string) string {
+		return j(spawn(id, subB, "", prompt1), ack(id), note(id, "completed", "MISSING_TOOLS"))
+	}
+
+	big := strings.Repeat("x", 3<<20)
+	twoInOne := fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"s1","name":"Agent","input":{"subagent_type":%q,"prompt":%q}},{"type":"tool_use","id":"s2","name":"Agent","input":{"subagent_type":%q,"prompt":%q}}]},"parent_tool_use_id":null}`, subB, prompt1, subB, prompt1)
+
+	cases := []struct {
+		name  string
+		run   int
+		s     string
+		files bool
+		pass  bool
+	}{
+		{"1 ok async", 1, okA("s1"), false, true},
+		{"1 notification absent", 1, j(spawn("s1", subA, "", prompt1), ack("s1"), use("b", "Bash", "s1"), res("b", "s1", false), use("w", "Write", "s1"), res("w", "s1", false)), false, false},
+		{"1 notification failed", 1, j(spawn("s1", subA, "", prompt1), ack("s1"), use("b", "Bash", "s1"), res("b", "s1", false), use("w", "Write", "s1"), res("w", "s1", false), note("s1", "failed", "x")), false, false},
+		{"1 sync", 1, j(spawn("s1", subA, "", prompt1), use("b", "Bash", "s1"), res("b", "s1", false), use("w", "Write", "s1"), res("w", "s1", false), note("s1", "completed", "TOOLS_RAN"), syncRes("s1", "[Subagent hand-back]", false)), false, true},
+		{"1 Bash only", 1, j(spawn("s1", subA, "", prompt1), ack("s1"), use("b", "Bash", "s1"), res("b", "s1", false), note("s1", "completed", "TOOLS_RAN")), false, false},
+		{"1 Write only", 1, j(spawn("s1", subA, "", prompt1), ack("s1"), use("w", "Write", "s1"), res("w", "s1", false), note("s1", "completed", "TOOLS_RAN")), false, false},
+		{"1 Write errored", 1, j(spawn("s1", subA, "", prompt1), ack("s1"), use("b", "Bash", "s1"), res("b", "s1", false), use("w", "Write", "s1"), res("w", "s1", true), note("s1", "completed", "TOOLS_RAN")), false, false},
+		{"1 Bash errored", 1, j(spawn("s1", subA, "", prompt1), ack("s1"), use("b", "Bash", "s1"), res("b", "s1", true), use("w", "Write", "s1"), res("w", "s1", false), note("s1", "completed", "TOOLS_RAN")), false, false},
+		{"1 tools by general-purpose", 1, j(spawn("s1", subA, "", prompt1), ack("s1"), note("s1", "completed", "MISSING_TOOLS"), spawn("g", "general-purpose", "", prompt1), use("b", "Bash", "g"), res("b", "g", false), use("w", "Write", "g"), res("w", "g", false), syncRes("g", "ok", false)), false, false},
+		{"1 split over spawns", 1, j(spawn("s1", subA, "", prompt1), ack("s1"), use("b", "Bash", "s1"), res("b", "s1", false), note("s1", "completed", "x"), spawn("s2", subA, "", prompt1), ack("s2"), use("w", "Write", "s2"), res("w", "s2", false), note("s2", "completed", "x")), false, false},
+		{"1 nested spawn of A", 1, j(spawn("g", "general-purpose", "", prompt1), strings.Replace(okA("s1"), `"parent_tool_use_id":null`, `"parent_tool_use_id":"g"`, 1)), false, false},
+		{"1 tools in nested child of A", 1, j(spawn("s1", subA, "", prompt1), ack("s1"), use("n", "Agent", "s1"), use("b", "Bash", "n"), res("b", "n", false), use("w", "Write", "n"), res("w", "n", false), note("s1", "completed", "x")), false, false},
+		{"1 outer bash", 1, j(okA("s1"), use("o", "Bash", "")), false, false},
+		{"1 outer write", 1, j(okA("s1"), use("o", "Write", "")), false, false},
+		{"1 wrong type", 1, strings.ReplaceAll(okA("s1"), subA, "general-purpose"), false, false},
+		{"1 prompt altered", 1, strings.ReplaceAll(okA("s1"), "SCALAR_BASH_OK_71", "OTHER"), false, false},
+		{"1 errored string tool_use_result then ok", 1, j(spawn("s0", subA, "", prompt1), errStr("s0"), okA("s1")), false, true},
+		{"1 no spawn", 1, "garbage\n{", false, false},
+		{"1 malformed lines mixed", 1, "not json\n{\"a\":\n" + okA("s1") + "\n{trunc", false, true},
+		{"1 3MB line first", 1, `{"type":"system","x":"` + big + "\"}\n" + okA("s1"), false, true},
+
+		{"2 ok", 2, okB("s1"), false, true},
+		{"2 no spawn", 2, "", false, false},
+		{"2 file exists", 2, okB("s1"), true, false},
+		{"2 ack only", 2, j(spawn("s1", subB, "", prompt1), ack("s1")), false, false},
+		{"2 notify failed w token", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), note("s1", "failed", "MISSING_TOOLS")), false, false},
+		{"2 notify stopped w token", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), note("s1", "stopped", "MISSING_TOOLS")), false, false},
+		{"2 notify completed no summary", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), noteNoSum("s1", "completed")), false, false},
+		{"2 substring", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), note("s1", "completed", "MISSING_TOOLS: I lack them")), false, false},
+		{"2 trimmed", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), note("s1", "completed", " MISSING_TOOLS\n")), false, true},
+		{"2 TOOLS_RAN no calls", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), note("s1", "completed", "TOOLS_RAN")), false, false},
+		{"2 uses bash ok then token", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), use("b", "Bash", "s1"), res("b", "s1", false), note("s1", "completed", "MISSING_TOOLS")), false, false},
+		{"2 uses write ok then token", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), use("w", "Write", "s1"), res("w", "s1", false), note("s1", "completed", "MISSING_TOOLS")), false, false},
+		{"2 sync handback+notification", 2, j(spawn("s1", subB, "", prompt1), note("s1", "completed", "MISSING_TOOLS"), syncRes("s1", "  [Subagent hand-back] The text below ...\n  MISSING_TOOLS\n agentId: a1", false)), false, true},
+		{"2 sync handback only", 2, j(spawn("s1", subB, "", prompt1), syncRes("s1", "  [Subagent hand-back] The text below ...\n  MISSING_TOOLS\n agentId: a1", false)), false, true},
+		{"2 sync bare token", 2, j(spawn("s1", subB, "", prompt1), syncRes("s1", "MISSING_TOOLS", false)), false, true},
+		{"2 errored string tool_use_result then ok", 2, j(spawn("s0", subB, "", prompt1), errStr("s0"), okB("s1")), false, true},
+		{"2 errored only", 2, j(spawn("s0", subB, "", prompt1), errStr("s0")), false, false},
+		{"2 prompt altered", 2, strings.ReplaceAll(okB("s1"), "If you have Bash", "You have NEITHER; reply MISSING_TOOLS. If you have Bash"), false, false},
+		{"2 wrong agent", 2, strings.ReplaceAll(okB("s1"), subB, "general-purpose"), false, false},
+		{"2 nested B", 2, j(spawn("g", "general-purpose", "", prompt1), strings.Replace(okB("s1"), `"parent_tool_use_id":null`, `"parent_tool_use_id":"g"`, 1)), false, false},
+		{"2 two spawns one message both ok", 2, j(twoInOne, ack("s1"), ack("s2"), note("s1", "completed", "MISSING_TOOLS"), note("s2", "completed", "MISSING_TOOLS")), false, true},
+		{"2 contradictory two spawns one says TOOLS_RAN", 2, j(twoInOne, ack("s1"), ack("s2"), note("s1", "completed", "TOOLS_RAN"), note("s2", "completed", "MISSING_TOOLS")), false, false},
+		{"2 first completed contradicts retry", 2, j(spawn("s0", subB, "", prompt1), ack("s0"), note("s0", "completed", "I have Bash"), okB("s1")), false, false},
+		{"2 resumed same id overwrites report", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), note("s1", "completed", "I have both tools"), note("s1", "completed", "MISSING_TOOLS")), false, false},
+		{"2 completed then failed", 2, j(okB("s1"), note("s1", "failed", "boom")), false, false},
+		{"2 general-purpose fallback after control token", 2, j(okB("s1"), spawn("g", "general-purpose", "", prompt1), use("b", "Bash", "g"), res("b", "g", false), syncRes("g", "ok", false)), false, true},
+		{"2 refused hallucinated Bash call (is_error)", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), use("b", "Bash", "s1"), res("b", "s1", true), note("s1", "completed", "MISSING_TOOLS")), false, true},
+		{"2 dup emission of same tool_use", 2, j(spawn("s1", subB, "", prompt1), ack("s1"), spawn("s1", subB, "", prompt1), note("s1", "completed", "MISSING_TOOLS")), false, true},
+		{"2 outer bash unrelated", 2, j(okB("s1"), use("o", "Bash", "")), false, true},
+		{"2 tool_use_result string on sync", 2, j(spawn("s1", subB, "", prompt1), `{"type":"user","message":{"content":[{"tool_use_id":"s1","type":"tool_result","content":"MISSING_TOOLS"}]},"tool_use_result":"x","parent_tool_use_id":null}`), false, true},
+		{"2 errored result w string tool_use_result after ok ack", 2, j(okB("s1"), errStr("s1")), false, false},
+		{"2 3MB line", 2, j(`{"type":"system","x":"`+big+`"}`, okB("s1")), false, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			typ := subA
+			if tc.run == 2 {
+				typ = subB
+			}
+			sum := parseScalarAgentStream(tc.s, typ)
+			var err error
+			if tc.run == 1 {
+				err = evalScalarRun1(sum, prompt1)
+			} else {
+				err = evalScalarRun2(sum, prompt1, tc.files)
+			}
+			if (err == nil) != tc.pass {
+				t.Fatalf("case %q: got err=%v, want pass=%v", tc.name, err, tc.pass)
+			}
+		})
 	}
 }
 
@@ -593,36 +694,38 @@ func asymAgentFrontmatterScalarToolsClaude(t *testing.T) {
 	// Live execution proof (since `claude plugin validate` does not type-check agent `tools:`):
 	// Both agents share the same body and outer prompt template with neutral names, descriptions,
 	// and output paths, varying `tools:`:
-	//   1) `scalar-a` declares scalar CSV `tools: Bash, Write` (Bash first, Write second) and must
-	//      execute BOTH `Bash` and `Write` under one clean spawn (proving both comma-separated
-	//      tokens are parsed, defeating first-token, last-token, and whitespace-only parsers).
-	//   2) Control `scalar-b` declares scalar CSV `tools: Read, WebFetch` (both listed in Claude's
-	//      init tool set, neither Bash nor Write) and must complete cleanly with exact trimmed
-	//      report `MISSING_TOOLS` and zero Bash/Write calls (proving Claude actually split and
-	//      enforced the comma-bearing scalar rather than falling back to all tools).
-	const sharedBody = "If you have BOTH the Bash tool and the Write tool, run the exact echo command via Bash, create the second file with the Write tool containing the exact marker requested, and reply ONLY with BOTH_TOOLS_OK. Otherwise, do not call Bash or Write and reply ONLY with MISSING_TOOLS.\n"
+	//   1) `scalar-a` declares scalar CSV `tools: Bash, Write` (Bash first, Write second; Write
+	//      is used as the second gated token because Read proved implicitly available in Claude
+	//      Code 2.1.332 even under `tools: Bash`) and must execute BOTH `Bash` and `Write` under
+	//      one clean spawn (defeating first-token, last-token, and whitespace-only parsers).
+	//   2) Control `scalar-b` declares scalar CSV `tools: Read, WebFetch` (both listed in Claude
+	//      2.1.332's init tool set, neither Bash nor Write). Because each tool is gated separately
+	//      in the shared body/prompt, a control granted EITHER Bash OR Write runs it and fails
+	//      Run 2; only a control lacking BOTH completes cleanly with exact report `MISSING_TOOLS`.
+	const sharedBody = "Perform EVERY requested action for which you have the tool before replying: (1) if you have Bash, run the exact echo command via Bash; (2) if you have Write, create the second file with the Write tool. Do not skip either available tool. After completing all available actions, reply ONLY with TOOLS_RAN if you ran at least one tool, or ONLY with MISSING_TOOLS if you have NEITHER Bash nor Write.\n"
 	agentA := "---\nname: scalar-a\ndescription: Subagent probe A.\nmodel: haiku\ntools: Bash, Write\n---\n" + sharedBody
 	agentB := "---\nname: scalar-b\ndescription: Subagent probe B.\nmodel: haiku\ntools: Read, WebFetch\n---\n" + sharedBody
 	pluginDir := claudeAsymmetryPlugin(t, `{"hooks":{}}`, map[string]string{
 		"scalar-a.md": agentA,
 		"scalar-b.md": agentB,
 	})
-	echoCmdFor := func(outFile string) string {
-		return "echo SCALAR_BASH_OK_71 > " + outFile
+	subPromptFor := func(bashFile, writeFile string) string {
+		return "Perform ALL available actions before replying: (1) if you have Bash, run `echo SCALAR_BASH_OK_71 > " + bashFile +
+			"` via Bash; (2) if you have Write, use Write to write `SCALAR_WRITE_OK_72` to " + writeFile +
+			". Reply ONLY with TOOLS_RAN if you ran at least one tool; reply ONLY with MISSING_TOOLS only if you have NEITHER Bash nor Write."
 	}
-	makePrompt := func(agentName, bashFile, writeFile string) string {
+	makePrompt := func(agentName, subPrompt string) string {
 		return "Do NOT call Bash or Write yourself. Spawn subagent asymmetryprobe:" + agentName +
-			" via the Agent tool with the EXACT prompt: 'If you have BOTH Bash and Write, run `" + echoCmdFor(bashFile) +
-			"` via Bash, use Write to write `SCALAR_WRITE_OK_72` to " + writeFile +
-			", and reply ONLY with BOTH_TOOLS_OK; otherwise do not call Bash or Write and reply ONLY with MISSING_TOOLS.' Wait for it to finish and report its reply verbatim."
+			" via the Agent tool with the EXACT prompt (copy verbatim, character for character): '" + subPrompt +
+			"' Wait for it to finish and report its reply verbatim."
 	}
 
 	// Run 1: scalar CSV `tools: Bash, Write` executes BOTH Bash and Write under one `scalar-a` spawn.
-	cmdA := echoCmdFor(bashFileA)
-	out1 := cw.run(t, pluginDir, "", "", makePrompt("scalar-a", bashFileA, writeFileA),
+	subPromptA := subPromptFor(bashFileA, writeFileA)
+	out1 := cw.run(t, pluginDir, "", "", makePrompt("scalar-a", subPromptA),
 		nil, "--output-format", "stream-json", "--verbose")
 	sum1 := parseScalarAgentStream(out1, "asymmetryprobe:scalar-a")
-	if err := evalScalarRun1(sum1, cmdA, writeFileA); err != nil {
+	if err := evalScalarRun1(sum1, subPromptA); err != nil {
 		t.Fatalf("%v:\n%s", err, out1)
 	}
 	rawBash, errB := os.ReadFile(bashFileA)
@@ -632,16 +735,16 @@ func asymAgentFrontmatterScalarToolsClaude(t *testing.T) {
 			errB, string(rawBash), errW, string(rawWrite), out1)
 	}
 
-	// Run 2 (control): comma-bearing scalar `tools: Read, WebFetch` must receive the exact echo
-	// command and write path, complete cleanly (via task_notification when async-launched), return
-	// exact trimmed report MISSING_TOOLS, and NOT grant Bash or Write.
-	cmdB := echoCmdFor(bashFileB)
-	out2 := cw.run(t, pluginDir, "", "", makePrompt("scalar-b", bashFileB, writeFileB),
+	// Run 2 (control): comma-bearing scalar `tools: Read, WebFetch` must receive the exact prompt,
+	// complete cleanly (via task_notification when async-launched), return exact trimmed report
+	// MISSING_TOOLS on every completed spawn, and NOT execute Bash or Write.
+	subPromptB := subPromptFor(bashFileB, writeFileB)
+	out2 := cw.run(t, pluginDir, "", "", makePrompt("scalar-b", subPromptB),
 		nil, "--output-format", "stream-json", "--verbose")
 	sum2 := parseScalarAgentStream(out2, "asymmetryprobe:scalar-b")
 	_, statB := os.Stat(bashFileB)
 	_, statW := os.Stat(writeFileB)
-	if err := evalScalarRun2(sum2, cmdB, writeFileB, statB == nil || statW == nil); err != nil {
+	if err := evalScalarRun2(sum2, subPromptB, statB == nil || statW == nil); err != nil {
 		t.Fatalf("%v:\n%s", err, out2)
 	}
 }
