@@ -25,9 +25,10 @@ import (
 // tokens); 295s, 285s, and 240s trigger refresh (and hang refresh-stripped children on OAuth login).
 const AgyRefreshThreshold = 5 * time.Minute
 
-// AgyTestRuntimeBudget is the worst-case runtime headroom a single live Antigravity test needs
-// between StageAgyAccessToken and its final `agy -p` invocation (covering callers such as
-// telepathy/live_agy_test.go, pluginparity/harness_load_test.go, and hookcore shipped-plugin tests).
+// AgyTestRuntimeBudget is the expected runtime headroom a single live Antigravity test needs
+// between StageAgyAccessToken and its final `agy -p` invocation (observed longest caller <=41s
+// across telepathy/live_agy_test.go, pluginparity/harness_load_test.go, and hookcore shipped-plugin
+// tests; 10m provides margin above agy's 5m refresh cliff).
 const AgyTestRuntimeBudget = 10 * time.Minute
 
 // DefaultAgyMinTokenLifetime is the minimum remaining validity required before lending a host
@@ -76,19 +77,21 @@ func (a AgyRenewalAction) String() string {
 
 // PlanAgyTokenRenewal is the pure decision function governing host Antigravity token lending:
 //   - left >= minLifetime: stage immediately (AgyTokenStage).
-//   - left < refreshThreshold: renew immediately via host `agy -p` (AgyTokenRenewNow).
-//   - refreshThreshold <= left < minLifetime: wait (left - refreshThreshold) + agyRefreshMargin
-//     and then renew (AgyTokenWaitThenRenew) if that wait is <= maxWait; otherwise fail fast
-//     (AgyTokenFail, returning the needed wait duration for diagnostics) rather than blocking or
-//     running a no-op host turn.
+//   - left <= refreshThreshold - agyRefreshMargin (4m55s): renew immediately via host `agy -p`
+//     (AgyTokenRenewNow), staying outside the unmeasured (295s, 305s) cliff gap.
+//   - (refreshThreshold - agyRefreshMargin, minLifetime): wait left - (refreshThreshold -
+//     agyRefreshMargin) and then renew (AgyTokenWaitThenRenew) if that wait is <= maxWait;
+//     otherwise fail fast (AgyTokenFail, returning the needed wait duration for diagnostics) rather
+//     than blocking or running a no-op host turn.
 func PlanAgyTokenRenewal(left, minLifetime, refreshThreshold, maxWait time.Duration) (AgyRenewalAction, time.Duration) {
 	if left >= minLifetime {
 		return AgyTokenStage, 0
 	}
-	if left < refreshThreshold {
+	effectiveThreshold := refreshThreshold - agyRefreshMargin
+	if left <= effectiveThreshold {
 		return AgyTokenRenewNow, 0
 	}
-	wait := (left - refreshThreshold) + agyRefreshMargin
+	wait := left - effectiveThreshold
 	if wait > maxWait {
 		return AgyTokenFail, wait
 	}
@@ -311,8 +314,9 @@ var (
 //
 // If the host access token has less than DefaultAgyMinTokenLifetime (15m) remaining, it acquires an
 // exclusive cross-process file lock in the user cache directory and decides via PlanAgyTokenRenewal:
-// below AgyRefreshThreshold (5m) it renews immediately; within MaxAgyRefreshWait (90s) of 5m it
-// waits and renews; further above 5m it fails fast with ErrAgyTokenWaitTooLong without calling agy.
+// at or below 4m55s (AgyRefreshThreshold - agyRefreshMargin) it renews immediately; within
+// MaxAgyRefreshWait (90s) above that cutoff ((4m55s, 6m25s]) it waits and renews; further above
+// 6m25s it fails fast with ErrAgyTokenWaitTooLong without calling agy.
 func StageAgyAccessToken(fakeHome string) error {
 	hostHome, err := os.UserHomeDir()
 	if err != nil {
@@ -466,8 +470,8 @@ func stageAgyAccessTokenOnce(hostHome, fakeHome string, minLifetime time.Duratio
 	}
 	left := time.Until(exp)
 	if NeedsRenewal(left, minLifetime) {
-		return exp, srcTok, fmt.Errorf("%w: %s expires in %s (need >= %s; renew with `agy -p ok --model gemini-3.8-flash-low`)",
-			errAgyTokenShort, srcTok, left.Round(time.Second), minLifetime)
+		return exp, srcTok, fmt.Errorf("%w: %s expires in %s (need >= %s; `agy -p ok --model gemini-3.8-flash-low` refreshes only below %s remaining)",
+			errAgyTokenShort, srcTok, left.Round(time.Second), minLifetime, AgyRefreshThreshold)
 	}
 
 	// Build a minimal staged token carrying only what agy needs to authenticate with the access

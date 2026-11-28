@@ -372,43 +372,129 @@ lend_access_token() {
   log "subscription access token lent for $left min; the run must finish inside it"
 }
 
-# ANTIGRAVITY EQUIVALENT OF lend_access_token (#1890): never copy refresh_token into a universe.
-# Google OAuth access tokens have ~60 min lifetime and cannot be renewed inside the universe;
-# AGY_TOKEN_MIN_MINUTES (default 15) bounds the minimum remaining lifetime at launch.
-# Renews the host token when under AGY_TOKEN_MIN_MINUTES remain, strips refresh_token fail-closed
-# (asserting no refresh_token key exists anywhere in the output), and cmd_supervise/cmd_shell
-# delete the lent file via an EXIT trap.
+# ANTIGRAVITY EQUIVALENT OF lend_access_token (#1890, #1947): never copy refresh_token into a
+# universe. Google OAuth access tokens have ~60 min lifetime and cannot be renewed inside the
+# universe; AGY_TOKEN_MIN_MINUTES (default 15) bounds the minimum remaining lifetime at launch.
+# Mirrors shared/testhome.PlanAgyTokenRenewal:
+#   - left >= min: stage immediately without touching the host login;
+#   - left <= threshold - margin (default 295s): renew immediately via one host `agy -p` turn;
+#   - (threshold - margin, min): wait (left - (threshold - margin)) seconds when <= max wait (90s)
+#     and then renew (skipping `agy` if an external writer refreshed during sleep); otherwise fail
+#     fast naming wait and UTC retry-after time without running a futile host turn.
+# Renewals serialize on $HOST_XDG_CACHE_HOME/special-circumstances/agy-renew.lock (shared with
+# shared/testhome), strip refresh_token fail-closed (asserting no refresh_token key exists anywhere
+# in the output), and cmd_supervise/cmd_shell delete the lent file via an EXIT trap.
 AGY_TOKEN_MIN_MINUTES="${AGY_TOKEN_MIN_MINUTES:-15}"
+AGY_REFRESH_THRESHOLD_SEC="${AGY_REFRESH_THRESHOLD_SEC:-300}"
+AGY_REFRESH_MARGIN_SEC="${AGY_REFRESH_MARGIN_SEC:-5}"
+AGY_MAX_REFRESH_WAIT_SEC="${AGY_MAX_REFRESH_WAIT_SEC:-90}"
+
+agy_token_plan() {
+  python3 - "$1" "$AGY_TOKEN_MIN_MINUTES" "$AGY_REFRESH_THRESHOLD_SEC" "$AGY_REFRESH_MARGIN_SEC" "$AGY_MAX_REFRESH_WAIT_SEC" <<'PY'
+import datetime, json, math, sys
+
+path, min_m, thresh_s, margin_s, max_wait_s = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+try:
+    d = json.load(open(path))
+except Exception as e:
+    sys.stderr.write(f"parse {path}: {e}\n")
+    raise SystemExit(1)
+tok = d.get("token") if isinstance(d, dict) else None
+if not isinstance(tok, dict) or not tok.get("access_token"):
+    sys.stderr.write(f"{path} missing token.access_token\n")
+    raise SystemExit(1)
+exp = tok.get("expiry", "")
+if not exp:
+    sys.stderr.write(f"{path} missing token.expiry\n")
+    raise SystemExit(1)
+try:
+    dt = datetime.datetime.fromisoformat(exp.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError("missing timezone offset")
+except Exception as e:
+    sys.stderr.write(f"{path} has unparseable token.expiry {exp!r}: {e}\n")
+    raise SystemExit(1)
+
+now = datetime.datetime.now(datetime.timezone.utc)
+left_f = (dt - now).total_seconds()
+left_s = int(round(left_f))
+exp_us = int(dt.timestamp() * 1_000_000)
+min_s = min_m * 60
+eff_thresh = thresh_s - margin_s
+
+if left_f >= min_s:
+    action, wait_s = "stage", 0
+elif left_f <= eff_thresh:
+    action, wait_s = "renew", 0
+else:
+    wait_s = int(math.ceil(left_f - eff_thresh))
+    action = "fail" if wait_s > max_wait_s else "wait"
+
+retry_after = (now + datetime.timedelta(seconds=wait_s)).strftime("%Y-%m-%dT%H:%M:%SZ")
+print(f"{action} {left_s} {wait_s} {retry_after} {exp_us}")
+PY
+}
+
 lend_agy_access_token() {
   local host_tok="$HOST_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
   local dst_tok="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
   [ -f "$host_tok" ] || die "no $host_tok — sign in with \`agy\` first"
-  local left
-  left="$(python3 - "$host_tok" <<'PY'
-import datetime, json, sys
-d = json.load(open(sys.argv[1]))
-exp = (d.get("token") or {}).get("expiry", "")
-if not exp:
-    print(-1); raise SystemExit(0)
-dt = datetime.datetime.fromisoformat(exp.replace("Z", "+00:00"))
-print(int((dt - datetime.datetime.now(datetime.timezone.utc)).total_seconds() // 60))
-PY
-)"
-  if [ "$left" -lt "$AGY_TOKEN_MIN_MINUTES" ]; then
-    log "antigravity access token has $left min left (< $AGY_TOKEN_MIN_MINUTES): renewing through the host login"
-    ( if [ -n "$HOST_XDG_RUNTIME_DIR" ]; then export XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR"; else unset XDG_RUNTIME_DIR; fi
-      HOME="$HOST_HOME" XDG_CONFIG_HOME="$HOST_HOME/.config" XDG_CACHE_HOME="$HOST_HOME/.cache" XDG_DATA_HOME="$HOST_HOME/.local/share" \
-      agy -p "Reply with ok." --model "$AGY_MODEL" --output-format text --print-timeout 30s ) >/dev/null 2>&1 \
-      || die "failed to renew host antigravity access token"
-    left="$(python3 - "$host_tok" <<'PY'
-import datetime, json, sys
-d = json.load(open(sys.argv[1]))
-dt = datetime.datetime.fromisoformat(d["token"]["expiry"].replace("Z", "+00:00"))
-print(int((dt - datetime.datetime.now(datetime.timezone.utc)).total_seconds() // 60))
-PY
-)"
+
+  local plan action left_s
+  plan="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token at $host_tok"
+  read -r action left_s _ _ _ <<< "$plan"
+
+  if [ "$action" != "stage" ]; then
+    local lock_dir="$HOST_XDG_CACHE_HOME/special-circumstances"
+    local lock_file="$lock_dir/agy-renew.lock"
+    mkdir -p "$lock_dir" && chmod 700 "$lock_dir" 2>/dev/null || true
+    (
+      if command -v flock >/dev/null 2>&1; then
+        flock 9 || die "failed to lock $lock_file"
+      fi
+      # Re-check inside the cross-process lock in case another process already renewed.
+      local p2 act2 left2 wait2 retry2 before_exp_us
+      p2="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token at $host_tok"
+      read -r act2 left2 wait2 retry2 before_exp_us <<< "$p2"
+      if [ "$act2" = "stage" ]; then
+        exit 0
+      fi
+      local eff_thresh=$((AGY_REFRESH_THRESHOLD_SEC - AGY_REFRESH_MARGIN_SEC))
+      if [ "$act2" = "fail" ]; then
+        die "antigravity token wait exceeds max: ${left2}s left (< ${AGY_TOKEN_MIN_MINUTES}m min), agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s (wait ${wait2}s or retry after ${retry2}; ${host_tok})"
+      fi
+      if [ "$act2" = "wait" ]; then
+        log "antigravity access token has ${left2}s left (above ${eff_thresh}s refresh cutoff): waiting ${wait2}s before renewing through the host login"
+        sleep "$wait2"
+        p2="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token at $host_tok"
+        read -r act2 left2 wait2 retry2 before_exp_us <<< "$p2"
+        if [ "$act2" = "stage" ]; then
+          exit 0
+        fi
+        if [ "$act2" = "fail" ]; then
+          die "antigravity token wait exceeds max: ${left2}s left (< ${AGY_TOKEN_MIN_MINUTES}m min), agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s (wait ${wait2}s or retry after ${retry2}; ${host_tok})"
+        fi
+      fi
+      log "antigravity access token has ${left2}s left (<= ${eff_thresh}s): renewing through the host login"
+      ( if [ -n "$HOST_XDG_RUNTIME_DIR" ]; then export XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR"; else unset XDG_RUNTIME_DIR; fi
+        HOME="$HOST_HOME" XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME" XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME" XDG_DATA_HOME="$HOST_HOME/.local/share" \
+        agy -p "Reply with ok." --model "$AGY_MODEL" --output-format text --print-timeout 30s ) >/dev/null 2>&1 \
+        || die "failed to renew host antigravity access token"
+      local p3 act3 left3 after_exp_us
+      p3="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token after renewal at $host_tok"
+      read -r act3 left3 _ _ after_exp_us <<< "$p3"
+      if [ "$act3" != "stage" ]; then
+        if [ "$after_exp_us" -le "$before_exp_us" ]; then
+          die "agy did not refresh host antigravity access token (${left3}s left; agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s; ${host_tok})"
+        fi
+        die "antigravity access token still has only $((left3 / 60)) min (${left3}s) after renewal (need >= ${AGY_TOKEN_MIN_MINUTES}m; ${host_tok})"
+      fi
+    ) 9>"$lock_file" || exit 1
+    plan="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token at $host_tok"
+    read -r action left_s _ _ _ <<< "$plan"
+    [ "$action" = "stage" ] || die "antigravity access token still has only $((left_s / 60)) min (${left_s}s) after renewal (need >= ${AGY_TOKEN_MIN_MINUTES}m)"
   fi
-  [ "$left" -ge "$AGY_TOKEN_MIN_MINUTES" ] || die "antigravity access token still has only $left min after renewal (need >= $AGY_TOKEN_MIN_MINUTES)"
+  local left=$((left_s / 60))
   mkdir -p "$(dirname "$dst_tok")"
   python3 - "$host_tok" "$dst_tok" <<'PY' || die "could not write refresh-stripped antigravity token"
 import json, os, sys

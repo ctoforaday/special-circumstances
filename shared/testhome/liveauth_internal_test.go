@@ -1,6 +1,7 @@
 package testhome
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -52,9 +53,9 @@ func TestStageAgyAccessTokenWiresRenewHostAgyToken(t *testing.T) {
 	}
 }
 
-// TestStageAgyAccessTokenWaitThenRenew exercises the [5m, 6m) wait-then-renew branch end to end
-// with an injected clock sleep so it runs deterministically in 0ms and proves it sleeps past
-// AgyRefreshThreshold, renews once, and stages the fresh token.
+// TestStageAgyAccessTokenWaitThenRenew exercises the (4m55s, 6m25s] wait-then-renew branch end to
+// end with an injected clock sleep so it runs deterministically in 0ms and proves it sleeps to
+// 4m55s (below AgyRefreshThreshold), renews once, and stages the fresh token.
 func TestStageAgyAccessTokenWaitThenRenew(t *testing.T) {
 	host := t.TempDir()
 	cache := t.TempDir()
@@ -90,7 +91,7 @@ func TestStageAgyAccessTokenWaitThenRenew(t *testing.T) {
 
 	fake := t.TempDir()
 	if err := StageAgyAccessToken(fake); err != nil {
-		t.Fatalf("StageAgyAccessToken in [5m, 6m) band: %v", err)
+		t.Fatalf("StageAgyAccessToken in (4m55s, 6m25s] band: %v", err)
 	}
 	if len(slept) != 1 || slept[0] < 20*time.Second || slept[0] > 30*time.Second {
 		t.Fatalf("expected single wait around 25s (20s + 5s margin), got %v", slept)
@@ -137,6 +138,27 @@ func TestStageAgyAccessTokenWaitThenRenew(t *testing.T) {
 		staged2, err := os.ReadFile(filepath.Join(fake2, ".gemini", "antigravity-cli", "antigravity-oauth-token"))
 		if err != nil || !strings.Contains(string(staged2), "ya29.external") {
 			t.Fatalf("expected externally refreshed token staged, got err=%v body=%s", err, string(staged2))
+		}
+	})
+
+	t.Run("fails fast through StageAgyAccessToken without sleeping or renewing in (6m25s, 15m)", func(t *testing.T) {
+		midBand := time.Now().Add(10 * time.Minute).UTC().Format(time.RFC3339)
+		if err := os.WriteFile(tokPath, []byte(fmt.Sprintf(`{"token":{"access_token":"ya29.midband","refresh_token":"1//r","expiry":%q}}`, midBand)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sleepCalls := 0
+		sleepAgyRenewFn = func(time.Duration) { sleepCalls++ }
+		renewCalls := 0
+		renewHostAgyTokenFn = func(string) error {
+			renewCalls++
+			return nil
+		}
+		err := StageAgyAccessToken(t.TempDir())
+		if !errors.Is(err, ErrAgyTokenWaitTooLong) {
+			t.Fatalf("expected ErrAgyTokenWaitTooLong, got %v", err)
+		}
+		if sleepCalls != 0 || renewCalls != 0 {
+			t.Fatalf("expected 0 sleeps and 0 renews on fail-fast path, got sleeps=%d renews=%d", sleepCalls, renewCalls)
 		}
 	})
 }

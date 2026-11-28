@@ -222,7 +222,8 @@ func TestStageAgyAccessTokenFromAndRenewal(t *testing.T) {
 			{"6m25s hits exact 90s maxWait and waits then renews", 6*time.Minute + 25*time.Second, testhome.AgyTokenWaitThenRenew, 90 * time.Second},
 			{"5m+1s waits then renews (6s)", 5*time.Minute + time.Second, testhome.AgyTokenWaitThenRenew, 6 * time.Second},
 			{"exact 5m waits margin then renews (5s)", 5 * time.Minute, testhome.AgyTokenWaitThenRenew, 5 * time.Second},
-			{"5m-1s renews immediately", 5*time.Minute - time.Second, testhome.AgyTokenRenewNow, 0},
+			{"4m56s waits 1s past margin then renews", 4*time.Minute + 56*time.Second, testhome.AgyTokenWaitThenRenew, 1 * time.Second},
+			{"4m55s (threshold-margin) renews immediately", 4*time.Minute + 55*time.Second, testhome.AgyTokenRenewNow, 0},
 			{"expired (-30s) renews immediately", -30 * time.Second, testhome.AgyTokenRenewNow, 0},
 		}
 		for _, tc := range cases {
