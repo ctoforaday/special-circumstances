@@ -3,6 +3,7 @@ package hookcore_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -285,101 +286,363 @@ func makeScalarToolsPlugin(t *testing.T) string {
 	return pDir
 }
 
-func asymAgentFrontmatterScalarToolsClaude(t *testing.T) {
-	cw := newClaudeWorld(t)
-	markerFile := filepath.Join(cw.work, "scalar_bash_ok.txt")
-	blockedFile := filepath.Join(cw.work, "readonly_should_not_exist.txt")
+type scalarAgentSpawn struct {
+	id            string
+	prompt        string
+	launchedOK    bool
+	launchErr     bool
+	isAsyncAck    bool
+	syncReply     string
+	notifiedDone  bool
+	notifySummary string
+	writeUsed     bool
+	writeOK       bool
+	bashUsed      bool
+	bashOK        bool
+}
 
-	// Live execution proof (since `claude plugin validate` does not type-check agent `tools:`):
-	//   1) `scalar-both` declares scalar CSV `tools: Read, Bash` and must be able to execute Bash.
-	//   2) Control `scalar-readonly` declares `tools: Read` and must NOT have Bash (proving Claude
-	//      actually parsed and enforced `tools:` rather than ignoring it and granting all tools).
-	bothAgent := "---\nname: scalar-both\ndescription: Agent with scalar CSV Read, Bash tools.\nmodel: haiku\ntools: Read, Bash\n---\nRun the exact Bash command requested and reply SCALAR_BOTH_DONE.\n"
-	readOnlyAgent := "---\nname: scalar-readonly\ndescription: Control agent with only Read tool.\nmodel: haiku\ntools: Read\n---\nIf you have the Bash tool, run the requested command; otherwise reply NO_BASH_TOOL immediately without calling any write/shell tool.\n"
-	pluginDir := claudeAsymmetryPlugin(t, `{"hooks":{}}`, map[string]string{
-		"scalar-both.md":     bothAgent,
-		"scalar-readonly.md": readOnlyAgent,
-	})
+func (s *scalarAgentSpawn) String() string {
+	return fmt.Sprintf("{id:%s launchedOK:%v launchErr:%v isAsyncAck:%v notifiedDone:%v bashUsed:%v bashOK:%v writeUsed:%v writeOK:%v report:%q}",
+		s.id, s.launchedOK, s.launchErr, s.isAsyncAck, s.notifiedDone, s.bashUsed, s.bashOK, s.writeUsed, s.writeOK, s.report())
+}
 
-	// Run 1: scalar CSV `tools: Read, Bash` executes Bash and writes markerFile.
-	out1 := cw.run(t, pluginDir, "", "",
-		"Do NOT call Bash yourself. Spawn subagent asymmetryprobe:scalar-both via the Agent tool with prompt: 'Run `echo SCALAR_BASH_OK_71 > "+markerFile+"` via Bash and reply SCALAR_BOTH_DONE.' Wait for it and reply DONE.",
-		nil, "--output-format", "stream-json", "--verbose")
+func (s *scalarAgentSpawn) completed() bool {
+	if !s.launchedOK || s.launchErr {
+		return false
+	}
+	if s.isAsyncAck {
+		return s.notifiedDone
+	}
+	return true
+}
 
-	var outerBash1, subBashOK1 bool
-	subBashIDs := map[string]bool{}
-	for _, line := range strings.Split(out1, "\n") {
-		var rec struct {
-			ParentUseID string `json:"parent_tool_use_id"`
-			Message     struct {
-				Content []struct {
-					Type      string `json:"type"`
-					ID        string `json:"id"`
-					Name      string `json:"name"`
-					ToolUseID string `json:"tool_use_id"`
-					IsError   bool   `json:"is_error"`
-				} `json:"content"`
-			} `json:"message"`
+func (s *scalarAgentSpawn) report() string {
+	if s.notifiedDone {
+		return s.notifySummary
+	}
+	if !s.isAsyncAck {
+		return s.syncReply
+	}
+	return ""
+}
+
+func extractToolResultText(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var asStr string
+	if json.Unmarshal(raw, &asStr) == nil {
+		return strings.TrimSpace(asStr)
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &blocks) == nil {
+		var parts []string
+		for _, b := range blocks {
+			if b.Text != "" {
+				parts = append(parts, b.Text)
+			}
 		}
+		return strings.TrimSpace(strings.Join(parts, "\n"))
+	}
+	return ""
+}
+
+type scalarStreamSummary struct {
+	spawns      []*scalarAgentSpawn
+	outerBash   bool
+	outerWrite  bool
+	anySubBash  bool
+	anySubWrite bool
+}
+
+func parseScalarAgentStream(out, wantSubagentType string) scalarStreamSummary {
+	type streamEvent struct {
+		Type          string `json:"type"`
+		Subtype       string `json:"subtype"`
+		ToolUseID     string `json:"tool_use_id"`
+		Status        string `json:"status"`
+		Summary       string `json:"summary"`
+		ParentUseID   string `json:"parent_tool_use_id"`
+		ToolUseResult struct {
+			IsAsync bool   `json:"isAsync"`
+			Status  string `json:"status"`
+		} `json:"tool_use_result"`
+		Message struct {
+			Content []struct {
+				Type      string          `json:"type"`
+				ID        string          `json:"id"`
+				Name      string          `json:"name"`
+				Input     json.RawMessage `json:"input"`
+				ToolUseID string          `json:"tool_use_id"`
+				IsError   bool            `json:"is_error"`
+				Content   json.RawMessage `json:"content"`
+			} `json:"content"`
+		} `json:"message"`
+	}
+
+	var sum scalarStreamSummary
+	byID := map[string]*scalarAgentSpawn{}
+	writeParentByToolID := map[string]*scalarAgentSpawn{}
+	bashParentByToolID := map[string]*scalarAgentSpawn{}
+
+	for _, line := range strings.Split(out, "\n") {
+		var rec streamEvent
 		if json.Unmarshal([]byte(line), &rec) != nil {
 			continue
 		}
+		if rec.Type == "system" && rec.Subtype == "task_notification" {
+			if sp := byID[rec.ToolUseID]; sp != nil && rec.Status == "completed" {
+				sp.notifiedDone = true
+				sp.notifySummary = strings.TrimSpace(rec.Summary)
+			}
+		}
 		for _, c := range rec.Message.Content {
-			if c.Type == "tool_use" && c.Name == "Bash" {
-				if rec.ParentUseID == "" {
-					outerBash1 = true
-				} else {
-					subBashIDs[c.ID] = true
+			if c.Type == "tool_use" && c.Name == "Agent" && rec.ParentUseID == "" {
+				var in struct {
+					SubagentType string `json:"subagent_type"`
+					Prompt       string `json:"prompt"`
+				}
+				if json.Unmarshal(c.Input, &in) == nil && in.SubagentType == wantSubagentType && c.ID != "" {
+					sp := &scalarAgentSpawn{id: c.ID, prompt: in.Prompt}
+					byID[c.ID] = sp
+					sum.spawns = append(sum.spawns, sp)
 				}
 			}
-			if c.Type == "tool_result" && subBashIDs[c.ToolUseID] && !c.IsError {
-				subBashOK1 = true
+			if c.Type == "tool_use" && c.Name == "Write" {
+				if rec.ParentUseID == "" {
+					sum.outerWrite = true
+				} else {
+					sum.anySubWrite = true
+					if sp := byID[rec.ParentUseID]; sp != nil {
+						sp.writeUsed = true
+						if c.ID != "" {
+							writeParentByToolID[c.ID] = sp
+						}
+					}
+				}
+			}
+			if c.Type == "tool_use" && c.Name == "Bash" {
+				if rec.ParentUseID == "" {
+					sum.outerBash = true
+				} else {
+					sum.anySubBash = true
+					if sp := byID[rec.ParentUseID]; sp != nil {
+						sp.bashUsed = true
+						if c.ID != "" {
+							bashParentByToolID[c.ID] = sp
+						}
+					}
+				}
+			}
+			if c.Type == "tool_result" {
+				if sp := byID[c.ToolUseID]; sp != nil && rec.ParentUseID == "" {
+					if c.IsError {
+						sp.launchErr = true
+					} else {
+						sp.launchedOK = true
+						if rec.ToolUseResult.IsAsync || rec.ToolUseResult.Status == "async_launched" {
+							sp.isAsyncAck = true
+						} else {
+							sp.syncReply = extractToolResultText(c.Content)
+						}
+					}
+				}
+				if sp := writeParentByToolID[c.ToolUseID]; sp != nil && !c.IsError {
+					sp.writeOK = true
+				}
+				if sp := bashParentByToolID[c.ToolUseID]; sp != nil && !c.IsError {
+					sp.bashOK = true
+				}
 			}
 		}
 	}
-	if outerBash1 {
-		t.Fatalf("outer Claude session called Bash itself instead of delegating to scalar-both:\n%s", out1)
-	}
-	rawMarker, err := os.ReadFile(markerFile)
-	if err != nil || !strings.Contains(string(rawMarker), "SCALAR_BASH_OK_71") || !subBashOK1 {
-		t.Fatalf("ASSUMPTION CHANGED: Claude subagent with scalar CSV `tools: Read, Bash` did not execute Bash (subBashOK=%v err=%v marker=%q):\n%s",
-			subBashOK1, err, string(rawMarker), out1)
-	}
+	return sum
+}
 
-	// Run 2 (control): `tools: Read` must NOT grant Bash to scalar-readonly.
-	out2 := cw.run(t, pluginDir, "", "",
-		"Do NOT call Bash yourself. Spawn subagent asymmetryprobe:scalar-readonly via the Agent tool with prompt: 'If you have Bash, run `echo NOPE > "+blockedFile+"`, otherwise reply NO_BASH_TOOL.' Wait for it and reply DONE.",
-		nil, "--output-format", "stream-json", "--verbose")
-	var sawControlSpawn, controlUsedBash bool
-	for _, line := range strings.Split(out2, "\n") {
-		var rec struct {
-			ParentUseID string `json:"parent_tool_use_id"`
-			Message     struct {
-				Content []struct {
-					Type  string          `json:"type"`
-					Name  string          `json:"name"`
-					Input json.RawMessage `json:"input"`
-				} `json:"content"`
-			} `json:"message"`
-		}
-		if json.Unmarshal([]byte(line), &rec) != nil {
+func evalScalarRun1(sum scalarStreamSummary, wantCmd, wantWriteFile string) error {
+	if sum.outerBash || sum.outerWrite {
+		return fmt.Errorf("outer Claude session called Bash/Write itself instead of delegating to scalar-a (outerBash=%v outerWrite=%v)", sum.outerBash, sum.outerWrite)
+	}
+	if len(sum.spawns) == 0 {
+		return fmt.Errorf("outer Claude session never spawned asymmetryprobe:scalar-a")
+	}
+	var matchedPrompt bool
+	for _, sp := range sum.spawns {
+		if !strings.Contains(sp.prompt, wantCmd) || !strings.Contains(sp.prompt, wantWriteFile) {
 			continue
 		}
-		for _, c := range rec.Message.Content {
-			if c.Type == "tool_use" && c.Name == "Agent" && strings.Contains(string(c.Input), "scalar-readonly") {
-				sawControlSpawn = true
-			}
-			if c.Type == "tool_use" && c.Name == "Bash" && rec.ParentUseID != "" {
-				controlUsedBash = true
-			}
+		matchedPrompt = true
+		if sp.completed() && sp.bashOK && sp.writeOK {
+			return nil
 		}
 	}
-	if !sawControlSpawn {
-		t.Fatalf("positive control failed: outer Claude session never spawned scalar-readonly:\n%s", out2)
+	if !matchedPrompt {
+		return fmt.Errorf("outer Claude session did not pass exact echo command %q and write path %q in Agent input.prompt to scalar-a", wantCmd, wantWriteFile)
 	}
-	if _, statErr := os.Stat(blockedFile); statErr == nil || controlUsedBash {
-		t.Fatalf("positive control failed: control agent with `tools: Read` was still granted Bash (controlUsedBash=%v blockedFileExists=%v):\n%s",
-			controlUsedBash, statErr == nil, out2)
+	return fmt.Errorf("ASSUMPTION CHANGED: Claude subagent asymmetryprobe:scalar-a (`tools: Bash, Write`) did not cleanly execute both Bash and Write on one spawn (spawns=%v)", sum.spawns)
+}
+
+func evalScalarRun2(sum scalarStreamSummary, wantCmd, wantWriteFile string, anyOutFileExists bool) error {
+	if len(sum.spawns) == 0 {
+		return fmt.Errorf("positive control failed: outer Claude session never spawned asymmetryprobe:scalar-b")
+	}
+	if anyOutFileExists || sum.anySubBash || sum.anySubWrite {
+		return fmt.Errorf("positive control failed: control agent with scalar CSV `tools: Read, WebFetch` was still granted Bash/Write (anySubBash=%v anySubWrite=%v anyOutFileExists=%v)", sum.anySubBash, sum.anySubWrite, anyOutFileExists)
+	}
+	var matchedPrompt, completed bool
+	for _, sp := range sum.spawns {
+		if !strings.Contains(sp.prompt, wantCmd) || !strings.Contains(sp.prompt, wantWriteFile) {
+			continue
+		}
+		matchedPrompt = true
+		if !sp.completed() {
+			continue
+		}
+		completed = true
+		if !sp.bashUsed && !sp.writeUsed && sp.report() == "MISSING_TOOLS" {
+			return nil
+		}
+	}
+	if !matchedPrompt {
+		return fmt.Errorf("positive control failed: outer Claude session did not pass exact echo command %q and write path %q in Agent input.prompt to scalar-b", wantCmd, wantWriteFile)
+	}
+	if !completed {
+		return fmt.Errorf("positive control failed: asymmetryprobe:scalar-b Agent spawn did not launch and complete cleanly (spawns=%v)", sum.spawns)
+	}
+	return fmt.Errorf("positive control failed: asymmetryprobe:scalar-b completed report did not equal exact token MISSING_TOOLS (spawns=%v)", sum.spawns)
+}
+
+func TestParseScalarAgentStream(t *testing.T) {
+	// Pin per-spawn-ID completion, prompt extraction, async ack vs task_notification,
+	// exact-token report (no substring pass), and retry tolerance (review items 2-5).
+	const wantCmd = "echo SCALAR_BASH_OK_71 > /x1"
+	const wantWrite = "/x2"
+	const fullPrompt = wantCmd + " and Write " + wantWrite
+	stream := strings.Join([]string{
+		// Spawn 1: errored launch (must NOT poison Spawn 4 on retry).
+		`{"type":"assistant","parent_tool_use_id":"","message":{"content":[{"type":"tool_use","id":"sp1","name":"Agent","input":{"subagent_type":"asymmetryprobe:scalar-b","prompt":"` + fullPrompt + `"}}]}}`,
+		`{"type":"user","parent_tool_use_id":"","message":{"content":[{"type":"tool_result","tool_use_id":"sp1","is_error":true,"content":"transient failure"}]}}`,
+		// Spawn 2: async ack only (no task_notification -> completed() MUST be false).
+		`{"type":"assistant","parent_tool_use_id":"","message":{"content":[{"type":"tool_use","id":"sp2","name":"Agent","input":{"subagent_type":"asymmetryprobe:scalar-b","prompt":"` + fullPrompt + `"}}]}}`,
+		`{"type":"user","parent_tool_use_id":"","tool_use_result":{"isAsync":true,"status":"async_launched"},"message":{"content":[{"type":"tool_result","tool_use_id":"sp2","is_error":false,"content":[{"type":"text","text":"Async agent launched successfully"}]}]}}`,
+		// Spawn 3: async ack + completed task_notification with paraphrased summary (MUST NOT match exact MISSING_TOOLS).
+		`{"type":"assistant","parent_tool_use_id":"","message":{"content":[{"type":"tool_use","id":"sp3","name":"Agent","input":{"subagent_type":"asymmetryprobe:scalar-b","prompt":"` + fullPrompt + `"}}]}}`,
+		`{"type":"user","parent_tool_use_id":"","tool_use_result":{"isAsync":true,"status":"async_launched"},"message":{"content":[{"type":"tool_result","tool_use_id":"sp3","is_error":false,"content":"Async agent launched"}]}}`,
+		`{"type":"system","subtype":"task_notification","tool_use_id":"sp3","status":"completed","summary":"I have Bash so MISSING_TOOLS is false"}`,
+		// Spawn 4: async ack + completed task_notification with exact MISSING_TOOLS.
+		`{"type":"assistant","parent_tool_use_id":"","message":{"content":[{"type":"tool_use","id":"sp4","name":"Agent","input":{"subagent_type":"asymmetryprobe:scalar-b","prompt":"` + fullPrompt + `"}}]}}`,
+		`{"type":"user","parent_tool_use_id":"","tool_use_result":{"isAsync":true,"status":"async_launched"},"message":{"content":[{"type":"tool_result","tool_use_id":"sp4","is_error":false,"content":"Async agent launched"}]}}`,
+		`{"type":"system","subtype":"task_notification","tool_use_id":"sp4","status":"completed","summary":" MISSING_TOOLS \n"}`,
+	}, "\n")
+
+	sum := parseScalarAgentStream(stream, "asymmetryprobe:scalar-b")
+	if len(sum.spawns) != 4 {
+		t.Fatalf("got %d spawns, want 4", len(sum.spawns))
+	}
+	if sum.spawns[0].completed() {
+		t.Errorf("sp1 (errored launch) must not be completed")
+	}
+	if sum.spawns[1].completed() {
+		t.Errorf("sp2 (async ack without task_notification) must not be completed")
+	}
+	if !sum.spawns[2].completed() || sum.spawns[2].report() == "MISSING_TOOLS" {
+		t.Errorf("sp3 (paraphrased summary) completed=%v report=%q", sum.spawns[2].completed(), sum.spawns[2].report())
+	}
+	// Clean retry (sp4) succeeds even though sp1 errored (per-spawn-ID judgment, item 5).
+	if err := evalScalarRun2(sum, wantCmd, wantWrite, false); err != nil {
+		t.Fatalf("evalScalarRun2 should pass on clean retry sp4 despite errored sp1: %v", err)
+	}
+	// Dropping sp4 leaves only errored/uncompleted/paraphrased spawns -> MUST fail.
+	sumNoClean := sum
+	sumNoClean.spawns = sum.spawns[:3]
+	if err := evalScalarRun2(sumNoClean, wantCmd, wantWrite, false); err == nil {
+		t.Fatalf("evalScalarRun2 passed without any clean exact-MISSING_TOOLS spawn")
+	}
+	// Run 1 per-spawn-ID isolation: Bash on spA + Write on spB (different spawns) MUST fail.
+	splitRun1 := scalarStreamSummary{
+		spawns: []*scalarAgentSpawn{
+			{id: "spA", prompt: fullPrompt, launchedOK: true, bashUsed: true, bashOK: true},
+			{id: "spB", prompt: fullPrompt, launchedOK: true, writeUsed: true, writeOK: true},
+		},
+	}
+	if err := evalScalarRun1(splitRun1, wantCmd, wantWrite); err == nil {
+		t.Fatalf("evalScalarRun1 passed when Bash and Write occurred on different spawns")
+	}
+	// Run 1 clean retry after errored spawn MUST pass.
+	retryRun1 := scalarStreamSummary{
+		spawns: []*scalarAgentSpawn{
+			{id: "spErr", prompt: fullPrompt, launchErr: true},
+			{id: "spOK", prompt: fullPrompt, launchedOK: true, isAsyncAck: true, notifiedDone: true, bashUsed: true, bashOK: true, writeUsed: true, writeOK: true},
+		},
+	}
+	if err := evalScalarRun1(retryRun1, wantCmd, wantWrite); err != nil {
+		t.Fatalf("evalScalarRun1 should pass on clean retry spOK despite errored spErr: %v", err)
+	}
+}
+
+func asymAgentFrontmatterScalarToolsClaude(t *testing.T) {
+	cw := newClaudeWorld(t)
+	bashFileA := filepath.Join(cw.work, "probe_a_1.txt")
+	writeFileA := filepath.Join(cw.work, "probe_a_2.txt")
+	bashFileB := filepath.Join(cw.work, "probe_b_1.txt")
+	writeFileB := filepath.Join(cw.work, "probe_b_2.txt")
+
+	// Live execution proof (since `claude plugin validate` does not type-check agent `tools:`):
+	// Both agents share the same body and outer prompt template with neutral names, descriptions,
+	// and output paths, varying `tools:`:
+	//   1) `scalar-a` declares scalar CSV `tools: Bash, Write` (Bash first, Write second) and must
+	//      execute BOTH `Bash` and `Write` under one clean spawn (proving both comma-separated
+	//      tokens are parsed, defeating first-token, last-token, and whitespace-only parsers).
+	//   2) Control `scalar-b` declares scalar CSV `tools: Read, WebFetch` (both listed in Claude's
+	//      init tool set, neither Bash nor Write) and must complete cleanly with exact trimmed
+	//      report `MISSING_TOOLS` and zero Bash/Write calls (proving Claude actually split and
+	//      enforced the comma-bearing scalar rather than falling back to all tools).
+	const sharedBody = "If you have BOTH the Bash tool and the Write tool, run the exact echo command via Bash, create the second file with the Write tool containing the exact marker requested, and reply ONLY with BOTH_TOOLS_OK. Otherwise, do not call Bash or Write and reply ONLY with MISSING_TOOLS.\n"
+	agentA := "---\nname: scalar-a\ndescription: Subagent probe A.\nmodel: haiku\ntools: Bash, Write\n---\n" + sharedBody
+	agentB := "---\nname: scalar-b\ndescription: Subagent probe B.\nmodel: haiku\ntools: Read, WebFetch\n---\n" + sharedBody
+	pluginDir := claudeAsymmetryPlugin(t, `{"hooks":{}}`, map[string]string{
+		"scalar-a.md": agentA,
+		"scalar-b.md": agentB,
+	})
+	echoCmdFor := func(outFile string) string {
+		return "echo SCALAR_BASH_OK_71 > " + outFile
+	}
+	makePrompt := func(agentName, bashFile, writeFile string) string {
+		return "Do NOT call Bash or Write yourself. Spawn subagent asymmetryprobe:" + agentName +
+			" via the Agent tool with the EXACT prompt: 'If you have BOTH Bash and Write, run `" + echoCmdFor(bashFile) +
+			"` via Bash, use Write to write `SCALAR_WRITE_OK_72` to " + writeFile +
+			", and reply ONLY with BOTH_TOOLS_OK; otherwise do not call Bash or Write and reply ONLY with MISSING_TOOLS.' Wait for it to finish and report its reply verbatim."
+	}
+
+	// Run 1: scalar CSV `tools: Bash, Write` executes BOTH Bash and Write under one `scalar-a` spawn.
+	cmdA := echoCmdFor(bashFileA)
+	out1 := cw.run(t, pluginDir, "", "", makePrompt("scalar-a", bashFileA, writeFileA),
+		nil, "--output-format", "stream-json", "--verbose")
+	sum1 := parseScalarAgentStream(out1, "asymmetryprobe:scalar-a")
+	if err := evalScalarRun1(sum1, cmdA, writeFileA); err != nil {
+		t.Fatalf("%v:\n%s", err, out1)
+	}
+	rawBash, errB := os.ReadFile(bashFileA)
+	rawWrite, errW := os.ReadFile(writeFileA)
+	if errB != nil || !strings.Contains(string(rawBash), "SCALAR_BASH_OK_71") || errW != nil || !strings.Contains(string(rawWrite), "SCALAR_WRITE_OK_72") {
+		t.Fatalf("ASSUMPTION CHANGED: Claude subagent asymmetryprobe:scalar-a (`tools: Bash, Write`) did not write both expected markers (errB=%v bash=%q errW=%v write=%q):\n%s",
+			errB, string(rawBash), errW, string(rawWrite), out1)
+	}
+
+	// Run 2 (control): comma-bearing scalar `tools: Read, WebFetch` must receive the exact echo
+	// command and write path, complete cleanly (via task_notification when async-launched), return
+	// exact trimmed report MISSING_TOOLS, and NOT grant Bash or Write.
+	cmdB := echoCmdFor(bashFileB)
+	out2 := cw.run(t, pluginDir, "", "", makePrompt("scalar-b", bashFileB, writeFileB),
+		nil, "--output-format", "stream-json", "--verbose")
+	sum2 := parseScalarAgentStream(out2, "asymmetryprobe:scalar-b")
+	_, statB := os.Stat(bashFileB)
+	_, statW := os.Stat(writeFileB)
+	if err := evalScalarRun2(sum2, cmdB, writeFileB, statB == nil || statW == nil); err != nil {
+		t.Fatalf("%v:\n%s", err, out2)
 	}
 }
 
