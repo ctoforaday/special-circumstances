@@ -674,6 +674,10 @@ type runner struct {
 	// and before its mint of kind is issued: a deterministic test lands there the sibling lens's write
 	// that a sweep's concurrent lenses land at will. nil in the sweep.
 	betweenBareMintReadAndAct func(kind string)
+	// betweenRefusalAndItsItems is called after refusedOverLeftDebt read the record's refusal of
+	// seatID's envelope and before it reads the items that refusal is over: a deterministic test lands
+	// there the other seat's act that a sweep's concurrent seats land at will. nil in the sweep.
+	betweenRefusalAndItsItems func(seatID string)
 	// actErr is the run's first act the tool answered otherwise than the drive expects
 	// (acts_test.go): an admitted act refused, or a refused act admitted or refused for another
 	// reason. driveDebate fails the run on it ahead of every oracle downstream of the act.
@@ -10798,20 +10802,25 @@ func (r *runner) owesNaming(seatID, standing string) (bool, error) {
 // the inquiry owner's — so a lens clears what it now owes and offers the envelope
 // again, at most four times, as a parallel blue can place more than once. The check that decides is
 // the last one, with nothing of the seat's own between it and the envelope.
+//
+// A REFUSAL OVER NOTHING BUT READING DEBTS THE SITTING LEAVES IS ANSWERED BY NO PASS, and ends the
+// sitting at the check that reads it (refusedOverLeftDebt): each check returns the record's last
+// answer, with what it is over read between two answers that agree, so another seat's act landing
+// under the check is answered by the next pass, or admits the envelope where it ended the debt.
 func (r *runner) envelopeEnds(seatID string) bool {
-	refusal, err := record.EnvelopeRefusal(r.run(), seatID, true)
-	for i := 0; i < 4 && err == nil && refusal != "" && strings.HasPrefix(seatID, "red-lens-"); i++ {
+	refusal, left, err := r.refusedOverLeftDebt(seatID)
+	for i := 0; i < 4 && err == nil && refusal != "" && !left && strings.HasPrefix(seatID, "red-lens-"); i++ {
 		r.dischargeOwed(seatID)
 		r.answerFailed(seatID)
 		// AN INQUIRY A SIBLING'S ACT LEFT UNCHECKED: a lens sitting alongside closed or regraded the gap
 		// that held it wanting after the owner's pass, and the owner's list now offers its check.
 		r.checkInquiries(seatID)
-		refusal, err = record.EnvelopeRefusal(r.run(), seatID, true)
+		refusal, left, err = r.refusedOverLeftDebt(seatID)
 	}
 	switch {
 	case err != nil:
 		r.noteActErr(seatID + "'s envelope could not be checked against the record: " + err.Error())
-	case refusal != "" && r.leftDebtOnly(seatID):
+	case left:
 		// A READING DEBT THE LENS LEAVES STANDING REFUSES ITS ENVELOPE, and the sitting ends without one,
 		// as a live seat's does when the hook denies its call: the debt holds the PASS with the lens named
 		// until its next sitting mints the gap or reads again, or blue's remedy ends it.
