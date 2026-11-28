@@ -7043,8 +7043,8 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 				r.judgeToReopen(seatID)
 				r.judgeUnsound(seatID)
 				if seatID == computationOwner && r.coin(35) {
-					if offered, err := anchorItemsOn(r.run(), seatID, "computation"); err == nil && len(offered) > 0 {
-						if a := pick(r.rng, offered); r.firstThisSitting(seatID, a) {
+					if offered, err := anchorItemsOn(r.run(), seatID, "computation"); err == nil {
+						if a, ok := r.coinJudgeTarget(offered); ok && r.firstThisSitting(seatID, a) {
 							r.do("reproduce", seatID).set("--anchor", a).set("--as", r.judgement()).
 								set("--reason", "fuzz: read the script against the sentence it backs").admit()
 						}
@@ -9968,6 +9968,23 @@ func (r *runner) drawnRetireAnchor() string {
 		return ""
 	}
 	return ids[r.rng.Intn(len(ids))]
+}
+
+// coinJudgeTarget is the offered computation the owner's coin judges, drawn from offered less every
+// limit seed's subject (limitArmAnchor): a coin's `sound` on the limit seed's unsound computation ends
+// the run on no unsound computation for screenAtLimit to fail, as seed 7's drawn re-judgement did.
+// false where none is left to draw.
+func (r *runner) coinJudgeTarget(offered []string) (string, bool) {
+	var drawable []string
+	for _, a := range offered {
+		if !r.limitArmAnchor(a) {
+			drawable = append(drawable, a)
+		}
+	}
+	if len(drawable) == 0 {
+		return "", false
+	}
+	return pick(r.rng, drawable), true
 }
 
 // limitArmAnchor is whether id is one of the limit seed's subjects the run must end on as screenAtLimit
