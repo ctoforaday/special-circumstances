@@ -8,23 +8,20 @@ import (
 	"testing"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/migrate"
-	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql/sittingtest"
 )
 
-// THE STORED SITTING STATE EQUALS THE COMPUTING VIEWS ON EVERY ARCHIVED RUN. Each archive is migrated
-// through the write path, so its sitting_state and seat_delivery rows are the triggers' own, kept
-// append by append. They are held to what the views compute from the bodies, both ways: agent_sitting
-// against the stored sittings that carry an agent and report_delivery (whole included) against the
-// stored deliveries with their sitting's sat_through (recordsql.SittingStateViewsDiff), and
-// area_change against its own rule read off the stored rows (recordsql.StoredAreaChangeSQL). The
-// refresh oracle is asked of each run as well.
+// THE STORED SITTING STATE IS THE RULES' ON EVERY ARCHIVED RUN. Each archive is migrated through the
+// write path, so its sitting_state and seat_delivery rows are the triggers' own, kept append by append.
+// They are held to the rules stated outside every binary (sittingtest.Diff): every opening and every
+// report read on the record, each end and each whole asked of the events and the bodies.
 //
 // A QUESTION NO ARCHIVE ANSWERS COMPARES NOTHING, so each is counted over the whole set and held to
 // the number the archives give: the comparison is of that many rows, and a count that moves — a new
 // archive, or a migration that writes another record — fails here with every total, to be read and
 // restated. Three are zero: no archive holds a close after the seat's next opening, a delivery to a
 // seat that is no lens or a delivery in no sitting; recordsql's seeded record holds each.
-func TestStoredSittingStateEqualsTheViewsOnEveryArchivedRun(t *testing.T) {
+func TestTheStoredSittingStateIsTheRulesOnEveryArchivedRun(t *testing.T) {
 	counts := []struct {
 		question, sql string
 		want          int
@@ -55,18 +52,7 @@ func TestStoredSittingStateEqualsTheViewsOnEveryArchivedRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer db.Close()
-			if d, err := recordsql.SittingStateViewsDiff(db); err != nil || d != "" {
-				t.Errorf("the computing views and the stored rows differ (%v):\n%s", err, d)
-			}
-			const areaChange = `SELECT * FROM "area_change"`
-			storedAreaChange := `SELECT * FROM (` + recordsql.StoredAreaChangeSQL() + `)`
-			for _, q := range []string{areaChange + ` EXCEPT ` + storedAreaChange, storedAreaChange + ` EXCEPT ` + areaChange} {
-				var n int
-				if err := db.QueryRow(`SELECT count(*) FROM (` + q + `)`).Scan(&n); err != nil || n != 0 {
-					t.Errorf("area_change and its rule over the stored rows differ in %d row(s) (%v):\n%s", n, err, q)
-				}
-			}
-			if d, err := recordsql.SittingStateRefreshDiff(db); err != nil || d != "" {
+			if d, err := sittingtest.Diff(db); err != nil || d != "" {
 				t.Errorf("the stored rows are not the rules asked of the whole record (%v):\n%s", err, d)
 			}
 			for _, c := range counts {

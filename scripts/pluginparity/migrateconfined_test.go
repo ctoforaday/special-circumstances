@@ -8,8 +8,8 @@ import (
 )
 
 // migrateFixture writes a module shaped like FEOV's — a record package with a variable and a
-// writer marked migrate-only, the migration calling that writer, and the two binaries — with each
-// file's body overridable, and returns the module's directory.
+// writer marked migrate-only, the migration calling that writer, the second statement of the sitting
+// rules, and the two binaries — with each file's body overridable, and returns the module's directory.
 func migrateFixture(t *testing.T, override map[string]string) string {
 	t.Helper()
 	const mod = "example.com/feov"
@@ -20,8 +20,9 @@ func migrateFixture(t *testing.T, override map[string]string) string {
 			"// BeginReplay opens one.\n//\n//pluginparity:migrate-only\nfunc BeginReplay() *Replay { return &Replay{} }\n",
 		"internal/record/migrate/replay.go": "package migrate\n\nimport \"" + mod + "/internal/record\"\n\n" +
 			"// Replay is the migration.\nfunc Replay() *record.Replay { return record.BeginReplay() }\n",
-		"cmd/feov-migrate/main.go": "package main\n\nimport \"" + mod + "/internal/record/migrate\"\n\nfunc main() { migrate.Replay() }\n",
-		"cmd/feov-record/main.go":  "package main\n\nimport \"" + mod + "/internal/record\"\n\nfunc main() { _ = record.Read() }\n",
+		"internal/record/recordsql/sittingtest/sittingtest.go": "package sittingtest\n\n// Diff is the stored rows against the rules.\nfunc Diff() string { return \"\" }\n",
+		"cmd/feov-migrate/main.go":                             "package main\n\nimport \"" + mod + "/internal/record/migrate\"\n\nfunc main() { migrate.Replay() }\n",
+		"cmd/feov-record/main.go":                              "package main\n\nimport \"" + mod + "/internal/record\"\n\nfunc main() { _ = record.Read() }\n",
 		// A test may set a variable of record and name the writer; it ships in no binary.
 		"cmd/feov-record/main_test.go": "package main\n\nimport (\n\t\"testing\"\n\n\t\"" + mod + "/internal/record\"\n)\n\nfunc TestX(t *testing.T) { record.Now = 2; _ = record.BeginReplay() }\n",
 	}
@@ -47,7 +48,9 @@ func migrateFixture(t *testing.T, override map[string]string) string {
 // THE MIGRATION LINKS INTO ONE BINARY, and each way out of that is a finding naming where: another
 // binary importing it directly or through a package, a shipped package — the migration included —
 // setting a variable of record, a package other than the migration naming its writer, the confined
-// binary losing it, and a record package with no writer marked.
+// binary losing it, and a record package with no writer marked. THE SECOND STATEMENT OF THE SITTING
+// RULES LINKS INTO NO SEAT-SIDE BINARY: one importing it directly or through a package is a finding,
+// the migration's binary importing it is none, and a module that holds no such package is refused.
 func TestTheMigrationIsConfinedToItsBinary(t *testing.T) {
 	const mod = "example.com/feov"
 	for _, c := range []struct {
@@ -90,6 +93,19 @@ func TestTheMigrationIsConfinedToItsBinary(t *testing.T) {
 			override: map[string]string{"cmd/feov-migrate/main.go": "package main\n\nfunc main() {}\n",
 				"cmd/feov-record/main.go": "package main\n\nimport _ \"" + mod + "/internal/record/migrate\"\n\nfunc main() {}\n"},
 			want: []string{"cmd/feov-migrate does not link internal/record/migrate", "cmd/feov-record links internal/record/migrate"}},
+		{name: "a seat-side binary imports the second statement of the sitting rules",
+			override: map[string]string{"cmd/feov-record/main.go": "package main\n\nimport \"" + mod + "/internal/record/recordsql/sittingtest\"\n\nfunc main() { _ = sittingtest.Diff() }\n"},
+			want:     []string{"cmd/feov-record links internal/record/recordsql/sittingtest (imported by cmd/feov-record)"}},
+		{name: "a seat-side binary reaches it through a package",
+			override: map[string]string{
+				"internal/capture/capture.go": "package capture\n\nimport _ \"" + mod + "/internal/record/recordsql/sittingtest\"\n",
+				"cmd/feov-record/main.go":     "package main\n\nimport _ \"" + mod + "/internal/capture\"\n\nfunc main() {}\n"},
+			want: []string{"cmd/feov-record links internal/record/recordsql/sittingtest (imported by internal/capture)"}},
+		{name: "the migration's binary imports it",
+			override: map[string]string{"cmd/feov-migrate/main.go": "package main\n\nimport (\n\t\"" + mod + "/internal/record/migrate\"\n\t\"" + mod + "/internal/record/recordsql/sittingtest\"\n)\n\nfunc main() { migrate.Replay(); _ = sittingtest.Diff() }\n"}},
+		{name: "the module holds no second statement of the sitting rules",
+			override: map[string]string{"internal/record/recordsql/sittingtest/sittingtest.go": ""},
+			want:     []string{"internal/record/recordsql/sittingtest is no package of the module"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := migrateConfinementProblems(migrateFixture(t, c.override))

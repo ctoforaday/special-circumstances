@@ -222,11 +222,15 @@ work. Its rules are one view per kind of append (`sitting_next`, `sitting_closed
 `sitting_admitted`, and `sitting_opened` for the opening itself), and each trigger sets only the
 columns its table can change, on the sittings it can change, to what its view gives: a trigger's
 program is compiled into the insert that fires it and a view it reads is resolved whole, so a view
-of one append's columns is what keeps a process's first such insert cheap. `sitting_refresh` is
-every view at once, the rows the refresh oracle holds the table to. `seat_delivery` is written
+of one append's columns is what keeps a process's first such insert cheap. `seat_delivery` is written
 once, at its `report_read`, as `demand_lineage` is at its mint, and holds one row a seat and
 sitting by a unique index: a second report read in a sitting is refused whoever writes it, which is
-what lets a delivery's `whole` be stored as the rows stand at its insert.
+what lets a delivery's `whole` be stored as the rows stand at its insert. The `agent_sitting`,
+`report_delivery` and `area_change` views read the two stored tables. A trigger writes what its rule
+view gives, so the stored rows cannot show a rule view wrong: the rules are stated a second time in
+`internal/record/recordsql/sittingtest`, in SQL that reads only `events` and the body tables and
+shares no text with the schema, and its `Diff` holds every stored row to them in tests. No seat-side
+binary links that package (`pluginparity`).
 
 **The triggers that earn their place** are the append-only guards — on `events`,
 `report_checkpoint`, `demand_lineage` and `seat_delivery` — a stored projection's maintenance under the rule

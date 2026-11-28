@@ -15,6 +15,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/claimcount"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql/sittingtest"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/reportproj"
 )
 
@@ -25,10 +26,11 @@ import (
 //   - anchor_removal agrees with the text: its rows are the placed anchors absent from the replayed
 //     report, each keyed on the act after which its token is first absent (removalsDisagree);
 //   - the stored gap_state is a fresh gap_refresh over every gap (recordsql.GapStateRefreshDiff);
-//   - the stored sitting_state and seat_delivery are sitting_refresh over every opening and every
-//     delivery recomputed (recordsql.SittingStateRefreshDiff), and are what agent_sitting and
-//     report_delivery compute from the bodies (recordsql.SittingStateViewsDiff): the first reads the
-//     views the triggers write from, so the second is what holds a rule itself;
+//   - the stored sitting_state and seat_delivery are the rows the rules give for every opening and
+//     every report read, the rules stated outside the record's own SQL (sittingtest.Diff), so a rule
+//     the triggers write from cannot vouch for itself. It is asked after an act that grew one of the
+//     bodies those rows are read from (sittingMarkBodies), and once more as the debate ends
+//     (anchorOraclesAtTheEnd), whatever grew;
 //   - no computation in the report names a citation absent from it (citesAbsent), read off the
 //     replayed text and the computation table, never off the refusal's own query
 //     (requireCitationUncited), so the rule cannot vouch for itself.
@@ -52,6 +54,32 @@ type anchorReplay struct {
 	// holds, with the event whose op it was first absent after.
 	present     map[string]bool
 	firstAbsent map[string]int64
+	// sittingMarks is the marked bodies' newest rows as the sitting oracle last judged the record.
+	sittingMarks sittingMarks
+}
+
+// sittingMarkBodies is each body table whose rows the sitting oracle's rules are read from, beside the
+// events of those rows: the four whose insert changes a sitting's ends (recordsql's sittingMarkers —
+// the openings, the closes, the admissions) and the two a delivery's row is read from, the report
+// reads and the bench's rulings on positions. A stored sitting or delivery, and the row the rules give
+// for it, changes only at an append to one of them. Every table that carries a trigger writing either
+// stored table is here (TestEveryTableThatStoresSittingStateIsAMarkedBody).
+var sittingMarkBodies = [...]string{"register", "sitting_open", "sitting_close", "envelope_admitted", "report_read", "motion_rule_position"}
+
+// sittingMarks is the newest event id on each of sittingMarkBodies, in that order: 0 where a body
+// holds no row.
+type sittingMarks [len(sittingMarkBodies)]int64
+
+// sittingMarksOf reads the record's sittingMarks. THE BODIES ARE READ, never the stored tables, where
+// a row a trigger did not store would leave the mark where it stood.
+func sittingMarksOf(db *sql.DB) (m sittingMarks, err error) {
+	terms, into := make([]string, len(sittingMarkBodies)), make([]any, len(sittingMarkBodies))
+	for i, table := range sittingMarkBodies {
+		terms[i] = `(SELECT COALESCE(MAX("event_id"), 0) FROM "` + table + `")`
+		into[i] = &m[i]
+	}
+	err = db.QueryRow(`SELECT ` + strings.Join(terms, ", ")).Scan(into...)
+	return m, err
 }
 
 // advance folds the ops of the stream the replay has not yet folded, one at a time, keying each
@@ -151,13 +179,24 @@ func citesAbsent(text string, cites map[string]string) string {
 // act on the first that does not hold. A record that has not moved since the last check is not
 // judged again.
 func (r *runner) anchorOracles() {
-	if msg := r.anchorOracleMsg(); msg != "" {
+	if msg := r.anchorOracleMsg(false); msg != "" {
 		r.noteActErr("anchor oracle: " + msg)
 	}
 }
 
-// anchorOracleMsg is the per-act oracles' failure, or "".
-func (r *runner) anchorOracleMsg() string {
+// anchorOraclesAtTheEnd is anchorOracles on the record as the debate left it: the sitting oracle is
+// asked whether or not the record moved or a marked body grew since it last ran.
+func (r *runner) anchorOraclesAtTheEnd() {
+	if msg := r.anchorOracleMsg(true); msg != "" {
+		r.noteActErr("anchor oracle: " + msg)
+	}
+}
+
+// anchorOracleMsg is the oracles' failure, or "". The text oracles and the gap-state oracle judge a
+// record that moved since the last check. The sitting oracle judges it when a marked body grew since
+// its own last run (sittingMarkBodies), and at atEnd whatever grew: its rows change at no other
+// append, and it is asked of every sitting and delivery on the record each time.
+func (r *runner) anchorOracleMsg(atEnd bool) string {
 	a := &r.anchorOracle
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -173,29 +212,34 @@ func (r *runner) anchorOracleMsg() string {
 	if err != nil {
 		return err.Error()
 	}
-	if msg != "" || !moved {
+	if msg != "" || (!moved && !atEnd) {
 		return msg
 	}
-	d, err := recordsql.GapStateRefreshDiff(db)
+	if moved {
+		d, err := recordsql.GapStateRefreshDiff(db)
+		if err != nil {
+			return "the stored gap state could not be held to the refresh of every gap: " + err.Error()
+		}
+		if d != "" {
+			return "the stored gap state is not the refresh of every gap: " + d
+		}
+	}
+	// THE MARKS ARE READ BEFORE THE ORACLE AND KEPT AS READ: a row another seat writes between the two
+	// is above the marks kept, so the next check asks again.
+	marks, err := sittingMarksOf(db)
 	if err != nil {
-		return "the stored gap state could not be held to the refresh of every gap: " + err.Error()
+		return "the bodies the sitting oracle reads could not be read: " + err.Error()
 	}
-	if d != "" {
-		return "the stored gap state is not the refresh of every gap: " + d
+	if marks == a.sittingMarks && !atEnd {
+		return ""
 	}
-	d, err = recordsql.SittingStateRefreshDiff(db)
+	a.sittingMarks = marks
+	d, err := sittingtest.Diff(db)
 	if err != nil {
 		return "the stored sitting state could not be held to the rules asked of every sitting: " + err.Error()
 	}
 	if d != "" {
 		return "the stored sitting state is not the rules asked of every sitting: " + d
-	}
-	d, err = recordsql.SittingStateViewsDiff(db)
-	if err != nil {
-		return "the stored sitting state could not be held to the computing views: " + err.Error()
-	}
-	if d != "" {
-		return "the stored sitting state is not what the computing views give: " + d
 	}
 	return ""
 }
@@ -391,7 +435,7 @@ func TestTheAnchorOraclesFailADoctoredRecordAtTheNextAct(t *testing.T) {
 		t.Fatalf("the mint: %s", why)
 	}
 	r.anchorOracle.head = 0
-	if msg := r.anchorOracleMsg(); msg != "" || r.actErr != "" {
+	if msg := r.anchorOracleMsg(true); msg != "" || r.actErr != "" {
 		t.Fatalf("a clean record fails the oracles: %s (%s)", msg, r.actErr)
 	}
 	db, err := recordsql.Open(filepath.Join(r.run().Records(), "record.db"))
@@ -407,19 +451,20 @@ func TestTheAnchorOraclesFailADoctoredRecordAtTheNextAct(t *testing.T) {
 	}
 }
 
-// THE COMPUTING VIEWS HOLD A SITTING RULE THE REFRESH CANNOT. The refresh of every sitting reads the
-// views the triggers write from, so a rule that is wrong there is wrong on both sides of it. With the
-// rule a close writes from replaced by one that calls every sitting closed and sat through, and the
-// stored rows following it, the stored state is still that rule's — and the next act the record admits
-// fails the run naming the computing views, which state the rule in their own text.
-func TestTheAnchorOraclesFailAWrongSittingRuleAtTheNextAct(t *testing.T) {
+// wrongSittingRule is a staged run whose close rule is wrong and whose stored rows follow it: the rule
+// a close writes from (sitting_closed) is replaced by one that calls every sitting closed and sat
+// through, and sitting_state is moved to what it gives. Nothing that reads the record's own views can
+// tell. An act that grows no marked body — blue's cite — does not ask the sitting oracle, and leaves
+// the run standing: the state the two tests below start from.
+func wrongSittingRule(t *testing.T) *runner {
+	t.Helper()
 	r := stagedLifecycleArms(t)
 	// A sitting under an agent, not closed: the row the wrong rule moves.
 	if _, ok := r.admitAs("wrong-rule-agent", registerArgs(otherLens, "")...); !ok {
 		t.Fatalf("the register of %s under an agent was refused (%s)", otherLens, r.actErr)
 	}
 	r.anchorOracle.head = 0
-	if msg := r.anchorOracleMsg(); msg != "" || r.actErr != "" {
+	if msg := r.anchorOracleMsg(true); msg != "" || r.actErr != "" {
 		t.Fatalf("a clean record fails the oracles: %s (%s)", msg, r.actErr)
 	}
 	db, err := recordsql.Open(filepath.Join(r.run().Records(), "record.db"))
@@ -433,17 +478,75 @@ func TestTheAnchorOraclesFailAWrongSittingRuleAtTheNextAct(t *testing.T) {
 	for _, stmt := range []string{
 		`DROP VIEW "sitting_closed"`,
 		`CREATE VIEW "sitting_closed" AS SELECT s."sitting_id" AS "sitting_id", 1 AS "closed", 1 AS "sat_through" FROM "sitting_state" s`,
-		`UPDATE "sitting_state" SET "closed" = 1, "sat_through" = 1`,
+		`UPDATE "sitting_state" SET ("closed", "sat_through") = (SELECT v."closed", v."sat_through" FROM "sitting_closed" v WHERE v."sitting_id" = "sitting_state"."sitting_id")`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			t.Fatalf("doctor the close's rule: %v\n%s", err, stmt)
 		}
 	}
-	if d, err := recordsql.SittingStateRefreshDiff(db); err != nil || d != "" {
-		t.Fatalf("the refresh of every sitting reads the doctored rule and still differs from the rows that follow it (%v):\n%s", err, d)
-	}
 	r.lifecycleCite("blue-respond", lifecycleClaims[1], "/doctored", "")
-	if !strings.Contains(r.actErr, "anchor oracle: the stored sitting state is not what the computing views give") {
-		t.Errorf("the act after the doctoring left the run reading %q", r.actErr)
+	if r.actErr != "" {
+		t.Fatalf("a cite grows no body the sitting oracle reads, and the act after the doctoring left the run reading %q", r.actErr)
+	}
+	return r
+}
+
+// wrongSittingState is what the sitting oracle says of a record whose stored rows are not the rules'.
+const wrongSittingState = "anchor oracle: the stored sitting state is not the rules asked of every sitting"
+
+// THE SITTING ORACLE HOLDS A RULE THE TRIGGERS' OWN VIEWS CANNOT, AT THE NEXT ACT THAT GROWS A MARKED
+// BODY: on a run whose close rule is wrong and whose stored rows follow it (wrongSittingRule), the next
+// act that opens a sitting fails the run at that act, naming the stored sitting state.
+func TestTheAnchorOraclesFailAWrongSittingRuleAtTheNextOpening(t *testing.T) {
+	r := wrongSittingRule(t)
+	if _, ok := r.admitAs("wrong-rule-agent-2", registerArgs(otherLens, "")...); !ok {
+		t.Fatalf("the second register of %s was refused (%s)", otherLens, r.actErr)
+	}
+	if !strings.Contains(r.actErr, wrongSittingState) {
+		t.Errorf("the opening after the doctoring left the run reading %q", r.actErr)
+	}
+}
+
+// THE DEBATE'S END ASKS THE SITTING ORACLE WHATEVER GREW: on the same run, with no marked body grown
+// and the record not moved since the last check, a debate that ends fails naming the stored sitting
+// state.
+func TestTheDebatesEndAsksTheSittingOracleWhateverGrew(t *testing.T) {
+	r := wrongSittingRule(t)
+	_, settledErr := driveDebate(r, `globalThis.__result = Promise.resolve({verdict: "VERIFIED", rounds: 2});`)
+	if !strings.Contains(settledErr, wrongSittingState) {
+		t.Errorf("the debate's end left the run reading %q", settledErr)
+	}
+}
+
+// EVERY TABLE THAT STORES SITTING STATE IS A MARKED BODY: each table carrying a trigger that writes
+// sitting_state or seat_delivery — the record's own, read off its schema — is one whose growth asks
+// the sitting oracle. A trigger on a table the marks do not read would move a stored row at an act
+// the oracle is not asked after.
+func TestEveryTableThatStoresSittingStateIsAMarkedBody(t *testing.T) {
+	r := stagedLifecycleArms(t)
+	db, err := recordsql.Open(filepath.Join(r.run().Records(), "record.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Query(`SELECT "tbl_name" FROM sqlite_master
+	    WHERE "type" = 'trigger' AND "tbl_name" NOT IN ('sitting_state', 'seat_delivery')
+	      AND ("sql" LIKE '%INTO "sitting_state"%' OR "sql" LIKE '%UPDATE "sitting_state"%' OR "sql" LIKE '%INTO "seat_delivery"%')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	writers := 0
+	for rows.Next() {
+		var table string
+		if err := rows.Scan(&table); err != nil {
+			t.Fatal(err)
+		}
+		writers++
+		if !slices.Contains(sittingMarkBodies[:], table) {
+			t.Errorf("a trigger on %s writes the stored sitting state, and %s is no marked body: the sitting oracle is not asked after its appends", table, table)
+		}
+	}
+	if err := rows.Err(); err != nil || writers != 5 {
+		t.Errorf("%d trigger(s) write the stored sitting state (%v), want the five recordsql declares: the schema was read for none, or the marks are held to another set", writers, err)
 	}
 }

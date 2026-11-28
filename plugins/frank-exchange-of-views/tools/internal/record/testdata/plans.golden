@@ -19,31 +19,7 @@
   SCAN agent_binding
 
 == view agent_sitting
-  SCAN e USING INDEX events_opening_order
-  SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-  SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH e USING INDEX events_opening_order (id>?)
-    SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>? AND id<?)
-      SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-      SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-      SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH a USING COVERING INDEX envelope_admitted_agent (agent_id=? AND event_id>?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>? AND id<?)
-      SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-      SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-      SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
+  SEARCH s USING INDEX sitting_state_agent (agent_id>?)
 
 == view anchor_removal
   COMPOUND QUERY
@@ -59,20 +35,9 @@
       USE TEMP B-TREE FOR DISTINCT
     SCAN l
     CORRELATED SCALAR SUBQUERY
-      SEARCH pe USING INDEX events_seat (seat_id=?)
+      SEARCH p USING INDEX seat_delivery_seat (seat_id=?)
       CORRELATED SCALAR SUBQUERY
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH e USING INDEX events_opening_order (id>?)
-          SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-      SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
+        SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
     CORRELATED SCALAR SUBQUERY
       SEARCH c USING INDEX sqlite_autoindex_spot_check_changes_1 (event_id=?)
       CORRELATED SCALAR SUBQUERY
@@ -388,42 +353,8 @@
   SCAN remand
 
 == view report_delivery
-  SCAN r
-  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-    SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>?)
-      SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    CORRELATED SCALAR SUBQUERY
-      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-  CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE (subquery)
-      SEARCH p USING INTEGER PRIMARY KEY (rowid<?)
-      SEARCH pe USING INTEGER PRIMARY KEY (rowid=?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH e USING INDEX events_opening_order (id>?)
-          SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-    SCAN (subquery)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH u USING INTEGER PRIMARY KEY (rowid<?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH pe USING COVERING INDEX events_seat (seat_id=? AND rowid>? AND rowid<?)
-      SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
+  SCAN p
+  SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 
 == view report_op
   CO-ROUTINE report_op
@@ -544,33 +475,6 @@
   SCAN e USING INDEX events_opening_order
   SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-
-== view sitting_refresh
-  SCAN e USING INDEX events_opening_order
-  SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH n USING COVERING INDEX sitting_state_seat (seat_id=? AND rowid>?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>? AND event_id<?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH n USING COVERING INDEX sitting_state_agent (agent_id=? AND rowid>?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH a USING COVERING INDEX envelope_admitted_agent (agent_id=? AND event_id>? AND event_id<?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH n USING COVERING INDEX sitting_state_agent (agent_id=? AND rowid>?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>? AND event_id<?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH n USING COVERING INDEX sitting_state_seat (seat_id=? AND rowid>?)
 
 == view sittings
   SCAN e USING INDEX events_opening_order
@@ -2046,42 +1950,8 @@
 
 == stmt 224645a7f99e
 -- SELECT "event_id", "seat_id", COALESCE("sitting_id", 0), "head", "sat_through", "whole" FROM "report_delivery" ORDER BY "event_id"
-  SCAN r
-  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-    SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>?)
-      SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    CORRELATED SCALAR SUBQUERY
-      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-  CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE (subquery)
-      SEARCH p USING INTEGER PRIMARY KEY (rowid<?)
-      SEARCH pe USING INTEGER PRIMARY KEY (rowid=?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH e USING INDEX events_opening_order (id>?)
-          SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-    SCAN (subquery)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH u USING INTEGER PRIMARY KEY (rowid<?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH pe USING COVERING INDEX events_seat (seat_id=? AND rowid>? AND rowid<?)
-      SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
+  SCAN p
+  SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 
 == stmt 902a3dd85928
 -- SELECT "event_id", "text", "failure" FROM "report_checkpoint" WHERE "one" = 1
@@ -2279,68 +2149,32 @@
 
 == stmt 4b5055aa3a26
 -- SELECT "sitting_id", "seat_id", "sitting", "epoch", "agent_id", COALESCE("next_opening", 0), "over", "closed", "admitted", "sat_through" FROM "agent_sitting" ORDER BY "sitting_id"
-  SCAN e USING INDEX events_opening_order
-  SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-  SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH e USING INDEX events_opening_order (id>?)
-    SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>? AND id<?)
-      SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-      SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-      SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH a USING COVERING INDEX envelope_admitted_agent (agent_id=? AND event_id>?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>? AND id<?)
-      SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-      SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-      SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
+  SEARCH s USING INDEX sitting_state_agent (agent_id>?)
+  USE TEMP B-TREE FOR ORDER BY
 
 == stmt 91e1ad0d21d6
 -- SELECT "text", "failure" FROM "report_checkpoint" WHERE "one" = 1
   SEARCH report_checkpoint USING INTEGER PRIMARY KEY (rowid=?)
 
-== stmt 67cc5e90d161
--- SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM "report_read" p CROSS JOIN "events" pe ON pe."id" = p."event_id" WHERE pe."seat_id" = ?1 AND p."event_id" < (SELECT COALESCE(MAX("id"), 0) + 1 FROM "events") AND COALESCE((SELECT a."sat_through" FROM "agent_sitting" a WHERE a."sitting_id" = pe."sitting_id"), 1) LIMIT 2)) < 2 OR EXISTS (SELECT 1 FROM "motion_rule_position" u WHERE u."ruling" = 'upheld' AND u."lens" = ?1 AND u."event_id" < (SELECT COALESCE(MAX("id"), 0) + 1 FROM "events") AND NOT EXISTS (SELECT 1 FROM "report_read" p JOIN "events" pe ON pe."id" = p."event_id" WHERE pe."seat_id" = ?1 AND p."event_id" > u."event_id" AND p."event_id" < (SELECT COALESCE(MAX("id"), 0) + 1 FROM "events")))
+== stmt 7251cf375764
+-- SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM "seat_delivery" p WHERE p."seat_id" = ?1 AND p."event_id" < (SELECT COALESCE(MAX("id"), 0) + 1 FROM "events") AND COALESCE((SELECT a."sat_through" FROM "sitting_state" a WHERE a."sitting_id" = p."sitting_id"), 1) LIMIT 2)) < 2 OR EXISTS (SELECT 1 FROM "motion_rule_position" u WHERE u."ruling" = 'upheld' AND u."lens" = ?1 AND u."event_id" < (SELECT COALESCE(MAX("id"), 0) + 1 FROM "events") AND NOT EXISTS (SELECT 1 FROM "seat_delivery" p WHERE p."seat_id" = ?1 AND p."event_id" > u."event_id" AND p."event_id" < (SELECT COALESCE(MAX("id"), 0) + 1 FROM "events")))
   SCAN CONSTANT ROW
   SCALAR SUBQUERY
     CO-ROUTINE (subquery)
-      SEARCH p USING INTEGER PRIMARY KEY (rowid<?)
+      SEARCH p USING INDEX seat_delivery_seat (seat_id=? AND event_id<?)
       SCALAR SUBQUERY
         SEARCH events
-      SEARCH pe USING INTEGER PRIMARY KEY (rowid=?)
       CORRELATED SCALAR SUBQUERY
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH e USING INDEX events_opening_order (id>?)
-          SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
+        SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
     SCAN (subquery)
   SCALAR SUBQUERY
     SEARCH u USING INTEGER PRIMARY KEY (rowid<?)
     SCALAR SUBQUERY
       SEARCH events
     CORRELATED SCALAR SUBQUERY
-      SEARCH pe USING COVERING INDEX events_seat (seat_id=? AND rowid>? AND rowid<?)
+      SEARCH p USING COVERING INDEX seat_delivery_seat (seat_id=? AND event_id>? AND event_id<?)
       SCALAR SUBQUERY
         SEARCH events
-      SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
-      REUSE SUBQUERY
 
 == stmt 4c1c781b794f
 -- SELECT (SELECT count(*) FROM "gap_dirty") + (SELECT count(*) FROM "gap_flush")
@@ -2358,127 +2192,9 @@
   SCALAR SUBQUERY
     SCAN cite USING COVERING INDEX cite_label
 
-== stmt 536c5a62de9c
--- SELECT * FROM "agent_sitting"
-  SCAN e USING INDEX events_opening_order
-  SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-  SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH e USING INDEX events_opening_order (id>?)
-    SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>? AND id<?)
-      SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-      SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-      SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH a USING COVERING INDEX envelope_admitted_agent (agent_id=? AND event_id>?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>? AND id<?)
-      SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-      SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-      SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-
 == stmt 4f73a746cfd2
 -- SELECT * FROM "gap_state" ORDER BY "minted_event"
   SCAN gap_state
-
-== stmt 94cc53f27591
--- SELECT * FROM "report_delivery"
-  SCAN r
-  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-    SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>?)
-      SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    CORRELATED SCALAR SUBQUERY
-      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-  CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE (subquery)
-      SEARCH p USING INTEGER PRIMARY KEY (rowid<?)
-      SEARCH pe USING INTEGER PRIMARY KEY (rowid=?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH e USING INDEX events_opening_order (id>?)
-          SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-    SCAN (subquery)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH u USING INTEGER PRIMARY KEY (rowid<?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH pe USING COVERING INDEX events_seat (seat_id=? AND rowid>? AND rowid<?)
-      SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
-
-== stmt 0ac488d1e430
--- SELECT * FROM "seat_delivery" ORDER BY "event_id"
-  SCAN seat_delivery
-
-== stmt 945ff77f28cb
--- SELECT * FROM "seat_delivery_refresh" ORDER BY "event_id"
-  SCAN r
-  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-  CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE (subquery)
-      SEARCH p USING INDEX seat_delivery_seat (seat_id=? AND event_id<?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
-    SCAN (subquery)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH u USING INTEGER PRIMARY KEY (rowid<?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH p USING COVERING INDEX seat_delivery_seat (seat_id=? AND event_id>? AND event_id<?)
-
-== stmt 11041f2bbdac
--- SELECT * FROM "sitting_refresh" ORDER BY "sitting_id"
-  SCAN e USING INDEX events_opening_order
-  SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-  CORRELATED SCALAR SUBQUERY
-    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH n USING COVERING INDEX sitting_state_seat (seat_id=? AND rowid>?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>? AND event_id<?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH n USING COVERING INDEX sitting_state_agent (agent_id=? AND rowid>?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH a USING COVERING INDEX envelope_admitted_agent (agent_id=? AND event_id>? AND event_id<?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH n USING COVERING INDEX sitting_state_agent (agent_id=? AND rowid>?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-    CORRELATED SCALAR SUBQUERY
-      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>? AND event_id<?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH n USING COVERING INDEX sitting_state_seat (seat_id=? AND rowid>?)
-
-== stmt a474353f970b
--- SELECT * FROM "sitting_state" ORDER BY "sitting_id"
-  SCAN sitting_state
 
 == stmt ce992acb9962
 -- SELECT 1 FROM "evidence_anchor" WHERE "anchor_id" = ? LIMIT 1
@@ -2572,20 +2288,8 @@
 
 == stmt 3b1993047144
 -- SELECT COALESCE(MAX("head"), 0) FROM "report_delivery" WHERE "seat_id" = ?1 AND "sat_through"
-  SEARCH e USING INDEX events_seat (seat_id=?)
-  CORRELATED SCALAR SUBQUERY
-    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-    SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-    SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    CORRELATED SCALAR SUBQUERY
-      SEARCH e USING INDEX events_opening_order (id>?)
-      SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-    CORRELATED SCALAR SUBQUERY
-      SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-  SEARCH r USING INTEGER PRIMARY KEY (rowid=?)
+  SEARCH p USING INDEX seat_delivery_seat (seat_id=?)
+  SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 
 == stmt 41905745eae6
 -- SELECT COALESCE(b."old_paragraphs", '') FROM ( SELECT r."event_id" FROM "blue_edit_reopened" r WHERE r."value" = ?1 UNION ALL SELECT x."event_id" FROM "blue_edit_removed_anchors" x WHERE x."value" = ?1 ) w JOIN "blue_edit" b ON b."event_id" = w."event_id" ORDER BY w."event_id" DESC LIMIT 1
@@ -2632,20 +2336,9 @@
       USE TEMP B-TREE FOR DISTINCT
     SCAN l
     CORRELATED SCALAR SUBQUERY
-      SEARCH pe USING INDEX events_seat (seat_id=?)
+      SEARCH p USING INDEX seat_delivery_seat (seat_id=?)
       CORRELATED SCALAR SUBQUERY
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-        SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH e USING INDEX events_opening_order (id>?)
-          SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-        CORRELATED SCALAR SUBQUERY
-          SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-      SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
+        SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
     CORRELATED SCALAR SUBQUERY
       SEARCH c USING INDEX sqlite_autoindex_spot_check_changes_1 (event_id=?)
       CORRELATED SCALAR SUBQUERY
@@ -2988,20 +2681,9 @@
         USE TEMP B-TREE FOR DISTINCT
       SCAN l
       CORRELATED SCALAR SUBQUERY
-        SEARCH pe USING INDEX events_seat (seat_id=?)
+        SEARCH p USING INDEX seat_delivery_seat (seat_id=?)
         CORRELATED SCALAR SUBQUERY
-          SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-          SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-          SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-          SEARCH so USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-          SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-          SEARCH n USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-          CORRELATED SCALAR SUBQUERY
-            SEARCH e USING INDEX events_opening_order (id>?)
-            SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-          CORRELATED SCALAR SUBQUERY
-            SEARCH c USING COVERING INDEX sitting_close_agent (agent_id=? AND event_id>?)
-        SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
+          SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
       CORRELATED SCALAR SUBQUERY
         SEARCH c USING INDEX sqlite_autoindex_spot_check_changes_1 (event_id=?)
         CORRELATED SCALAR SUBQUERY
@@ -3148,11 +2830,6 @@
   SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
   USE TEMP B-TREE FOR ORDER BY
 
-== stmt 7e60be8095b6
--- SELECT p."event_id", p."seat_id", p."sitting_id", p."head", COALESCE(s."sat_through", 1) AS "sat_through", p."whole" FROM "seat_delivery" p LEFT JOIN "sitting_state" s ON s."sitting_id" = p."sitting_id"
-  SCAN p
-  SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
-
 == stmt 1d6df52ba873
 -- SELECT q."part_id", COALESCE(q."text", ''), COALESCE(q."proposed_by", ''), q."proposed_seq", COALESCE(q."coverage", ''), COALESCE(q."reason", ''), COALESCE(q."coverage_seq", 0), COALESCE(q."covered_by", ''), COALESCE(q."gap_seq", 0), q."wanting", COALESCE(q."check_seq", 0), COALESCE(q."checked_by", ''), q."check_stands" FROM "question_part_state" q ORDER BY q."proposed_seq"
   CO-ROUTINE p
@@ -3192,10 +2869,6 @@
   SEARCH e USING INDEX events_sitting (sitting_id=?)
   SEARCH r USING INTEGER PRIMARY KEY (rowid=?)
   USE TEMP B-TREE FOR ORDER BY
-
-== stmt 61d90dea2344
--- SELECT s."sitting_id", s."seat_id", s."sitting", s."epoch", s."agent_id", s."next_opening", s."next_opening" IS NOT NULL AS "over", s."closed", s."admitted", s."sat_through" FROM "sitting_state" s INDEXED BY "sitting_state_agent" WHERE s."agent_id" IS NOT NULL
-  SEARCH s USING INDEX sitting_state_agent (agent_id>?)
 
 == stmt 3f497e535846
 -- SELECT t."event_id", t."agent_id" FROM "envelope_admitted" t WHERE t."event_id" > ?

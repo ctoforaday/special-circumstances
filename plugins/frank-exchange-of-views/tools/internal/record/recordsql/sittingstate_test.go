@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql/sittingtest"
 )
 
 // hookSeat is the envelope a harness bracket, a close and an admission are written under.
@@ -81,10 +82,11 @@ func (r *sittingRecord) uphold(motion, lens string) int64 {
 			Ruling: recordpb.PositionRuling_POSITION_RULING_UPHELD.Enum(), Lens: proto.String(lens), Direction: proto.String("read it whole")}}})
 }
 
-// sittingStateRefreshDiff is SittingStateRefreshDiff of db, the test failing where it cannot be asked.
-func sittingStateRefreshDiff(t *testing.T, db *sql.DB) string {
+// sittingRulesDiff is sittingtest.Diff of db — the stored sitting state and deliveries against the
+// rules stated outside this package — the test failing where it cannot be asked.
+func sittingRulesDiff(t *testing.T, db *sql.DB) string {
 	t.Helper()
-	d, err := SittingStateRefreshDiff(db)
+	d, err := sittingtest.Diff(db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,8 +270,9 @@ func sittingStateSteps(r *sittingRecord) []sittingStep {
 
 // THE STORED SITTING STATE IS THE RULES', AFTER EVERY APPEND, ON EVERY SHAPE. Each step's act leaves
 // the state the fixture states for it, and the stored rows, kept append by append through the
-// triggers, are sitting_refresh's and the recomputed deliveries: asserted after each append, because a
-// row stale between two appends that a later append repairs is a row some reader read wrong.
+// triggers, are the rows the rules give for every opening and every report read (sittingtest.Diff):
+// asserted after each append, because a row stale between two appends that a later append repairs is
+// a row some reader read wrong.
 func TestTheStoredSittingStateIsTheRules(t *testing.T) {
 	r := newSittingRecord(t)
 	for i, step := range sittingStateSteps(r) {
@@ -277,7 +280,7 @@ func TestTheStoredSittingStateIsTheRules(t *testing.T) {
 		if d := gapStateHolds(t, r.db, step.holds()); d != "" {
 			t.Errorf("after step %d the stored state is not the one the step leaves:\n%s", i, d)
 		}
-		if d := sittingStateRefreshDiff(t, r.db); d != "" {
+		if d := sittingRulesDiff(t, r.db); d != "" {
 			t.Fatalf("after step %d the stored state is not the rules asked of the whole record:\n%s", i, d)
 		}
 		if n := openingsOffTheSittingsView(t, r.db); n != 0 {
@@ -316,97 +319,6 @@ func TestTheStoredSittingStateIsTheRules(t *testing.T) {
 	}
 }
 
-// THE COMPUTING VIEWS AND THE STORED ROWS AGREE ON THE FIXTURE, at every step: agent_sitting is the
-// stored sittings that carry an agent and report_delivery the stored deliveries with their sittings'
-// sat_through, 1 for a row in no sitting (SittingStateViewsDiff), and area_change is its rule read off
-// the stored rows (areaChangeOffTheStoredRows).
-func TestTheStoredSittingStateIsTheViewsOnTheFixture(t *testing.T) {
-	r := newSittingRecord(t)
-	r.add(hookSeat, recordpb.EventType_EVENT_TYPE_CAST, &recordpb.Cast{SeatIds: []string{lensX, lensY}})
-	part := r.add("blue-respond", recordpb.EventType_EVENT_TYPE_REPORT_PART, &recordpb.ReportPart{Text: proto.String("t")})
-	if part != 2 {
-		t.Fatalf("the report's part is event %d: the steps' sittings are numbered from the first step", part)
-	}
-	changes := 0
-	for i, step := range sittingStateSteps(r) {
-		step.act()
-		d, err := SittingStateViewsDiff(r.db)
-		if err != nil || d != "" {
-			t.Fatalf("after step %d the computing views and the stored rows differ (%v):\n%s", i, err, d)
-		}
-		n, off := areaChangeOffTheStoredRows(t, r.db)
-		if off != 0 {
-			t.Fatalf("after step %d area_change and its rule over the stored rows differ in %d row(s)", i, off)
-		}
-		changes += n
-	}
-	if changes == 0 {
-		t.Error("area_change held no row at any step: its rule over the stored rows was compared with nothing")
-	}
-}
-
-// areaChangeOffTheStoredRows is how many rows area_change holds, and how many it and its rule read off
-// the stored rows (StoredAreaChangeSQL) do not share.
-func areaChangeOffTheStoredRows(t *testing.T, q interface {
-	QueryRow(string, ...any) *sql.Row
-}) (rows, off int) {
-	t.Helper()
-	const view = `SELECT * FROM "area_change"`
-	stored := `SELECT * FROM (` + StoredAreaChangeSQL() + `)`
-	if err := q.QueryRow(`SELECT (SELECT count(*) FROM "area_change"),
-	    (SELECT count(*) FROM (`+view+` EXCEPT `+stored+`)) + (SELECT count(*) FROM (`+stored+` EXCEPT `+view+`))`).Scan(&rows, &off); err != nil {
-		t.Fatal(err)
-	}
-	return rows, off
-}
-
-// THE COMPARISONS WITH THE VIEWS SEE A STORED ROW THE VIEWS DO NOT COMPUTE, on each pair — the views
-// diff's two and area_change's: a comparison that reports nothing on a record it was shown wrong
-// measures nothing.
-func TestTheSittingViewsDiffReportsEachPair(t *testing.T) {
-	r := newSittingRecord(t)
-	r.add(hookSeat, recordpb.EventType_EVENT_TYPE_CAST, &recordpb.Cast{SeatIds: []string{lensX}})
-	a := r.bracket("a1", lensX)
-	part := r.add("blue-respond", recordpb.EventType_EVENT_TYPE_REPORT_PART, &recordpb.ReportPart{Text: proto.String("t")})
-	r.read(lensX, part)
-	r.add("blue-respond", recordpb.EventType_EVENT_TYPE_REPORT_PART, &recordpb.ReportPart{Text: proto.String("u")})
-	if d, err := SittingStateViewsDiff(r.db); err != nil || d != "" {
-		t.Fatalf("before any drift (%v): %s", err, d)
-	}
-	var changes int
-	if err := r.db.QueryRow(`SELECT count(*) FROM "area_change"`).Scan(&changes); err != nil || changes != 2 {
-		t.Fatalf("area_change holds %d row(s) (%v), want the two parts: its pair would compare nothing", changes, err)
-	}
-	for _, c := range []struct {
-		name, pair string
-		stmts      []string
-	}{
-		{"a sitting's end", "agent_sitting", []string{fmt.Sprintf(`UPDATE "sitting_state" SET "closed" = 1 WHERE "sitting_id" = %d`, a)}},
-		{"a delivery's whole", "report_delivery", []string{`DROP TRIGGER "seat_delivery_is_append_only_update"`, `UPDATE "seat_delivery" SET "whole" = 0`}},
-		{"a lens's pin", "area_change", []string{fmt.Sprintf(`UPDATE "sitting_state" SET "sat_through" = 1 WHERE "sitting_id" = %d`, a)}},
-	} {
-		tx, err := r.db.Begin()
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, stmt := range c.stmts {
-			if _, err := tx.Exec(stmt); err != nil {
-				t.Fatalf("%s: %v", c.name, err)
-			}
-		}
-		if c.pair == "area_change" {
-			if _, off := areaChangeOffTheStoredRows(t, tx); off == 0 {
-				t.Errorf("%s moved off the view, and area_change's rule over the stored rows gives the view's rows", c.name)
-			}
-		} else if d, err := sittingStateViewsDiff(tx); err != nil || !strings.Contains(d, c.pair+" computes ") {
-			t.Errorf("%s moved off the views, and the diff names no row %s computes (%v):\n%s", c.name, c.pair, err, d)
-		}
-		if err := tx.Rollback(); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 // EVERY TRIGGER IS NEEDED: with any one dropped, some step of the fixture record leaves a stored row
 // the rules do not give, or a step's state does not hold. A trigger no fixture misses is a trigger
 // nothing shows is right.
@@ -426,7 +338,7 @@ func TestEverySittingTriggerIsNeeded(t *testing.T) {
 			}
 			for _, step := range sittingStateSteps(r) {
 				step.act()
-				if sittingStateRefreshDiff(t, r.db) != "" {
+				if sittingRulesDiff(t, r.db) != "" {
 					return
 				}
 			}
@@ -517,7 +429,7 @@ func TestASittingHoldsOneStoredDelivery(t *testing.T) {
 	r.read(lensY, 1)
 	r.bracket("a2", lensX)
 	r.read(lensX, 1)
-	if d := sittingStateRefreshDiff(t, r.db); d != "" {
+	if d := sittingRulesDiff(t, r.db); d != "" {
 		t.Errorf("the stored rows are not the rules': %s", d)
 	}
 }
@@ -534,43 +446,70 @@ func TestAStoredDeliveryIsAppendOnly(t *testing.T) {
 	}
 }
 
-// THE REFRESH DIFF SEES WHAT A TRIGGER WOULD HAVE MISSED: a stored row moved off the rules, a stored
-// row with no opening behind it, an opening with no stored row. An oracle that reports nothing on a
-// record it was shown wrong measures nothing.
-func TestTheSittingRefreshDiffReportsEachKindOfDrift(t *testing.T) {
-	r := newSittingRecord(t)
-	a := r.bracket("a1", lensX)
-	b := r.bracket("a2", lensX)
-	r.close("a2")
-	if d := sittingStateRefreshDiff(t, r.db); d != "" {
-		t.Fatalf("before any drift: %s", d)
-	}
-	for name, stmt := range map[string]string{
-		"an end moved off the rules":        fmt.Sprintf(`UPDATE "sitting_state" SET "sat_through" = 0 WHERE "sitting_id" = %d`, b),
-		"a next opening left unset":         fmt.Sprintf(`UPDATE "sitting_state" SET "next_opening" = NULL WHERE "sitting_id" = %d`, a),
-		"an opening with no stored row":     fmt.Sprintf(`DELETE FROM "sitting_state" WHERE "sitting_id" = %d`, b),
-		"a stored row no opening is behind": `INSERT INTO "sitting_state" VALUES (9999, 's', 1, 0, NULL, NULL, 0, 0, 1)`,
+// THE RULES' DIFF SEES EACH KIND OF DRIFT, on a record shown wrong one way at a time: a stored end
+// moved off the rules, a stored row with nothing on the record behind it, an opening or a report read
+// with no stored row, a whole stored wrong, and A RULE VIEW THAT IS WRONG WITH THE STORED ROWS
+// FOLLOWING IT — the drift nothing that reads recordsql's own views can see. Each is named on the side
+// that holds it. An oracle that reports nothing on a record it was shown wrong measures nothing.
+func TestTheSittingRulesDiffReportsEachKindOfDrift(t *testing.T) {
+	const stores, lacks = " stores [", " does not store ["
+	for _, c := range []struct {
+		name  string
+		stmts func(a, b, d int64) []string
+		want  []string
+	}{
+		{"an end moved off the rules", func(a, b, d int64) []string {
+			return []string{fmt.Sprintf(`UPDATE "sitting_state" SET "sat_through" = 0 WHERE "sitting_id" = %d`, b)}
+		}, []string{"sitting_state" + stores, "sitting_state" + lacks}},
+		{"a next opening left unset", func(a, b, d int64) []string {
+			return []string{fmt.Sprintf(`UPDATE "sitting_state" SET "next_opening" = NULL WHERE "sitting_id" = %d`, a)}
+		}, []string{"sitting_state" + stores, "sitting_state" + lacks}},
+		{"an opening with no stored row", func(a, b, d int64) []string {
+			return []string{fmt.Sprintf(`DELETE FROM "sitting_state" WHERE "sitting_id" = %d`, b)}
+		}, []string{"sitting_state" + lacks}},
+		{"a stored sitting no opening is behind", func(a, b, d int64) []string {
+			return []string{`INSERT INTO "sitting_state" VALUES (9999, 's', 1, 0, NULL, NULL, 0, 0, 1)`}
+		}, []string{"sitting_state" + stores}},
+		{"a whole stored wrong", func(a, b, d int64) []string {
+			return []string{`DROP TRIGGER "seat_delivery_is_append_only_update"`,
+				fmt.Sprintf(`UPDATE "seat_delivery" SET "whole" = 0 WHERE "event_id" = %d`, d)}
+		}, []string{"seat_delivery" + stores, "seat_delivery" + lacks}},
+		{"a report read with no stored delivery", func(a, b, d int64) []string {
+			return []string{`DROP TRIGGER "seat_delivery_is_append_only_delete"`,
+				fmt.Sprintf(`DELETE FROM "seat_delivery" WHERE "event_id" = %d`, d)}
+		}, []string{"seat_delivery" + lacks}},
+		{"a stored delivery no report read is behind", func(a, b, d int64) []string {
+			return []string{`INSERT INTO "seat_delivery" VALUES (9999, 's', NULL, 1, NULL)`}
+		}, []string{"seat_delivery" + stores}},
+		{"a close's rule that is wrong, and the stored rows following it", func(a, b, d int64) []string {
+			return []string{`DROP VIEW "sitting_closed"`,
+				`CREATE VIEW "sitting_closed" AS SELECT s."sitting_id" AS "sitting_id", 1 AS "closed", 1 AS "sat_through" FROM "sitting_state" s`,
+				`UPDATE "sitting_state" SET ("closed", "sat_through") = (SELECT v."closed", v."sat_through" FROM "sitting_closed" v WHERE v."sitting_id" = "sitting_state"."sitting_id")`}
+		}, []string{"sitting_state" + stores, "sitting_state" + lacks}},
 	} {
-		tx, err := r.db.Begin()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(stmt); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		stored, err := rowStrings(tx, `SELECT * FROM "sitting_state" ORDER BY "sitting_id"`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ruled, err := rowStrings(tx, `SELECT * FROM "sitting_refresh" ORDER BY "sitting_id"`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if d := rowsDiff("sitting_state", stored, ruled); len(d) == 0 {
-			t.Errorf("%s: the stored rows and the rules' rows are reported equal", name)
-		}
-		if err := tx.Rollback(); err != nil {
-			t.Fatal(err)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			r := newSittingRecord(t)
+			a := r.bracket("a1", lensX)
+			b := r.bracket("a2", lensX)
+			d := r.read(lensX, 1)
+			r.close("a2")
+			if d := sittingRulesDiff(t, r.db); d != "" {
+				t.Fatalf("before any drift: %s", d)
+			}
+			for _, stmt := range c.stmts(a, b, d) {
+				if _, err := r.db.Exec(stmt); err != nil {
+					t.Fatalf("%v\n%s", err, stmt)
+				}
+			}
+			got := sittingRulesDiff(t, r.db)
+			for _, w := range c.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("the diff names no row that %q:\n%s", strings.TrimSpace(w), got)
+				}
+			}
+			if strings.Count(got, "\n")+1 != len(c.want) {
+				t.Errorf("the diff holds %d line(s), want %d, one a differing row on each side that holds it:\n%s", strings.Count(got, "\n")+1, len(c.want), got)
+			}
+		})
 	}
 }

@@ -1,7 +1,6 @@
 package recordsql
 
 import (
-	"database/sql"
 	"fmt"
 	"strings"
 )
@@ -220,15 +219,19 @@ const seatsNextOpeningSQL = `(SELECT min(n."sitting_id") FROM "sitting_state" n
 
 // SittingRefreshViewDDL is a sitting's rules: what an opening is (sitting_opened, read off the
 // events), and each end of each stored sitting — sitting_next, sitting_closed, sitting_admitted —
-// one view per kind of append that changes ends, each read by that append's trigger. sitting_refresh
-// is all of them, one row per opening in sitting_state's column order: what sitting_state holds when
-// every trigger has kept it, which SittingStateRefreshDiff compares it with. seat_delivery_refresh is
-// the same for seat_delivery: a delivery's row by the rules, which its report read's trigger stores.
+// one view per kind of append that changes ends, each read by that append's trigger.
+// seat_delivery_refresh is the same for seat_delivery: a delivery's row by the rules, which its
+// report read's trigger stores.
 //
 // AN END IS READ OFF THE STORED OPENINGS AND THE BODIES. Which sittings a seat and an agent opened is
 // sitting_state's own seat_id and agent_id, each indexed, so an end is one or two index probes from
 // the sitting it is asked of and costs the same on a record of any size. The stored openings are
-// sitting_opened's rows, which the refresh oracle holds them to.
+// sitting_opened's rows as the opening's trigger stored them.
+//
+// THE STORED ROWS ARE HELD TO THE RULES STATED A SECOND TIME, OUTSIDE THIS PACKAGE (sittingtest.Diff):
+// every sitting named from the events and every delivery from report_read, each end and each whole in
+// SQL that reads none of these views. A trigger writes what its view gives, so a view here that is
+// wrong is followed by the rows it writes, and only a statement that shares nothing with it shows it.
 func SittingRefreshViewDDL() string {
 	return `
 -- AN OPENING AND WHOSE IT IS, one row per sitting: the rows and the owning seat of the "sittings"
@@ -271,213 +274,13 @@ SELECT s."sitting_id" AS "sitting_id",
   ` + agentActSQL("envelope_admitted", "a", agentsNextOpeningSQL) + ` AS "admitted"
 FROM "sitting_state" s;
 
--- EVERY DELIVERY BY THE RULES, one row per report_read in seat_delivery's column order: the seat and
--- the sitting on its event, the head its text was cut at, and for a lens whether it was the whole
--- report (wholeDeliverySQL's rule over the stored deliveries before it); NULL for a seat that is not
--- a lens. The report read's trigger stores its row, and the refresh oracle reads them all.
+-- A DELIVERY BY THE RULES, one row per report_read in seat_delivery's column order: the seat and the
+-- sitting on its event, the head its text was cut at, and for a lens whether it is the whole report
+-- (wholeDeliverySQL's rule over the stored deliveries before it); NULL for a seat that is not a lens.
+-- The report read's trigger stores its row.
 CREATE VIEW "seat_delivery_refresh" AS
 SELECT r."event_id" AS "event_id", e."seat_id" AS "seat_id", e."sitting_id" AS "sitting_id", r."head" AS "head",
-       CASE WHEN e."seat_id" IN (` + lensSeatsSQL() + `) THEN (` + wholeDeliveryOver(storedDeliveries, `r."event_id"`, `e."seat_id"`) + `) END AS "whole"
+       CASE WHEN e."seat_id" IN (` + lensSeatsSQL() + `) THEN (` + wholeDeliverySQL(`r."event_id"`, `e."seat_id"`) + `) END AS "whole"
 FROM "report_read" r JOIN "events" e ON e."id" = r."event_id";
-
--- EVERY SITTING BY THE RULES, one row per opening on the record in sitting_state's column order: the
--- opening off the events, and each end as its view gives it. The refresh oracle
--- (recordsql.SittingStateRefreshDiff) is its reader; an opening sitting_state does not hold has no ends.
-CREATE VIEW "sitting_refresh" AS
-SELECT o."sitting_id" AS "sitting_id", o."seat_id" AS "seat_id", o."sitting" AS "sitting", o."epoch" AS "epoch",
-       o."agent_id" AS "agent_id",
-       (SELECT v."next_opening" FROM "sitting_next" v WHERE v."sitting_id" = o."sitting_id") AS "next_opening",
-       (SELECT v."closed" FROM "sitting_closed" v WHERE v."sitting_id" = o."sitting_id") AS "closed",
-       (SELECT v."admitted" FROM "sitting_admitted" v WHERE v."sitting_id" = o."sitting_id") AS "admitted",
-       (SELECT v."sat_through" FROM "sitting_closed" v WHERE v."sitting_id" = o."sitting_id") AS "sat_through"
-FROM "sitting_opened" o;
 `
-}
-
-// deliveryRows is where the whole-delivery rule (wholeDeliveryOver) and a lens's pin (areaChangeSQL)
-// read a seat's deliveries and their sittings' ends: the FROM term of the seat's earlier rows, in
-// record order, and of its rows in no order (those between two ids, and all of them), each aliasing a
-// delivery p and ending where the seat is compared; the column holding a row's sitting; and the
-// relation holding a sitting's sat_through.
-type deliveryRows struct {
-	earlier, between, sitting, ends string
-}
-
-// computedDeliveries reads the deliveries off the bodies and each sitting's ends off agent_sitting.
-var computedDeliveries = deliveryRows{
-	earlier: `"report_read" p CROSS JOIN "events" pe ON pe."id" = p."event_id"
-          WHERE pe."seat_id" = `,
-	between: `"report_read" p JOIN "events" pe ON pe."id" = p."event_id"
-                                   WHERE pe."seat_id" = `,
-	sitting: `pe."sitting_id"`,
-	ends:    `"agent_sitting"`,
-}
-
-// storedDeliveries reads the stored rows: seat_delivery and sitting_state.
-var storedDeliveries = deliveryRows{
-	earlier: `"seat_delivery" p
-          WHERE p."seat_id" = `,
-	between: `"seat_delivery" p
-                                   WHERE p."seat_id" = `,
-	sitting: `p."sitting_id"`,
-	ends:    `"sitting_state"`,
-}
-
-// storedAgentSittingSQL is agent_sitting read off the stored rows, column for column: the stored
-// sittings that carry an agent, over derived from the next opening. It asks for every such sitting
-// and names the index that holds them by agent: the read is that index's range of agents, where the
-// planner left to choose walks the whole table and filters it.
-const storedAgentSittingSQL = `SELECT s."sitting_id", s."seat_id", s."sitting", s."epoch", s."agent_id", s."next_opening",
-       s."next_opening" IS NOT NULL AS "over", s."closed", s."admitted", s."sat_through"
-FROM "sitting_state" s INDEXED BY "sitting_state_agent"
-WHERE s."agent_id" IS NOT NULL`
-
-// storedReportDeliverySQL is report_delivery read off the stored rows, column for column: each
-// stored delivery joined to its sitting's stored row for sat_through, a delivery in no sitting joining
-// none (noSittingIsSatThroughSQL).
-func storedReportDeliverySQL() string {
-	return `SELECT p."event_id", p."seat_id", p."sitting_id", p."head",
-       ` + noSittingIsSatThroughSQL(`s."sat_through"`) + ` AS "sat_through", p."whole"
-FROM "seat_delivery" p
-LEFT JOIN "sitting_state" s ON s."sitting_id" = p."sitting_id"`
-}
-
-// StoredAreaChangeSQL is area_change's rule read off the stored rows (areaChangeSQL over
-// storedDeliveries), column for column with the view: what a test holds the view to.
-func StoredAreaChangeSQL() string { return areaChangeSQL(storedDeliveries) }
-
-// SittingStateViewsDiff holds the two stored tables against the views that compute the same answers
-// from the bodies, in one read transaction: agent_sitting against the stored sittings that carry an
-// agent, and report_delivery (whole and its sitting's sat_through included) against the stored
-// deliveries. It returns "" when each pair agrees row for row, else what differs.
-//
-// THE VIEWS STATE EVERY END IN THEIR OWN TEXT, OVER THE EVENTS AND THE BODIES, and read no stored row.
-// SittingStateRefreshDiff reads the views the triggers write from, so it shows a trigger that missed a
-// sitting and cannot show a rule that is wrong; this shows both.
-//
-// area_change reads the stored rows through one thing, a lens's pin — the head of its latest
-// delivery in a sitting sat through — and every term of it is a column the report_delivery pair
-// compares. Its rule over the stored rows is StoredAreaChangeSQL.
-func SittingStateViewsDiff(db *sql.DB) (string, error) {
-	tx, err := db.Begin()
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = tx.Rollback() }()
-	return sittingStateViewsDiff(tx)
-}
-
-// sittingStateViewsDiff is SittingStateViewsDiff inside the caller's transaction.
-func sittingStateViewsDiff(tx *sql.Tx) (string, error) {
-	var out []string
-	for _, p := range []struct{ view, stored string }{
-		{"agent_sitting", storedAgentSittingSQL},
-		{"report_delivery", storedReportDeliverySQL()},
-	} {
-		computed, err := rowStrings(tx, `SELECT * FROM "`+p.view+`"`)
-		if err != nil {
-			return "", err
-		}
-		stored, err := rowStrings(tx, p.stored)
-		if err != nil {
-			return "", err
-		}
-		out = append(out, sidesDiff(stored, computed,
-			"the stored rows give "+p.view+" %s, which the view does not compute",
-			p.view+" computes %s, which the stored rows do not give")...)
-	}
-	return strings.Join(out, "\n"), nil
-}
-
-// SittingStateRefreshDiff holds the stored sitting state and the stored deliveries, as the triggers
-// kept them append by append, against the rules asked of the whole record at once, in one read
-// transaction. It returns "" when they agree row for row, else what differs.
-//
-// EVERY SITTING IS NAMED FROM THE EVENTS, never from sitting_state, where a missing row would hide
-// itself: sitting_refresh is one row per opening on the record, with each end by its view and no
-// trigger in the way, so a sitting a trigger failed to store or to update stands out as the row that
-// differs. The ends are read off the stored openings; where those agree with the events, every end is
-// the rules' value, and where they do not, the opening that differs is reported. Every delivery is
-// seat_delivery_refresh's: recomputed from report_read and its event, whole by wholeDeliverySQL's
-// rule asked of the row's own id over the stored rows.
-func SittingStateRefreshDiff(db *sql.DB) (string, error) {
-	tx, err := db.Begin()
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = tx.Rollback() }()
-	stored, err := rowStrings(tx, `SELECT * FROM "sitting_state" ORDER BY "sitting_id"`)
-	if err != nil {
-		return "", err
-	}
-	ruled, err := rowStrings(tx, `SELECT * FROM "sitting_refresh" ORDER BY "sitting_id"`)
-	if err != nil {
-		return "", err
-	}
-	out := rowsDiff("sitting_state", stored, ruled)
-
-	delivered, err := rowStrings(tx, `SELECT * FROM "seat_delivery" ORDER BY "event_id"`)
-	if err != nil {
-		return "", err
-	}
-	recomputed, err := rowStrings(tx, `SELECT * FROM "seat_delivery_refresh" ORDER BY "event_id"`)
-	if err != nil {
-		return "", err
-	}
-	out = append(out, rowsDiff("seat_delivery", delivered, recomputed)...)
-	return strings.Join(out, "\n"), nil
-}
-
-// rowsDiff is each row of table's stored rows the rules do not give and each row the rules give that
-// is not stored, one line each; both are in key order with the key first.
-func rowsDiff(table string, stored, ruled []string) []string {
-	return sidesDiff(stored, ruled, table+" stores %s, which the rules do not give", table+" does not store %s, which the rules give")
-}
-
-// sidesDiff is each row of a that b does not hold, said by onlyA, and each row of b that a does not
-// hold, said by onlyB: one line a row, each format taking the row.
-func sidesDiff(a, b []string, onlyA, onlyB string) []string {
-	held := map[string]bool{}
-	for _, s := range b {
-		held[s] = true
-	}
-	var out []string
-	for _, s := range a {
-		if !held[s] {
-			out = append(out, fmt.Sprintf(onlyA, s))
-		}
-		delete(held, s)
-	}
-	for _, s := range b {
-		if held[s] {
-			out = append(out, fmt.Sprintf(onlyB, s))
-		}
-	}
-	return out
-}
-
-// rowStrings is every row query returns, one string each.
-func rowStrings(tx *sql.Tx, query string) ([]string, error) {
-	rows, err := tx.Query(query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	cols, err := rows.Columns()
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for rows.Next() {
-		v := make([]any, len(cols))
-		p := make([]any, len(cols))
-		for i := range v {
-			p[i] = &v[i]
-		}
-		if err := rows.Scan(p...); err != nil {
-			return nil, err
-		}
-		out = append(out, fmt.Sprint(v))
-	}
-	return out, rows.Err()
 }

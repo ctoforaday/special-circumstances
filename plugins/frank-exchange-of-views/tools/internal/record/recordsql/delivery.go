@@ -34,8 +34,6 @@ type DeliveryRow struct {
 const (
 	agentSittingsSQL = `SELECT "sitting_id", "seat_id", "sitting", "epoch", "agent_id", COALESCE("next_opening", 0),
   "over", "closed", "admitted", "sat_through" FROM "agent_sitting" ORDER BY "sitting_id"`
-	// "whole" is named once: the view is flattened into this statement, so each mention of the
-	// column is its whole expression again, a count over the lens's earlier deliveries.
 	reportDeliveriesSQL = `SELECT "event_id", "seat_id", COALESCE("sitting_id", 0), "head", "sat_through", "whole"
   FROM "report_delivery" ORDER BY "event_id"`
 )
