@@ -5909,6 +5909,17 @@ func (r *runner) standingCloseRefused(argv, id, out string, b record.Blocker) bo
 	return true
 }
 
+// actsOn is the record's last acts naming gap id, for a failure to quote: a drive's run is not kept.
+func actsOn(b record.Family, id string) string {
+	var acts []string
+	for _, e := range b.Events {
+		if strings.Contains(e.String(), id) && e.GetDispatch() == nil && e.GetPlan() == nil {
+			acts = append(acts, fmt.Sprintf("%d %s by %s", b.At.Of(e).ID, recordpb.Word(e.GetType()), e.GetSeatId()))
+		}
+	}
+	return " (its last acts: " + strings.Join(acts[max(0, len(acts)-8):], ", ") + ")"
+}
+
 // doneButOpen is the terminal-fate oracle's judgement of gap id, whose scenario is fix: a satisfied
 // scenario red sat on after blue answered, still open — unless red's latest close of it was refused
 // over a failed check standing on it, a refusal the record owes while the check stands (a sibling's
@@ -8697,7 +8708,7 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 			// Scoped to gaps red actually sat on after blue answered: a repair landed in the
 			// final round leaves the gap legitimately open, because red never sits again.
 			if r.doneButOpen(id, g.Mint.GetRequiredFix(), g.Open) {
-				res.err = "scenario " + g.Mint.GetRequiredFix() + ": " + id + " is still OPEN after red sat on the repaired board — work was done and the board never recorded it as finished"
+				res.err = "scenario " + g.Mint.GetRequiredFix() + ": " + id + " is still OPEN after red sat on the repaired board — work was done and the board never recorded it as finished" + actsOn(board, id)
 				return res
 			}
 		}
