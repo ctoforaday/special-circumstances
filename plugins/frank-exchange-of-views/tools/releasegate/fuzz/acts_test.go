@@ -43,6 +43,8 @@ func (r *runner) noteActErr(msg string) {
 	defer r.mu.Unlock()
 	if r.actErr == "" {
 		r.actErr = msg
+	} else if len(r.laterActErrs) < 5 {
+		r.laterActErrs = append(r.laterActErrs, msg)
 	}
 }
 

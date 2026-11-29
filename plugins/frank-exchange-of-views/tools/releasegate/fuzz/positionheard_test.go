@@ -177,16 +177,17 @@ func lastWithholdEpoch(form string, maxEpochs int) int {
 func finalEpoch(epoch, maxEpochs int) bool { return maxEpochs > 0 && epoch >= maxEpochs }
 
 // mintHeldTrifle is the gaps run's lens minting, once, a gap of a class that is never material, at
-// a sitting after the first where it holds no gap of its own open. A gap that is not material readies no seat and holds no PASS, so it stands open, with
+// a sitting after the first where it holds no gap of its own open (trifleWaitsTo). A gap that is not material readies no seat and holds no PASS, so it stands open, with
 // no exchange on it, at the chair's next permitted PASS — the open gap the bench names. The bench's
 // remand of it readies its lens and blue, who answer and close it, and the run then passes.
 func (r *runner) mintHeldTrifle(seatID string) {
 	if r.forcePosition != "gaps" || r.firstEpoch() {
 		return
 	}
-	open := r.openGaps()
+	open, engaged := r.openGaps(), r.engaged(seatID)
 	r.mu.Lock()
-	if r.heldTrifle || slices.ContainsFunc(open, func(id string) bool { return r.minter[id] == seatID }) {
+	own := slices.ContainsFunc(open, func(id string) bool { return r.minter[id] == seatID })
+	if r.heldTrifle || own && (r.planEpoch <= trifleWaitsTo || len(engaged) > 0) {
 		r.mu.Unlock()
 		return
 	}
@@ -214,6 +215,11 @@ func (r *runner) mintHeldTrifle(seatID string) {
 	r.heldTrifle = false
 	r.mu.Unlock()
 }
+
+// trifleWaitsTo is the last epoch the held trifle waits in for a lens that holds no gap of its own open.
+// Past it a lens the plan engages on no gap mints it, whatever it holds: where every lens minted a gap that
+// is not material at its first sitting, each holds one open for the rest of the run, and none ever mints it.
+const trifleWaitsTo = 2
 
 // trifleMintTries is the draws of the held trifle's mint one lens sitting makes before it leaves the
 // mint to the next sitting.
@@ -972,4 +978,29 @@ func TestTheTrifleClauseNamesEachRefusedMint(t *testing.T) {
 	if got := (&runner{forcePosition: "lens"}).trifleClause(); got != "" {
 		t.Errorf("a lens run: %q", got)
 	}
+}
+
+// A LENS THAT HOLDS A GAP OF ITS OWN OPEN MINTS THE HELD TRIFLE ONCE IT IS PAST trifleWaitsTo, and not before.
+// Its engagement on a gap holds it off in either epoch.
+func TestTheHeldTrifleIsMintedWhereEveryLensHoldsAGap(t *testing.T) {
+	r, lens, _ := proposalRun(t, dirApply)
+	r.dispatchSits("lens", lens)
+	r.forcePosition = "gaps"
+	engagedOn := r.planThisSitting
+	for _, c := range []struct {
+		epoch int
+		plan  map[string]any
+		want  bool
+	}{
+		{trifleWaitsTo, map[string]any{}, false},
+		{trifleWaitsTo + 1, map[string]any{"parties": []any{map[string]any{"seat_id": lens, "gap_ids": []any{"G-00000001"}}}}, false},
+		{trifleWaitsTo + 1, map[string]any{}, true},
+	} {
+		r.planEpoch, r.planThisSitting = c.epoch, c.plan
+		r.mintHeldTrifle(lens)
+		if r.heldTrifle != c.want || r.actErr != "" {
+			t.Errorf("epoch %d, plan %v: the trifle is minted %t, want %t: %s", c.epoch, c.plan, r.heldTrifle, c.want, r.actErr)
+		}
+	}
+	r.planThisSitting = engagedOn
 }

@@ -492,6 +492,50 @@ func (r *runner) docketProposal(t *testing.T, lens, act, gapID string) *record.D
 	return ds[0]
 }
 
+// closedOnRecordByParty is closedByParty over the record as it stands.
+func (r *runner) closedOnRecordByParty(t *testing.T, gapID string) bool {
+	t.Helper()
+	b, ok := r.board()
+	if !ok {
+		t.Fatal("the board could not be read")
+	}
+	return r.closedByParty(b.Events, gapID)
+}
+
+// A RAISER'S CLOSE IS A PARTY'S ANSWER ONLY WHERE IT ENDED A DOCKETING UNRULED: one of a gap nothing
+// docketed is red's close of work nobody showed, and one after the bench ruled the docketing is too.
+func TestARaisersCloseWithNoDocketingToEndIsNoPartysAnswer(t *testing.T) {
+	plainClose := func(t *testing.T, r *runner, lens, gapID string) {
+		t.Helper()
+		r.dispatchSits("lens", lens)
+		r.admitFresh(gapID, "close", "--seat-id", lens, "--id", gapID, "--as", "repaired", "--reason", "fuzz: the raiser's close",
+			"--verified-by", lens, "--verified-with", "fuzz", "--verified-against", "rec")
+		if r.actErr != "" || r.openOnRecord(gapID) {
+			t.Fatalf("the raiser's close of %s: %s", gapID, r.actErr)
+		}
+		if r.closedOnRecordByParty(t, gapID) {
+			t.Errorf("%s, closed by its raiser with no docketing to end, reads as closed by a party", gapID)
+		}
+	}
+	t.Run("nothing docketed", func(t *testing.T) {
+		r, lens, gapID := proposalRun(t, dirApply)
+		plainClose(t, r, lens, gapID)
+	})
+	t.Run("the docketing ruled", func(t *testing.T) {
+		r, lens, gapID := proposalRun(t, dirApply)
+		r.docketProposal(t, lens, "regrade", gapID)
+		r.partiesFileClosings(t, lens)
+		r.chairPlans(t)
+		r.dispatchSits("bench", "judge", "docket")
+		r.benchDisposes("judge", gapID, "repaired", "--reason", "fuzz: the grades as they stand hold")
+		r.dispatchReturns("judge", false)
+		if r.actErr != "" || !r.openOnRecord(gapID) {
+			t.Fatalf("the bench's ruling on %s's regrade: %s", gapID, r.actErr)
+		}
+		plainClose(t, r, lens, gapID)
+	})
+}
+
 // THE RAISER'S CLOSE OF ITS GAP UNDER THE AUTHOR'S PROPOSAL: refused naming the proposal while it stands
 // undocketed, and once it is docketed admitted as the raiser's concession, ending the docketing and the
 // proposal with no ruling.
@@ -513,6 +557,9 @@ func TestTheRaisersCloseIsRefusedUnderAProposalAndConcedesItsDocketing(t *testin
 	if len(r.standingDocketings(gapID)) != 1 {
 		t.Fatalf("no docketing stands on %s once its raiser left the proposal untaken", gapID)
 	}
+	if r.closedOnRecordByParty(t, gapID) {
+		t.Errorf("%s, docketed and open, reads as closed by a party", gapID)
+	}
 	r.partiesFileClosings(t, lens)
 	concessionTurn.Store(0)
 	r.dispatchSits("lens", lens)
@@ -524,6 +571,9 @@ func TestTheRaisersCloseIsRefusedUnderAProposalAndConcedesItsDocketing(t *testin
 	}
 	if got := r.docketTally()["concession:raiser:close"]; got != 1 {
 		t.Errorf("concession:raiser:close = %d, want 1", got)
+	}
+	if !r.closedOnRecordByParty(t, gapID) {
+		t.Errorf("%s, closed by its raiser's concession, does not read as closed by a party", gapID)
 	}
 	if left := r.standingOn(gapID); len(left) > 0 || r.openOnRecord(gapID) {
 		t.Errorf("after the raiser's concession %s is open %v with %v standing on it", gapID, r.openOnRecord(gapID), left)

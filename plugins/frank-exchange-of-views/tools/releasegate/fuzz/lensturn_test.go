@@ -299,6 +299,57 @@ func remandRulings(evs []*record.Event) map[string]int {
 	return out
 }
 
+// readClosedSubjects folds into acts and remanded what the close of the gap a gap is about does there: the
+// gap's first close, by its minter or by the bench's docket ruling, is its raiser's turn (the author's
+// change), and so is each remand of it after that, which hands the turn to no author and is no floor
+// (§III.B3, "A closed subject gap").
+func readClosedSubjects(evs []*record.Event, acts gapActs, remanded map[string]int) {
+	author, gapOf := record.AuthorsOn(evs), record.DocketRulingGap(evs)
+	onGap, closedAt, floor := map[string][]string{}, map[string]int{}, map[string]int{}
+	for i, e := range evs {
+		closed := ""
+		switch b, _ := recordpb.Body(e); b := b.(type) {
+		case *recordpb.Mint:
+			if b.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_GAP {
+				onGap[b.GetAboutRef()] = append(onGap[b.GetAboutRef()], b.GetGapId())
+			}
+		case *recordpb.Close:
+			closed = b.GetGapId()
+		case *recordpb.MotionRule:
+			if d := b.GetDocket(); d != nil && recordpb.Closes(d.GetDisposition()) {
+				closed = gapOf(b)
+			}
+			named := slices.Clone(b.GetPosition().GetGapIds())
+			if b.GetPosition().GetRuling() != recordpb.PositionRuling_POSITION_RULING_UPHELD {
+				named = nil
+			}
+			if b.GetDocket().GetDisposition() == recordpb.Disposition_DISPOSITION_REMANDED {
+				named = append(named, gapOf(b))
+			}
+			for _, g := range named {
+				if _, shut := closedAt[g]; !shut {
+					floor[g] = i
+					continue
+				}
+				remanded[g] = floor[g]
+				acts[g] = append(acts[g], struct {
+					seat string
+					at   int
+				}{author(g), i})
+			}
+		}
+		for _, g := range onGap[closed] {
+			if _, shut := closedAt[g]; !shut {
+				closedAt[g] = i
+				acts[g] = append(acts[g], struct {
+					seat string
+					at   int
+				}{author(g), i})
+			}
+		}
+	}
+}
+
 // tallyLensTurns holds plan, as relayed, to the lens-turn rule on the record as the plan read it.
 func (r *runner) tallyLensTurns(plan map[string]any) {
 	if plan["epoch_limit_reached"] == true {
@@ -318,8 +369,9 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 	for g, cs := range changes {
 		acts[g] = append(acts[g], cs...)
 	}
-	turnActs, sittings := turnsOnGaps(b.Events, b.At, acts)
 	remanded := remandRulings(b.Events)
+	readClosedSubjects(b.Events, acts, remanded)
+	turnActs, sittings := turnsOnGaps(b.Events, b.At, acts)
 	minter := map[string]string{}
 	for _, e := range b.Events {
 		if m, ok := recordpb.BodyAs[*recordpb.Mint](e); ok {

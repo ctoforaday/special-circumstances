@@ -98,3 +98,52 @@ func TestTheLensTurnOracleReadsEvidenceActs(t *testing.T) {
 		}
 	}
 }
+
+// THE ORACLE READS THE CLOSE OF THE GAP A GAP IS ABOUT, by its minter or by the bench, and a remand after it,
+// each as its author's change and neither as a floor; a remand before it stays the floor.
+func TestTheLensTurnOracleReadsAClosedSubject(t *testing.T) {
+	const author, raiser = "red-lens-evidence", "red-lens-logic"
+	mint := func(seat, gap, on string) *record.Event {
+		m := &recordpb.Mint{GapId: proto.String(gap)}
+		if on != "" {
+			m.AboutKind, m.AboutRef = recordpb.AboutKind_ABOUT_KIND_GAP.Enum(), proto.String(on)
+		}
+		return recordtest.At(t, seat, "", m)
+	}
+	ruled := func(docketing string, d recordpb.Disposition) *record.Event {
+		return recordtest.At(t, "judge", "", &recordpb.MotionRule{Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{DocketingId: proto.String(docketing), Disposition: d.Enum()}}})
+	}
+	docketed := func(id, gap string) *record.Event {
+		return recordtest.At(t, "red-chair", "", &recordpb.Docketing{DocketingId: proto.String(id), GapId: proto.String(gap)})
+	}
+	upheld := func(p recordpb.PositionRuling, gaps ...string) *record.Event {
+		return recordtest.At(t, "judge", "", &recordpb.MotionRule{MotionId: proto.String("M-9"), Ruling: &recordpb.MotionRule_Position{Position: &recordpb.PositionHearing{Ruling: p.Enum(), GapIds: gaps}}})
+	}
+	evs := []*record.Event{
+		mint(author, "G1", ""), mint(raiser, "G2", "G1"), mint(author, "G3", ""), mint(raiser, "G4", "G3"),
+		docketed("D-1", "G2"), ruled("D-1", recordpb.Disposition_DISPOSITION_REMANDED), // 5
+		recordtest.At(t, author, "", &recordpb.Close{GapId: proto.String("G1")}), // 6
+		docketed("D-2", "G3"), ruled("D-2", recordpb.Disposition_DISPOSITION_NOT_A_DEFECT), // 8
+		upheld(recordpb.PositionRuling_POSITION_RULING_UPHELD, "G2"), // 9
+		docketed("D-3", "G4"), ruled("D-3", recordpb.Disposition_DISPOSITION_REMANDED), // 11
+		upheld(recordpb.PositionRuling_POSITION_RULING_OVERRULED, "G4"),          // 12
+		recordtest.At(t, author, "", &recordpb.Close{GapId: proto.String("G1")}), // 13, no first close
+	}
+	acts, remanded := gapActs{}, remandRulings(evs)
+	readClosedSubjects(evs, acts, remanded)
+	for gap, want := range map[string][]int{"G1": nil, "G2": {6, 9}, "G3": nil, "G4": {8, 11}} {
+		var got []int
+		for _, a := range acts[gap] {
+			got = append(got, a.at)
+			if a.seat != author {
+				t.Errorf("%s's turn at %d is %s's change, want its author's", gap, a.at, a.seat)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s's raiser is given its turn at %v, want %v", gap, got, want)
+		}
+	}
+	if remanded["G2"] != 5 || remanded["G4"] != 0 {
+		t.Errorf("the floors are %v, want G2's remand before the close (5) and none for G4", remanded)
+	}
+}

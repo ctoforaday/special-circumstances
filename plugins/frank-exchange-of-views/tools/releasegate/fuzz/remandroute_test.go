@@ -3,7 +3,9 @@ package fuzz
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
@@ -328,6 +330,9 @@ func (r *runner) answerRemands(seatID string) {
 		return
 	}
 	for _, g := range w.Open {
+		if role == "lens" && g.RemandStage == "owed" && r.remandOnClosedSubject(seatID, w, g) {
+			continue
+		}
 		if g.RemandStage != "owed" || g.DocketDirection == "" || !blocksOn(w.Sitting, g.ID, g.DocketDirection) {
 			continue
 		}
@@ -335,14 +340,6 @@ func (r *runner) answerRemands(seatID string) {
 			// THE AUTHOR OF A GAP ABOUT ITS GAP OWES THE REMAND'S ACT, as blue owes it on a gap about the
 			// report: its amend of its own gap naming the remanded one.
 			if subject, author := r.subjectOfGapOnGap(g.ID); author == seatID {
-				// A CLOSED SUBJECT TAKES NO AMEND OR REGRADE: the author's act on the remand is its proposal to
-				// close the gap about it, whose closing it then owes.
-				if !r.openOnRecord(subject) {
-					if _, ok := r.admitFresh(g.ID, proposeCloseArgs(seatID, g.ID, "moot", "fuzz: "+subject+" is closed")...); ok && r.fileClosing(seatID, g.ID) {
-						r.noteClosed(seatID, g.ID)
-					}
-					continue
-				}
 				args := []string{"amend", "--seat-id", seatID, "--id", subject, "--answers", g.ID,
 					"--acceptance-check", "fuzz: the check for " + subject + ", restated on the remand of " + g.ID,
 					"--reason", "fuzz: the remand's direction on " + g.ID}
@@ -402,6 +399,69 @@ func itemsOn(s record.SittingJSON, gapID string) []string {
 		}
 	}
 	return out
+}
+
+// closedSubjectTurn alternates the raiser's close and its keep of a remanded gap whose subject is closed.
+var closedSubjectTurn atomic.Int64
+
+// remandOnClosedSubject is seatID's part in gap g, remanded and about a gap that is closed; false where g is
+// about none, or its subject stands open. No amend or regrade of a closed gap lands, so the remand holds
+// neither party: an item of it that blocks, or that names the author's answer as owed, fails the run. The
+// turn is the raiser's: on alternate turns it closes the gap, and otherwise leaves it as it stands; the
+// author proposes its close, whose closing it then owes. The other party sits alongside, so either act is
+// the draw's.
+func (r *runner) remandOnClosedSubject(seatID string, w record.WorkJSON, g record.WorkGapJSON) bool {
+	subject, author := r.subjectOfGapOnGap(g.ID)
+	if subject == "" || r.openOnRecord(subject) {
+		return false
+	}
+	for _, it := range w.Sitting.Open {
+		if it.Kind == record.ItemKind(record.BlockerRemandOwed) && itemAbout(it, g.ID, "") && (it.Blocks || strings.Contains(it.What, "until you record")) {
+			r.noteActErr(fmt.Sprintf("%s's remand item on gap %s asks an act of it, and %s, which the gap is about, is closed: %q (blocking %t)", seatID, g.ID, subject, it.What, it.Blocks))
+		}
+	}
+	switch {
+	case !r.openOnRecord(g.ID) || r.beforeTheBench(g.ID):
+	case seatID == r.minterOf(g.ID):
+		if closedSubjectTurn.Add(1)%2 == 0 {
+			break
+		}
+		r.closeMoot(seatID, g.ID, subject)
+	case seatID == author && slices.ContainsFunc(itemsOn(w.Sitting, g.ID), func(it string) bool { return strings.Contains(it, "a proposal to close it or regrade it") }):
+		// WHERE ITS ITEM NAMES IT: a gap with no counted exchange takes no proposal, and the item names none.
+		args := proposeCloseArgs(seatID, g.ID, "moot", "fuzz: "+subject+" is closed")
+		landed := r.drawnFresh(g.ID, args...)
+		noteEither(args, "the author's proposal on a remanded gap whose subject is closed", landed)
+		if landed && r.fileClosing(seatID, g.ID) {
+			r.noteClosed(seatID, g.ID)
+			r.countGate("closed_subject:author")
+		}
+	}
+	return true
+}
+
+// closeMoot is seatID's close of its gap gapID, whose subject is closed; it reports whether the close landed.
+func (r *runner) closeMoot(seatID, gapID, subject string) bool {
+	args := []string{"close", "--seat-id", seatID, "--id", gapID, "--as", "moot", "--reason", "fuzz: " + subject + ", which it is about, is closed",
+		"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec"}
+	landed := r.drawnFresh(gapID, args...)
+	noteEither(args, "the raiser's close of a remanded gap whose subject is closed", landed)
+	if landed {
+		r.countGate("closed_subject:raiser")
+	}
+	return landed
+}
+
+// closesOverClosedSubject is the raiser of a run forced to a verdict or a position ruling closing gapID, a gap
+// the plan engages it on whose subject is closed, before any other act of its sitting on it. Such a run ends
+// with the gap closed, and a raiser that keeps one leaves it open to the epoch limit: its author has no
+// answer to give, and the remand stays owed (reported on #1695, R4h).
+func (r *runner) closesOverClosedSubject(seatID, gapID string) bool {
+	if r.forcePosition == "" && !r.forcedVerdict() {
+		return false
+	}
+	subject, author := r.subjectOfGapOnGap(gapID)
+	return subject != "" && author != seatID && !r.openOnRecord(subject) && !r.beforeTheBench(gapID) && r.closeMoot(seatID, gapID, subject)
 }
 
 // blocksOn reports whether a blocking item on the list is the remand's on gapID: a remand item about

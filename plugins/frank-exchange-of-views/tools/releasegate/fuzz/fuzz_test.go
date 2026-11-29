@@ -30,7 +30,6 @@ package fuzz
 // FUZZ_C overrides concurrency (runs are subprocess-bound, so the default oversubscribes cores).
 
 import (
-	"cmp"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -700,6 +699,8 @@ type runner struct {
 	// (acts_test.go): an admitted act refused, or a refused act admitted or refused for another
 	// reason. driveDebate fails the run on it ahead of every oracle downstream of the act.
 	actErr string
+	// laterActErrs are the next few after it, for the failure to quote.
+	laterActErrs []string
 	// judged is, by seat, the anchors the seat has verified or reproduced in its sitting in
 	// progress: the record keeps one such act per anchor per sitting, so a drive picking an anchor
 	// for one asks here first (firstThisSitting). sit() clears a seat's set.
@@ -729,10 +730,12 @@ type runner struct {
 	// whose terminal fate red is answerable for. Blue repairing in the final round leaves a
 	// satisfied gap legitimately open, because red never sits again.
 	evaluated gapSet
-	// heldByCheck records the gaps whose latest close the record refused over a failed check standing
-	// on them (standingCloseRefused): red sat and the record held the gap open, so its open fate is
-	// the record's, not work left unfinished. closeGap clears it before each attempt.
-	heldByCheck gapSet
+	// heldOpen records the gaps the record held open when red last sat to close them (closeGap), so
+	// their open fate is the record's, not work left unfinished: a close refused over a failed check
+	// standing on the gap (standingCloseRefused); a gap before the bench, which is the bench's to rule
+	// unless red concedes it; a gap a docketed gap about it locks; and a live-answer demand nothing meets,
+	// in an epoch that takes no answer of blue's. closeGap clears it before each attempt.
+	heldOpen gapSet
 	// reproduced records the COMPUTE gaps whose computation a lens re-ran and confirmed. Red closes on
 	// THIS, not on its own assertion that a computation happened.
 	reproduced gapSet
@@ -5570,15 +5573,17 @@ func (r *runner) closeGap(chairID, id string) {
 	}
 	// A GAP LOCKED BY A DOCKETED GAP ABOUT IT is its minter's to change only by taking that gap's
 	// statement (record/gaplock.go): it stays open for the ruling there.
+	r.heldOpen.remove(id)
 	if r.lockedByGapOnGap(id) || r.heldForGapOnGap(id) {
+		r.heldOpen.add(id)
 		return
 	}
-	r.heldByCheck.remove(id)
 	closer := r.minterOf(id)
 	// A GAP BEFORE THE BENCH: under a docketing the raiser's close is its concession, on the concession
 	// rotation, and otherwise the gap stays open for the ruling; under the author's proposal undocketed
 	// the close is refused naming it (closeBeforeTheBench).
 	if r.beforeTheBench(id) {
+		r.heldOpen.add(id)
 		r.closeBeforeTheBench(closer, id)
 		return
 	}
@@ -5598,6 +5603,9 @@ func (r *runner) closeGap(chairID, id string) {
 		r.demandCloseRefused(closer, id)
 	}
 	if !r.answerEvidenceDemand(id, "fuzz-answer-"+id+".js") {
+		if r.blueClosingsOnly() {
+			r.heldOpen.add(id)
+		}
 		return
 	}
 	if d, _ := r.demandOf(id); d.AnswerKind == "computation" {
@@ -5892,7 +5900,7 @@ func (r *runner) standingCloseRefused(argv, id, out string, b record.Blocker) bo
 		r.noteActErr(fmt.Sprintf("%s: refused (%s), and the refusal does not name gap %s and the anchor %s it carries: %s", argv, env.Code, id, b.Subject, firstLine(env.Error)))
 		return false
 	}
-	r.heldByCheck.add(id)
+	r.heldOpen.add(id)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch b.CheckState() {
@@ -5914,18 +5922,21 @@ func actsOn(b record.Family, id string) string {
 	var acts []string
 	for _, e := range b.Events {
 		if strings.Contains(e.String(), id) && e.GetDispatch() == nil && e.GetPlan() == nil {
-			acts = append(acts, fmt.Sprintf("%d %s by %s", b.At.Of(e).ID, recordpb.Word(e.GetType()), e.GetSeatId()))
+			act := fmt.Sprintf("%d %s by %s", b.At.Of(e).ID, recordpb.Word(e.GetType()), e.GetSeatId())
+			if l := e.GetLog(); l != nil {
+				act += fmt.Sprintf(" %.160q", l.GetText())
+			}
+			acts = append(acts, act)
 		}
 	}
 	return " (its last acts: " + strings.Join(acts[max(0, len(acts)-8):], ", ") + ")"
 }
 
 // doneButOpen is the terminal-fate oracle's judgement of gap id, whose scenario is fix: a satisfied
-// scenario red sat on after blue answered, still open — unless red's latest close of it was refused
-// over a failed check standing on it, a refusal the record owes while the check stands (a sibling's
-// unread citation or unsound computation the gap carries, landed between the drive's read and its act).
+// scenario red sat on after blue answered, still open — unless the record held it open when red last sat
+// to close it (heldOpen), and no sitting of red's on it came after that.
 func (r *runner) doneButOpen(id, fix string, open bool) bool {
-	return satisfied(fix) && r.evaluated.has(id) && open && !r.heldByCheck.has(id)
+	return satisfied(fix) && r.evaluated.has(id) && open && !r.heldOpen.has(id)
 }
 
 // carryPrior is the CHAIR's one closure act (roundless §III.B.3): restating a closure the archive
@@ -6918,6 +6929,9 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 			if _, author := r.subjectOfGapOnGap(id); author == seatID || r.lockedByGapOnGap(id) {
 				continue
 			}
+			if r.closesOverClosedSubject(seatID, id) {
+				continue
+			}
 			d := r.scenarioOf(id)
 			if r.presented.has(id) {
 				r.evaluated.add(id)
@@ -7612,10 +7626,13 @@ func driveDebate(r *runner, wrapped string) (result map[string]any, settledErr s
 		// last run.
 		r.anchorOraclesAtTheEnd()
 		r.mu.Lock()
-		act := r.actErr
+		act, later := r.actErr, r.laterActErrs
 		r.mu.Unlock()
 		if act == "" {
 			return
+		}
+		for _, l := range later {
+			act += "\n  and then: " + l
 		}
 		if settledErr != "" {
 			act += "\n  and then: " + settledErr
@@ -8578,137 +8595,10 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 		res.why += r.positionRouteClause()
 	}
 	{
-		answered, disputed, proved := map[string]bool{}, map[string]bool{}, map[string]bool{}
-		// answeredBy is the seats whose edit answered each gap: the bench's ruling for red applies red's
-		// text as an edit answering the gap, which is no act of blue's.
-		answeredBy := map[string]map[string]bool{}
-		// byItsAct is the gaps a fate or a question part names: the answer to a gap about an inquiry, the
-		// question or a section the fates compose, which no edit answers.
-		byItsAct := map[string]bool{}
-		// left is every anchor and gap marker an act took out of the report: a gap whose subject left has
-		// nothing in the report an edit changes.
-		left := map[string]bool{}
-		// THE SWITCH IS ON THE BODY, not on a type string beside it. Each arm reaches straight for
-		// a field, so binding the message and the type in one step removes the pair that could
-		// disagree — and a proposed regrade's gap id comes off the motion's act rather than from a
-		// payload key that petitions and directions also had.
-		for _, e := range board.Events {
-			body, ok := recordpb.Body(e)
-			if !ok {
-				continue
-			}
-			switch t := body.(type) {
-			case *recordpb.Computation:
-				if t.GetAnswers() != "" {
-					proved[t.GetAnswers()] = true
-				}
-			case *recordpb.BlueEdit:
-				for _, a := range t.GetRemovedAnchors() {
-					left[a] = true
-				}
-				if g := t.GetAnswers(); g != "" {
-					answered[g] = true
-					if answeredBy[g] == nil {
-						answeredBy[g] = map[string]bool{}
-					}
-					answeredBy[g][e.GetSeatId()] = true
-				}
-			case *recordpb.Inquiry:
-				byItsAct[t.GetAnswers()] = true
-			case *recordpb.QuestionPart:
-				byItsAct[t.GetAnswers()] = true
-			case *recordpb.Retire:
-				for _, a := range t.GetAnchors() {
-					left[a] = true
-				}
-			case *recordpb.Motion:
-				if g := t.GetRegrade(); g != nil && g.GetGapId() != "" {
-					disputed[g.GetGapId()] = true
-				}
-			}
-		}
+		f := scenarioFactsOf(board.Events)
 		for _, g := range board.Gaps {
-			id := g.ID
-			// Only gaps a responder was SHOWN can be judged: one minted in the terminal round
-			// never reaches blue, so its scenario was never dispatched.
-			if g == nil || g.Mint == nil || !r.presented.has(id) {
-				continue
-			}
-			switch g.Mint.GetRequiredFix() {
-			case dirIgnore:
-				// BLUE'S OWN EDIT, not the bench's: a gap blue ignored reaches impasse, and the bench's ruling
-				// for red applies red's text as an edit answering it.
-				var blue []string
-				for seat := range answeredBy[id] {
-					if seatclass.RoleOfSeat(seat) != "bench" {
-						blue = append(blue, seat)
-					}
-				}
-				if len(blue) > 0 {
-					slices.Sort(blue)
-					res.err = "scenario IGNORE: " + id + " was answered by a blue_edit of " + strings.Join(blue, ", ") + ", but the scenario said blue does nothing — either a writer ignored the directive or --answers is attaching provenance nobody claimed"
-					return res
-				}
-			case dirDisputeWon, dirDisputeLost:
-				// A DISPUTE THE EXCHANGE GATE HELD TO THE END IS THE RECORD'S ANSWER, NOT A MISSING ONE: the
-				// gate refuses a proposal until the gap's first counted exchange, and a lens sitting engaged on
-				// the gap that no stop closes, by a seat that never sits again, holds every later blue sitting
-				// uncounted (TestAProposalWaitsOnALensSittingTheRecordCannotClose). Excused only where the
-				// drive's last attempt was refused by that gate.
-				if !disputed[id] && r.heldUnexchanged(id) {
-					continue
-				}
-				if !disputed[id] {
-					res.err = "scenario DISPUTE: " + id + " has no dispute event — the contest the scenario specified is absent from the record"
-					if why := r.disputeRefusals[id]; why != "" {
-						res.err += "\nthe filing was REFUSED, and this is what it said:\n  " + why
-					} else {
-						res.err += "\nno refusal was recorded for it either, so the drive never reached `motion docket file regrade` at all"
-					}
-					return res
-				}
-			case dirCompute, dirComputeDrifts:
-				// The chain must be VISIBLE ON THE RECORD, not merely to have happened: a computation
-				// answering this gap, and the gap closed only behind a reproduction that held.
-				if !proved[id] {
-					res.err = "scenario COMPUTE: " + id + " has no computation answering it — the computation the scenario specified left no artifact red could re-run"
-					return res
-				}
-				// A gap ONLY the bench closed is not red accepting anything: the terminal bench rules
-				// a docket standing at the exit, whatever its scenario had still to show. The test is
-				// red's own closing body, not ClosedByBench — that flag follows the last closing
-				// event, so a ruling on a gap red had already closed would hide red's closure here.
-				if r.evaluated.has(id) && !g.Open && g.Closure != nil && !r.reproduced.has(id) {
-					res.err = "scenario COMPUTE: " + id + " was CLOSED without its computation reproducing — red accepted a computation on somebody's word, which is the one thing re-running exists to prevent"
-					return res
-				}
-			case dirApply:
-				// A GAP THE BENCH CLOSED IS THE BENCH'S ANSWER: docketed, the gap is off blue's list and
-				// red's closing road freezes its span, so blue's apply is refused or never reached, and a
-				// ruling for blue closes it with no edit (a ruling for red applies red's text as an edit
-				// answering it). The bench's close of a gap is that gap's answer, as COMPUTE reads it.
-				// AND A SPAN THE FREEZE HOLDS IS THE RECORD'S ANSWER: red's text in its closing on a docketed
-				// gap holds the sentence until its ruling, and blue's edit of it is refused naming the
-				// statement (record/freeze.go).
-				// AND A PARTY'S ANSWER CLOSED IT where the raiser took blue's proposed close (takeProposals)
-				// or conceded a docketing on it by closing (closeBeforeTheBench): the gap closes with no
-				// edit of blue's.
-				// AND A GAP WHOSE SUBJECT AN ACT TOOK OUT OF THE REPORT has nothing there an edit changes.
-				if !answered[id] && !byItsAct[id] && !left[id] && !(g.Mint.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_ANCHOR && left[g.Mint.GetAboutRef()]) && !(g.HasClosed && g.ClosedByBench) && !r.applyHeldByFreeze(id) && !(!g.Open && r.closedByParty(board.Events, id)) {
-					r.mu.Lock()
-					why := cmp.Or(r.unanswered[id], "no refusal of blue's edit answering it was recorded")
-					r.mu.Unlock()
-					res.err = "scenario APPLY: " + id + " has no blue_edit answering it — a repair the scenario specified left no provenance (blue's last attempt: " + why + ")"
-					return res
-				}
-			}
-			// THE TERMINAL FATE, which is the assertion the first pass was missing. Found by
-			// probe: making red never close a repaired gap produced ZERO oracle failures — the
-			// run simply ended CEILING with work sitting done-but-open, and nothing said so.
-			// Scoped to gaps red actually sat on after blue answered: a repair landed in the
-			// final round leaves the gap legitimately open, because red never sits again.
-			if r.doneButOpen(id, g.Mint.GetRequiredFix(), g.Open) {
-				res.err = "scenario " + g.Mint.GetRequiredFix() + ": " + id + " is still OPEN after red sat on the repaired board — work was done and the board never recorded it as finished" + actsOn(board, id)
+			if msg := r.scenarioFault(board, f, g); msg != "" {
+				res.err = msg
 				return res
 			}
 		}
