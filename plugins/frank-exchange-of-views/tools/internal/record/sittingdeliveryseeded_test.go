@@ -12,10 +12,7 @@ import (
 
 // EVERY SEEDED ARM OF THE SITTING AND DELIVERY QUESTIONS ANSWERS AS ITS GOLDEN SAYS. The archived
 // runs hold no failed sitting, no stop that lands after its seat's next opening, no delivery in no
-// sitting, no upheld position, no ruled docket motion and no stamped spot-check change, so the sweep
-// over them
-// (migrate's TestEveryArchivedRunAnswersItsSittingAndDeliveryQuestionsAsItsGoldenSays) pins nothing
-// about those arms. Each record here holds one (record.SeededSittingDeliveryArms) and is rendered
+// sitting, no upheld position, no ruled docket motion and no stamped spot-check change. Each record here holds one (record.SeededSittingDeliveryArms) and is rendered
 // through the same calls (sittingDeliveryAnswers), under the acts it was seeded with, so a line of the
 // golden is checked against the acts above it.
 //

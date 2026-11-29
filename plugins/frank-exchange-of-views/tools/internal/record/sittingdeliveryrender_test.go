@@ -27,11 +27,7 @@ import (
 // WHAT IT COSTS IS WHOLE-RECORD READS, nine a run and one more for each work list, so the family is
 // read once for the cast, the closing duties and the spot-checks.
 //
-// THIS FILE IS HELD IN TWO TEST PACKAGES, internal/record (the seeded records) and
-// internal/record/migrate (the archived runs), the same bytes after the package clause. A test file
-// is importable by no other package and the fixtures' builders are package record's own, so neither
-// package can render for the other; TestTheSittingAndDeliveryRendererIsOneText fails a copy that
-// differs.
+// IT RENDERS THE SEEDED RECORDS ONLY (sittingdeliveryseeded_test.go).
 
 // The questions counted over what is rendered. A sweep that renders none of one is a sweep that
 // would pass with its fold answering nothing.
