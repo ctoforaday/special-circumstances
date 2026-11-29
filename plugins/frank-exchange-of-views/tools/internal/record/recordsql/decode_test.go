@@ -220,6 +220,11 @@ func writeEveryBody(t *testing.T, db *sql.DB) ([]*recordpb.Event, []int64) {
 			t.Fatal(err)
 		}
 	}
+	// AND WITH THE ONE-DELIVERY-A-SITTING INDEX GONE: the fixtures are one seat's, in one sitting, a
+	// report read per shape, and a unique index is a refusal no pragma turns off either.
+	if _, err := db.Exec(`DROP INDEX "seat_delivery_sitting"`); err != nil {
+		t.Fatal(err)
+	}
 	od := (&recordpb.Event{}).ProtoReflect().Descriptor().Oneofs().ByName("body")
 	if od == nil {
 		t.Fatal("Event has no `body` oneof")

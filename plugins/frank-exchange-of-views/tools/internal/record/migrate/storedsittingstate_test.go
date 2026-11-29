@@ -1,0 +1,114 @@
+package migrate_test
+
+import (
+	"database/sql"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/migrate"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql/sittingtest"
+)
+
+// THE STORED SITTING STATE IS THE RULES' ON EVERY ARCHIVED RUN. Each archive is migrated through the
+// write path, so its sitting_state and seat_delivery rows are the triggers' own, kept append by append.
+// They are held to the rules stated outside every binary (sittingtest.Diff): every opening and every
+// report read on the record, each end and each whole asked of the events and the bodies.
+//
+// A QUESTION NO ARCHIVE ANSWERS COMPARES NOTHING, so each is counted over the whole set and held to
+// the number the archives give: the comparison is of that many rows, and a count that moves — a new
+// archive, or a migration that writes another record — fails here with every total, to be read and
+// restated. Three are zero: no archive holds a close after the seat's next opening, a delivery to a
+// seat that is no lens or a delivery in no sitting; recordsql's seeded record holds each.
+func TestTheStoredSittingStateIsTheRulesOnEveryArchivedRun(t *testing.T) {
+	counts := []struct {
+		question, sql string
+		want          int
+	}{
+		{"agent sittings", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL`, 1633},
+		{"sittings still open (not closed, no next opening)", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND "next_opening" IS NULL`, 130},
+		{"sittings over and never closed", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND "next_opening" IS NOT NULL`, 135},
+		{"sittings closed and not admitted", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "admitted"`, 68},
+		{"sittings closed after the seat's next opening", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "sat_through"`, 0},
+		{"sittings not sat through", `SELECT count(*) FROM "sitting_state" WHERE NOT "sat_through"`, 265},
+		{"openings with no agent", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NULL`, 86},
+		{"deliveries", `SELECT count(*) FROM "seat_delivery"`, 423},
+		{"whole deliveries", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 1`, 154},
+		{"deliveries of the changes", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 0`, 269},
+		{"deliveries to a seat that is no lens", `SELECT count(*) FROM "seat_delivery" WHERE "whole" IS NULL`, 0},
+		{"deliveries in a sitting not sat through", `SELECT count(*) FROM "seat_delivery" d JOIN "sitting_state" s ON s."sitting_id" = d."sitting_id" WHERE NOT s."sat_through"`, 3},
+		{"deliveries in no sitting", `SELECT count(*) FROM "seat_delivery" WHERE "sitting_id" IS NULL`, 0},
+		{"area changes", `SELECT count(*) FROM "area_change"`, 4350},
+	}
+	totals := map[string]int{}
+	archives := migrate.ArchivedRuns(t)
+	for _, tb := range archives {
+		name := tb
+		t.Run(strings.TrimSuffix(name, ".tar.gz"), func(t *testing.T) {
+			_, runDir := migrate.MigratedArchive(t, name)
+			db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(runDir, "records", "record.db"))+"?mode=ro")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if d, err := sittingtest.Diff(db); err != nil || d != "" {
+				t.Errorf("the stored rows are not the rules asked of the whole record (%v):\n%s", err, d)
+			}
+			for _, c := range counts {
+				var n int
+				if err := db.QueryRow(c.sql).Scan(&n); err != nil {
+					t.Fatalf("%s: %v", c.question, err)
+				}
+				totals[c.question] += n
+			}
+		})
+	}
+	var lines []string
+	moved := false
+	for _, c := range counts {
+		lines = append(lines, fmt.Sprintf("%s: %d", c.question, totals[c.question]))
+		if totals[c.question] != c.want {
+			moved = true
+			t.Errorf("the archived runs answer %q %d time(s), and the comparison is stated over %d", c.question, totals[c.question], c.want)
+		}
+	}
+	if moved {
+		t.Errorf("%d archives; %s", len(archives), strings.Join(lines, "; "))
+	}
+	t.Logf("%d archives; %s", len(archives), strings.Join(lines, "; "))
+}
+
+// AN OPENING IS THE SITTINGS VIEW'S, ON EVERY ARCHIVED RUN. sitting_opened, which the stored sitting
+// state is written from, states which rows open a sitting and which seat owns each, as the sittings
+// view does; the two are held to the same rows on every migrated run, a bracket's and a register's
+// among them.
+func TestAnOpeningIsTheSittingsViewsOnEveryArchivedRun(t *testing.T) {
+	const opened, sittings = `SELECT "sitting_id", "seat_id" FROM "sitting_opened"`, `SELECT "id", "seat_id" FROM "sittings"`
+	byBracket, byRegister := 0, 0
+	for _, tb := range migrate.ArchivedRuns(t) {
+		name := tb
+		t.Run(strings.TrimSuffix(name, ".tar.gz"), func(t *testing.T) {
+			_, runDir := migrate.MigratedArchive(t, name)
+			db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(runDir, "records", "record.db"))+"?mode=ro")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			var off, brackets, registers int
+			if err := db.QueryRow(`SELECT (SELECT count(*) FROM (`+opened+` EXCEPT `+sittings+`)) + (SELECT count(*) FROM (`+sittings+` EXCEPT `+opened+`)),
+			    (SELECT count(*) FROM "sittings" WHERE "opened_by" = 'sitting_open'), (SELECT count(*) FROM "sittings" WHERE "opened_by" = 'register')`).
+				Scan(&off, &brackets, &registers); err != nil {
+				t.Fatal(err)
+			}
+			if off != 0 {
+				t.Errorf("sitting_opened and the sittings view differ in %d opening(s) or owning seat(s)", off)
+			}
+			byBracket += brackets
+			byRegister += registers
+		})
+	}
+	if byBracket == 0 || byRegister == 0 {
+		t.Errorf("across every archived run, %d sitting(s) a bracket opened and %d a register opened: one kind was never compared", byBracket, byRegister)
+	}
+}

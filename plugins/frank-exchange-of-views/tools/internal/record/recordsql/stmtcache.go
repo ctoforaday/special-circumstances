@@ -31,9 +31,11 @@ import (
 // fills reads as slower, never as wrong.
 //
 // READS AND INSERTS ARE KEPT: a statement beginning SELECT, WITH or INSERT. An insert's prepare
-// compiles the trigger programs it fires — the gap-state markers on a body table, and on the
-// gap_flush row the whole gap refresh (recordsql.GapStateDDL) — so a process that writes many acts
-// (a migration's replay, a test's fixtures) compiles each once. An insert's text is a table's
+// compiles the trigger programs it fires — the gap-state markers on a body table, on the gap_flush
+// row the whole gap refresh (recordsql.GapStateDDL), the sitting-state update on register,
+// sitting_open, sitting_close and envelope_admitted, and the seat_delivery insert on report_read
+// (recordsql.SittingStateDDL) — so a process that writes many acts (a migration's replay, a test's
+// fixtures) compiles each once. An insert's text is a table's
 // column list with placeholders, fixed by the binary like a read's. Other statements and PRAGMAs go
 // to the driver as they always have.
 //

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,6 +28,12 @@ const (
 	migrateBinary = "feov-migrate"
 	recordPkg     = "internal/record"
 )
+
+// sittingRulesPkg is the package that states the sitting and delivery rules a second time, in SQL of
+// its own, to validate the rows the record's triggers store: tests link it, and migrateBinary may, to
+// validate a migration. A seat-side binary that links it holds a second answer to a question the
+// record answers from its stored rows.
+const sittingRulesPkg = "internal/record/recordsql/sittingtest"
 
 // migrateOnly is the directive that marks a declaration of package record as the migration's alone:
 // the replay writer, which writes an archived act without the live write's act judgements. A
@@ -94,7 +101,7 @@ func listPackages(tools string, args ...string) (module string, pkgs []shippedPa
 	return module, pkgs, nil
 }
 
-// migrateConfinementProblems holds FEOV's migration to its own binary, by three rules read from the
+// migrateConfinementProblems holds FEOV's migration to its own binary, by four rules read from the
 // module's import graph — `go list`, never a hand-kept list of binaries.
 //
 // THE PACKAGE: no directory under cmd/ but feov-migrate has internal/record/migrate in its import
@@ -109,9 +116,12 @@ func listPackages(tools string, args ...string) (module string, pkgs []shippedPa
 // THE WRITER: a declaration of record marked migrateOnly — the replay writer — is named by no
 // package's non-test code but migratePkg's, a dev command's or a test helper's included.
 //
-// A graph that lists no binary, a record package with no variables, or one with no marked
-// declaration, is refused rather than passed: a rule that read nothing reports what a clean tree
-// reports.
+// THE SECOND STATEMENT OF THE SITTING RULES: no directory under cmd/ but feov-migrate has
+// sittingRulesPkg in its import graph. feov-migrate may link it and need not.
+//
+// A graph that lists no binary, a record package with no variables, one with no marked
+// declaration, or a module with no sittingRulesPkg, is refused rather than passed: a rule that read
+// nothing reports what a clean tree reports.
 func migrateConfinementProblems(tools string) []string {
 	module, pkgs, err := listShipped(tools)
 	if err != nil {
@@ -121,7 +131,18 @@ func migrateConfinementProblems(tools string) []string {
 	add := func(format string, a ...any) { problems = append(problems, fmt.Sprintf(format, a...)) }
 	rel := func(p string) string { return strings.TrimPrefix(strings.TrimPrefix(p, module), "/") }
 
-	migrate := module + "/" + migratePkg
+	migrate, sittingRules := module+"/"+migratePkg, module+"/"+sittingRulesPkg
+	// via is the packages of binary p's graph, p included, that import target directly.
+	via := func(p shippedPackage, target string) string {
+		var out []string
+		for _, q := range pkgs {
+			if (q.path == p.path || p.deps[q.path]) && contains(q.imports, target) {
+				out = append(out, rel(q.path))
+			}
+		}
+		sort.Strings(out)
+		return strings.Join(out, ", ")
+	}
 	var binaries []string
 	for _, p := range pkgs {
 		if p.name != "main" || !strings.HasPrefix(rel(p.path), "cmd/") {
@@ -133,15 +154,12 @@ func migrateConfinementProblems(tools string) []string {
 		case bin == migrateBinary && !links:
 			add("%s/cmd/%s does not link %s — the binary the migration is confined to no longer holds it, so the confinement exempts nothing.", feovTools, bin, migratePkg)
 		case bin != migrateBinary && links:
-			var via []string
-			for _, q := range pkgs {
-				if (q.path == p.path || p.deps[q.path]) && contains(q.imports, migrate) {
-					via = append(via, rel(q.path))
-				}
-			}
-			sort.Strings(via)
 			add("%s/cmd/%s links %s (imported by %s). The migration replays history through the write path, and it ships in %s and nowhere else — a seat-side binary that links it can do what only the operator's tool may. Reach it from cmd/%s, or move the part this binary needs into a package that does not import it (internal/record/migration holds the manifest).",
-				feovTools, bin, migratePkg, strings.Join(via, ", "), migrateBinary, migrateBinary)
+				feovTools, bin, migratePkg, via(p, migrate), migrateBinary, migrateBinary)
+		}
+		if bin != migrateBinary && p.deps[sittingRules] {
+			add("%s/cmd/%s links %s (imported by %s). That package states the sitting and delivery rules a second time, to validate the rows the record's triggers store, and a seat-side binary that links it holds a second answer to what the record answers from those rows. Tests link it, and cmd/%s may; read sitting_state and seat_delivery, or the views over them, instead.",
+				feovTools, bin, sittingRulesPkg, via(p, sittingRules), migrateBinary)
 		}
 	}
 	if len(binaries) == 0 {
@@ -154,6 +172,9 @@ func migrateConfinementProblems(tools string) []string {
 	_, all, err := listModule(tools)
 	if err != nil {
 		return append(problems, fmt.Sprintf("%s: cannot list the module's packages, so the record variables and the migrate-only writer were not checked: %v", feovTools, err))
+	}
+	if !slices.ContainsFunc(all, func(p shippedPackage) bool { return p.path == sittingRules }) {
+		add("%s/%s is no package of the module — the second statement of the sitting rules moved or was renamed, and no binary was checked for linking it.", feovTools, sittingRulesPkg)
 	}
 	problems = append(problems, recordVarProblems(tools, module, pkgs)...)
 	problems = append(problems, migrateOnlyProblems(tools, module, all)...)

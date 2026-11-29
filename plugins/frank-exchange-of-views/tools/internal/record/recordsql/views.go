@@ -60,12 +60,12 @@ var ViewsDDL = `
 -- this view on every archived run.
 CREATE VIEW "sittings" AS
 SELECT e."id"                                                AS "id",
-       COALESCE(NULLIF(o."seat_id", ''), e."seat_id")         AS "seat_id",
+       ` + openingOwnerSQL("o", "e") + `         AS "seat_id",
        e."ts"                                                AS "ts",
        e."type"                                              AS "opened_by"
 FROM "events" e
 LEFT JOIN "sitting_open" o ON o."event_id" = e."id"
-WHERE e."sitting_id" = e."id";
+WHERE ` + openingSQL("e") + `;
 
 -- THE AGENT -> SEAT BINDING, the one statement of the rule; every reader of "which seat is this
 -- agent" asks it here (record.SeatOfAgent, and seat_of_agent below for the windows):
@@ -626,10 +626,10 @@ CREATE VIEW "anchor_removal" AS
   SELECT er."value", er."event_id", 'edit', er."ord"
     FROM "blue_edit_removed_anchors" er;
 
--- A SEAT'S SITTING AND ITS ENDS, one row per opening that carries an agent, built over "sittings" as
--- seat_of_agent is built over agent_binding. The agent is the one the opening names (a hook bracket's,
--- or a register no bracket preceded); an opening with no agent is no row here, and it is sat through
--- by construction, closing at the seat's next opening.
+-- A SEAT'S SITTING AND ITS ENDS, one row per opening that carries an agent: the stored sittings
+-- (sitting_state) whose opening names one, each end as the triggers keep it. The agent is the one the
+-- opening names (a hook bracket's, or a register no bracket preceded); an opening with no agent is no
+-- row here, and it is sat through, ending at the seat's next opening.
 --
 --   over        — the seat opened a later sitting: this one has ended, closed or not.
 --   closed      — a sitting_close of the agent whose latest opening carrying that agent before it is
@@ -638,53 +638,30 @@ CREATE VIEW "anchor_removal" AS
 --   sat_through — the agent's first close after the opening, before the seat's next opening: the
 --                 sitting the pin, the retirement count and a debt's lapse read as over.
 --
--- Every term is an id comparison over the rows as they stand.
---
--- next_opening is the id of a JOINED ROW, "n", the seat's next opening found once in the join's ON
--- clause. The planner flattens "opening" into the select below, where a column that is a scalar
--- subquery is that subquery again at each mention, and next_opening is mentioned three times (itself,
--- over, sat_through); a joined row is read once and each mention reads its id. A sitting's id is its
--- opening event's ("sittings"), so the row is an "events" row by primary key, and a seat with no later
--- opening joins none: next_opening is NULL.
+-- The view names the index that holds the sittings by agent: a read of every row is that index's
+-- range of agents, where the planner left to choose walks the whole table and filters it.
 CREATE VIEW "agent_sitting" AS
-WITH "opening" AS (
-  SELECT s."id" AS "sitting_id", s."seat_id" AS "seat_id", e."sitting" AS "sitting", e."epoch" AS "epoch",
-         COALESCE(NULLIF(so."agent_id", ''), NULLIF(r."agent_id", '')) AS "agent_id",
-         n."id" AS "next_opening"
-  FROM "sittings" s
-  JOIN "events" e ON e."id" = s."id"
-  LEFT JOIN "sitting_open" so ON so."event_id" = s."id"
-  LEFT JOIN "register" r ON r."event_id" = s."id"
-  LEFT JOIN "events" n ON n."id" = (SELECT MIN(x."id") FROM "sittings" x WHERE x."seat_id" = s."seat_id" AND x."id" > s."id")
-)
-SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", o."next_opening",
-       o."next_opening" IS NOT NULL AS "over",
-       EXISTS (SELECT 1 FROM "sitting_close" c WHERE c."agent_id" = o."agent_id" AND c."event_id" > o."sitting_id"
-                 AND NOT EXISTS (SELECT 1 FROM "opening" o2 WHERE o2."agent_id" = o."agent_id"
-                                   AND o2."sitting_id" > o."sitting_id" AND o2."sitting_id" < c."event_id")) AS "closed",
-       EXISTS (SELECT 1 FROM "envelope_admitted" a WHERE a."agent_id" = o."agent_id" AND a."event_id" > o."sitting_id"
-                 AND NOT EXISTS (SELECT 1 FROM "opening" o2 WHERE o2."agent_id" = o."agent_id"
-                                   AND o2."sitting_id" > o."sitting_id" AND o2."sitting_id" < a."event_id")) AS "admitted",
-       COALESCE((SELECT MIN(c."event_id") FROM "sitting_close" c WHERE c."agent_id" = o."agent_id" AND c."event_id" > o."sitting_id")
-                  < COALESCE(o."next_opening", 9223372036854775807), 0) AS "sat_through"
-FROM "opening" o
-WHERE o."agent_id" IS NOT NULL;
+SELECT s."sitting_id", s."seat_id", s."sitting", s."epoch", s."agent_id", s."next_opening",
+       s."next_opening" IS NOT NULL AS "over", s."closed", s."admitted", s."sat_through"
+FROM "sitting_state" s INDEXED BY "sitting_state_agent"
+WHERE s."agent_id" IS NOT NULL;
 
 -- A COMPLETED DELIVERY OF REPORT TEXT TO A SEAT: one row per report_read, which the tool writes when
 -- it hands a delivery's last item into the seat's context, every item cut from the report at "head".
--- sat_through is the sitting's (agent_sitting; a sitting whose opening carries no agent is sat through).
+-- Each is the stored delivery (seat_delivery) joined to its sitting's stored row: sat_through is that
+-- sitting's, and 1 for a delivery in no sitting, which joins none.
 --
--- whole is a lens's: whether this delivery was the whole report — fewer than two earlier rows of the
--- lens in sat-through sittings (its first whole delivery, then its full re-read), or an upheld
--- position naming the lens whose ruling precedes this row with no row of the lens between them. Every
--- other delivery is the changes since the pin and the lens's own gap passages. NULL for a seat that is
--- not a lens. Every term is an id comparison over the rows as they stand.
+-- whole is a lens's, stored at the report read: whether this delivery was the whole report — fewer
+-- than two earlier rows of the lens count (its first whole delivery, then its full re-read), or an
+-- upheld position naming the lens whose ruling precedes this row with no row of the lens between
+-- them. An earlier row counts when its sitting was sat through, and a row in no sitting counts.
+-- Every other delivery is the changes since the pin and the lens's own gap passages. NULL for a seat
+-- that is not a lens.
 CREATE VIEW "report_delivery" AS
-SELECT r."event_id" AS "event_id", e."seat_id" AS "seat_id", e."sitting_id" AS "sitting_id", r."head" AS "head",
-       COALESCE((SELECT a."sat_through" FROM "agent_sitting" a WHERE a."sitting_id" = e."sitting_id"), 1) AS "sat_through",
-       CASE WHEN e."seat_id" IN (` + lensSeatsSQL() + `) THEN (` + wholeDeliverySQL(`r."event_id"`, `e."seat_id"`) + `) END AS "whole"
-FROM "report_read" r
-JOIN "events" e ON e."id" = r."event_id";
+SELECT p."event_id", p."seat_id", p."sitting_id", p."head",
+       ` + noSittingIsSatThroughSQL(`s."sat_through"`) + ` AS "sat_through", p."whole"
+FROM "seat_delivery" p
+LEFT JOIN "sitting_state" s ON s."sitting_id" = p."sitting_id";
 
 -- THE EVENTS THAT MOVE THE REPORT HEAD: one row per event whose type is in HeadMoves — each event
 -- that changes report text. The report head is the latest of them; a pin, a delivery's cut and an
@@ -702,9 +679,9 @@ WITH "lens" AS (
   SELECT DISTINCT v."value" AS "seat_id" FROM "cast_seat_ids" v WHERE v."value" IN (` + lensSeatsSQL() + `)
 ), "bound" AS MATERIALIZED (
   SELECT l."seat_id",
-         MAX(COALESCE((SELECT MAX(r."head") FROM "report_read" r JOIN "events" e ON e."id" = r."event_id"
-                        WHERE e."seat_id" = l."seat_id"
-                          AND COALESCE((SELECT a."sat_through" FROM "agent_sitting" a WHERE a."sitting_id" = e."sitting_id"), 1)), 0),
+         MAX(COALESCE((SELECT MAX(p."head") FROM "seat_delivery" p
+                        WHERE p."seat_id" = l."seat_id"
+                          AND ` + deliverySatThroughSQL(`p."sitting_id"`) + `), 0),
              COALESCE((SELECT MAX(c."value") FROM "spot_check_changes" c
                         WHERE c."event_id" = (SELECT MAX(a."event_id") FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after"
   FROM "lens" l
@@ -712,7 +689,38 @@ WITH "lens" AS (
 SELECT b."seat_id" AS "seat_id", h."event_id" AS "change"
 FROM "bound" b
 JOIN "head_move" h ON h."event_id" > b."after";
-` + GapRefreshViewDDL()
+` + GapRefreshViewDDL() + SittingRefreshViewDDL()
+
+// openingSQL is what makes event ev an opening: a row whose sitting_id is its own id, stamped at the
+// write (sittingOf). One fragment, read by the "sittings" view and by sitting_opened.
+func openingSQL(ev string) string { return ev + `."sitting_id" = ` + ev + `."id"` }
+
+// openingOwnerSQL is the seat an opening's sitting belongs to: the seat its bracket's body names
+// where it has one (bracket, the opening's sitting_open row), else the seat on its envelope (ev). One
+// fragment, read by the "sittings" view and by sitting_opened; LatestSitting asks the same rule as two
+// indexed lookups and is held to the view.
+func openingOwnerSQL(bracket, ev string) string {
+	return `COALESCE(NULLIF(` + bracket + `."seat_id", ''), ` + ev + `."seat_id")`
+}
+
+// openingAgentSQL is the agent an opening names: its bracket's, or its register's where no bracket
+// preceded it; NULL where it names none. sitting_opened reads it.
+func openingAgentSQL(bracket, register string) string {
+	return `COALESCE(NULLIF(` + bracket + `."agent_id", ''), NULLIF(` + register + `."agent_id", ''))`
+}
+
+// noSittingIsSatThroughSQL is whether the sitting a delivery stands in was sat through, over the SQL
+// expression satThrough — that sitting's stored sat_through, NULL for a delivery in no sitting, which
+// has no row to read one from. Such a delivery counts as sat through. The one statement of that, read
+// by every reader of a delivery's sat_through.
+func noSittingIsSatThroughSQL(satThrough string) string { return `COALESCE(` + satThrough + `, 1)` }
+
+// deliverySatThroughSQL is noSittingIsSatThroughSQL of a delivery whose sitting is the SQL expression
+// sitting, read off that sitting's stored row. One fragment, read by the whole-delivery rule and a
+// lens's pin in area_change; report_delivery joins the stored row instead.
+func deliverySatThroughSQL(sitting string) string {
+	return noSittingIsSatThroughSQL(`(SELECT a."sat_through" FROM "sitting_state" a WHERE a."sitting_id" = ` + sitting + `)`)
+}
 
 // NotActs is every event type that is not an act of its seat's — the one definition of an act, read
 // by seat_metrics's `acts` (ViewsDDL), the work list's empty sitting (sittingRecordedNothing) and the
@@ -804,26 +812,23 @@ func lensSeatsSQL() string {
 func WholeDeliverySQL(row, seat string) string { return wholeDeliverySQL(row, seat) }
 
 // wholeDeliverySQL is whether a lens's delivery row (its event id at row, the lens at seat) is the
-// whole report: report_delivery's "whole", and the statement that decides a lens's next delivery,
-// which asks it of the row it is about to write (row = the next id). One fragment, two readers, as
-// demandReachSQL is for demand_reach and gap_refresh.
+// whole report, over the stored deliveries before it and their sittings' stored ends: the value the
+// report read's trigger stores as the row's "whole" (seat_delivery_refresh), and the statement that
+// decides a lens's next delivery, which asks it of the row it is about to write (row = the next id).
+// One fragment, two readers, as demandReachSQL is for demand_reach and gap_refresh.
 //
-// THE COUNT WALKS THE DELIVERIES AND STOPS AT THE SECOND. It is asked once per row of
-// report_delivery on every whole-record read, so what one ask costs is multiplied by the record.
-// The CROSS JOIN fixes the order (as demandReachSQL's does): from the seat's side the planner walks
-// every earlier EVENT of the seat and asks agent_sitting of each before it learns the event is no
-// delivery, which on a 900-event run is twenty-odd sitting lookups per row where two answer it. The
-// LIMIT is the question as asked — fewer than two — so a lens's hundredth delivery reads its first
-// two and no more.
+// THE COUNT WALKS THE SEAT'S DELIVERIES IN RECORD ORDER AND STOPS AT THE SECOND. The seat's earlier
+// rows are one range of seat_delivery_seat, and the LIMIT is the question as asked — fewer than
+// two — so a lens's hundredth delivery reads its first two and no more.
 func wholeDeliverySQL(row, seat string) string {
-	return `(SELECT COUNT(*) FROM (SELECT 1 FROM "report_read" p CROSS JOIN "events" pe ON pe."id" = p."event_id"
-          WHERE pe."seat_id" = ` + seat + ` AND p."event_id" < ` + row + `
-            AND COALESCE((SELECT a."sat_through" FROM "agent_sitting" a WHERE a."sitting_id" = pe."sitting_id"), 1)
+	return `(SELECT COUNT(*) FROM (SELECT 1 FROM "seat_delivery" p
+          WHERE p."seat_id" = ` + seat + ` AND p."event_id" < ` + row + `
+            AND ` + deliverySatThroughSQL(`p."sitting_id"`) + `
           LIMIT 2)) < 2
      OR EXISTS (SELECT 1 FROM "motion_rule_position" u WHERE u."ruling" = 'upheld' AND u."lens" = ` + seat + `
                   AND u."event_id" < ` + row + `
-                  AND NOT EXISTS (SELECT 1 FROM "report_read" p JOIN "events" pe ON pe."id" = p."event_id"
-                                   WHERE pe."seat_id" = ` + seat + ` AND p."event_id" > u."event_id" AND p."event_id" < ` + row + `))`
+                  AND NOT EXISTS (SELECT 1 FROM "seat_delivery" p
+                                   WHERE p."seat_id" = ` + seat + ` AND p."event_id" > u."event_id" AND p."event_id" < ` + row + `))`
 }
 
 // notActsSQL is NotActs as the quoted words of events.type, comma-separated.
