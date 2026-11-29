@@ -51,6 +51,7 @@ type Result struct {
 	UnowedEngagements   []int64                       // source ids of the engagements whose sitting owes none on the migrated record, written as no event (EventSchema 80)
 	UnchangedAnswers    []int64                       // source ids of the edits, retires, citations and computations written without the answer they named, whose subject they change nothing of (EventSchema 86)
 	ReasonAnswers       []migration.ReasonAnswer      // the edits written answering the gap their reason names and whose subject they change, where they named no answer (EventSchema 86)
+	DocumentChecks      []migration.DocumentCheck     // the mints written with check kind document, no citation or computation answering a gap on their subject (EventSchema 86)
 	SupersedeLinks      []migration.SupersedeLink     // Translation 7: every archived supersede link and what it became (supersede.go)
 	RekeyedAnchors      []int64                       // Translation 7: source ids of an amended successor's marker placements, written as no event
 	AmendedAncestorActs []int64                       // Translation 7: source ids of a close or regrade naming a gap an amended link restated, after it, written as no event
@@ -451,6 +452,14 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 				return nil, err
 			} else if drop {
 				continue
+			}
+			// A MINT WHOSE CHECK KIND NO CITATION OR COMPUTATION CAN MEET TAKES `document` (§III.B8; lead
+			// call 2026-11-28): the live mint refuses it, its subject's own act being its answer. Asked
+			// before the supersede link is classified, so a successor and its ancestor are compared as
+			// each is written.
+			if m, ok := body.(*recordpb.Mint); ok && record.UnanswerableCheck(m) != nil {
+				res.DocumentChecks = append(res.DocumentChecks, migration.DocumentCheck{OldID: old.ID, Gap: m.GetGapId(), Was: recordpb.Word(m.GetCheckKind())})
+				m.CheckKind = recordpb.CheckKind_CHECK_KIND_DOCUMENT.Enum()
 			}
 			if m, ok := body.(*recordpb.Mint); ok {
 				if raw, linked := ancestors[src.ID]; linked {
@@ -911,6 +920,9 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 	res.AmendedAncestorActs, res.UnchangedAnswers = statedIDs(res.AmendedAncestorActs), statedIDs(res.UnchangedAnswers)
 	if res.ReasonAnswers == nil {
 		res.ReasonAnswers = []migration.ReasonAnswer{}
+	}
+	if res.DocumentChecks == nil {
+		res.DocumentChecks = []migration.DocumentCheck{}
 	}
 	d := &res.Dockets
 	d.Opinions, d.PartyDockets = statedIDs(d.Opinions), statedIDs(d.PartyDockets)

@@ -388,6 +388,13 @@ blue change escapes the turn and the end rule. A seat-class test that asks who m
   refuses one that moves an axis an earlier ruling decided while that ruling's tombstone stands (§III.B4). The
   `Amend` keeps G′'s class, subject, location and check kind, as every amend does ("lock the anchor"); its text is
   checked for voice only.
+- **A mint's check kind is one its subject's answer can meet** (lead call 2026-11-28, STOP 3). A citation or a
+  computation answers a gap about a sentence, an anchor or a section of blue's text, and no other subject: an
+  inquiry, the question and its parts, a composed section and a gap are answered by their own acts, which place no
+  evidence, so a mint there with check kind `source` or `computation` is refused — its demand no answer could meet,
+  under any disposition. The refusal names the lens's roads: quote the report sentence stating the claim with that
+  check kind, or mint with check kind `document` (a gap on a gap: `document` only). One predicate
+  (`record.takesEvidence`) serves the mint's check and the answer's (§III.B1's `changesSubject`).
 - **Inquiry kinds stay as built** (2026-11-25: "Perhaps we should open an issue and deal with inquiry problems as a
   general audit?"; #1942, inquiries/questions/coverage as records treated like report text). The raiser
   states nothing and the author has no `--accept G`: the bench rules for the author or remands (a regrade proposal's
@@ -956,6 +963,15 @@ Owed by this spec, each one translation with a test on an archived run:
   With the link goes what read it: the 6 estoppel placements of the August runs' verbatim edits
   (record-store-authority 3, research-loop-counterparts 1, quadratic-formula 2, all of the 212) are not written, so
   the estoppel placements are 31, not 37, and the tombstone rows **48, not 54**.
+- **Translation 9 — a check kind no answer to the gap's subject can meet** (§III.B0). Replay asks the live check
+  (`record.UnanswerableCheck`) of each archived mint and, where it refuses, writes the mint with check kind `document`
+  (`document_checks`); it does so before it classifies supersede links, which read the check kind. Measured over the
+  archive census (41 archives, zero refusals): **4 mints in 3 runs** — m20 G-7a8dce54, m35 G-71b829f4, m37 G-f48cf70c
+  and G-55eb14f9. m37's two were closed by their raiser with the demand unmet once Translation 8 dropped their
+  answers, and m35's stood awaiting evidence; with check kind `document` no archived gap is closed by its raiser
+  with its demand unmet because of a dropped answer. m37's replayed closes of unanswered source gaps 3 → 2
+  (G-55eb14f9), total 11 → 10. **Residue, stated:** the four gaps' demand for a source or a computation is gone; their
+  acceptance checks keep their words.
 - **Translation 5** — `Close.successor` dropped, `repaired_with_regression` (and the
   round era's `closed_with_regression`) respelled `repaired`, `amends_prior` refused loudly (0 archived). Measured on
   34 archives: 18 closes carry a successor.

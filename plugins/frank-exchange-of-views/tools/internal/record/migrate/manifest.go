@@ -52,6 +52,7 @@ func NewManifest(sourcePath string, files []migration.SourceFile, unclassified [
 		UnowedEngagements:   res.UnowedEngagements,
 		UnchangedAnswers:    res.UnchangedAnswers,
 		ReasonAnswers:       res.ReasonAnswers,
+		DocumentChecks:      res.DocumentChecks,
 		SupersedeLinks:      res.SupersedeLinks,
 		RekeyedAnchors:      res.RekeyedAnchors,
 		AmendedAncestorActs: res.AmendedAncestorActs,

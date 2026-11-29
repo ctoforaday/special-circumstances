@@ -180,6 +180,7 @@ type runTally struct {
 	MovedDisputes              int                       `json:"moved_disputes"`
 	UnclassifiedMinted         int                       `json:"unclassified_minted"`
 	UnclassifiedRefused        int                       `json:"unclassified_refused"`
+	UnanswerableMintsRefused   int                       `json:"unanswerable_mints_refused"`
 	Reproduces                 int                       `json:"reproduces"`
 	ReproducesWithClaim        int                       `json:"reproduces_with_claim"`
 	AnchorVerifies             int                       `json:"anchor_verifies"`
@@ -254,7 +255,7 @@ func tallyOf(o outcome) runTally {
 		UnreadClosesRefused: o.unreadClosesRefused, UnsoundClosesRefused: o.unsoundClosesRefused, RepeatsRefused: o.repeatsRefused,
 		OneGapRefused: o.oneGapRefused, OneGapRedirects: o.oneGapRedirects, OneGapNamingFinding: o.oneGapNamingFinding,
 		MovedDisputes:      o.movedDisputes,
-		UnclassifiedMinted: o.unclassifiedMinted, UnclassifiedRefused: o.unclassifiedRefused,
+		UnclassifiedMinted: o.unclassifiedMinted, UnclassifiedRefused: o.unclassifiedRefused, UnanswerableMintsRefused: o.unanswerableMintsRefused,
 		Reproduces: o.reproduces, ReproducesWithClaim: o.reproducesWithClaim,
 		AnchorVerifies: o.anchorVerifies, AnchorVerifiesWithClaim: o.anchorVerifiesWithClaim,
 		SpotChecksNamed: o.spotChecksNamed, SpotChecksStamped: o.spotChecksStamped, SpotChecksWithChanges: o.spotChecksWithChanges,
@@ -618,6 +619,7 @@ type sweepFold struct {
 	forcedOwnerWhys                                 []string
 	unsoundRepeats, unsoundOverOpen                 int
 	unclassifiedMinted, unclassifiedRefused         int
+	unanswerableMintsRefused                        int
 	reproduces, reproducesWithClaim                 int
 	anchorVerifies, anchorVerifiesWithClaim         int
 	spotChecksNamed, spotChecksStamped              int
@@ -814,6 +816,7 @@ func foldRuns(runs []runTally) sweepFold {
 		f.movedDisputes += r.MovedDisputes
 		f.unclassifiedMinted += r.UnclassifiedMinted
 		f.unclassifiedRefused += r.UnclassifiedRefused
+		f.unanswerableMintsRefused += r.UnanswerableMintsRefused
 		f.reproduces += r.Reproduces
 		f.reproducesWithClaim += r.ReproducesWithClaim
 		f.anchorVerifies += r.AnchorVerifies
@@ -927,6 +930,7 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 	t.Logf("unread citations: %d gap(s) minted about a citation the lens's reading could not read, %d repeat unread reading(s) refused over that gap, %d citation(s) blue retired off a sentence for it (%d of them answering that gap and listed in its change log), %d close(s) of that gap refused while the citation stood", f.unreadAnswers, f.unreadRepeats, f.unreadRetires, f.unreadRetiresJoined, f.unreadClosesRefused)
 	t.Logf("unsound closes: %d close(s) of a judge's gap refused while the unsound judgement it carries stood", f.unsoundClosesRefused)
 	t.Logf("catch-all: %d unclassified mint(s) landed, %d refused for want of a reason", f.unclassifiedMinted, f.unclassifiedRefused)
+	t.Logf("check kinds: %d mint(s) refused because no citation or computation answers a gap on their subject", f.unanswerableMintsRefused)
 	t.Logf("classes: %d by_grade in the mint pool; %d always/never minted once each, %d landed", len(mintPoolClasses), len(mintDrivenClasses), len(mintDrivenClasses)-len(unlandedClassDrive(p.ClassLanded)))
 	// FULL-SURFACE COVERAGE GATE. A green fuzz that never drove a verb is a false green: a seat stub
 	// that emits nothing leaves its verbs unexercised end to end.
@@ -1261,6 +1265,9 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 		}
 		if f.unclassifiedRefused == 0 {
 			t.Errorf("fuzz drove ZERO unclassified mints refused for want of a reason across %d runs — the record's reason check is unexercised (false green)", f.completed)
+		}
+		if f.unanswerableMintsRefused == 0 {
+			t.Errorf("fuzz drove ZERO source or computation mints about a subject no citation or computation answers across %d runs — the record's check-kind rule is unexercised (false green)", f.completed)
 		}
 		// THE RULER-FILES-NOTHING GATE. The bench's docket motion is refused at the surface; a drive that stopped reaching for them would leave the refusal
 		// unreached behind a green sweep.

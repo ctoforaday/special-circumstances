@@ -133,14 +133,54 @@ func requireAboutGap(q recordsql.Querier, seatID string, m *recordpb.Mint) error
 		return feov.Errorf(feov.Validation,
 			"--about names %s, which is your own gap: a gap's minter changes its wording with `amend --id %s` and its grades with `regrade --id %s`, and raises no gap on it. Nothing was recorded", ref, ref, ref)
 	}
-	// A GAP ON A GAP TAKES CHECK KIND document (lead call 2026-11-28): its answer is the minter's amend
-	// or regrade of the gap it is about, which places no evidence, so a source or computation check
-	// would demand a citation or computation no answer to it can place.
-	if ck := m.GetCheckKind(); ck != recordpb.CheckKind_CHECK_KIND_DOCUMENT {
-		return feov.Errorf(feov.Validation,
-			"--check-kind %s on a gap about gap %s: a gap on a gap takes check kind document only. Its answer is %s's amend or regrade naming it, which places no citation or computation, so a %s check could never be met. Mint it with --check-kind document. Nothing was recorded", recordpb.Word(ck), ref, ref, recordpb.Word(ck))
-	}
 	return nil
+}
+
+// A MINT'S CHECK KIND IS ONE ITS SUBJECT'S ANSWER CAN MEET (lead call 2026-11-28, §III.B0). A source or
+// computation check demands a citation or computation placed as the gap's answer, and the close asks the
+// demand under every disposition. Where no citation or computation answers a gap on the subject, such a
+// check could never be met and the gap never closed by its raiser. takesEvidence is the one predicate:
+// the mint's check (UnanswerableCheck) and the answer's (changesSubject) both read it.
+
+// takesEvidence reports whether a citation or a computation can answer a gap about (kind, ref): one
+// about a sentence, an anchor, or a section of blue's text. A composed section, an inquiry, the question
+// and its parts, and a gap are answered by their own acts, which place no evidence.
+func takesEvidence(kind recordpb.AboutKind, ref string) bool {
+	switch kind {
+	case recordpb.AboutKind_ABOUT_KIND_UNSPECIFIED, recordpb.AboutKind_ABOUT_KIND_ANCHOR:
+		return true
+	case recordpb.AboutKind_ABOUT_KIND_SECTION:
+		return !composedSection(ref)
+	}
+	return false
+}
+
+// UnanswerableCheck is the refusal of a mint whose check kind demands evidence no citation or
+// computation can place as the answer to a gap on its subject, else nil. Migrate's replay asks this one
+// function and writes the mint with check kind document where it refuses, so a check kind migrate moves
+// is exactly one the live mint refuses.
+func UnanswerableCheck(m *recordpb.Mint) error {
+	kind, ref := m.GetAboutKind(), m.GetAboutRef()
+	ck := recordpb.Word(m.GetCheckKind())
+	if AnswerKindOf(ck) == "" || takesEvidence(kind, ref) {
+		return nil
+	}
+	answer, quote := "", "quote the report sentence that states the claim, with --quote and this check kind, or "
+	switch kind {
+	case recordpb.AboutKind_ABOUT_KIND_INQUIRY:
+		answer = "a fate of the inquiry"
+	case recordpb.AboutKind_ABOUT_KIND_QUESTION:
+		answer = "a part split out of the question"
+		if ref != "" {
+			answer = "a coverage of the part"
+		}
+	case recordpb.AboutKind_ABOUT_KIND_SECTION:
+		answer = "a fate of an inquiry the section prints"
+	default:
+		answer, quote = "an amend or regrade of "+ref+" by its minter", ""
+	}
+	return feov.Errorf(feov.Validation,
+		"--check-kind %s on a gap about %s: a gap on that subject takes check kind document only. Its answer is %s, which places no citation or computation, so a %s check could never be met. Your roads: %smint it with --check-kind document. Nothing was recorded", ck, subjectWords(kind, ref), answer, ck, quote)
 }
 
 // requireAnswersChange is an edit's, an evidence-anchor retire's, a citation's or a computation's
@@ -244,9 +284,6 @@ func changesSubject(q recordsql.Querier, kind recordpb.AboutKind, ref, g string,
 	quote := kind == recordpb.AboutKind_ABOUT_KIND_UNSPECIFIED
 	onAnchor := kind == recordpb.AboutKind_ABOUT_KIND_ANCHOR
 	section := kind == recordpb.AboutKind_ABOUT_KIND_SECTION
-	if !quote && !onAnchor && !section {
-		return false, nil
-	}
 	ids := []string{g}
 	if onAnchor && ref != "" {
 		ids = append(ids, ref)
@@ -288,9 +325,9 @@ func changesSubject(q recordsql.Querier, kind recordpb.AboutKind, ref, g string,
 		}
 		return false, nil
 	case *recordpb.Cite:
-		return placedOn(q, kind, g, b.GetLocation())
+		return placedOn(q, kind, ref, g, b.GetLocation())
 	case *recordpb.Computation:
-		return placedOn(q, kind, g, b.GetLocation())
+		return placedOn(q, kind, ref, g, b.GetLocation())
 	}
 	return false, nil
 }
@@ -376,10 +413,13 @@ func editMeetsSentence(before string, ids []string, b *recordpb.BlueEdit) bool {
 	return found && start <= sent[1] && end >= sent[0]
 }
 
-// placedOn reports whether a citation or a computation placed at location changes gap g's subject: any
-// placement for a sentence or an anchor gap, and one inside the section g's token heads for a section
-// gap — from that heading to the next at its level or above.
-func placedOn(q recordsql.Querier, kind recordpb.AboutKind, g, location string) (bool, error) {
+// placedOn reports whether a citation or a computation placed at location changes gap g's subject, where
+// one can (takesEvidence): any placement for a sentence or an anchor gap, and one inside the section
+// g's token heads for a section gap — from that heading to the next at its level or above.
+func placedOn(q recordsql.Querier, kind recordpb.AboutKind, ref, g, location string) (bool, error) {
+	if !takesEvidence(kind, ref) {
+		return false, nil
+	}
 	if kind != recordpb.AboutKind_ABOUT_KIND_SECTION {
 		return true, nil
 	}

@@ -1966,6 +1966,9 @@ func mintShape(q recordsql.Querier, b *recordpb.Mint) error {
 	if b.GetCheckKind() == recordpb.CheckKind_CHECK_KIND_UNSPECIFIED {
 		return fmt.Errorf("requires --check-kind (document | computation | source) — what would SETTLE your acceptance check. A run where every check is a document probe can never ask for a computation")
 	}
+	if err := UnanswerableCheck(b); err != nil {
+		return err
+	}
 	// LIKELIHOOD AND IMPACT ARE REQUIRED; severity and cx are not. The rule is not
 	// "grade everything" — it is that a field whose ABSENCE IS INDISTINGUISHABLE FROM
 	// A LEGITIMATE VALUE cannot be optional.

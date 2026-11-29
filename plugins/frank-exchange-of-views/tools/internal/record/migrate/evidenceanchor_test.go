@@ -120,10 +120,12 @@ func TestEveryMigratedEvidenceAnchorHasAPlacingRow(t *testing.T) {
 	})
 	// quadratic-formula's R1-4 and R1-7 are ancestors of supersede links Translation 7 drops (a moved
 	// check kind): each stands as its own open gap, its own lost close counted here (plans/findings-fold.md
-	// §III.B8). m37's three are replayed: its lens's sittings hold their deliveries, and G-1157234c
+	// §III.B8). m37's two are replayed: its lens's sittings hold their deliveries, and G-1157234c
 	// is the ancestor of a link Translation 7 drops (source mint 808, a moved check kind), so it stands
 	// as its own gap with its own close.
-	want := map[string]int{"sleeper-service-plan": 2, "quadratic-formula": 3, "is-91-prime-a": 1, "-b6": 1, "-m23": 1, "-m37": 3}
+	// m37's G-55eb14f9 closed unanswered as a source gap on a subject no citation answers: Translation 9
+	// writes its mint with check kind document, so it owes none.
+	want := map[string]int{"sleeper-service-plan": 2, "quadratic-formula": 3, "is-91-prime-a": 1, "-b6": 1, "-m23": 1, "-m37": 2}
 	got, total := map[string]int{}, 0
 	for name := range sourceCloses {
 		n := sourceCloses[name] + lostSourceCloses[name]
@@ -134,8 +136,8 @@ func TestEveryMigratedEvidenceAnchorHasAPlacingRow(t *testing.T) {
 			}
 		}
 	}
-	if total != 11 || fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Errorf("the archived lens closes of unanswered source gaps, replayed unrefused %v and lost %v (total %d), want %v (total 11)", sourceCloses, lostSourceCloses, total, want)
+	if total != 10 || fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("the archived lens closes of unanswered source gaps, replayed unrefused %v and lost %v (total %d), want %v (total 10)", sourceCloses, lostSourceCloses, total, want)
 	}
 }
 

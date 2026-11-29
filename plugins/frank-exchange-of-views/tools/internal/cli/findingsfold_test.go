@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -64,7 +65,12 @@ func roadRefusal(t *testing.T, err error, out string, want, never []string) {
 func TestTheOneGapRefusalNamesTheSeatsRoad(t *testing.T) {
 	const plain = "spec_underspecification"
 	mint := func(b readingBoard, seat string, subject ...string) (string, string, error) {
-		return b.mintSource(seat, plain, subject...)
+		// An inquiry takes check kind document (record.UnanswerableCheck).
+		kind := "source"
+		if slices.Contains(subject, "inquiry") {
+			kind = "document"
+		}
+		return b.mintKind(seat, plain, kind, subject...)
 	}
 	arms := []struct {
 		name          string

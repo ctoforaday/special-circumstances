@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/migration"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordtest"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/runtest"
@@ -15,9 +16,14 @@ import (
 // is about is written answering none, and an edit answering none whose reason names a gap whose subject
 // it changes is written answering that gap. The manifest states each, and the migrated record holds it:
 // the edit, with the answer it carries, at its place.
+//
+// TRANSLATION 9 (lead call 2026-11-28): an archived mint whose check kind demands evidence no citation or
+// computation can place as the answer to a gap on its subject takes check kind document, by the live
+// mint's own predicate. Exactly four mints hold one. With them, the dropped answers leave no gap closed
+// by its raiser with its live-answer demand unmet, a state the live close refuses.
 func TestAnArchivedAnswerIsWrittenOnlyWhereItsActChangesTheSubject(t *testing.T) {
 	type answering interface{ GetAnswers() string }
-	dropped, linked := map[string]int{}, map[string]string{}
+	dropped, linked, documents := map[string]int{}, map[string]string{}, map[string]string{}
 	held := 0
 	for _, name := range archivedRuns(t) {
 		src, dir := recordtest.RequireArchive(t, name), recordtest.TmpRun(t)
@@ -25,8 +31,8 @@ func TestAnArchivedAnswerIsWrittenOnlyWhereItsActChangesTheSubject(t *testing.T)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if man.UnchangedAnswers == nil || man.ReasonAnswers == nil {
-			t.Errorf("%s: the manifest states no list of unchanged or reason answers", name)
+		if man.UnchangedAnswers == nil || man.ReasonAnswers == nil || man.DocumentChecks == nil {
+			t.Errorf("%s: the manifest states no list of unchanged or reason answers, or of document checks", name)
 		}
 		if n := len(man.UnchangedAnswers); n > 0 {
 			dropped[name] = n
@@ -56,6 +62,7 @@ func TestAnArchivedAnswerIsWrittenOnlyWhereItsActChangesTheSubject(t *testing.T)
 				t.Errorf("%s: the manifest links edit %d to %s, and no migrated act answers it", name, r.OldID, r.Gap)
 			}
 		}
+		documentChecks(t, name, dir, man, documents)
 	}
 	total := 0
 	for _, n := range dropped {
@@ -76,5 +83,70 @@ func TestAnArchivedAnswerIsWrittenOnlyWhereItsActChangesTheSubject(t *testing.T)
 	}
 	if !maps.Equal(linked, want) {
 		t.Errorf("edits linked to the gap their reason names = %v, want %v", linked, want)
+	}
+	want = map[string]string{
+		"2026-10-11_is-91-prime-m20.tar.gz G-7a8dce54":              "computation",
+		"2026-10-27_is-91-prime-m35.tar.gz G-71b829f4":              "computation",
+		"bundle-store/2026-10-31_is-91-prime-m37.tar.gz G-f48cf70c": "computation",
+		"bundle-store/2026-10-31_is-91-prime-m37.tar.gz G-55eb14f9": "source",
+	}
+	if !maps.Equal(documents, want) {
+		t.Errorf("the mints written with check kind document = %v, want %v", documents, want)
+	}
+}
+
+// documentChecks adds the mints the manifest of the named run, migrated into dir, says were written with
+// check kind document to got, each read back off the record, and fails on a gap an answer was dropped
+// from that its raiser closed with its demand unmet.
+func documentChecks(t *testing.T, name, dir string, man *migration.Manifest, got map[string]string) {
+	t.Helper()
+	run := runtest.Open(t, dir)
+	fam, err := record.FamilyOf(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range man.DocumentChecks {
+		got[name+" "+c.Gap] = c.Was
+		if g := fam.Gap(c.Gap); g == nil || g.Mint.GetCheckKind() != recordpb.CheckKind_CHECK_KIND_DOCUMENT {
+			t.Errorf("%s: %s is not on the record with check kind document", name, c.Gap)
+		}
+	}
+	unchanged, read := map[int64]bool{}, 0
+	for _, id := range man.UnchangedAnswers {
+		unchanged[id] = true
+	}
+	amended := map[string]string{} // an amended successor -> the gap it restated, whose id its acts are keyed on
+	for _, l := range man.SupersedeLinks {
+		if l.Outcome == linkAmended {
+			amended[l.Successor] = l.Ancestor
+		}
+	}
+	for _, e := range sourceEvents(t, name) {
+		if !unchanged[e.ID] {
+			continue
+		}
+		g, _ := e.Fields["answers"].(string)
+		if to, ok := man.IDs[g]; ok {
+			g = to
+		}
+		for to, ok := amended[g]; ok; to, ok = amended[g] {
+			g = to
+		}
+		gap := fam.Gap(g)
+		if gap == nil {
+			t.Errorf("%s: the answer dropped from %d names %q, no gap of the migrated record", name, e.ID, g)
+			continue
+		}
+		read++
+		d, err := record.EvidenceDemandOf(run, g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !gap.Open && !gap.ClosedByBench && d.Unmet() {
+			t.Errorf("%s: %s is closed by its raiser with its %s demand unmet, and the answer of %d was dropped", name, g, d.CheckKind, e.ID)
+		}
+	}
+	if read != len(unchanged) {
+		t.Errorf("%s: %d of %d dropped answers were read off the source", name, read, len(unchanged))
 	}
 }

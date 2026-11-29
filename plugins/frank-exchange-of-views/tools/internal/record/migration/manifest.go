@@ -112,6 +112,10 @@ type Manifest struct {
 	// where it answered none once its own answer was asked (record's reason rule, EventSchema 86). A
 	// stated empty list where there is none.
 	ReasonAnswers []ReasonAnswer `json:"reason_answers"`
+	// DocumentChecks is each mint written with check kind `document` because no citation or computation
+	// can answer a gap on its subject (record.UnanswerableCheck, EventSchema 86). A stated empty list
+	// where there is none.
+	DocumentChecks []DocumentCheck `json:"document_checks"`
 	// SupersedeLinks is Translation 7 (EventSchema 82): every archived mint that superseded a gap, and
 	// what it became — an amend of the chain's first gap, or its own gap with the link dropped and why.
 	// A stated empty list where there is none.
@@ -293,6 +297,14 @@ type ReasonAnswer struct {
 	// OldID is the edit's source id; Gap the gap its reason names, as migrated.
 	OldID int64  `json:"old_id"`
 	Gap   string `json:"gap"`
+}
+
+// DocumentCheck is one archived mint and the check kind the source held.
+type DocumentCheck struct {
+	// OldID is the mint's source id; Gap the gap as migrated; Was its archived check kind.
+	OldID int64  `json:"old_id"`
+	Gap   string `json:"gap"`
+	Was   string `json:"was"`
 }
 
 // SupersedeLink is one archived supersede link and what Translation 7 made of it.

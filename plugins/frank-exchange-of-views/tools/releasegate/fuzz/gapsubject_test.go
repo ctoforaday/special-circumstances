@@ -1,12 +1,15 @@
 package fuzz
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchortext"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/reportheading"
 )
 
 // AN ACT ANSWERS ONLY A GAP WHOSE SUBJECT IT CHANGES (§III.B1), so the drive reads where a gap's subject
@@ -96,4 +99,140 @@ func (r *runner) evidenceAnswers(gapID, quote string) bool {
 		return ok && strings.Contains(plainText(cur[h.Start:h.End(cur)]), quote)
 	}
 	return false
+}
+
+// composedHeading reports whether ref names a section assembly composes from the inquiries' fates.
+func composedHeading(ref string) bool {
+	key := reportheading.HeadingKey(ref)
+	return slices.ContainsFunc(reportheading.InquirySections, func(s reportheading.InquirySection) bool { return reportheading.HeadingKey(s.Heading) == key })
+}
+
+// evidenceSubject reports whether a citation or a computation answers a gap on the subject a mint's args
+// name, read off its flags and not off the record's own predicate, which it is the drive's check on.
+func evidenceSubject(args []string) bool {
+	arg := func(flag string) string {
+		if i := slices.Index(args, flag); i >= 0 && i+1 < len(args) {
+			return args[i+1]
+		}
+		return ""
+	}
+	switch arg("--about-kind") {
+	case "inquiry", "question", "gap":
+		return false
+	case "section":
+		return !composedHeading(arg("--about"))
+	}
+	return true
+}
+
+// takesEvidence is evidenceSubject for a gap on the record.
+func (r *runner) takesEvidence(gapID string) bool {
+	kind, ref := r.subjectOfGap(gapID)
+	return evidenceSubject([]string{"--about-kind", kind, "--about", ref})
+}
+
+// subjectOfGap is the about kind's word and the reference gapID was minted with, "" for a sentence.
+func (r *runner) subjectOfGap(gapID string) (kind, ref string) {
+	fam, err := record.FamilyOf(r.run())
+	if err != nil {
+		r.noteActErr("the board could not be read for what " + gapID + " is about: " + err.Error())
+		return "", ""
+	}
+	if g := fam.Gap(gapID); g != nil && g.Mint != nil && g.Mint.AboutKind != nil {
+		return recordpb.Word(g.Mint.GetAboutKind()), g.Mint.GetAboutRef()
+	}
+	return "", ""
+}
+
+// unanswerableMint drives the mint args state — a source or computation check about a subject no citation
+// or computation answers — and holds it to its refusal, which names the check kind the subject takes. A
+// mint another rule refuses first (an open gap of its class on the subject, a ruling's tombstone) says
+// nothing about this one, and is not counted; one that lands fails the run.
+func (r *runner) unanswerableMint(args []string) {
+	out, err := r.exec(args...)
+	if err == nil {
+		r.noteActErr("a mint whose check no answer to its subject can meet landed: " + strings.Join(args, " "))
+		return
+	}
+	if strings.Contains(out, "takes check kind document only") {
+		r.mu.Lock()
+		r.unanswerableMintsRefused++
+		r.mu.Unlock()
+	}
+}
+
+// answerByItsAct is blue's act answering a gap no evidence answers, which is the act that changes what the
+// gap is about: the inquiry's fate, a fate of an inquiry the composed section prints (or one that moves an
+// inquiry into it, where it prints none), the part's coverage, or a part split out of the question. The
+// fate or coverage keeps its value; with why it states why for its reason, and with none it is recorded
+// again with nothing changed. A part split out is a new part, whichever.
+func (r *runner) answerByItsAct(seatID, gapID, why string) bool {
+	kind, ref := r.subjectOfGap(gapID)
+	if kind == "question" {
+		if ref == "" {
+			_, ok := r.do("question split", seatID).set("--text", "whether the trend holds where "+gapID+" doubts it").set("--answers", gapID).admit()
+			return ok
+		}
+		parts, ok := r.questionParts()
+		if !ok {
+			return false
+		}
+		for _, p := range parts {
+			if p.ID == ref {
+				_, ok := r.do("question cover", seatID).set("--id", ref).set("--as", cmp.Or(p.Coverage, "covered")).
+					set("--reason", cmp.Or(why, p.Reason, "fuzz: what the report says of the part")).set("--answers", gapID).admit()
+				return ok
+			}
+		}
+		r.noteActErr("gap " + gapID + " is about question part " + ref + ", which the record does not hold")
+		return false
+	}
+	b, ok := r.board()
+	if !ok {
+		return false
+	}
+	status := ""
+	var act *record.Inquiry
+	for _, q := range record.InquiriesOf(b.Events, b.At) {
+		if kind == "inquiry" && q.ID == ref || kind == "section" && reportheading.InquirySectionOf(q.Status) == sectionNamed(ref) {
+			act, status = q, q.Status
+			break
+		}
+	}
+	if act == nil && kind == "section" {
+		// A SECTION THAT PRINTS NO INQUIRY CHANGES ONLY BY A FATE THAT PUTS ONE THERE.
+		for _, q := range record.InquiriesOf(b.Events, b.At) {
+			act = q
+		}
+		for _, st := range settlingFates {
+			if reportheading.InquirySectionOf(st) == sectionNamed(ref) {
+				status = st
+				break
+			}
+		}
+	}
+	if act == nil {
+		r.noteActErr("gap " + gapID + " is about the " + kind + " " + ref + ", and the record holds no inquiry whose fate changes it")
+		return false
+	}
+	if status == "proposed" {
+		status = "underway" // a proposal has no fate to record again
+	}
+	a := r.do("inquiry record", seatID).set("--id", act.ID).set("--as", status).
+		set("--reason", cmp.Or(why, act.Reason, "fuzz: what the approach found")).set("--answers", gapID)
+	if act.Method != "" {
+		a = a.set("--method", act.Method)
+	}
+	_, ok = a.admit()
+	return ok
+}
+
+// sectionNamed is the composed section's own heading ref names, "" for none.
+func sectionNamed(ref string) string {
+	for _, s := range reportheading.InquirySections {
+		if reportheading.HeadingKey(s.Heading) == reportheading.HeadingKey(ref) {
+			return s.Heading
+		}
+	}
+	return ""
 }

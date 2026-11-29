@@ -124,8 +124,7 @@ func TestAReachingRetireIsTheLensTurnOnTheGap(t *testing.T) {
 
 // A CLOSED GAP WHOSE ANSWERS ARE ALL RETIRED (V1a′.3 (b); ruling Closures are history): the closure
 // stands, and its lens's list holds one item that blocks nothing, until the lens sits through a
-// sitting opened after the retire, or mints a gap superseding it. With one of two answers still live
-// there is no item.
+// sitting opened after the retire. With one of two answers still live there is no item.
 func TestAClosedGapWhoseAnswersAreRetiredIsItsLenssNews(t *testing.T) {
 	const item = "the answers to gap G1, which you closed, have all left the report"
 	closed := func(t *testing.T, answers ...string) *stage {

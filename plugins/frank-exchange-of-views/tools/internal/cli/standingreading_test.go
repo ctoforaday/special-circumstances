@@ -32,8 +32,14 @@ func (b readingBoard) readFound(seat, url, quote, as string) readingJSON {
 // mintSource is seat's mint of class with the subject args given, a `source` gap as a reading's gap is.
 func (b readingBoard) mintSource(seat, class string, subject ...string) (string, string, error) {
 	b.t.Helper()
+	return b.mintKind(seat, class, "source", subject...)
+}
+
+// mintKind mints seat's gap of class with check kind, about subject.
+func (b readingBoard) mintKind(seat, class, kind string, subject ...string) (string, string, error) {
+	b.t.Helper()
 	out, err := run(b.t, append([]string{"mint", "--run", b.runDir, "--seat-id", seat, "--class", class,
-		"--problem", "the source says otherwise than the sentence", "--fix", "the fix", "--check-kind", "source",
+		"--problem", "the source says otherwise than the sentence", "--fix", "the fix", "--check-kind", kind,
 		"--check", "the sentence states what the source says", "--severity", "high", "--likelihood", "high", "--impact", "medium"}, subject...)...)
 	return gapID(out), out, err
 }

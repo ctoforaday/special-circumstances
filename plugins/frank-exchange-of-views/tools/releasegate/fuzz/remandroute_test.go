@@ -313,8 +313,8 @@ func (r *runner) tallyTrifleRoutes(plan map[string]any) {
 // on the gap comes with it.
 //
 // answerRemands is the act blue owes before its envelope (record.EnvelopeRefusal refuses it while
-// the item blocks): a computation answering the gap — an act that moves nothing, so a gap the scenario
-// leaves unanswered still stalls, goes back to the bench and is closed there. It acts on a gap only
+// the item blocks): a computation answering the gap, or where no evidence answers it the subject's own
+// act, recorded again with nothing changed where the subject takes that. It acts on a gap only
 // where the item blocks blue's list, so a sitting that already acted, or whose dispatch was made
 // before the ruling, is held to nothing here. On the assignee's list the item must not block.
 func (r *runner) answerRemands(seatID string) {
@@ -335,6 +335,14 @@ func (r *runner) answerRemands(seatID string) {
 			// THE AUTHOR OF A GAP ABOUT ITS GAP OWES THE REMAND'S ACT, as blue owes it on a gap about the
 			// report: its amend of its own gap naming the remanded one.
 			if subject, author := r.subjectOfGapOnGap(g.ID); author == seatID {
+				// A CLOSED SUBJECT TAKES NO AMEND OR REGRADE: the author's act on the remand is its proposal to
+				// close the gap about it, whose closing it then owes.
+				if !r.openOnRecord(subject) {
+					if _, ok := r.admitFresh(g.ID, proposeCloseArgs(seatID, g.ID, "moot", "fuzz: "+subject+" is closed")...); ok && r.fileClosing(seatID, g.ID) {
+						r.noteClosed(seatID, g.ID)
+					}
+					continue
+				}
 				args := []string{"amend", "--seat-id", seatID, "--id", subject, "--answers", g.ID,
 					"--acceptance-check", "fuzz: the check for " + subject + ", restated on the remand of " + g.ID,
 					"--reason", "fuzz: the remand's direction on " + g.ID}
@@ -344,9 +352,14 @@ func (r *runner) answerRemands(seatID string) {
 			r.noteActErr(fmt.Sprintf("%s's remand item on gap %s blocks its list — the exchange begins with its author's act, so the assignee owes the gap nothing before it", seatID, g.ID))
 			continue
 		}
-		// OWEDCOMPUTATIONSEED'S RUN RECORDS NO COMPUTATION BUT computeOwed's: its blue answers the remand
-		// with a citation, an act on the gap all the same.
-		if r.forceOwedComputation {
+		// A GAP NO EVIDENCE ANSWERS IS ACTED ON BY ITS SUBJECT'S OWN ACT. OWEDCOMPUTATIONSEED'S RUN RECORDS
+		// NO COMPUTATION BUT computeOwed's: its blue answers the remand with a citation, an act on the gap
+		// all the same.
+		if !r.takesEvidence(g.ID) {
+			if !r.answerByItsAct(seatID, g.ID, "") {
+				continue
+			}
+		} else if r.forceOwedComputation {
 			if !r.placeAnswer(seatID, g.ID, "citation", "", "fuzz: what the remand's direction found for "+g.ID) {
 				continue
 			}
@@ -363,6 +376,9 @@ func (r *runner) answerRemands(seatID string) {
 		if w2, err := record.WorkOfSeat(r.run(), role, seatID); err == nil && blocksOn(w2.Sitting, g.ID, g.DocketDirection) {
 			r.noteActErr(fmt.Sprintf("%s recorded an act on remanded gap %s and the remand's item still blocks its list", seatID, g.ID))
 			continue
+		}
+		if r.takesEvidence(g.ID) {
+			r.remandAnswered.add(g.ID)
 		}
 		r.mu.Lock()
 		r.blueRemandActs++

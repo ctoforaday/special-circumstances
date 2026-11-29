@@ -618,6 +618,9 @@ type runner struct {
 	// unclassifiedRefused the ones the record refused for carrying no --reason. The sweep gates
 	// both at zero.
 	unclassifiedMinted, unclassifiedRefused int
+	// unanswerableMintsRefused counts the mints refused because no citation or computation answers a gap
+	// on their subject (unanswerableMint). The sweep gates it at zero.
+	unanswerableMintsRefused int
 	// repeatErr is the first repeated act the tool admitted, or refused without naming the act
 	// that answers the first. It fails the run: an act stands as filed, and the refusal of a
 	// second is where a seat learns what answers a wrong one.
@@ -726,6 +729,9 @@ type runner struct {
 	// whose terminal fate red is answerable for. Blue repairing in the final round leaves a
 	// satisfied gap legitimately open, because red never sits again.
 	evaluated gapSet
+	// remandAnswered records the gaps blue answered with the citation or computation a remand's direction
+	// asked for (answerRemands).
+	remandAnswered gapSet
 	// heldByCheck records the gaps whose latest close the record refused over a failed check standing
 	// on them (standingCloseRefused): red sat and the record held the gap open, so its open fate is
 	// the record's, not work left unfinished. closeGap clears it before each attempt.
@@ -4966,6 +4972,15 @@ func (r *runner) mintWith(seatID, class string) string {
 	case !proposing:
 		args = append(args, "--quote", "A § fuzz sentence to anchor findings.")
 	}
+	// A CHECK NO ANSWER TO THE SUBJECT CAN MEET IS REFUSED, and the gap is minted with the check the
+	// subject takes. A scenario settled by computing is settled by the subject's own act there.
+	if kind != "document" && !evidenceSubject(args) {
+		r.unanswerableMint(args)
+		setArg(args, "--check-kind", "document")
+		if directive == dirCompute || directive == dirComputeDrifts {
+			setArg(args, "--fix", dirApply)
+		}
+	}
 	landed := false
 	if driven != "" {
 		defer func() { settleClassDrive(driven, landed) }()
@@ -5838,10 +5853,6 @@ func (r *runner) answerEvidenceDemand(id, name string) bool {
 	// BLUE PLACES NO ANSWER IN AN EPOCH THAT HOLDS IT TO ITS CLOSINGS (record.requireClosingsOnlySitting):
 	// the demand stands unmet, and the gap stays open for the ruling or the run's end.
 	if r.blueClosingsOnly() {
-		return false
-	}
-	// A DEMAND ON A GAP NO EVIDENCE ANSWERS STANDS, and the gap stays open (evidenceAnswers).
-	if !r.evidenceAnswers(id, "§ fuzz sentence") {
 		return false
 	}
 	kind := d.AnswerKind
@@ -7452,6 +7463,8 @@ type outcome struct {
 	// unclassifiedMinted and unclassifiedRefused are the catch-all's mints that landed and those
 	// refused for want of a reason (runner.unclassifiedMinted, runner.unclassifiedRefused).
 	unclassifiedMinted, unclassifiedRefused int
+	// unanswerableMintsRefused is the runner's.
+	unanswerableMintsRefused int
 	// rulerFilingsRefused is the filings the tool refused the seat that rules their subject
 	// (runner.rulerFilingsRefused).
 	rulerFilingsRefused int
@@ -8560,6 +8573,10 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 		// answeredBy is the seats whose edit answered each gap: the bench's ruling for red applies red's
 		// text as an edit answering the gap, which is no act of blue's.
 		answeredBy := map[string]map[string]bool{}
+		// byItsAct is the gaps a fate, a question part or a retirement names: the answer to a gap about an
+		// inquiry, the question, a section the fates compose, or an anchor a retirement took out, none of
+		// which an edit makes.
+		byItsAct := map[string]bool{}
 		// THE SWITCH IS ON THE BODY, not on a type string beside it. Each arm reaches straight for
 		// a field, so binding the message and the type in one step removes the pair that could
 		// disagree — and a proposed regrade's gap id comes off the motion's act rather than from a
@@ -8582,6 +8599,12 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 					}
 					answeredBy[g][e.GetSeatId()] = true
 				}
+			case *recordpb.Inquiry:
+				byItsAct[t.GetAnswers()] = true
+			case *recordpb.QuestionPart:
+				byItsAct[t.GetAnswers()] = true
+			case *recordpb.Retire:
+				byItsAct[t.GetAnswers()] = true
 			case *recordpb.Motion:
 				if g := t.GetRegrade(); g != nil && g.GetGapId() != "" {
 					disputed[g.GetGapId()] = true
@@ -8631,7 +8654,7 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 			case dirCompute, dirComputeDrifts:
 				// The chain must be VISIBLE ON THE RECORD, not merely to have happened: a computation
 				// answering this gap, and the gap closed only behind a reproduction that held.
-				if !proved[id] && r.evidenceAnswers(id, "§ fuzz sentence") {
+				if !proved[id] {
 					res.err = "scenario COMPUTE: " + id + " has no computation answering it — the computation the scenario specified left no artifact red could re-run"
 					return res
 				}
@@ -8654,7 +8677,8 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 				// AND A PARTY'S ANSWER CLOSED IT where the raiser took blue's proposed close (takeProposals)
 				// or conceded a docketing on it by closing (closeBeforeTheBench): the gap closes with no
 				// edit of blue's.
-				if !answered[id] && !r.noEditChanges(id) && !(g.HasClosed && g.ClosedByBench) && !r.applyHeldByFreeze(id) && !(!g.Open && r.closedByParty(board.Events, id)) {
+				// AND A REMAND'S DIRECTION IS ANSWERED BY THE EVIDENCE BLUE PLACED for it, naming the gap.
+				if !answered[id] && !byItsAct[id] && !r.remandAnswered.has(id) && !(g.HasClosed && g.ClosedByBench) && !r.applyHeldByFreeze(id) && !(!g.Open && r.closedByParty(board.Events, id)) {
 					r.mu.Lock()
 					why := cmp.Or(r.unanswered[id], "no refusal of blue's edit answering it was recorded")
 					r.mu.Unlock()
@@ -8968,6 +8992,7 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 	res.movedDisputes = r.movedDisputes
 	res.unsoundReadied, res.unsoundPlans, res.unsoundAnswers = r.unsoundReadied, r.unsoundPlans, r.unsoundAnswers
 	res.unsoundRepeats, res.unsoundOverOpen = r.unsoundRepeats, r.unsoundOverOpen
+	res.unanswerableMintsRefused = r.unanswerableMintsRefused
 	res.unclassifiedMinted, res.unclassifiedRefused = r.unclassifiedMinted, r.unclassifiedRefused
 	res.rulerFilingsRefused = r.rulerFilingsRefused
 	res.trifleRemandsRouted = r.trifleRemandsRouted
@@ -10533,10 +10558,6 @@ func (r *runner) blueRespondTo(seatID string, open []string) {
 			}
 			r.disputeFiled.add(id)
 		case dirCompute, dirComputeDrifts:
-			// A GAP NO COMPUTATION OF THE SENTENCE ANSWERS takes none (evidenceAnswers).
-			if !r.evidenceAnswers(id, "§ fuzz sentence") {
-				continue
-			}
 			// SETTLE IT BY COMPUTING. The program is written into a bundle of its own and the tool
 			// runs it TWICE in fresh copies, so this drives the real interpreter, the store, the
 			// anchor splice and the reproducible/variant grading — and --answers ties the execution
@@ -10597,18 +10618,20 @@ func (r *runner) heldUnexchanged(gapID string) bool {
 	return false
 }
 
-// noSubjectEdit opens why blue answered a gap with no edit: none of the report's changes what it is about.
-const noSubjectEdit = "no edit of the report changes the gap's subject: "
-
-// counterEdit makes a real edit that is NOT red's proposed text.
+// counterEdit makes a real edit that is NOT red's proposed text, or the subject's own act where no edit
+// answers the gap.
 func (r *runner) counterEdit(seatID, gapID string) {
+	if !r.takesEvidence(gapID) {
+		r.answerByItsAct(seatID, gapID, "fuzz: blue's answer to "+gapID)
+		return
+	}
 	cur, err := record.RenderRun(r.run())
 	if err != nil {
 		return
 	}
 	oldSpan, newSpan, why := r.counterPair(string(cur), gapID)
 	if why != "" {
-		r.noteUnanswered(gapID, noSubjectEdit+why)
+		r.noteUnanswered(gapID, "no edit of the report changes the gap's subject: "+why)
 		return
 	}
 	run := r.edgeRun(cur, oldSpan)
@@ -10623,13 +10646,6 @@ func (r *runner) counterEdit(seatID, gapID string) {
 	default:
 		r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
 	}
-}
-
-// noEditChanges reports whether blue's latest act on gapID found no edit of the report that changes it.
-func (r *runner) noEditChanges(gapID string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return strings.HasPrefix(r.unanswered[gapID], noSubjectEdit)
 }
 
 // noteUnanswered keeps why blue's latest edit answering gapID did not land, which the APPLY oracle reads
