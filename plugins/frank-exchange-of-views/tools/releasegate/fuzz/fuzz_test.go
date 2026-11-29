@@ -729,9 +729,6 @@ type runner struct {
 	// whose terminal fate red is answerable for. Blue repairing in the final round leaves a
 	// satisfied gap legitimately open, because red never sits again.
 	evaluated gapSet
-	// remandAnswered records the gaps blue answered with the citation or computation a remand's direction
-	// asked for (answerRemands).
-	remandAnswered gapSet
 	// heldByCheck records the gaps whose latest close the record refused over a failed check standing
 	// on them (standingCloseRefused): red sat and the record held the gap open, so its open fate is
 	// the record's, not work left unfinished. closeGap clears it before each attempt.
@@ -8574,10 +8571,12 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 		// answeredBy is the seats whose edit answered each gap: the bench's ruling for red applies red's
 		// text as an edit answering the gap, which is no act of blue's.
 		answeredBy := map[string]map[string]bool{}
-		// byItsAct is the gaps a fate, a question part or a retirement names: the answer to a gap about an
-		// inquiry, the question, a section the fates compose, or an anchor a retirement took out, none of
-		// which an edit makes.
+		// byItsAct is the gaps a fate or a question part names: the answer to a gap about an inquiry, the
+		// question or a section the fates compose, which no edit answers.
 		byItsAct := map[string]bool{}
+		// left is every anchor and gap marker an act took out of the report: a gap whose subject left has
+		// nothing in the report an edit changes.
+		left := map[string]bool{}
 		// THE SWITCH IS ON THE BODY, not on a type string beside it. Each arm reaches straight for
 		// a field, so binding the message and the type in one step removes the pair that could
 		// disagree — and a proposed regrade's gap id comes off the motion's act rather than from a
@@ -8593,6 +8592,9 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 					proved[t.GetAnswers()] = true
 				}
 			case *recordpb.BlueEdit:
+				for _, a := range t.GetRemovedAnchors() {
+					left[a] = true
+				}
 				if g := t.GetAnswers(); g != "" {
 					answered[g] = true
 					if answeredBy[g] == nil {
@@ -8605,7 +8607,9 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 			case *recordpb.QuestionPart:
 				byItsAct[t.GetAnswers()] = true
 			case *recordpb.Retire:
-				byItsAct[t.GetAnswers()] = true
+				for _, a := range t.GetAnchors() {
+					left[a] = true
+				}
 			case *recordpb.Motion:
 				if g := t.GetRegrade(); g != nil && g.GetGapId() != "" {
 					disputed[g.GetGapId()] = true
@@ -8678,8 +8682,8 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 				// AND A PARTY'S ANSWER CLOSED IT where the raiser took blue's proposed close (takeProposals)
 				// or conceded a docketing on it by closing (closeBeforeTheBench): the gap closes with no
 				// edit of blue's.
-				// AND A REMAND'S DIRECTION IS ANSWERED BY THE EVIDENCE BLUE PLACED for it, naming the gap.
-				if !answered[id] && !byItsAct[id] && !r.remandAnswered.has(id) && !(g.HasClosed && g.ClosedByBench) && !r.applyHeldByFreeze(id) && !(!g.Open && r.closedByParty(board.Events, id)) {
+				// AND A GAP WHOSE SUBJECT AN ACT TOOK OUT OF THE REPORT has nothing there an edit changes.
+				if !answered[id] && !byItsAct[id] && !left[id] && !(g.Mint.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_ANCHOR && left[g.Mint.GetAboutRef()]) && !(g.HasClosed && g.ClosedByBench) && !r.applyHeldByFreeze(id) && !(!g.Open && r.closedByParty(board.Events, id)) {
 					r.mu.Lock()
 					why := cmp.Or(r.unanswered[id], "no refusal of blue's edit answering it was recorded")
 					r.mu.Unlock()

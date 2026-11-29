@@ -377,9 +377,6 @@ func (r *runner) answerRemands(seatID string) {
 			r.noteActErr(fmt.Sprintf("%s recorded an act on remanded gap %s and the remand's item still blocks its list", seatID, g.ID))
 			continue
 		}
-		if r.takesEvidence(g.ID) {
-			r.remandAnswered.add(g.ID)
-		}
 		r.mu.Lock()
 		r.blueRemandActs++
 		r.mu.Unlock()
