@@ -42,6 +42,7 @@ if [ -z "${CLAUDE_CONFIG_DIR:-}" ]; then
   r=$(ls "$STUB_DIR" | grep -c '^renew\.' )
   : > "$STUB_DIR/renew.$((r + 1))"
   env > "$STUB_DIR/renew_env.$((r + 1))"
+  readlink /proc/$$/fd/0 > "$STUB_DIR/renew_stdin.$((r + 1))" 2>/dev/null || true
   [ -n "${STUB_RENEW_FAIL:-}" ] && exit 0
   python3 -c 'import json,sys,time; json.dump({"claudeAiOauth":{"accessToken":"renewed-token","refreshToken":"host-refresh","expiresAt":int((time.time()+480*60)*1000)}}, open(sys.argv[1],"w"))' "$HOME/.claude/.credentials.json"
   exit 0
@@ -853,16 +854,46 @@ func TestARunWithNoHostLoginIsRefused(t *testing.T) {
 }
 
 // A token too short for a run is renewed through the HOST login, so the new grant lands in the file
-// the host's sessions read, and the run is lent the renewed token.
+// the host's sessions read, and the run is lent the renewed token. renew_host_token unsets only
+// the named universe vars plus SC_RELEASE_BASE_URL (preserving client-cert/proxy CLAUDE_* vars)
+// and detaches stdin to /dev/null.
 func TestAShortTokenIsRenewedThroughTheHostLoginFirst(t *testing.T) {
 	u := newUniverse(t)
 	writeHostCredentials(t, u.scratch, 10, "short-token")
 	u.extraEnv = []string{
-		"ANTIGRAVITY_CLAUDE_LEAK=strip-me",
-		"CLAUDE_CUSTOM_LEAK=strip-me",
-		"FEOV_CLAUDE_LEAK=strip-me",
+		"CLAUDE_CODE_CLIENT_CERT=/etc/ssl/client.pem",
+		"CLAUDE_CODE_CLIENT_KEY=/etc/ssl/client.key",
+		"CLAUDE_CODE_CERT_STORE=system",
+		"CLAUDE_CODE_PROXY_RESOLVES_HOSTS=1",
 	}
-	u.startDetached()
+	// Pass a live pipe on stdin so checking /dev/null on the host renewal turn fails if </dev/null is removed.
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = pr.Close()
+		_ = pw.Close()
+	}()
+	u.record("")
+	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
+	defer cancel()
+	cmd := u.command(ctx, "run", "--no-follow", topic)
+	cmd.Stdin = pr
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	cmd.Stderr = &buf
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = pr.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("universe.sh run failed: %v\n%s", err, buf.String())
+	}
+	u.eventually("stub claude started", func() bool {
+		_, err := os.Stat(filepath.Join(u.stubDir, "token.1"))
+		return err == nil
+	})
 	if n := len(globStub(t, u, "renew.*")); n != 1 {
 		t.Errorf("renewed %d time(s), want 1", n)
 	}
@@ -870,10 +901,23 @@ func TestAShortTokenIsRenewedThroughTheHostLoginFirst(t *testing.T) {
 		t.Errorf("the run was lent %q, want the renewed token", got)
 	}
 	renewEnv := u.readStub("renew_env.1")
-	for _, forbidden := range []string{"SC_RELEASE_BASE_URL=", "ANTIGRAVITY_CLAUDE_LEAK=", "CLAUDE_CUSTOM_LEAK=", "FEOV_CLAUDE_LEAK="} {
+	for _, forbidden := range []string{"SC_RELEASE_BASE_URL=", "CLAUDE_CONFIG_DIR=", "CLAUDE_CODE_PLUGIN_CACHE_DIR=", "CLAUDE_CODE_OAUTH_TOKEN="} {
 		if strings.Contains(renewEnv, forbidden) {
 			t.Errorf("host claude renewal inherited %s:\n%s", forbidden, renewEnv)
 		}
+	}
+	for _, preserved := range []string{
+		"CLAUDE_CODE_CLIENT_CERT=/etc/ssl/client.pem",
+		"CLAUDE_CODE_CLIENT_KEY=/etc/ssl/client.key",
+		"CLAUDE_CODE_CERT_STORE=system",
+		"CLAUDE_CODE_PROXY_RESOLVES_HOSTS=1",
+	} {
+		if !strings.Contains(renewEnv, preserved) {
+			t.Errorf("host claude renewal dropped %s:\n%s", preserved, renewEnv)
+		}
+	}
+	if got := strings.TrimSpace(u.readStub("renew_stdin.1")); got != "/dev/null" {
+		t.Errorf("host claude renewal stdin = %q, want /dev/null", got)
 	}
 }
 

@@ -67,6 +67,9 @@ HOST_XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}"
 HOST_XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOST_HOME/.config}"
 HOST_XDG_DATA_HOME="${XDG_DATA_HOME:-$HOST_HOME/.local/share}"
 HOST_XDG_STATE_HOME="${XDG_STATE_HOME:-}"
+HOST_GOCACHE="${GOCACHE:-}"
+HOST_GOMODCACHE="${GOMODCACHE:-}"
+HOST_GOPATH="${GOPATH:-}"
 WORKDIR="${WORKDIR:-$HOST_HOME/.claude/scratch/universe}"
 MARKETPLACE_NAME=special-circumstances
 PLUGINS=(prosthetic-conscience frank-exchange-of-views sleeper-service gray-area)
@@ -354,23 +357,8 @@ with os.fdopen(fd, "w") as f:
     json.dump(d, f)
 os.replace(tmp, p)
 EOF
-  local host_env=(-u SC_RELEASE_BASE_URL)
-  local pfx v
-  for pfx in ANTIGRAVITY_ CLAUDE_ FEOV_; do
-    while IFS= read -r v; do
-      [ -n "$v" ] && host_env+=(-u "$v")
-    done < <(compgen -v "$pfx" || true)
-  done
-  [ -z "$HOST_XDG_RUNTIME_DIR" ] && host_env+=(-u XDG_RUNTIME_DIR)
-  [ -z "$HOST_XDG_STATE_HOME" ] && host_env+=(-u XDG_STATE_HOME)
-  host_env+=(
-    XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME"
-    XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME"
-    XDG_DATA_HOME="$HOST_XDG_DATA_HOME"
-  )
-  [ -n "$HOST_XDG_RUNTIME_DIR" ] && host_env+=(XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR")
-  [ -n "$HOST_XDG_STATE_HOME" ] && host_env+=(XDG_STATE_HOME="$HOST_XDG_STATE_HOME")
-  ( cd "$WORKDIR" && env "${host_env[@]}" claude -p "Reply with the single word ok" --model haiku --max-turns 1 </dev/null ) >/dev/null 2>&1
+  ( unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR CLAUDE_CODE_OAUTH_TOKEN SC_RELEASE_BASE_URL
+    cd "$WORKDIR" && claude -p "Reply with the single word ok" --model haiku --max-turns 1 </dev/null ) >/dev/null 2>&1
 }
 
 # Called by every command that starts a claude which talks to the model: run, resume, shell.
@@ -390,220 +378,54 @@ lend_access_token() {
 }
 
 # ANTIGRAVITY EQUIVALENT OF lend_access_token (#1890, #1947): never copy refresh_token into a
-# universe. Google OAuth access tokens have ~60 min lifetime and cannot be renewed inside the
-# universe; AGY_TOKEN_MIN_MINUTES (default 15) bounds the minimum remaining lifetime at launch.
-# Mirrors shared/testhome.PlanAgyTokenRenewal:
-#   - left >= min: stage immediately without touching the host login;
-#   - left <= threshold - margin (default 295s): renew immediately via one host `agy -p` turn;
-#   - (threshold - margin, min): wait (left - (threshold - margin)) seconds when <= max wait (90s)
-#     and then renew (skipping `agy` if an external writer refreshed during sleep); otherwise fail
-#     fast naming wait and UTC retry-after time without running a futile host turn.
-# Renewals serialize on $HOST_XDG_CACHE_HOME/special-circumstances/agy-renew.lock (shared with
-# shared/testhome), strip refresh_token fail-closed (asserting no refresh_token key exists anywhere
-# in the output), and cmd_supervise/cmd_shell delete the lent file via an EXIT trap.
+# universe. Delegates planning, cross-process locking, bounded wait/renewal, refresh_token
+# stripping, and cancellation cleanup to scripts/agylend (over shared/testhome).
+# Runs the built agylend binary in the foreground with no shell traps: TERM/HUP/KILL (pid or
+# group) and group INT (Ctrl-C) cancel agylend and any in-flight host agy turn via Go signal
+# handling and Linux PR_SET_PDEATHSIG. Note: bash defers a pid-only SIGINT to universe.sh until a
+# foreground child returns, so a pid-only SIGINT to universe.sh may let an in-flight turn finish
+# and renew.
 AGY_TOKEN_MIN_MINUTES="${AGY_TOKEN_MIN_MINUTES:-15}"
-readonly AGY_REFRESH_THRESHOLD_SEC=300
-readonly AGY_REFRESH_MARGIN_SEC=5
-readonly AGY_MAX_REFRESH_WAIT_SEC=90
-
-agy_token_plan() {
-  python3 - "$1" "$AGY_TOKEN_MIN_MINUTES" "$AGY_REFRESH_THRESHOLD_SEC" "$AGY_REFRESH_MARGIN_SEC" "$AGY_MAX_REFRESH_WAIT_SEC" <<'PY'
-import datetime, json, math, sys
-
-try:
-    path = sys.argv[1]
-    min_m, thresh_s, margin_s, max_wait_s = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
-except Exception as e:
-    sys.stderr.write(f"invalid agy token planner arguments: {e}\n")
-    raise SystemExit(1)
-try:
-    d = json.load(open(path))
-except Exception as e:
-    sys.stderr.write(f"parse {path}: {e}\n")
-    raise SystemExit(1)
-tok = d.get("token") if isinstance(d, dict) else None
-if not isinstance(tok, dict) or not tok.get("access_token"):
-    sys.stderr.write(f"{path} missing token.access_token\n")
-    raise SystemExit(1)
-exp = tok.get("expiry", "")
-if not exp:
-    sys.stderr.write(f"{path} missing token.expiry\n")
-    raise SystemExit(1)
-try:
-    dt = datetime.datetime.fromisoformat(exp.replace("Z", "+00:00"))
-    if dt.tzinfo is None:
-        raise ValueError("missing timezone offset")
-except Exception as e:
-    sys.stderr.write(f"{path} has unparseable token.expiry {exp!r}: {e}\n")
-    raise SystemExit(1)
-
-now = datetime.datetime.now(datetime.timezone.utc)
-left_f = (dt - now).total_seconds()
-left_s = int(round(left_f))
-exp_us = int(dt.timestamp() * 1_000_000)
-min_s = min_m * 60
-eff_thresh = thresh_s - margin_s
-
-if left_f >= min_s:
-    action, wait_s = "stage", 0
-elif left_f <= eff_thresh:
-    action, wait_s = "renew", 0
-else:
-    wait_s = int(math.ceil(left_f - eff_thresh))
-    action = "fail" if wait_s > max_wait_s else "wait"
-
-retry_after = (now + datetime.timedelta(seconds=wait_s)).strftime("%Y-%m-%dT%H:%M:%SZ")
-print(f"{action} {left_s} {wait_s} {retry_after} {exp_us}")
-PY
-}
-
 lend_agy_access_token() {
   local host_tok="$HOST_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
-  local dst_tok="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
   [ -f "$host_tok" ] || die "no $host_tok — sign in with \`agy\` first"
 
-  local plan action left_s
-  plan="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token at $host_tok"
-  read -r action left_s _ _ _ <<< "$plan"
+  local bin_dir="$WORKDIR/bin"
+  local bin="$bin_dir/agylend"
+  local tmp_bin="$bin.tmp.$$"
+  mkdir -p "$bin_dir" || die "could not create $bin_dir for agylend build"
 
-  if [ "$action" != "stage" ]; then
-    command -v flock >/dev/null 2>&1 || die "flock not on PATH — cannot serialize host antigravity token renewal"
-    command -v timeout >/dev/null 2>&1 || die "timeout not on PATH — cannot bound host antigravity token renewal"
-    local lock_dir="$HOST_XDG_CACHE_HOME/special-circumstances"
-    local lock_file="$lock_dir/agy-renew.lock"
-    ( umask 077 && mkdir -p "$lock_dir" ) || die "could not create lock dir $lock_dir"
-
-    exec 9>"$lock_file" || die "could not open lock file $lock_file"
-    _agy_set_cancel_traps() {
-      local child="${1:-}"
-      local kill_part=""
-      [ -n "$child" ] && kill_part="kill -TERM $child 2>/dev/null; wait $child 2>/dev/null; "
-      # shellcheck disable=SC2064 # intentional: expand child pid at trap registration time
-      trap "${kill_part}exec 9>&- || true; exit 143" TERM
-      # shellcheck disable=SC2064 # intentional: expand child pid at trap registration time
-      trap "${kill_part}exec 9>&- || true; exit 130" INT
-      # shellcheck disable=SC2064 # intentional: expand child pid at trap registration time
-      trap "${kill_part}exec 9>&- || true; exit 129" HUP
-    }
-    _agy_release_lock() {
-      exec 9>&- || true
-      trap - TERM INT HUP
-    }
-
-    _agy_set_cancel_traps ""
-    flock 9 &
-    local lock_pid=$!
-    _agy_set_cancel_traps "$lock_pid"
-    local flock_rc=0
-    wait "$lock_pid" || flock_rc=$?
-    if [ "$flock_rc" -ne 0 ]; then
-      _agy_release_lock
-      die "failed to lock $lock_file"
-    fi
-    _agy_set_cancel_traps ""
-
-    # Re-check inside the cross-process lock in case another process already renewed.
-    local p2 act2 left2 wait2 retry2 before_exp_us
-    p2="$(agy_token_plan "$host_tok" 9>&-)" || { _agy_release_lock; die "invalid host antigravity token at $host_tok"; }
-    read -r act2 left2 wait2 retry2 before_exp_us <<< "$p2"
-    local eff_thresh=$((AGY_REFRESH_THRESHOLD_SEC - AGY_REFRESH_MARGIN_SEC))
-
-    if [ "$act2" != "stage" ]; then
-      if [ "$act2" = "fail" ]; then
-        _agy_release_lock
-        die "antigravity token wait exceeds max: ${left2}s left (< ${AGY_TOKEN_MIN_MINUTES}m min), agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s (wait ${wait2}s or retry after ${retry2}; ${host_tok})"
-      fi
-      if [ "$act2" = "wait" ]; then
-        log "antigravity access token has ${left2}s left (above ${eff_thresh}s refresh cutoff): waiting ${wait2}s before renewing through the host login"
-        sleep "$wait2" 9>&- &
-        local wait_pid=$!
-        _agy_set_cancel_traps "$wait_pid"
-        wait "$wait_pid"
-        _agy_set_cancel_traps ""
-        p2="$(agy_token_plan "$host_tok" 9>&-)" || { _agy_release_lock; die "invalid host antigravity token at $host_tok"; }
-        read -r act2 left2 wait2 retry2 before_exp_us <<< "$p2"
-      fi
-      if [ "$act2" = "fail" ]; then
-        _agy_release_lock
-        die "antigravity token wait exceeds max: ${left2}s left (< ${AGY_TOKEN_MIN_MINUTES}m min), agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s (wait ${wait2}s or retry after ${retry2}; ${host_tok})"
-      fi
-      if [ "$act2" = "wait" ]; then
-        _agy_release_lock
-        die "antigravity token wait exceeds max: ${left2}s still left after waiting (need <= ${eff_thresh}s before renewing; ${host_tok})"
-      fi
-      if [ "$act2" = "renew" ]; then
-        log "antigravity access token has ${left2}s left (<= ${eff_thresh}s): renewing through the host login"
-        local agy_env=(-u SC_RELEASE_BASE_URL)
-        local pfx v
-        for pfx in ANTIGRAVITY_ CLAUDE_ FEOV_; do
-          while IFS= read -r v; do
-            [ -n "$v" ] && agy_env+=(-u "$v")
-          done < <(compgen -v "$pfx" || true)
-        done
-        [ -z "$HOST_XDG_RUNTIME_DIR" ] && agy_env+=(-u XDG_RUNTIME_DIR)
-        [ -z "$HOST_XDG_STATE_HOME" ] && agy_env+=(-u XDG_STATE_HOME)
-        agy_env+=(
-          HOME="$HOST_HOME"
-          XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME"
-          XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME"
-          XDG_DATA_HOME="$HOST_XDG_DATA_HOME"
-        )
-        [ -n "$HOST_XDG_RUNTIME_DIR" ] && agy_env+=(XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR")
-        [ -n "$HOST_XDG_STATE_HOME" ] && agy_env+=(XDG_STATE_HOME="$HOST_XDG_STATE_HOME")
-        local renew_rc=0
-        (
-          cd "$HOST_HOME" || exit 1
-          exec env "${agy_env[@]}" timeout --foreground -k 5 45 agy -p "Reply with ok." --model "$AGY_MODEL" --output-format text --print-timeout 30s
-        ) 9>&- </dev/null >/dev/null 2>&1 &
-        local renew_pid=$!
-        _agy_set_cancel_traps "$renew_pid"
-        wait "$renew_pid" || renew_rc=$?
-        _agy_set_cancel_traps ""
-        if [ "$renew_rc" -ne 0 ]; then
-          _agy_release_lock
-          die "failed to renew host antigravity access token (exit $renew_rc)"
-        fi
-        local p3 act3 left3 after_exp_us
-        p3="$(agy_token_plan "$host_tok" 9>&-)" || { _agy_release_lock; die "invalid host antigravity token after renewal at $host_tok"; }
-        read -r act3 left3 _ _ after_exp_us <<< "$p3"
-        if [ "$act3" != "stage" ]; then
-          _agy_release_lock
-          if [ "$after_exp_us" -le "$before_exp_us" ]; then
-            die "agy did not refresh host antigravity access token (${left3}s left; agy refreshes only below ${AGY_REFRESH_THRESHOLD_SEC}s; ${host_tok})"
-          fi
-          die "antigravity access token still has only $((left3 / 60)) min (${left3}s) after renewal (need >= ${AGY_TOKEN_MIN_MINUTES}m; ${host_tok})"
-        fi
-      fi
-    fi
-
-    _agy_release_lock
-    plan="$(agy_token_plan "$host_tok")" || die "invalid host antigravity token at $host_tok"
-    read -r action left_s _ _ _ <<< "$plan"
-    [ "$action" = "stage" ] || die "antigravity access token still has only $((left_s / 60)) min (${left_s}s) after renewal (need >= ${AGY_TOKEN_MIN_MINUTES}m)"
+  local build_env=(
+    HOME="$HOST_HOME"
+    XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME"
+  )
+  [ -n "$HOST_GOCACHE" ] && build_env+=(GOCACHE="$HOST_GOCACHE")
+  [ -n "$HOST_GOMODCACHE" ] && build_env+=(GOMODCACHE="$HOST_GOMODCACHE")
+  [ -n "$HOST_GOPATH" ] && build_env+=(GOPATH="$HOST_GOPATH")
+  if ! env "${build_env[@]}" go -C "$REPO/scripts" build -o "$tmp_bin" ./agylend; then
+    rm -f "$tmp_bin"
+    die "failed to build scripts/agylend"
   fi
-  local left=$((left_s / 60))
-  mkdir -p "$(dirname "$dst_tok")"
-  python3 - "$host_tok" "$dst_tok" <<'PY' || die "could not write refresh-stripped antigravity token"
-import json, os, sys
-d = json.load(open(sys.argv[1]))
-if not isinstance(d, dict) or not isinstance(d.get("token"), dict) or not d["token"].get("access_token"):
-    raise SystemExit("unexpected antigravity-oauth-token structure")
-d["token"].pop("refresh_token", None)
-def has_refresh(obj):
-    if isinstance(obj, dict):
-        return "refresh_token" in obj or any(has_refresh(v) for v in obj.values())
-    if isinstance(obj, list):
-        return any(has_refresh(v) for v in obj)
-    return False
-if has_refresh(d):
-    raise SystemExit("refresh_token still present after strip")
-tmp = sys.argv[2] + ".tmp"
-fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-with os.fdopen(fd, "w") as f:
-    json.dump(d, f)
-os.replace(tmp, sys.argv[2])
-PY
-  log "antigravity access token lent (refresh_token stripped) for $left min; the run must finish inside it"
+  mv -f "$tmp_bin" "$bin" || { rm -f "$tmp_bin"; die "failed to install built scripts/agylend"; }
+
+  local tool_env=()
+  [ -z "$HOST_XDG_RUNTIME_DIR" ] && tool_env+=(-u XDG_RUNTIME_DIR)
+  [ -z "$HOST_XDG_STATE_HOME" ] && tool_env+=(-u XDG_STATE_HOME)
+  tool_env+=(
+    HOME="$HOST_HOME"
+    XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME"
+    XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME"
+    XDG_DATA_HOME="$HOST_XDG_DATA_HOME"
+  )
+  [ -n "$HOST_XDG_RUNTIME_DIR" ] && tool_env+=(XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR")
+  [ -n "$HOST_XDG_STATE_HOME" ] && tool_env+=(XDG_STATE_HOME="$HOST_XDG_STATE_HOME")
+  env "${tool_env[@]}" "$bin" \
+    --host-home "$HOST_HOME" \
+    --fake-home "$HOME" \
+    --min-minutes "$AGY_TOKEN_MIN_MINUTES" \
+    --model "$AGY_MODEL" \
+    --parent-pid "$$" \
+    || die "failed to lend antigravity access token"
 }
 
 # A SEAT'S IDENTITY AND RUN MUST NOT LEAK IN FROM THE PARENT. A shell that has FEOV_RUN set —
