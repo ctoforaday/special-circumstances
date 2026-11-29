@@ -857,6 +857,11 @@ func TestARunWithNoHostLoginIsRefused(t *testing.T) {
 func TestAShortTokenIsRenewedThroughTheHostLoginFirst(t *testing.T) {
 	u := newUniverse(t)
 	writeHostCredentials(t, u.scratch, 10, "short-token")
+	u.extraEnv = []string{
+		"ANTIGRAVITY_CLAUDE_LEAK=strip-me",
+		"CLAUDE_CUSTOM_LEAK=strip-me",
+		"FEOV_CLAUDE_LEAK=strip-me",
+	}
 	u.startDetached()
 	if n := len(globStub(t, u, "renew.*")); n != 1 {
 		t.Errorf("renewed %d time(s), want 1", n)
@@ -864,8 +869,11 @@ func TestAShortTokenIsRenewedThroughTheHostLoginFirst(t *testing.T) {
 	if got := u.readStub("token.1"); got != "renewed-token" {
 		t.Errorf("the run was lent %q, want the renewed token", got)
 	}
-	if renewEnv := u.readStub("renew_env.1"); strings.Contains(renewEnv, "SC_RELEASE_BASE_URL=") {
-		t.Errorf("host claude renewal inherited SC_RELEASE_BASE_URL:\n%s", renewEnv)
+	renewEnv := u.readStub("renew_env.1")
+	for _, forbidden := range []string{"SC_RELEASE_BASE_URL=", "ANTIGRAVITY_CLAUDE_LEAK=", "CLAUDE_CUSTOM_LEAK=", "FEOV_CLAUDE_LEAK="} {
+		if strings.Contains(renewEnv, forbidden) {
+			t.Errorf("host claude renewal inherited %s:\n%s", forbidden, renewEnv)
+		}
 	}
 }
 

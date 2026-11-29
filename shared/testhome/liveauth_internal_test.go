@@ -203,6 +203,29 @@ func TestStageAgyAccessTokenWaitThenRenew(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("fails closed without renewing when token becomes corrupt during sleep", func(t *testing.T) {
+		inBand := fakeNow.Add(5*time.Minute + 20*time.Second).UTC().Format(time.RFC3339)
+		if err := os.WriteFile(tokPath, []byte(fmt.Sprintf(`{"token":{"access_token":"ya29.beforecorrupt","refresh_token":"1//r","expiry":%q}}`, inBand)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sleepAgyRenewFn = func(d time.Duration) {
+			fakeNow = fakeNow.Add(d)
+			_ = os.WriteFile(tokPath, []byte("{corrupt"), 0o600)
+		}
+		renewCalls := 0
+		renewHostAgyTokenFn = func(string) error {
+			renewCalls++
+			return nil
+		}
+		err := StageAgyAccessToken(t.TempDir())
+		if err == nil || errors.Is(err, ErrAgyTokenWaitTooLong) || !strings.Contains(err.Error(), "parse Antigravity credentials") {
+			t.Fatalf("expected parse error on post-sleep corrupt token, got %v", err)
+		}
+		if renewCalls != 0 {
+			t.Fatalf("renew called %d times on post-sleep corrupt token, want 0", renewCalls)
+		}
+	})
 }
 
 func TestRenewHostAgyEnvAndLockPath(t *testing.T) {
