@@ -7,6 +7,7 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql/sittingtest"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordtest"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatturn"
 )
@@ -90,10 +91,17 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 		_ = requireDeliveredText(db, evLens, "a close", []string{"G1"})
 		_ = requireReportRead(db, evLens, &recordpb.ReportRead{Head: proto.Int64(1)})
 	}
-	// The release fuzz's gap-state oracle (releasegate/fuzz/anchororacle_test.go); its rows are
-	// asserted by recordsql's gap-state tests.
+	// The release fuzz's gap-state oracle (releasegate/fuzz/anchororacle_test.go), whose rows recordsql's
+	// gap-state tests assert. The stored sitting state is asserted here, on this record, against the
+	// rules stated outside the record's own SQL (sittingtest.Diff): the triggers kept it through every
+	// act above.
 	if db, err := openRun(run); err == nil && db != nil {
 		_, _ = recordsql.GapStateRefreshDiff(db)
+		if d, err := sittingtest.Diff(db); err != nil || d != "" {
+			t.Errorf("the stored sitting state is not the rules asked of every sitting (%v):\n%s", err, d)
+		}
+	} else {
+		t.Errorf("the record could not be opened for the sitting-state oracle: %v", err)
 	}
 	_, _ = MergedEvents(run) // decodes every arm some row names, the position motion's included
 	// The readers of the standing rows: the proposal arm, the class arm's held set and the work list's

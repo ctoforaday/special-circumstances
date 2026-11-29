@@ -256,7 +256,7 @@ var harnessAsymmetries = []asymmetryRow{
 	{
 		ID:              "agent-frontmatter-scalar-tools",
 		Claim:           "Claude Code parses a scalar comma-separated string for `tools:` in agent frontmatter at runtime; Antigravity fails YAML unmarshaling into `[]string` and skips the agent.",
-		ClaudeBehaviour: "Spawns a live subagent with scalar CSV `tools: Read, Bash` whose `Bash` tool executes cleanly, while a control subagent with `tools: Read` has no `Bash` tool.",
+		ClaudeBehaviour: "Spawns shared-body live subagents with neutral names/paths varying scalar CSV `tools:`: `tools: Bash, Write` executes both `Bash` and `Write` under one clean spawn, while comma-bearing control `tools: Read, WebFetch` completes cleanly with exact report `MISSING_TOOLS` and neither `Bash` nor `Write`.",
 		AgyBehaviour:    "`agy plugin validate --strict` fails with \"cannot unmarshal !!str ... into []string\" and registers 0 agents.",
 		RelyingOn: []string{
 			"scripts/frontmatter/main.go",

@@ -7600,8 +7600,9 @@ func driveDebate(r *runner, wrapped string) (result map[string]any, settledErr s
 	// next, so it leads the failure and what followed from it trails.
 	defer func() {
 		// THE ANCHOR ORACLES JUDGE THE RECORD AS THE DEBATE LEFT IT: the engine's own writes after a
-		// seat's last act reach no execCall.
-		r.anchorOracles()
+		// seat's last act reach no execCall, and the sitting oracle is asked whatever grew since its
+		// last run.
+		r.anchorOraclesAtTheEnd()
 		r.mu.Lock()
 		act := r.actErr
 		r.mu.Unlock()

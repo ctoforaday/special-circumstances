@@ -63,6 +63,9 @@ var censusExcluded = map[string]string{
 	`SELECT dk."gap_id" FROM "docketing" dk WHERE dk."docketing_id" = NEW."docketing_id"`:                       "a gap-state marker trigger's body, over NEW",
 	`SELECT "answers" FROM "evidence_anchor" WHERE "anchor_id" = NEW."value" AND "answers" IS NOT NULL UNION …`: "a gap-state marker trigger's body, over NEW",
 	`SELECT NEW."answers" WHERE NEW."answers" IS NOT NULL UNION …`:                                              "a gap-state marker trigger's body, over NEW",
+	// The sitting-state triggers' store of an opening (recordsql.sittingMarkerTriggersSQL): it reads NEW,
+	// the row its trigger fires on, and runs only inside that trigger, so it has no plan of its own.
+	`INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "closed", "admitted", "sat_through") SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, … FROM "sitting_opened" o WHERE o."sitting_id" = NEW."event_id";`: "a sitting-state trigger's body, over NEW",
 }
 
 // unindexed is each walk of a growing table that no index can serve, keyed by its shapes.golden

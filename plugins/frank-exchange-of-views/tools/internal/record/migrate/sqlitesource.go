@@ -270,6 +270,12 @@ func (s *SQLiteSource) classify(t string, byTable map[string]string, byID map[in
 	// source's is not carried.
 	case t == "gap_state" || t == "gap_dirty" || t == "gap_flush":
 		return nil
+	// `sitting_state` is each sitting's stored ends, which the write path's triggers set at every
+	// opening, close and admission; `seat_delivery` is each completed delivery's stored row, which a
+	// trigger writes at its report read. The replay writes every event through those triggers, so the
+	// destination's rows are its own fold; the source's are not carried.
+	case t == "sitting_state" || t == "seat_delivery":
+		return nil
 	case byTable[t] != "":
 		return s.readBody(t, byID, byTable[t])
 	case renamedBodyTables[t] != "":

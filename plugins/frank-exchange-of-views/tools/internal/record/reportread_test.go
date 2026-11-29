@@ -118,7 +118,7 @@ func TestAReportReadIsNotAnAct(t *testing.T) {
 		t.Errorf("exchanges on G1 without a read %+v, with one %+v — want the same null turn", without, with)
 	}
 
-	m, err := MergedEvents(retBoard(t).sitUnserved(2, evLens).served(evLens, 2).served(evLens, 2).seed())
+	m, err := MergedEvents(retBoard(t).sitUnserved(2, evLens).served(evLens, 2).seed())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,6 +143,21 @@ func TestAReportReadIsALensesAtTheReportsHead(t *testing.T) {
 	}
 	if err := validateRun(run, evLens, recordpb.EventType_EVENT_TYPE_REPORT_READ, &recordpb.ReportRead{Head: proto.Int64(2)}); err != nil {
 		t.Errorf("a lens's read at the head: %v", err)
+	}
+}
+
+// ONE REPORT READ A SITTING. A seat's sitting holds one completed delivery, and a second report read
+// in it is refused for every writer. The stored delivery rests on it (recordsql.SittingStateDDL): a
+// lens's whole is stored as the rows stand at its report read, and counts the earlier deliveries of
+// sittings that have each ended.
+func TestASecondReportReadInASittingIsRefused(t *testing.T) {
+	run := retBoard(t).sitUnserved(2, evLens).seed()
+	if err := validateRun(run, evLens, recordpb.EventType_EVENT_TYPE_REPORT_READ, &recordpb.ReportRead{Head: proto.Int64(2)}); err != nil {
+		t.Fatalf("a sitting's first report read: %v", err)
+	}
+	run = retBoard(t).sitUnserved(2, evLens).served(evLens, 2).seed()
+	if err := validateRun(run, evLens, recordpb.EventType_EVENT_TYPE_REPORT_READ, &recordpb.ReportRead{Head: proto.Int64(2)}); err == nil || !strings.Contains(err.Error(), "already holds its delivery: one report read per seat and sitting") {
+		t.Errorf("a second report read in the sitting: %v; want refused", err)
 	}
 }
 

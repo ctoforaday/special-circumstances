@@ -1086,8 +1086,8 @@ type satThrough struct {
 }
 
 // satThroughOf is each seat's sittings it sat through and why it did not sit through the others, by
-// opening, read off the agent_sitting view (its sat_through, the one statement of the rule). An opening
-// the view holds no row for carries no agent, and is sat through. openings is dispatchLedger's.
+// opening, read off the agent_sitting view (its sat_through). An opening the view holds no row for
+// carries no agent, and is sat through. openings is dispatchLedger's.
 func satThroughOf(win WindowIndex, openings map[string][]int64) satThrough {
 	win.mustViews()
 	rows := make(map[int64]recordsql.AgentSittingRow, len(win.sittings))
