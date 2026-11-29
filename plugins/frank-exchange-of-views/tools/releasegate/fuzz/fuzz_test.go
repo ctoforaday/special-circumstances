@@ -4111,9 +4111,9 @@ func (r *runner) answerFailed(seatID string) {
 		open[g] = true
 	}
 	for _, b := range bs {
-		if b.Kind == record.BlockerFailedCheck && b.CheckState() == record.CheckUnread && b.Owner == seatID && b.AnsweredBy() != "" && open[b.AnsweredBy()] &&
+		if b.Kind == record.BlockerFailedCheck && b.CheckState() == record.CheckUnread && b.Owner == seatID && carriedOpen(b, open) &&
 			r.coin(50) && r.firstThisSitting(seatID, b.Subject) {
-			// A READING THAT READS NOTHING AGAIN, while the gap carrying the first is open, is refused.
+			// A READING THAT READS NOTHING AGAIN, while a gap carrying the first is open, is refused.
 			r.do("verify", seatID).set("--anchor", b.Subject).set("--as", "unreachable").set("--confidence", pick(r.rng, verifyConfidence)).
 				set("--reason", "fuzz: the source is still unreadable").refuse(feov.Conflict)
 			r.mu.Lock()
@@ -4126,9 +4126,9 @@ func (r *runner) answerFailed(seatID string) {
 			as := r.judgement()
 			a := r.do("reproduce", seatID).set("--anchor", b.Subject).set("--as", as).
 				set("--reason", "fuzz: judged the sentence its gap carried again")
-			// AN UNSOUND JUDGEMENT OF THE SAME SENTENCE, WHILE ITS GAP IS OPEN, IS REFUSED: the gap
-			// already carries it, and no second gap is owed.
-			if as == "unsound" && open[b.AnsweredBy()] {
+			// AN UNSOUND JUDGEMENT OF THE SAME SENTENCE, WHILE A GAP CARRYING IT IS OPEN, IS REFUSED: the
+			// gap already carries it, and no second gap is owed.
+			if as == "unsound" && carriedOpen(b, open) {
 				a.refuse(feov.Conflict)
 				r.mu.Lock()
 				r.unsoundRepeats++
@@ -4892,9 +4892,18 @@ func (r *runner) changeLogJoins(gap, anchor string) bool {
 	return false
 }
 
+// carriedOpen reports whether a gap that carries failed check b is open: the state in which the record
+// refuses the check's seat the same failed check again. EVERY CARRIER, as the record ranges them
+// (record.requireNotARepeatFailedCheck): the seat's first gap about the anchor answers the check, and
+// a later one of its own about the same anchor carries it too, so a first carrier its seat's mint
+// superseded leaves the refusal standing over the second.
+func carriedOpen(b record.Blocker, open map[string]bool) bool {
+	return slices.ContainsFunc(b.Carriers(), func(g string) bool { return open[g] })
+}
+
 // ownUnreadGapOpen is whether citation anchor stands on a failed check seatID's reading left — no
-// reading of the work since its sentence last changed — carried by the gap seatID minted about it,
-// still open: the state in which a second unreadable reading of seatID's is refused.
+// reading of the work since its sentence last changed — carried by a gap seatID minted about it,
+// still open (carriedOpen): the state in which a second unreadable reading of seatID's is refused.
 func (r *runner) ownUnreadGapOpen(seatID, anchor string) bool {
 	bs, err := record.PassBlockers(r.run())
 	if err != nil {
@@ -4906,7 +4915,7 @@ func (r *runner) ownUnreadGapOpen(seatID, anchor string) bool {
 		open[g] = true
 	}
 	for _, b := range bs {
-		if b.Kind == record.BlockerFailedCheck && b.CheckState() == record.CheckUnread && b.Subject == anchor && b.Owner == seatID && open[b.AnsweredBy()] {
+		if b.Kind == record.BlockerFailedCheck && b.CheckState() == record.CheckUnread && b.Subject == anchor && b.Owner == seatID && carriedOpen(b, open) {
 			return true
 		}
 	}
