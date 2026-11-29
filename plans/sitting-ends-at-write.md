@@ -33,6 +33,13 @@ Issue #1955. Written 2026-11-28 against main eb994eb27; revised after three audi
 
 ### 1. Stored state `[NEW]` — `recordsql/sittingstate.go`
 
+> **As built (S1, PR #1968) — where this section and §V 3, 5 differ, this note holds.**
+> - No `sitting_dirty` and no `sitting_refresh`. The refresh-through-dirty trigger measured 0.5–0.6 ms at a cold prepare, over criterion 2; the owner chose a leaner refresh over point updates. Each kind of append has its own view (`sitting_opened`, `sitting_next`, `sitting_closed`, `sitting_admitted`), and its trigger UPDATEs only the columns that append can change. Measured added cost per append: 0.015–0.03 ms warm, 0.12–0.22 ms cold.
+> - `over` is derived (`next_opening IS NOT NULL`), not stored. One report read per sitting is a UNIQUE index on `seat_delivery`.
+> - `agent_sitting`, `report_delivery` and `area_change` read the stored rows; the computing bodies are gone from the schema.
+> - The oracle is `recordsql/sittingtest.Diff`, not `SittingStateRefreshDiff`: the rules stated a second time in SQL of its own over `events` and the body tables, in a package no seat-side binary links (`pluginparity`'s migrate confinement; owner's ruling, 11-28). It names every sitting from `events`. The fuzz asks it when a body it reads has grown, and at each debate's end.
+> - `shapes.golden` gains no line.
+
 ```
 internal/record/recordsql/
   sittingstate.go        [NEW]    tables, markers, triggers, sitting_refresh, SittingStateRefreshDiff

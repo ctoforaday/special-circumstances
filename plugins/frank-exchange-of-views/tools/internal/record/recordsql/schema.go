@@ -38,7 +38,7 @@ import (
 // The append-only guarantee is a TRIGGER rather than a convention. The record is evidence in an
 // adversarial process: red audits what blue wrote and the bench rules on both, so a row that can be
 // edited after the fact is not evidence. Nothing in the application layer is trusted to remember.
-const EnvelopeDDL = `
+var EnvelopeDDL = `
 -- THE EPOCH IS A FIELD ON THE RECORD, not a shape a reader infers from it.
 --
 -- A reader has to know whether the binary in its hands and the record in front of it agree about
@@ -106,7 +106,14 @@ CREATE TABLE "events" (
   -- the row went in without the write path deciding — a forged event, which the readers used to
   -- have to agree about in six places and disagreed about in three. It is refused instead: the
   -- forger holds the file, but it does not hold the trigger.
-  CHECK ("type" <> 'register' OR "sitting_id" IS NOT NULL)
+  CHECK ("type" <> 'register' OR "sitting_id" IS NOT NULL),
+  -- AN OPENING IS A REGISTER OR A SITTING_OPEN: a row whose sitting_id is its own id is one of the
+  -- two. The write path (recordsql.sittingOf) gives an event its own id only where
+  -- recordpb.SeatOpeningSitting says it opens a sitting; every other event joins its seat's latest
+  -- sitting or none. The stored sitting state (recordsql.SittingStateDDL) rests on it: its triggers
+  -- sit on those two body tables, and an opening of a third type would fire none. The list is the
+  -- tables that carry an opening's trigger (openingTypesSQL).
+  CHECK ("sitting_id" IS NULL OR "sitting_id" <> "id" OR "type" IN (` + openingTypesSQL() + `))
 ) STRICT;
 
 CREATE UNIQUE INDEX "events_key" ON "events" ("key") WHERE "key" IS NOT NULL;
@@ -115,9 +122,8 @@ CREATE INDEX "events_sitting" ON "events" ("sitting_id");
 -- The rows that opened a sitting, by the seat on their envelope: one half of a seat's latest
 -- sitting (recordsql.LatestSitting). Partial, so it holds the openings and none of the acts.
 CREATE INDEX "events_opening" ON "events" ("seat_id") WHERE "sitting_id" = "id";
--- The openings in record order: a seat's next opening after one of its sittings (agent_sitting's
--- next_opening) is found among the openings, never by walking the acts between them. Without it
--- the latest sitting of every seat walks the events from its opening to the end of the record.
+-- The openings in record order: a read of every sitting (the sittings view) walks the openings,
+-- never the acts between them.
 CREATE INDEX "events_opening_order" ON "events" ("id") WHERE "sitting_id" = "id";
 -- A seat's own acts of one type, where the type's body table holds nothing to narrow by: the
 -- report parts a seat filed (ReportAtPart, partStandingAt).
@@ -292,6 +298,10 @@ CREATE INDEX "mint_supersedes_value" ON "mint_supersedes" ("value", "event_id");
 -- sentence, whose stamped old paragraphs still hold it, and the first after a head is the change that
 -- touched it since; an edit that took its sentence lists it in removed_anchors instead.
 CREATE INDEX "blue_edit_reopened_value" ON "blue_edit_reopened" ("value", "event_id");
+-- An agent's closes and admissions in order: one after an opening and before a later one, which
+-- sitting_closed and sitting_admitted ask per sitting for closed, sat_through and admitted.
+CREATE INDEX "sitting_close_agent" ON "sitting_close" ("agent_id", "event_id");
+CREATE INDEX "envelope_admitted_agent" ON "envelope_admitted" ("agent_id", "event_id");
 `
 
 func Schema() (string, error) {
@@ -322,6 +332,7 @@ func Schema() (string, error) {
 	b.WriteString(QueryIndexDDL)
 	b.WriteString(DemandLineageDDL)
 	b.WriteString(GapStateDDL)
+	b.WriteString(SittingStateDDL)
 	return b.String(), nil
 }
 
