@@ -330,12 +330,12 @@ func TestAntigravityHooksResolveAndHonourStrictProtojsonContract(t *testing.T) {
 				}
 
 				payload := map[string]any{
-					"hookEventName":       event,
-					"conversationId":      "conv-feov-1873",
-					"cwd":                 sandbox,
-					"workspacePaths":      []string{sandbox},
-					"invocationNum":       0,
-					"continuation_active": false,
+					"hookEventName":      event,
+					"conversationId":     "conv-feov-1873",
+					"cwd":                sandbox,
+					"workspacePaths":     []string{sandbox},
+					"invocationNum":      0,
+					"continuationActive": false,
 					"toolCall": map[string]any{
 						"id":   "call_feov_1",
 						"name": "run_command",

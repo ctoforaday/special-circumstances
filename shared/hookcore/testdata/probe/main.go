@@ -20,7 +20,7 @@ func main() {
 		req.Engine, req.Event, req.ToolName, req.Command)
 
 	switch req.Event {
-	case "PreTool", "PreToolUse":
+	case "PreToolUse":
 		if strings.Contains(req.Command, "TRIGGER_BLOCK") {
 			code := hookcore.Respond(req, hookcore.Response{
 				Decision: hookcore.DecisionDeny,
@@ -40,7 +40,7 @@ func main() {
 		}, os.Stdout, os.Stderr, nil)
 		os.Exit(code)
 
-	case "PostTool", "PostToolUse":
+	case "PostToolUse":
 		if strings.Contains(req.Command, "TRIGGER_FEEDBACK") {
 			code := hookcore.Respond(req, hookcore.Response{
 				Feedback: "HOOKCORE_FEEDBACK_DETECTED",

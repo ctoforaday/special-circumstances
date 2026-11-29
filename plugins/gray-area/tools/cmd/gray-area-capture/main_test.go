@@ -536,12 +536,12 @@ func TestAntigravityHooksResolveAndHonourStrictProtojsonContract(t *testing.T) {
 
 				// 2. Runs against built binary and satisfies strict .exa.hooks_pb schema
 				payload, err := json.Marshal(map[string]any{
-					"hookEventName":       event,
-					"conversationId":      "conv-ga-1873",
-					"cwd":                 project,
-					"workspacePaths":      []string{project},
-					"invocationNum":       0,
-					"continuation_active": false,
+					"hookEventName":      event,
+					"conversationId":     "conv-ga-1873",
+					"cwd":                project,
+					"workspacePaths":     []string{project},
+					"invocationNum":      0,
+					"continuationActive": false,
 				})
 				if err != nil {
 					t.Fatal(err)

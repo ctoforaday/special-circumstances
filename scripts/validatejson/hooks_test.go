@@ -84,3 +84,40 @@ func TestIsAntigravityPluginHooks(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityHookKeyProblems(t *testing.T) {
+	clean := `{
+  "test-hooks": {
+    "SessionStart": [{"command": "./bin/hook -event SessionStart"}],
+    "PreInvocation": [{"command": "./bin/hook -event PreInvocation"}],
+    "PostInvocation": [{"command": "./bin/hook -event PostInvocation"}],
+    "Stop": [{"command": "./bin/hook -event Stop"}],
+    "PreToolUse": [{"matcher": "run_command", "hooks": [{"command": "./bin/hook -event PreToolUse"}]}],
+    "PostToolUse": [{"matcher": "run_command", "hooks": [{"command": "./bin/hook -event PostToolUse"}]}]
+  }
+}`
+	if got := antigravityHookKeyProblems([]byte(clean)); len(got) != 0 {
+		t.Fatalf("valid Antigravity hooks.json reported problems: %v", got)
+	}
+
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"PreTool unsupported", `{"h":{"PreTool":[{"matcher":"run_command","hooks":[{"command":"x"}]}]}}`, `event "PreTool" is not a known Antigravity hook event`},
+		{"PostTool unsupported", `{"h":{"PostTool":[{"matcher":"run_command","hooks":[{"command":"x"}]}]}}`, `event "PostTool" is not a known Antigravity hook event`},
+		{"PreCompact unsupported", `{"h":{"PreCompact":[{"command":"x"}]}}`, `event "PreCompact" is not a known Antigravity hook event`},
+		{"SubagentStart unsupported", `{"h":{"SubagentStart":[{"command":"x"}]}}`, `event "SubagentStart" is not a known Antigravity hook event`},
+		{"SubagentStop unsupported", `{"h":{"SubagentStop":[{"command":"x"}]}}`, `event "SubagentStop" is not a known Antigravity hook event`},
+		{"PreToolUse flat command only", `{"h":{"PreToolUse":[{"matcher":"run_command","command":"x"}]}}`, `must specify 'hooks'`},
+		{"PostToolUse flat command alongside hooks", `{"h":{"PostToolUse":[{"matcher":"run_command","command":"x","hooks":[{"command":"y"}]}]}}`, `must put 'command' inside 'hooks'`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := antigravityHookKeyProblems([]byte(tc.body))
+			if len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), tc.want) {
+				t.Fatalf("antigravityHookKeyProblems() = %v, want substring %q", got, tc.want)
+			}
+		})
+	}
+}
