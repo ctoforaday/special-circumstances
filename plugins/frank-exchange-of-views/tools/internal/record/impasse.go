@@ -69,6 +69,9 @@ type GapExchanges struct {
 	// lensAudit: the lens's turn stands and its last re-audit was not already at impasse (auditSpent): a
 	// docket for the open gaps' grade movement waits on it too.
 	lensAudit bool
+	// subjectClosed: the gap is about a gap, and that gap is closed (subjectClosesOf), so no act of its
+	// author's answers it.
+	subjectClosed bool
 	// remandSittings is the place of each bench sitting the fold COUNTED as a remand: one that remanded
 	// the gap while it was at impasse, keyed on the latest remand ruling in that sitting.
 	remandSittings []int64
@@ -385,7 +388,8 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 	}
 
 	sittings := gapSittingsOf(evs, ids, win, when, minted)
-	turns := lensTurnActsOf(evs, ids, win, acts, sittings, minted)
+	turns := lensTurnActsOf(evs, ids, win, acts, sittings, minted, remands)
+	closes := subjectClosesOf(evs, ids)
 	authorOf := authorsOn(evs)
 	opens := benchAmendPlaces(evs, ids)
 
@@ -400,6 +404,7 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 		}
 		rulings := remandPlaces(remands[g])
 		openers := roundOpeners(rulings, opens[g])
+		floors := lensFloors(rulings, opens[g], closes[g])
 		start, next := mintedAt[g], 0
 		end := func(at int64, audited bool) {
 			x.Exchanges++
@@ -427,7 +432,7 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 				unmeasured = unmeasured || s.red
 			case s.red:
 				unmeasured = false
-				if audits && lensTurnOn(turns[g], lens, author, mintedAt[g], latestBefore(openers, s.start), s.start-1) {
+				if audits && lensTurnOn(turns[g], lens, author, mintedAt[g], latestBefore(floors, s.start), s.start-1) {
 					end(s.end, true)
 				}
 			case unmeasured:
@@ -436,7 +441,7 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 				// opened: the round holds blue's acts from where blue's sitting began, and what blue left
 				// unread is read off where the lens stood when blue sat.
 				start = min(start, s.start)
-				floor := latestBefore(openers, s.end)
+				floor := latestBefore(floors, s.end)
 				read := lensReadAt(turns[g], lens, mintedAt[g], floor, s.start)
 				if !audits || !authorActed(turns[g], author, read, s.end) {
 					end(s.end, false)
@@ -446,9 +451,10 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 		for ; next < len(openers); next++ {
 			start = openers[next]
 		}
+		x.subjectClosed = closes[g] > 0
 		// The author's acts before an opener answered what it replaced: the lens reads from the latest
-		// one. A remand is discharged only by an act after the remand ruling itself.
-		floor := latestBefore(openers, math.MaxInt64)
+		// floor. A remand is discharged only by an act after the remand ruling itself.
+		floor := latestBefore(floors, math.MaxInt64)
 		x.lensRead = lensReadAt(turns[g], lens, mintedAt[g], floor, math.MaxInt64)
 		x.lensTurn = audits && lensTurnOn(turns[g], lens, author, mintedAt[g], floor, math.MaxInt64)
 		x.answeredRemand = authorActed(acts[g], author, latestBefore(rulings, math.MaxInt64), math.MaxInt64)
@@ -471,9 +477,20 @@ func benchAmendPlaces(evs []*Event, ids []int64) map[string][]int64 {
 }
 
 // roundOpeners is the places a gap's round opens at besides its mint, sorted: its remand rulings and
-// the bench's amends of it. The lens reads the author's acts from the latest one (lensTurnOn's floor).
+// the bench's amends of it.
 func roundOpeners(rulings, amends []int64) []int64 {
 	return slices.Sorted(slices.Values(slices.Concat(rulings, amends)))
+}
+
+// lensFloors is the places the lens reads the author's acts from (lensTurnOn's floor): the openers that
+// hand the turn to the author. A remand ruling after closed — the place the gap this one is about
+// closed, 0 where it stands open — hands it to the raiser instead, as an entry of its own
+// (lensTurnActsOf), and is no floor.
+func lensFloors(rulings, amends []int64, closed int64) []int64 {
+	if closed > 0 {
+		rulings = slices.DeleteFunc(slices.Clone(rulings), func(at int64) bool { return at > closed })
+	}
+	return roundOpeners(rulings, amends)
 }
 
 // remandPlaces is the place of each of a gap's remand rulings, in record order.

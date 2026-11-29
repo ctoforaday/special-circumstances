@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,11 +110,18 @@ func TestEveryConcessionEndsItsDocketingUnruled(t *testing.T) {
 			if _, err := answerDocketing(t, runDir, d, "for-author"); err == nil {
 				t.Errorf("the bench's ruling of %s after its concession was admitted; want refused", d)
 			}
+			asSeat(t, runDir, "red-chair", "register")
+			plan := planOf(t, asSeat(t, runDir, "red-chair", "dispatch", "next", "--json"))
+			// THE AUTHOR'S CONCESSION IS ITS ANSWER, AND ITS RAISER'S TURN: the gap stands open with no
+			// docketing to rule it, so the plan engages the raiser on it, to close it or keep it.
+			if c.party == blueSeat && !slices.ContainsFunc(plan.Parties, func(p record.Party) bool {
+				return p.SeatID == lensSeat && slices.Contains(p.GapIDs, handleText(t, runDir, g))
+			}) {
+				t.Errorf("after the author's concession on %s the plan engages %+v, want its raiser on it: why %q", g, plan.Parties, plan.Why)
+			}
 			if m == "" {
 				return
 			}
-			asSeat(t, runDir, "red-chair", "register")
-			asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 			_, ds, _ = partyRecord(t, runDir)
 			for id, k := range ds {
 				if id != d && k.MotionID == m {

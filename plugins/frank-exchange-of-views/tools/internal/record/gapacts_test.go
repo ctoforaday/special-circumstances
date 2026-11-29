@@ -1,7 +1,9 @@
 package record
 
 import (
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -100,12 +102,10 @@ func TestEveryActOnAGapIsRead(t *testing.T) {
 		// it, entered under the subject's author. It names G9, the gap its ruling applies.
 		{"the bench's edit changing the gap's sentence", "bench", "G1", &recordpb.BlueEdit{Answers: proto.String("G9"), Old: proto.String("a"), New: proto.String("b"), Reopened: []string{"G1"}}},
 		// A CHANGE TO THE GAP IT IS ABOUT THAT NAMES IT NOT is its raiser's turn, entered under its
-		// author — that gap's minter — whoever wrote it: an amend, a regrade, a close, and the bench's
-		// application.
+		// author — that gap's minter — whoever wrote it: an amend, a regrade, and the bench's application.
 		{"an amend of the gap it is about, naming nothing", lens, "G6", &recordpb.Amend{GapId: proto.String("G1"), Problem: proto.String("p4"), Basis: proto.String("b")}},
 		{"a regrade of the gap it is about, naming nothing", lens, "G6", &recordpb.Regrade{GapId: proto.String("G1"), Severity: recordpb.Grade_GRADE_LOW.Enum(), Basis: proto.String("b")}},
 		{"the bench's amend of the gap it is about, naming another", "bench", "G6", &recordpb.Amend{GapId: proto.String("G1"), Answers: proto.String("G9"), Problem: proto.String("p5"), Basis: proto.String("b")}},
-		{"a close of the gap it is about", lens, "G6", &recordpb.Close{GapId: proto.String("G1"), ClosureClass: recordpb.Disposition_DISPOSITION_REPAIRED.Enum()}},
 	}
 	var evs []*Event
 	var ids []int64
@@ -142,7 +142,7 @@ func TestEveryActOnAGapIsRead(t *testing.T) {
 	// No retire is here, so no whole index is needed: a reaching retire is read off the record's rows
 	// (TestAReachingRetireIsTheLensTurnOnTheGap).
 	got := gapActsOf(evs, ids)
-	turned := lensTurnActsOf(evs, ids, WindowIndex{}, got, nil, nil)
+	turned := lensTurnActsOf(evs, ids, WindowIndex{}, got, nil, nil, nil)
 	has := func(as []gapAct, at int64, seat string) bool {
 		return slices.ContainsFunc(as, func(a gapAct) bool { return a.at == at && a.seat == seat })
 	}
@@ -166,6 +166,11 @@ func TestEveryActOnAGapIsRead(t *testing.T) {
 		if r.name == "a fate moving its inquiry out of the section it is anchored on" && !has(turned["G5"], turnAt[i], blue) {
 			t.Errorf("a fate moving I2 into Future research directions is not read as G5's raiser's turn: %+v", turned["G5"])
 		}
+	}
+	// THE CLOSE OF THE GAP IT IS ABOUT is its raiser's turn, entered under its author, and the minter's act
+	// on its own gap (acts).
+	if at := actAt[slices.IndexFunc(acts, func(r row) bool { return r.name == "a close" })]; !has(turned["G6"], at, lens) || has(got["G6"], at, lens) {
+		t.Errorf("the close of G1, which G6 is about, is not read as G6's raiser's turn and no answer: turns %+v, acts %+v", turned["G6"], got["G6"])
 	}
 	for i, r := range turns {
 		author := blue
@@ -201,5 +206,66 @@ func TestEveryActOnAGapIsRead(t *testing.T) {
 	}
 	if len(got["G3"]) != 0 {
 		t.Errorf("a gap's own mint is read as an act on it: %+v", got["G3"])
+	}
+}
+
+// A SUBJECT CLOSES ONCE: the place a gap's subject gap closed is its first close's, by its minter or the
+// bench, and a carry of the close moves it nowhere. A ruling that closes nothing is no close, and a gap
+// about anything but a gap has no entry.
+func TestASubjectClosesAtItsFirstClose(t *testing.T) {
+	lens, lens2 := "red-lens-evidence", "red-lens-logic"
+	mint := func(id, on string) *recordpb.Mint {
+		m := &recordpb.Mint{GapId: proto.String(id)}
+		if on != "" {
+			m.AboutKind, m.AboutRef = recordpb.AboutKind_ABOUT_KIND_GAP.Enum(), proto.String(on)
+		}
+		return m
+	}
+	ruling := func(id string, d recordpb.Disposition) *recordpb.MotionRule {
+		return &recordpb.MotionRule{Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{DocketingId: proto.String(id), Disposition: d.Enum()}}}
+	}
+	docketing := func(id, gap string) *recordpb.Docketing {
+		return &recordpb.Docketing{DocketingId: proto.String(id), GapId: proto.String(gap)}
+	}
+	closed := func(gap string) *recordpb.Close {
+		return &recordpb.Close{GapId: proto.String(gap), ClosureClass: recordpb.Disposition_DISPOSITION_REPAIRED.Enum()}
+	}
+	evs := []*Event{
+		recordtest.At(t, lens, "", mint("G1", "")), recordtest.At(t, lens, "", mint("G2", "")), recordtest.At(t, lens, "", mint("G3", "")),
+		recordtest.At(t, lens2, "", mint("G11", "G1")), recordtest.At(t, lens2, "", mint("G12", "G2")), recordtest.At(t, lens2, "", mint("G13", "G3")),
+		recordtest.At(t, "red-chair", "", docketing("D1", "G2")), recordtest.At(t, "red-chair", "", docketing("D2", "G3")),
+		recordtest.At(t, "judge", "", ruling("D2", recordpb.Disposition_DISPOSITION_REMANDED)), // 9
+		recordtest.At(t, lens, "", closed("G1")),                                               // 10
+		recordtest.At(t, "judge", "", ruling("D1", recordpb.Disposition_DISPOSITION_MOOT)),     // 11
+		recordtest.At(t, "red-chair", "", closed("G1")),                                        // 12, a carry
+		recordtest.At(t, "red-chair", "", closed("G2")),                                        // 13, a carry
+	}
+	ids := make([]int64, len(evs))
+	for i := range ids {
+		ids[i] = int64(i + 1)
+	}
+	if got, want := subjectClosesOf(evs, ids), map[string]int64{"G11": 10, "G12": 11}; !maps.Equal(got, want) {
+		t.Errorf("the closes of the gaps' subjects = %v, want %v", got, want)
+	}
+}
+
+// THE AUTHOR OF A REMANDED GAP WHOSE SUBJECT IS CLOSED IS NAMED A PROPOSAL where the record takes one, and
+// in no other state: each condition alone withholds it.
+func TestAProposalOnAClosedSubjectsGapIsNamedOnlyWhereItIsAdmitted(t *testing.T) {
+	const named = "The act left to you is a proposal"
+	for _, c := range []struct {
+		name       string
+		g          WorkGapState
+		dispatched int64
+		want       bool
+	}{
+		{"admitted", WorkGapState{exchanged: true, remandRuled: 5}, 6, true},
+		{"no counted exchange", WorkGapState{remandRuled: 5}, 6, false},
+		{"a ruling's tombstone", WorkGapState{exchanged: true, remandRuled: 5, rulingTombstone: &RulingTombstone{}}, 6, false},
+		{"dispatched before the remand", WorkGapState{exchanged: true, remandRuled: 5}, 4, false},
+	} {
+		if got := proposalOnClosed(c.g, c.dispatched); strings.Contains(got, named) != c.want {
+			t.Errorf("%s: %q, want a proposal named: %t", c.name, got, c.want)
+		}
 	}
 }

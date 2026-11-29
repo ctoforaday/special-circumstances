@@ -582,6 +582,10 @@ func foldPlan(params Params, r planReads) Plan {
 			plan.RemandOwed = append(plan.RemandOwed, RemandOwed{GapID: g.id, Direction: g.direction})
 			ready := "blue is ready for the one more exchange the remand grants, and it begins with blue's act"
 			switch {
+			case x.subjectClosed && lens:
+				ready = "the gap it is about is closed, so no act of its author's answers it: its raiser is ready, to close it or keep it"
+			case x.subjectClosed:
+				ready = "the gap it is about is closed, so no act of its author's answers it, and its raiser has had its turn on that: its author is ready"
 			case lens && blue && heldOut:
 				ready = "its assignee is ready for the one more exchange the remand grants, and " + blueHeldOutClause
 			case lens && blue:

@@ -218,24 +218,33 @@ func lensReadAt(turns []gapAct, lens string, minted, floor, upto int64) int64 {
 //   - AN EDIT THAT CHANGED THE GAP'S SENTENCE, whatever gap it answers: the `reopened` that
 //     `edited_since` lists. On universe-m37 blue's fix to G-584d152f landed under another gap's name,
 //     the lens never read it, and the bench found a gap that was not at impasse.
+//
 //   - AN EDIT THAT CUT THE GAP'S MARKER, whatever gap it answers (ruled by gblock 2026-11-26, F21): the
 //     `removed_anchors` a pure cut records. The cut is the raiser's turn, never a close: the gap stays
 //     open, reading gone, until its raiser closes it moot, keeps it with a regrade, or the exchange
 //     limits docket it. `reopened` lists an anchor whose sentence changed and still stands; the
 //     removal is its own recorded list, read beside it.
+//
 //   - A CHANGED FATE OR QUESTION PART on what the gap is about (fateActsOf), but the gap it names.
+//
 //   - A REACHING REMOVAL: a retire, or a pure cut, that took out the anchor the gap is about
 //     (WindowIndex.Reaches), but the gap it names.
+//
 //   - THE OPENING OF A CLOSED SITTING OF THE LENS ENGAGED ON THE GAP, whether or not it acted: silence
 //     is a turn taken, so a null turn does not leave the turn standing for the next epoch. Its opening
 //     and not its end, so an act of blue's inside the window still counts as unread. A sitting the
 //     record cannot close is no turn taken, and nor is one that did not finish — failed — which
 //     gapSittingsOf does not hold.
 //
+//   - THE CLOSE OF THE GAP A GAP IS ABOUT, by its minter or by the bench's ruling (subjectClosesOf), and
+//     the bench's REMAND of a gap whose subject gap stands closed: a remand hands the turn to the
+//     gap's author, and an author whose subject is closed has no act left that answers, so it hands the
+//     turn to the raiser.
+//
 // A change to the subject is entered under the subject's author (authorOf), whoever wrote it: the
 // bench's application of a ruling is a change of the subject, and so the raiser's turn on every other
 // gap on it, as the author's own change is.
-func lensTurnActsOf(evs []*Event, ids []int64, win WindowIndex, acts map[string][]gapAct, sittings map[string][]partySitting, minted map[string]string) map[string][]gapAct {
+func lensTurnActsOf(evs []*Event, ids []int64, win WindowIndex, acts map[string][]gapAct, sittings map[string][]partySitting, minted map[string]string, remands map[string][]remandRow) map[string][]gapAct {
 	out := make(map[string][]gapAct, len(acts))
 	for g, as := range acts {
 		out[g] = slices.Clone(as)
@@ -245,6 +254,14 @@ func lensTurnActsOf(evs []*Event, ids []int64, win WindowIndex, acts map[string]
 		out[g] = append(out[g], gapAct{seat: author(g), at: at})
 	}
 	fates := fateActsOf(evs)
+	for g, closed := range subjectClosesOf(evs, ids) {
+		changed(g, closed)
+		for _, r := range remands[g] {
+			if r.eventID > closed {
+				changed(g, r.eventID)
+			}
+		}
+	}
 	onGap := map[string][]string{} // a gap → the gaps about it minted so far
 	for i, e := range evs {
 		switch b := mustBody(e).(type) {
@@ -252,10 +269,10 @@ func lensTurnActsOf(evs []*Event, ids []int64, win WindowIndex, acts map[string]
 			if b.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_GAP {
 				onGap[b.GetAboutRef()] = append(onGap[b.GetAboutRef()], b.GetGapId())
 			}
-		// A CHANGE TO A GAP'S WORDING, GRADES OR STANDING — its minter's amend, regrade or close, or the
-		// bench's application — changes what each gap about it is about: their raisers' turn, but the
-		// gap the act names, which it answers.
-		case *recordpb.Amend, *recordpb.Regrade, *recordpb.Close:
+		// A CHANGE TO A GAP'S WORDING OR GRADES — its minter's amend or regrade, or the bench's
+		// application — changes what each gap about it is about: their raisers' turn, but the gap the
+		// act names, which it answers.
+		case *recordpb.Amend, *recordpb.Regrade:
 			for _, g := range onGap[actedOnGap(b)] {
 				if g != gapAnswers(b) {
 					changed(g, ids[i])
@@ -296,6 +313,36 @@ func lensTurnActsOf(evs []*Event, ids []int64, win WindowIndex, acts map[string]
 		for _, s := range ss {
 			if s.red && !s.open {
 				out[g] = append(out[g], gapAct{seat: minted[g], at: s.start})
+			}
+		}
+	}
+	return out
+}
+
+// subjectClosesOf is, for each gap about a gap, the place of the act that closed the gap it is about —
+// its minter's close, or the bench's closing ruling; a gap whose subject stands open has no entry. ids
+// are evs's places.
+func subjectClosesOf(evs []*Event, ids []int64) map[string]int64 {
+	onGap := map[string][]string{}
+	ruled := DocketRulingGap(evs)
+	out := map[string]int64{}
+	for i, e := range evs {
+		closed := ""
+		switch b := mustBody(e).(type) {
+		case *recordpb.Mint:
+			if b.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_GAP {
+				onGap[b.GetAboutRef()] = append(onGap[b.GetAboutRef()], b.GetGapId())
+			}
+		case *recordpb.Close:
+			closed = b.GetGapId()
+		case *recordpb.MotionRule:
+			if d := b.GetDocket(); d != nil && recordpb.Closes(d.GetDisposition()) {
+				closed = ruled(b)
+			}
+		}
+		for _, g := range onGap[closed] {
+			if _, seen := out[g]; !seen {
+				out[g] = ids[i]
 			}
 		}
 	}

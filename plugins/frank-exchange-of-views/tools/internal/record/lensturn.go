@@ -47,7 +47,8 @@ func earlyLensDispatchesOf(evs []*Event, win WindowIndex, remands map[string][]r
 	ids := win.IDs(evs)
 	acts, mintedAt := gapActsOf(evs, ids), mintPlaces(evs, ids)
 	minted := assigneeOf(evs)
-	turns := lensTurnActsOf(evs, ids, win, acts, gapSittingsOf(evs, ids, win, AfterTheRun, minted), minted)
+	turns := lensTurnActsOf(evs, ids, win, acts, gapSittingsOf(evs, ids, win, AfterTheRun, minted), minted, remands)
+	closes := subjectClosesOf(evs, ids)
 	authorOf := authorsOn(evs)
 	opens := benchAmendPlaces(evs, ids)
 	var out []EarlyLensDispatch
@@ -63,7 +64,7 @@ func earlyLensDispatchesOf(evs []*Event, win WindowIndex, remands map[string][]r
 			if minted[g] != d.GetSeatId() {
 				continue
 			}
-			if !lensTurnOn(turns[g], d.GetSeatId(), authorOf(g), mintedAt[g], latestBefore(roundOpeners(remandPlaces(remands[g]), opens[g]), at), at) {
+			if !lensTurnOn(turns[g], d.GetSeatId(), authorOf(g), mintedAt[g], latestBefore(lensFloors(remandPlaces(remands[g]), opens[g], closes[g]), at), at) {
 				out = append(out, EarlyLensDispatch{At: at, SeatID: d.GetSeatId(), GapID: g})
 			}
 		}

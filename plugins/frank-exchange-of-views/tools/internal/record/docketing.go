@@ -476,8 +476,8 @@ func ClosingTakesText(run Run, gapID string) (takes bool, err error) {
 // supersede a party proposed on it — standing in its assignee's window, or held by its docketing. On a
 // regrade proposal red's statement is the gap's grades, at grade movement the recorded grades; a gap
 // about a section of blue's text takes the pair its heading's token locates (§III.B0 "Sections"), and a
-// gap about an inquiry or a section assembly composes has no road (F-T2 (a), #1942); a closed gap takes
-// none (L46).
+// gap about an inquiry, the question or a part of it, or a section assembly composes — the inquiry
+// kinds — has no road (§III.B0; F-T2 (a), #1942); a closed gap takes none (L46).
 func closingTakesText(q recordsql.Querier, gapID string) (takes bool, aboutKind string, err error) {
 	var open bool
 	var about, docketing, proposal sql.NullString
@@ -487,7 +487,7 @@ func closingTakesText(q recordsql.Querier, gapID string) (takes bool, aboutKind 
 		return false, about.String, err
 	}
 	switch about.String {
-	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_INQUIRY):
+	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_INQUIRY), recordpb.Word(recordpb.AboutKind_ABOUT_KIND_QUESTION):
 		return false, about.String, nil
 	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_SECTION):
 		var ref sql.NullString
@@ -581,7 +581,7 @@ func requireClosingStatement(q recordsql.Querier, seatID string, c *recordpb.Clo
 	}
 	switch {
 	case !takes && n > 0:
-		return feov.Errorf(feov.Validation, "red's closing on %s states no text: the question before the bench there takes none (a regrade, grade movement, a closed gap, or a gap about an inquiry or a section assembly composes). Nothing was recorded", c.GetGapId())
+		return feov.Errorf(feov.Validation, "red's closing on %s states no text: the question before the bench there takes none (a regrade, grade movement, a closed gap, or a gap about an inquiry, the question or a part of it, or a section assembly composes). Nothing was recorded", c.GetGapId())
 	case takes && n != 1:
 		return feov.Errorf(feov.Validation, "red's closing on %s states its text: exactly one of a road — --quote with --new, or --retire on a gap about a citation or a computation — and --no-text, where every road red can state is refused. Nothing was recorded", c.GetGapId())
 	case c.GetRetire() && about != recordpb.Word(recordpb.AboutKind_ABOUT_KIND_ANCHOR):

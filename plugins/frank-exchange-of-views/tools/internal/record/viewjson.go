@@ -989,6 +989,8 @@ type WorkGapState struct {
 	// lens's items read.
 	author                     string
 	lensDue, blueDue, lensTurn bool
+	subjectClosed              bool // GapExchanges.subjectClosed: the gap this gap is about is closed
+	exchanged                  bool // the gap has had a counted exchange, which a proposal on it waits for
 	lensRead                   int64
 	latestRemandOwed           bool  // GapExchanges.latestRemandOwed, which the PASS gate's list reads
 	remandRuled                int64 // GapExchanges.latestRemand, which the remand's items read (remandItemsOf)
@@ -1221,7 +1223,8 @@ func workGapStatesOf(run Run, r workReads) ([]WorkGapState, error) {
 		g.remand = stageOnRoute(g.route, x.Remand)
 		g.author = authorOf(g.ID)
 		g.lensDue, g.blueDue = partiesOnRoute(g.route, x)
-		g.lensTurn, g.lensRead = x.lensTurn, x.lensRead
+		g.lensTurn, g.lensRead, g.subjectClosed = x.lensTurn, x.lensRead, x.subjectClosed
+		g.exchanged = x.Exchanges >= 1
 		g.latestRemandOwed, g.remandRuled = x.latestRemandOwed, x.latestRemand
 		g.remandLimit, _ = remandPastLimit(x, r.remands[g.ID], r.win.LatestSittingOf(benchSeat))
 	}

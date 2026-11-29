@@ -569,6 +569,15 @@ gone), keeps it, or the exchange limits docket it. The cost is the 2026-11-23 pi
 discharges no remand; where the author's sitting was not engaged on G, the raiser's re-audit ends a round, as the
 10-31 reword does.
 
+**A closed subject gap** (lead call 2026-11-29). The close of G′, by its minter or by the bench's ruling, is a change
+of what each gap about it is about, and so its raiser's turn. A remand of a gap-on-gap whose subject is closed, in
+either order, holds neither party: no amend or regrade of a closed gap lands, so the author has no answer, and the
+remand hands the turn to the raiser in place of the author. Every carrier of the item names only what the record
+admits: the raiser's close or keep, and the author's proposal where the gap takes one (a counted exchange, no
+ruling's tombstone), else that nothing on it is the author's to record. The turn discharges no remand (above): a raiser that keeps
+G2 leaves its author readied on it, not held, until a proposal of the author's dockets it or the epoch limit ends the
+run.
+
 **The amend is the author's turn** (the symmetric half; no parallel readiness path). One existing mechanism carries
 it:
 

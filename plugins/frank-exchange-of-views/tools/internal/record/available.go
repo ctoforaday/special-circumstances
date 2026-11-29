@@ -216,6 +216,11 @@ func anchorOwnerOf(computation bool) string {
 // acted the item stays on the list, not owed, while the remand's exchange is: the direction is still
 // what the exchange is about.
 //
+// A CLOSED SUBJECT GAP HOLDS NEITHER PARTY (lead call 2026-11-29): no amend or regrade of a closed gap
+// lands, so a remanded gap about one has no answer its author could give. The close is a change of the
+// subject, and so the raiser's turn (lensTurnActsOf); the author's item offers the one act the record
+// admits from it, a proposal, and blocks nothing.
+//
 // It stands while the plan's own route (routeOf) owes the remand's exchange, so it goes when the gap
 // closes, when a docket motion on it puts it back before the bench, and when an exchange in which
 // blue acted on the gap has been had.
@@ -233,7 +238,10 @@ func remandItemsOf(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID st
 			continue
 		}
 		what := remandItem(g, isAuthor, seatID == blueRespondSeat)
-		if !isAuthor {
+		if isAuthor && g.subjectClosed {
+			what += proposalOnClosed(g, latestDispatchOf(evs, win, seatID))
+		}
+		if !isAuthor || g.subjectClosed {
 			out = append(out, gapItem(ItemKind(BlockerRemandOwed), g.ID, what))
 			continue
 		}
@@ -271,6 +279,14 @@ func latestDispatchOf(evs []*Event, win WindowIndex, seatID string) int64 {
 // that discharges it, and where the gap goes next.
 func remandItem(g WorkGapState, author, blue bool) string {
 	const next = ". If this exchange leaves the gap at impasse, it goes back to the bench, to be closed"
+	if g.subjectClosed && author {
+		return "gap " + g.ID + ", about your gap " + g.AboutRef + ", was REMANDED by the bench, and " + g.AboutRef + " is closed — no amend or regrade of a closed gap lands, so no act of yours answers the direction the ruling states: " + g.DocketDirection +
+			". It does not hold your sitting: the close is a change of what the gap is about, and its raiser's turn to close it or keep it"
+	}
+	if g.subjectClosed {
+		return "gap " + g.ID + ", which you minted, was REMANDED by the bench, and the gap it is about, " + g.AboutRef + ", is closed — no act of its author's answers the direction the ruling states: " + g.DocketDirection +
+			". The turn is yours: judge it with " + g.AboutRef + " closed, then close it, or keep it with a regrade that says what still fails"
+	}
 	if author && !blue {
 		return "gap " + g.ID + ", about your gap " + g.AboutRef + ", was REMANDED by the bench and is back in the debate for ONE more exchange, which begins with your act — what you owe is the direction the ruling states: " + g.DocketDirection +
 			". Your sitting cannot end until you record an act that names " + g.ID + " as its answer: an amend or a regrade of " + g.AboutRef + " naming it — a change that names no gap does not answer it. Its raiser audits your answer after you have acted" + next
@@ -283,12 +299,27 @@ func remandItem(g WorkGapState, author, blue bool) string {
 		". The dispatch readies you on " + g.ID + " once blue has acted or a change to what it is about has landed, and you audit it against that direction then: your audit is what ends this exchange" + next
 }
 
+// proposalOnClosed is what the author of a remanded gap whose subject is closed may do on it: a proposal,
+// named only where the record takes one — the gap has had a counted exchange (requireExchangedOn), no
+// ruling's tombstone bars it (requireNotEstoppedOn), and the author sits for a dispatch after the remand:
+// the sitting it filed its closing in, still open under the ruling, takes no proposal of it.
+func proposalOnClosed(g WorkGapState, dispatched int64) string {
+	if g.exchanged && g.rulingTombstone == nil && dispatched > g.remandRuled {
+		return ". The act left to you is a proposal to close it or regrade it"
+	}
+	return ", and nothing on " + g.ID + " is yours to record"
+}
+
 // remandedGapForChair is the chair's row for a remanded gap: what the dispatch does with it next, by
 // the plan's own predicate (routeOf). In the epoch that holds blue out (blueOut), an exchange still
 // waiting on blue's act cannot be had before the run ends, and the plan lists it as owed work nowhere.
 func remandedGapForChair(g WorkGapState, blueOut bool) string {
 	const head = "gap "
 	switch {
+	case g.route == routeRemandOwed && g.subjectClosed && g.lensDue:
+		return head + g.ID + " is open because the BENCH REMANDED it, and the gap it is about, " + g.AboutRef + ", is closed — the dispatch readies its raiser to close it or keep it: " + g.DocketDirection
+	case g.route == routeRemandOwed && g.subjectClosed:
+		return head + g.ID + " is open because the BENCH REMANDED it, and the gap it is about, " + g.AboutRef + ", is closed — its raiser has had its turn on that, and the dispatch readies its author: " + g.DocketDirection
 	case g.route == routeRemandOwed && blueOut && g.lensDue:
 		return head + g.ID + " is open because the BENCH REMANDED it — blue has acted on it, and the dispatch readies its assignee to audit that answer, which ends the one more exchange; " + blueHeldOutClause + ": " + g.DocketDirection
 	case g.route == routeRemandOwed && blueOut:

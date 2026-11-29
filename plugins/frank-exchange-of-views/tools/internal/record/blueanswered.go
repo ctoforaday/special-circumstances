@@ -54,13 +54,17 @@ func blueAnswers(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID stri
 	minted := assigneeOf(evs)
 	var mine []string
 	open, gone, read, turn := map[string]bool{}, map[string]bool{}, map[string]int64{}, map[string]bool{}
-	demand := map[string]bool{} // the gap's check kind is one an evidence anchor answers
+	about, closed := map[string]string{}, map[string]bool{} // the gap a gap is about, and whether it is closed
+	demand := map[string]bool{}                             // the gap's check kind is one an evidence anchor answers
 	for _, g := range gaps {
 		if g.Open && (g.lensDue || g.lensTurn || g.LocationState == LocationGone) && minted[g.ID] == seatID {
 			mine = append(mine, g.ID)
 			open[g.ID] = true
 			gone[g.ID] = g.LocationState == LocationGone
 			read[g.ID], turn[g.ID] = g.lensRead, g.lensTurn
+			if g.AboutKind == recordpb.Word(recordpb.AboutKind_ABOUT_KIND_GAP) {
+				about[g.ID], closed[g.ID] = g.AboutRef, g.subjectClosed
+			}
 			_, demand[g.ID] = recordsql.EvidenceTableOf(AnswerKindOf(g.CheckKind))
 		}
 	}
@@ -95,6 +99,10 @@ func blueAnswers(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID stri
 			say(g, fmt.Sprintf("gap %s: whether blue has answered it is NOT MEASURED — a blue sitting engaged on it is open on the record, so nothing here is a report that no answer came", g))
 		case gone[g] && (turn[g] || a.engaged && a.at > read[g]):
 			say(g, fmt.Sprintf("gap %s is open and its anchor is no longer in the report — judge whether the report as it stands meets your acceptance check, then close it, or keep its grade with a regrade that says what still fails", g))
+		case turn[g] && closed[g]:
+			say(g, fmt.Sprintf("gap %s: the gap it is about, %s, is closed — a change to what the gap is about and your turn: judge it with %s closed, then close it, or keep it with a regrade that says what still fails", g, about[g], about[g]))
+		case turn[g] && about[g] != "":
+			say(g, fmt.Sprintf("gap %s: its author acted on it, or the gap it is about, %s, was amended or regraded, since you last acted on it — re-audit %s as it stands against the acceptance check you set at mint, and either close your gap or keep its grade with a regrade that states what your own check still fails", g, about[g], about[g]))
 		case turn[g]:
 			// THE LENS'S TURN, NOT BLUE'S ANSWER: an edit answering another gap changed this gap's
 			// sentence, and the row's `edited_since` lists it.

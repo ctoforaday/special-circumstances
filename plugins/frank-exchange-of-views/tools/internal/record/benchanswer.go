@@ -91,6 +91,8 @@ func (p Positions) missingText() string {
 	switch p.AboutKind {
 	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_INQUIRY):
 		return fmt.Sprintf("gap %s is about an inquiry, where no road of red's text exists", p.GapID)
+	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_QUESTION):
+		return fmt.Sprintf("gap %s is about the question, where no road of red's text exists", p.GapID)
 	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_SECTION):
 		if composedSection(p.AboutRef) {
 			return fmt.Sprintf("gap %s is about the section %q, which assembly composes, where no road of red's text exists", p.GapID, p.AboutRef)
