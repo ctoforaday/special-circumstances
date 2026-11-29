@@ -139,7 +139,7 @@ func concededSQL(gap, after, motion, amendEnds, authorSeat string) string {
 	b.WriteString(`(EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = ` + gap + ` AND c."event_id" > ` + after + ` AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = ` + motion + ` AND ra."event_id" > ` + after + `)
-    OR (` + amendEnds + ` AND EXISTS (SELECT 1 FROM "amend" an WHERE an."gap_id" = ` + gap + ` AND an."event_id" > ` + after + `))`)
+    OR (` + amendEnds + ` AND EXISTS (SELECT 1 FROM "amend" xa WHERE xa."gap_id" = ` + gap + ` AND xa."event_id" > ` + after + `))`)
 	for _, t := range authorAcceptTables {
 		fmt.Fprintf(&b, `
     OR EXISTS (SELECT 1 FROM "%[1]s" x JOIN "events" xe ON xe."id" = x."event_id"

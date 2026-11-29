@@ -313,9 +313,9 @@ CREATE TABLE "enum_check_kind" (
   "value" TEXT PRIMARY KEY,
   "means" TEXT NOT NULL
 ) STRICT;
-INSERT INTO "enum_check_kind" ("value", "means") VALUES ('computation', 'RUNNING something settles it. The demand on its close: a gap whose check kind is `source` or `computation` owes a live answer while its subject stands in the report — the anchor it is about, or the claim its marker marks (or, for a demand carried from an ancestor, the ancestor''s anchor or marker), which leaves the report only with that marker. While its subject stands, the gap closes, under every disposition, only on a live answer (a live citation or computation of that kind placed as its answer), or once its lens mints a gap of the same check kind superseding it, which takes the demand on, or once the seat whose check it carries checks the anchor it is about again after the gap was minted and the check holds (under `source` a reading that backs the sentence, under `computation` a `sound` judgement); once its subject has left the report, nothing more is owed. A demand its lens no longer holds goes before the bench, whose closing ruling is not held to it. Reach for it wherever the answer would be PRODUCED rather than asserted — arithmetic, a simulation, a forecast, a parse, a count, a re-derivation, among others: if a script could end the argument, this is the kind');
+INSERT INTO "enum_check_kind" ("value", "means") VALUES ('computation', 'RUNNING something settles it. The demand on its close: a gap whose check kind is `source` or `computation` owes a live answer while its subject stands in the report — the anchor it is about, or the claim its marker marks, which leaves the report only with that marker. While its subject stands, the gap closes, under every disposition, only on a live answer (a live citation or computation of that kind placed as its answer), or once the seat whose check it carries checks the anchor it is about again after the gap was minted and the check holds (under `source` a reading that backs the sentence, under `computation` a `sound` judgement); once its subject has left the report, nothing more is owed. A demand its lens no longer holds goes before the bench, whose closing ruling is not held to it. Reach for it wherever the answer would be PRODUCED rather than asserted — arithmetic, a simulation, a forecast, a parse, a count, a re-derivation, among others: if a script could end the argument, this is the kind');
 INSERT INTO "enum_check_kind" ("value", "means") VALUES ('document', 'reading a shipped artifact settles it — the check is answered by prose that quotes what is there');
-INSERT INTO "enum_check_kind" ("value", "means") VALUES ('source', 'verifying an external source settles it: the claim stands or falls on what the cited material says. The demand on its close: a gap whose check kind is `source` or `computation` owes a live answer while its subject stands in the report — the anchor it is about, or the claim its marker marks (or, for a demand carried from an ancestor, the ancestor''s anchor or marker), which leaves the report only with that marker. While its subject stands, the gap closes, under every disposition, only on a live answer (a live citation or computation of that kind placed as its answer), or once its lens mints a gap of the same check kind superseding it, which takes the demand on, or once the seat whose check it carries checks the anchor it is about again after the gap was minted and the check holds (under `source` a reading that backs the sentence, under `computation` a `sound` judgement); once its subject has left the report, nothing more is owed. A demand its lens no longer holds goes before the bench, whose closing ruling is not held to it');
+INSERT INTO "enum_check_kind" ("value", "means") VALUES ('source', 'verifying an external source settles it: the claim stands or falls on what the cited material says. The demand on its close: a gap whose check kind is `source` or `computation` owes a live answer while its subject stands in the report — the anchor it is about, or the claim its marker marks, which leaves the report only with that marker. While its subject stands, the gap closes, under every disposition, only on a live answer (a live citation or computation of that kind placed as its answer), or once the seat whose check it carries checks the anchor it is about again after the gap was minted and the check holds (under `source` a reading that backs the sentence, under `computation` a `sound` judgement); once its subject has left the report, nothing more is owed. A demand its lens no longer holds goes before the bench, whose closing ruling is not held to it');
 
 CREATE TABLE "enum_source_text_origin" (
   "value" TEXT PRIMARY KEY,
@@ -1138,6 +1138,10 @@ CREATE INDEX "regrade_answers" ON "regrade" ("answers", "event_id");
 CREATE INDEX "amend_answers" ON "amend" ("answers", "event_id");
 CREATE INDEX "blue_edit_answers" ON "blue_edit" ("answers", "event_id");
 CREATE INDEX "retire_answers" ON "retire" ("answers", "event_id");
+-- The inquiry fates and question parts naming a gap, which the change view scoped to it lists beside its edits
+-- (record.fatesAndPartsAt).
+CREATE INDEX "inquiry_answers" ON "inquiry" ("answers", "event_id");
+CREATE INDEX "question_part_answers" ON "question_part" ("answers", "event_id");
 -- A motion's rulings: motion_answers, inquiry_state, gap_refresh's unruled docket filing, and the
 -- bench's docket readers.
 CREATE INDEX "motion_rule_motion" ON "motion_rule" ("motion_id");
@@ -1270,7 +1274,7 @@ WHEN NEW."docketing_id" IS NULL OR NOT EXISTS (
     AND NOT (EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = dk."gap_id" AND c."event_id" > dk."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = dk."motion_id" AND ra."event_id" > dk."event_id")
-    OR (dk."cause" <> 'grade_movement' AND EXISTS (SELECT 1 FROM "amend" an WHERE an."gap_id" = dk."gap_id" AND an."event_id" > dk."event_id"))
+    OR (dk."cause" <> 'grade_movement' AND EXISTS (SELECT 1 FROM "amend" xa WHERE xa."gap_id" = dk."gap_id" AND xa."event_id" > dk."event_id"))
     OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
                WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap'
          THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref")
@@ -1669,10 +1673,7 @@ WITH "placed" AS (
 )
 SELECT p."anchor_id" AS "anchor_id", p."kind" AS "kind", p."check_kind" AS "check_kind",
        p."answers" AS "answers", p."placed_event" AS "placed_event",
-       (SELECT MIN(x."event_id") FROM (
-          SELECT ra."event_id" AS "event_id" FROM "retire_anchors" ra WHERE ra."value" = p."anchor_id"
-          UNION ALL
-          SELECT er."event_id" FROM "blue_edit_removed_anchors" er WHERE er."value" = p."anchor_id") x) AS "retired_event"
+       NULLIF(MIN(IFNULL((SELECT MIN(ra."event_id") FROM "retire_anchors" ra WHERE ra."value" = p."anchor_id"), 9223372036854775807), IFNULL((SELECT MIN(er."event_id") FROM "blue_edit_removed_anchors" er WHERE er."value" = p."anchor_id"), 9223372036854775807)), 9223372036854775807) AS "retired_event"
 FROM "placed" p;
 
 -- THE TOMBSTONES THAT STAND: per (gap_id, kind), the latest row, where it places one. A tombstone is
@@ -1855,8 +1856,7 @@ SELECT
   fre."id"                                            AS "ruled_seq"
 FROM (SELECT ai."motion_id" AS "motion_id",
              (SELECT MIN(x."event_id") FROM "motion_rule" x WHERE x."motion_id" = ai."motion_id") AS "ruled",
-             (SELECT MIN(a."event_id") FROM (SELECT x."event_id" FROM "regrade" x WHERE x."accepts" = ai."motion_id"
-                                             UNION ALL SELECT x."event_id" FROM "close" x WHERE x."accepts" = ai."motion_id") a) AS "accepted"
+             NULLIF(MIN(IFNULL((SELECT MIN(x."event_id") FROM "regrade" x WHERE x."accepts" = ai."motion_id"), 9223372036854775807), IFNULL((SELECT MIN(x."event_id") FROM "close" x WHERE x."accepts" = ai."motion_id"), 9223372036854775807)), 9223372036854775807) AS "accepted"
       FROM (SELECT "motion_id" FROM "motion_rule" WHERE "motion_id" IS NOT NULL
             UNION SELECT "accepts" FROM "regrade" WHERE "accepts" IS NOT NULL
             UNION SELECT "accepts" FROM "close" WHERE "accepts" IS NOT NULL) ai) ids
@@ -2130,7 +2130,7 @@ WITH "d" AS MATERIALIZED (
         AND NOT (EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = md."gap_id" AND c."event_id" > md."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = mo."motion_id" AND ra."event_id" > md."event_id")
-    OR (1 AND EXISTS (SELECT 1 FROM "amend" an WHERE an."gap_id" = md."gap_id" AND an."event_id" > md."event_id"))
+    OR (1 AND EXISTS (SELECT 1 FROM "amend" xa WHERE xa."gap_id" = md."gap_id" AND xa."event_id" > md."event_id"))
     OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
                WHERE x."answers" = md."gap_id" AND x."event_id" > md."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
     OR EXISTS (SELECT 1 FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id"
@@ -2149,7 +2149,7 @@ WITH "d" AS MATERIALIZED (
         AND NOT (EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = dk."gap_id" AND c."event_id" > dk."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = dk."motion_id" AND ra."event_id" > dk."event_id")
-    OR (dk."cause" <> 'grade_movement' AND EXISTS (SELECT 1 FROM "amend" an WHERE an."gap_id" = dk."gap_id" AND an."event_id" > dk."event_id"))
+    OR (dk."cause" <> 'grade_movement' AND EXISTS (SELECT 1 FROM "amend" xa WHERE xa."gap_id" = dk."gap_id" AND xa."event_id" > dk."event_id"))
     OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
                WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
     OR EXISTS (SELECT 1 FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id"

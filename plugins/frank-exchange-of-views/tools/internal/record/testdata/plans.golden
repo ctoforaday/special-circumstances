@@ -107,23 +107,15 @@
     LEFT-MOST SUBQUERY
       SCAN x
       CORRELATED SCALAR SUBQUERY
-        CO-ROUTINE x
-          COMPOUND QUERY
-            LEFT-MOST SUBQUERY
-              SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
-            UNION ALL
-              SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
-        SEARCH x
+        SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
     UNION ALL
       SCAN x
       CORRELATED SCALAR SUBQUERY
-        CO-ROUTINE x
-          COMPOUND QUERY
-            LEFT-MOST SUBQUERY
-              SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
-            UNION ALL
-              SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
-        SEARCH x
+        SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
 
 == view gap
   SCAN s
@@ -169,7 +161,7 @@
         CORRELATED SCALAR SUBQUERY
           SEARCH ra USING COVERING INDEX regrade_accepts (accepts=? AND rowid>?)
         CORRELATED SCALAR SUBQUERY
-          SEARCH an USING COVERING INDEX amend_gap (gap_id=? AND event_id>?)
+          SEARCH xa USING COVERING INDEX amend_gap (gap_id=? AND event_id>?)
         CORRELATED SCALAR SUBQUERY
           SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
           SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
@@ -191,7 +183,7 @@
         CORRELATED SCALAR SUBQUERY
           SEARCH ra USING COVERING INDEX regrade_accepts (accepts=? AND rowid>?)
         CORRELATED SCALAR SUBQUERY
-          SEARCH an USING COVERING INDEX amend_gap (gap_id=? AND event_id>?)
+          SEARCH xa USING COVERING INDEX amend_gap (gap_id=? AND event_id>?)
         CORRELATED SCALAR SUBQUERY
           SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
           SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
@@ -225,29 +217,17 @@
               SEARCH d USING AUTOMATIC COVERING INDEX (gap_id=?)
               USE TEMP B-TREE FOR GROUP BY
               CORRELATED SCALAR SUBQUERY
-                CO-ROUTINE x
-                  COMPOUND QUERY
-                    LEFT-MOST SUBQUERY
-                      SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
-                    UNION ALL
-                      SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
-                SEARCH x
+                SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
               CORRELATED SCALAR SUBQUERY
-                CO-ROUTINE x
-                  COMPOUND QUERY
-                    LEFT-MOST SUBQUERY
-                      SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
-                    UNION ALL
-                      SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
-                SEARCH x
+                SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
               CORRELATED SCALAR SUBQUERY
-                CO-ROUTINE x
-                  COMPOUND QUERY
-                    LEFT-MOST SUBQUERY
-                      SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
-                    UNION ALL
-                      SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
-                SEARCH x
+                SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
+              CORRELATED SCALAR SUBQUERY
+                SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
+              CORRELATED SCALAR SUBQUERY
+                SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
+              CORRELATED SCALAR SUBQUERY
+                SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
             SCAN answered
             USE TEMP B-TREE FOR ORDER BY
           RIGHT
@@ -260,13 +240,9 @@
                 SCAN r
                 SEARCH x USING COVERING INDEX sqlite_autoindex_cite_1 (label=?)
                 CORRELATED SCALAR SUBQUERY
-                  CO-ROUTINE x
-                    COMPOUND QUERY
-                      LEFT-MOST SUBQUERY
-                        SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
-                      UNION ALL
-                        SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
-                  SEARCH x
+                  SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
+                CORRELATED SCALAR SUBQUERY
+                  SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
                 CORRELATED SCALAR SUBQUERY
                   MATERIALIZE checks
                     COMPOUND QUERY
@@ -288,13 +264,9 @@
                 SCAN r
                 SEARCH x USING COVERING INDEX sqlite_autoindex_computation_1 (computation_id=?)
                 CORRELATED SCALAR SUBQUERY
-                  CO-ROUTINE x
-                    COMPOUND QUERY
-                      LEFT-MOST SUBQUERY
-                        SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
-                      UNION ALL
-                        SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
-                  SEARCH x
+                  SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
+                CORRELATED SCALAR SUBQUERY
+                  SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
                 CORRELATED SCALAR SUBQUERY
                   BLOOM FILTER ON h (anchor=? AND seat=?)
                   SEARCH h USING AUTOMATIC COVERING INDEX (anchor=? AND seat=?)
@@ -384,33 +356,21 @@
   CORRELATED SCALAR SUBQUERY
     SEARCH x USING COVERING INDEX motion_rule_motion (motion_id=?)
   CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE a
-      COMPOUND QUERY
-        LEFT-MOST SUBQUERY
-          SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
-        UNION ALL
-          SEARCH x USING COVERING INDEX close_accepts (accepts=?)
-    SEARCH a
+    SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX close_accepts (accepts=?)
   CORRELATED SCALAR SUBQUERY
     SEARCH x USING COVERING INDEX motion_rule_motion (motion_id=?)
   CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE a
-      COMPOUND QUERY
-        LEFT-MOST SUBQUERY
-          SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
-        UNION ALL
-          SEARCH x USING COVERING INDEX close_accepts (accepts=?)
-    SEARCH a
+    SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX close_accepts (accepts=?)
   SEARCH rd USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   SEARCH fre USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE a
-      COMPOUND QUERY
-        LEFT-MOST SUBQUERY
-          SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
-        UNION ALL
-          SEARCH x USING COVERING INDEX close_accepts (accepts=?)
-    SEARCH a
+    SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX close_accepts (accepts=?)
 
 == view question_part_state
   CO-ROUTINE p
@@ -576,12 +536,24 @@
   CORRELATED SCALAR SUBQUERY
     SEARCH l USING COVERING INDEX tombstone_kind_gap (kind=? AND gap_id=? AND event_id>?)
 
+== stmt d9405c73f13b
+-- INSERT INTO "amend" ("event_id", "gap_id", "acceptance_check", "basis", "result_problem", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
 == stmt a6e868c3c28a
 -- INSERT INTO "amend" ("event_id", "gap_id", "problem", "basis", "answers", "accepted", "result_problem", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
+== stmt a8d209c1adff
+-- INSERT INTO "amend" ("event_id", "gap_id", "problem", "basis", "answers", "result_problem", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
 == stmt 8fa415ec3d14
 -- INSERT INTO "amend" ("event_id", "gap_id", "problem", "basis", "result_problem", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 03863a67b271
+-- INSERT INTO "amend" ("event_id", "gap_id", "problem", "basis", "result_problem", "result_required_fix", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt 17e0a968cce9
@@ -645,11 +617,6 @@
   SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
   SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
 
-== stmt 06cfcc7a5852
--- INSERT INTO "blue_edit" ("event_id", "edit_key", "answers", "old", "new", "text", "applied_verbatim") VALUES (?, ?, ?, ?, ?, ?, ?)
-  SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
-  SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
-
 == stmt 82b905d68398
 -- INSERT INTO "blue_edit" ("event_id", "edit_key", "answers", "old", "new", "text", "applied_verbatim", "accepted", "old_paragraphs", "new_paragraphs") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
@@ -675,8 +642,28 @@
   SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
   SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
 
+== stmt 743e719e1950
+-- INSERT INTO "blue_edit" ("event_id", "edit_key", "old", "new", "text", "applied_verbatim") VALUES (?, ?, ?, ?, ?, ?)
+  SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
+  SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
+
+== stmt 465450b9b915
+-- INSERT INTO "blue_edit" ("event_id", "edit_key", "old", "new", "text", "exact_span", "old_paragraphs", "new_paragraphs") VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
+  SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
+
+== stmt ed986c71b5f7
+-- INSERT INTO "blue_edit" ("event_id", "edit_key", "old", "new", "text", "old_paragraphs", "new_paragraphs") VALUES (?, ?, ?, ?, ?, ?, ?)
+  SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
+  SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
+
 == stmt cbc039c4501a
 -- INSERT INTO "blue_edit" ("event_id", "old", "new", "text") VALUES (?, ?, ?, ?)
+  SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
+  SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
+
+== stmt 7f5ab19c2ac2
+-- INSERT INTO "blue_edit" ("event_id", "old", "new", "text", "applied_verbatim") VALUES (?, ?, ?, ?, ?)
   SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
   SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
 
@@ -831,6 +818,10 @@
 -- INSERT INTO "closing" ("event_id", "gap_id", "text", "no_text") VALUES (?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
+== stmt b0081933b4cd
+-- INSERT INTO "closing" ("event_id", "gap_id", "text", "problem", "likelihood") VALUES (?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
 == stmt 8dd3bcf50e8e
 -- INSERT INTO "computation" ("event_id", "computation_id", "basis") VALUES (?, ?, ?)
   SEARCH computation_argv USING COVERING INDEX sqlite_autoindex_computation_argv_1 (event_id=?)
@@ -843,8 +834,8 @@
 -- INSERT INTO "computation" ("event_id", "computation_id", "bundle_sha", "answers", "cites", "text", "exit", "location", "basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   SEARCH computation_argv USING COVERING INDEX sqlite_autoindex_computation_argv_1 (event_id=?)
 
-== stmt 49c1e30d532c
--- INSERT INTO "computation" ("event_id", "computation_id", "bundle_sha", "answers", "text", "exit", "basis") VALUES (?, ?, ?, ?, ?, ?, ?)
+== stmt 0437a8302968
+-- INSERT INTO "computation" ("event_id", "computation_id", "bundle_sha", "answers", "location", "basis") VALUES (?, ?, ?, ?, ?, ?)
   SEARCH computation_argv USING COVERING INDEX sqlite_autoindex_computation_argv_1 (event_id=?)
 
 == stmt 8b2e3bd49ad3
@@ -905,6 +896,10 @@
 
 == stmt 054f0f2f3763
 -- INSERT INTO "computation" ("event_id", "computation_id", "key", "bundle_sha", "cites", "text", "exit", "location", "basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  SEARCH computation_argv USING COVERING INDEX sqlite_autoindex_computation_argv_1 (event_id=?)
+
+== stmt 6dc210791776
+-- INSERT INTO "computation" ("event_id", "computation_id", "key", "bundle_sha", "cites", "text", "exit", "location", "toolchain_path", "toolchain_sha256", "basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   SEARCH computation_argv USING COVERING INDEX sqlite_autoindex_computation_argv_1 (event_id=?)
 
 == stmt 7071083877cb
@@ -1932,6 +1927,10 @@
 -- INSERT OR IGNORE INTO "seat_turn" ("agent_id","turn_idx","ts_ms","model","input_tokens","output_tokens","cache_read","cache_creation","is_thinking","is_tool") VALUES (?,?,?,?,?,?,?,?,?,?)
   (no plan rows: the statement reads no table)
 
+== stmt 05792bef0208
+-- SELECT "about_kind" FROM "mint" WHERE "gap_id" = ?
+  SEARCH mint USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+
 == stmt 93ada44d4e3f
 -- SELECT "about_kind", "about_ref" FROM "mint" WHERE "gap_id" = ?
   SEARCH mint USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
@@ -2027,6 +2026,12 @@
 -- SELECT "class" FROM "position" WHERE "position_id" = ?
   SEARCH position USING INDEX sqlite_autoindex_position_1 (position_id=?)
 
+== stmt 3c1a632c72ab
+-- SELECT "current_problem", "current_required_fix", "current_acceptance_check", "current_severity", "current_likelihood", "current_impact", "current_complexity_cost" FROM "gap" WHERE "gap_id" = ?
+  SEARCH m USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+  SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+
 == stmt f82df4d27e93
 -- SELECT "epoch" FROM "events" WHERE "id" = (SELECT MIN("id") FROM "events") OR "id" = (SELECT MAX("id") FROM "events") ORDER BY "id"
   SEARCH events USING INTEGER PRIMARY KEY (rowid=?)
@@ -2053,6 +2058,10 @@
         SCAN er
   SCAN anchor_removal
   USE TEMP B-TREE FOR ORDER BY
+
+== stmt 6d4a5b9583bd
+-- SELECT "event_id", "basis", COALESCE("result_problem", ''), COALESCE("result_required_fix", ''), COALESCE("result_acceptance_check", ''), COALESCE("result_fix_new", ''), COALESCE("result_fix_basis", '') FROM "amend" WHERE "gap_id" = ? ORDER BY "event_id"
+  SEARCH amend USING INDEX amend_gap (gap_id=?)
 
 == stmt e4955f8b1232
 -- SELECT "event_id", "gap_id", "cause", "motion_id" FROM "docketing" WHERE "docketing_id" = ?
@@ -2206,8 +2215,8 @@
   SCAN remand
   USE TEMP B-TREE FOR ORDER BY
 
-== stmt c586d15901a4
--- SELECT "gap_id", "minted_epoch", "open", "current_severity", "current_likelihood", "current_impact", "current_complexity_cost", "class", "location", "about_kind", "about_ref", "problem", "mint_reason", "required_fix", "acceptance_check", "check_kind", "awaiting_evidence", "fix_basis", "fix_new", "minted_by", "minted_event", "close_event", "bench_close_event", "closed_by_bench", "bench_closed_last", "material", "remanded", "docket_direction", "evidence_answered", "answers_retired_event" FROM "gap" ORDER BY "minted_event"
+== stmt 462ab7564348
+-- SELECT "gap_id", "minted_epoch", "open", "current_severity", "current_likelihood", "current_impact", "current_complexity_cost", "class", "location", "about_kind", "about_ref", "current_problem", "mint_reason", "current_required_fix", "current_acceptance_check", "check_kind", "awaiting_evidence", "current_fix_basis", "current_fix_new", "minted_by", "minted_event", "close_event", "bench_close_event", "closed_by_bench", "bench_closed_last", "material", "remanded", "docket_direction", "evidence_answered", "answers_retired_event" FROM "gap" ORDER BY "minted_event"
   SCAN s
   SEARCH m USING INTEGER PRIMARY KEY (rowid=?)
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
@@ -2218,14 +2227,14 @@
   SEARCH m USING INTEGER PRIMARY KEY (rowid=?)
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
 
-== stmt 70ba189600bf
--- SELECT "gap_id", "open", "awaiting_evidence", "remanded", "docket_direction", "docket_settled", "current_severity", "current_likelihood", "current_impact", "current_complexity_cost", "class", "location", "about_kind", "about_ref", "problem", "check_kind", "minted_event", "material", "class_material", "required_fix", "acceptance_check", "minted_by", "unruled_docket_filed" IS NOT NULL, "standing_docketing" IS NOT NULL, "fix_basis", "fix_new", "close_event", "bench_close_event", "closed_by_bench", "bench_closed_last", "answers_retired_event" FROM "gap" ORDER BY "minted_event"
+== stmt 49e58a1ec9f5
+-- SELECT "gap_id", "open", "awaiting_evidence", "remanded", "docket_direction", "docket_settled", "current_severity", "current_likelihood", "current_impact", "current_complexity_cost", "class", "location", "about_kind", "about_ref", "current_problem", "check_kind", "minted_event", "material", "class_material", "current_required_fix", "current_acceptance_check", "minted_by", "unruled_docket_filed" IS NOT NULL, "standing_docketing" IS NOT NULL, "current_fix_basis", "current_fix_new", "close_event", "bench_close_event", "closed_by_bench", "bench_closed_last", "answers_retired_event" FROM "gap" ORDER BY "minted_event"
   SCAN s
   SEARCH m USING INTEGER PRIMARY KEY (rowid=?)
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
 
-== stmt 0cd405f346b6
--- SELECT "gap_id", COALESCE("minted_by", ''), COALESCE("problem", ''), COALESCE("about_kind", ''), COALESCE("about_ref", ''), COALESCE("location", '') FROM "gap" WHERE "open" AND "class" = ? ORDER BY "minted_seq"
+== stmt a8ff87623a63
+-- SELECT "gap_id", COALESCE("minted_by", ''), COALESCE("current_problem", ''), COALESCE("about_kind", ''), COALESCE("about_ref", ''), COALESCE("location", '') FROM "gap" WHERE "open" AND "class" = ? ORDER BY "minted_seq"
   SCAN m
   SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
@@ -2248,6 +2257,10 @@
   SEARCH m USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
   SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+
+== stmt e66d4195fc02
+-- SELECT "old", "new" FROM "blue_edit" ORDER BY "event_id"
+  SCAN blue_edit
 
 == stmt a2cf5c4411fe
 -- SELECT "open" FROM "gap" WHERE "gap_id" = ?
@@ -2295,17 +2308,13 @@
 -- SELECT "problem", "required_fix", "acceptance_check", "fix_new", "fix_basis" FROM "mint" WHERE "gap_id" = ?
   SEARCH mint USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
 
-== stmt 2cf609eaea68
--- SELECT "problem", "required_fix", "acceptance_check", "location", "fix_new", "fix_basis" FROM "mint" WHERE "gap_id" = ?
-  SEARCH mint USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
-
-== stmt 562c273a9b85
--- SELECT "problem", COALESCE("about_kind", ''), COALESCE("about_ref", ''), COALESCE("location", '') FROM "mint" WHERE "gap_id" = ? AND "class" = ?
-  SEARCH mint USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
-
 == stmt 458afa9f844d
 -- SELECT "rerun_sha", "rerun" FROM "reproduce" WHERE "bundle_sha" = ? AND "ran" = 1 AND "rerun_sha" IS NOT NULL ORDER BY "event_id" DESC LIMIT 1
   SEARCH reproduce USING INDEX reproduce_bundle (bundle_sha=?)
+
+== stmt c1258e5542af
+-- SELECT "result_fix_new" FROM "amend" WHERE "gap_id" = ? ORDER BY "event_id" DESC LIMIT 1
+  SEARCH amend USING INDEX amend_gap (gap_id=?)
 
 == stmt 126bfe47bc51
 -- SELECT "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_new", "result_fix_basis" FROM "amend" WHERE "gap_id" = ? ORDER BY "event_id" DESC LIMIT 1
@@ -2314,6 +2323,38 @@
 == stmt c9e79c289290
 -- SELECT "result_severity", "result_likelihood", "result_impact", "result_complexity_cost" FROM "regrade" WHERE "gap_id" = ? ORDER BY "event_id" DESC LIMIT 1
   SEARCH regrade USING INDEX regrade_gap (gap_id=?)
+
+== stmt c8aea4c824d3
+-- SELECT "ruled_seq" FROM "motion_answers" WHERE "motion_id" = ?
+  CO-ROUTINE ai
+    MERGE (UNION)
+      LEFT
+        MERGE (UNION)
+          LEFT
+            SEARCH motion_rule USING COVERING INDEX motion_rule_motion (motion_id=?)
+          RIGHT
+            SEARCH regrade USING COVERING INDEX regrade_accepts (accepts=?)
+      RIGHT
+        SEARCH close USING COVERING INDEX close_accepts (accepts=?)
+  SCAN ai
+  SEARCH fr USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX motion_rule_motion (motion_id=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX close_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX motion_rule_motion (motion_id=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX close_accepts (accepts=?)
+  SEARCH fre USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX close_accepts (accepts=?)
 
 == stmt 5ae6147fffd0
 -- SELECT "seat_id" FROM "agent_binding" WHERE "agent_id" = ?
@@ -2406,6 +2447,10 @@
 == stmt 2cbab935466c
 -- SELECT "standing_docketing", "unruled_docket_motion" FROM "gap_state" WHERE "gap_id" = ?
   SEARCH gap_state USING INDEX sqlite_autoindex_gap_state_1 (gap_id=?)
+
+== stmt 9c8a4c818907
+-- SELECT "status" FROM "inquiry" WHERE "inquiry_id" = ? ORDER BY "event_id" DESC LIMIT 1
+  SEARCH inquiry USING INDEX inquiry_id (inquiry_id=?)
 
 == stmt 91e1ad0d21d6
 -- SELECT "text", "failure" FROM "report_checkpoint" WHERE "one" = 1
@@ -2522,6 +2567,10 @@
 -- SELECT COALESCE("about_kind", ''), COALESCE("about_ref", '') FROM "mint" WHERE "gap_id" = ?
   SEARCH mint USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
 
+== stmt 82a80a98c92b
+-- SELECT COALESCE("about_ref", '') FROM "mint" WHERE "gap_id" = ?
+  SEARCH mint USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+
 == stmt a0c899d48465
 -- SELECT COALESCE("current_severity", ''), COALESCE("current_likelihood", ''), COALESCE("current_impact", ''), COALESCE("current_complexity_cost", '') FROM "gap" WHERE "gap_id" = ?
   SEARCH m USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
@@ -2544,6 +2593,12 @@
 -- SELECT COALESCE("text", '') FROM "report_part" WHERE "event_id" <= ? ORDER BY "event_id"
   SEARCH report_part USING INTEGER PRIMARY KEY (rowid<?)
 
+== stmt c297f2e88434
+-- SELECT COALESCE((SELECT a."result_problem" FROM "amend" a WHERE a."gap_id" = m."gap_id" ORDER BY a."event_id" DESC LIMIT 1), m."problem"), COALESCE(m."about_kind", ''), COALESCE(m."about_ref", ''), COALESCE(m."location", '') FROM "mint" m WHERE m."gap_id" = ? AND m."class" = ?
+  SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH a USING INDEX amend_gap (gap_id=?)
+
 == stmt 570a2e274a95
 -- SELECT COALESCE(MAX("event_id"), 0) FROM "head_move"
   SEARCH events USING COVERING INDEX events_type (type=?)
@@ -2564,6 +2619,13 @@
     CORRELATED SCALAR SUBQUERY
       SEARCH c USING INTEGER PRIMARY KEY (rowid>?)
   SEARCH r USING INTEGER PRIMARY KEY (rowid=?)
+
+== stmt dab1f36faa8e
+-- SELECT COALESCE(a."result_problem", m."problem"), COALESCE(a."result_required_fix", m."required_fix"), COALESCE(a."result_acceptance_check", m."acceptance_check"), m."location", CASE WHEN a."event_id" IS NULL THEN m."fix_new" ELSE a."result_fix_new" END, CASE WHEN a."event_id" IS NULL THEN m."fix_basis" ELSE a."result_fix_basis" END FROM "mint" m LEFT JOIN "amend" a ON a."event_id" = (SELECT max(a2."event_id") FROM "amend" a2 WHERE a2."gap_id" = m."gap_id") WHERE m."gap_id" = ?
+  SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+  SEARCH a USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+  CORRELATED SCALAR SUBQUERY
+    SEARCH a2 USING COVERING INDEX amend_gap (gap_id=?)
 
 == stmt 41905745eae6
 -- SELECT COALESCE(b."old_paragraphs", '') FROM ( SELECT r."event_id" FROM "blue_edit_reopened" r WHERE r."value" = ?1 UNION ALL SELECT x."event_id" FROM "blue_edit_removed_anchors" x WHERE x."value" = ?1 ) w JOIN "blue_edit" b ON b."event_id" = w."event_id" ORDER BY w."event_id" DESC LIMIT 1
@@ -2586,6 +2648,11 @@
   CORRELATED SCALAR SUBQUERY
     SEARCH x USING INDEX question_part_id (part_id=? AND event_id<?)
   USE TEMP B-TREE FOR GROUP BY
+
+== stmt e7aeb0140b52
+-- SELECT COALESCE(m."about_kind", ''), COALESCE(m."about_ref", ''), e."seat_id" FROM "mint" m JOIN "events" e ON e."id" = m."event_id" WHERE m."gap_id" = ?
+  SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
 
 == stmt b225f6c6764f
 -- SELECT COALESCE(max("id"), 0) + 1, COALESCE((SELECT "epoch" FROM "events" ORDER BY "id" DESC LIMIT 1), 0) FROM "events"
@@ -2722,33 +2789,21 @@
   CORRELATED SCALAR SUBQUERY
     SEARCH x USING COVERING INDEX motion_rule_motion (motion_id=?)
   CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE a
-      COMPOUND QUERY
-        LEFT-MOST SUBQUERY
-          SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
-        UNION ALL
-          SEARCH x USING COVERING INDEX close_accepts (accepts=?)
-    SEARCH a
+    SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX close_accepts (accepts=?)
   CORRELATED SCALAR SUBQUERY
     SEARCH x USING COVERING INDEX motion_rule_motion (motion_id=?)
   CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE a
-      COMPOUND QUERY
-        LEFT-MOST SUBQUERY
-          SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
-        UNION ALL
-          SEARCH x USING COVERING INDEX close_accepts (accepts=?)
-    SEARCH a
+    SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX close_accepts (accepts=?)
   SEARCH rd USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   SEARCH fre USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   CORRELATED SCALAR SUBQUERY
-    CO-ROUTINE a
-      COMPOUND QUERY
-        LEFT-MOST SUBQUERY
-          SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
-        UNION ALL
-          SEARCH x USING COVERING INDEX close_accepts (accepts=?)
-    SEARCH a
+    SEARCH x USING COVERING INDEX regrade_accepts (accepts=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH x USING COVERING INDEX close_accepts (accepts=?)
 
 == stmt abee6ef13dd7
 -- SELECT ar."event_id", ar."by", COALESCE(r."reason", b."text"), r."claim" FROM "anchor_removal" ar LEFT JOIN "retire" r ON ar."by" = 'retire' AND r."event_id" = ar."event_id" LEFT JOIN "blue_edit" b ON ar."by" = 'edit' AND b."event_id" = ar."event_id" WHERE ar."anchor_id" = ? ORDER BY ar."event_id" LIMIT 1
@@ -2903,8 +2958,8 @@
   SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   USE TEMP B-TREE FOR ORDER BY
 
-== stmt d32c7dcb000f
--- SELECT e."id", e."seat_id", e."ts", e."type", e."key", e."epoch", e."sitting", COALESCE(e."sitting_id", 0), CASE WHEN s."id" IS NULL THEN '' ELSE COALESCE(NULLIF(o."seat_id", ''), s."seat_id") END FROM "events" e LEFT JOIN "events" s ON s."id" = e."sitting_id" AND s."sitting_id" = s."id" LEFT JOIN "sitting_open" o ON o."event_id" = s."id" WHERE e."type" IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ORDER BY e."id"
+== stmt 0708d11d977e
+-- SELECT e."id", e."seat_id", e."ts", e."type", e."key", e."epoch", e."sitting", COALESCE(e."sitting_id", 0), CASE WHEN s."id" IS NULL THEN '' ELSE COALESCE(NULLIF(o."seat_id", ''), s."seat_id") END FROM "events" e LEFT JOIN "events" s ON s."id" = e."sitting_id" AND s."sitting_id" = s."id" LEFT JOIN "sitting_open" o ON o."event_id" = s."id" WHERE e."type" IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ORDER BY e."id"
   SEARCH e USING INDEX events_type (type=?)
   SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
@@ -3079,6 +3134,11 @@
   SEARCH e USING COVERING INDEX events_seat (seat_id=?)
   SEARCH m USING INTEGER PRIMARY KEY (rowid=?)
   USE TEMP B-TREE FOR ORDER BY
+
+== stmt 7c1c57854772
+-- SELECT m."gap_id", s."standing_docketing" FROM "mint" m JOIN "gap_state" s ON s."gap_id" = m."gap_id" WHERE m."about_kind" = ? AND m."about_ref" = ? AND s."standing_docketing" IS NOT NULL ORDER BY m."event_id"
+  SEARCH m USING INDEX mint_about (about_kind=? AND about_ref=?)
+  SEARCH s USING INDEX sqlite_autoindex_gap_state_1 (gap_id=?)
 
 == stmt e0a3d5985ba4
 -- SELECT m."gap_id", st."minted_by", COALESCE(m."about_ref", ''), m."event_id" FROM "mint" m JOIN "gap_state" st ON st."gap_id" = m."gap_id" WHERE m."about_kind" = 'question' ORDER BY m."event_id"
@@ -3352,5 +3412,17 @@
         SCAN blue_edit_removed_anchors USING COVERING INDEX blue_edit_removed_anchors_value
   SCAN w
   SEARCH b USING INTEGER PRIMARY KEY (rowid=?)
+  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+  USE TEMP B-TREE FOR ORDER BY
+
+== stmt cc99ed56d8e6
+-- SELECT x."event_id", e."seat_id", e."sitting", e."epoch", x."kind", x."id", x."word", x."reason" FROM (SELECT i."event_id" AS "event_id", 'fate' AS "kind", COALESCE(i."inquiry_id", '') AS "id", i."status" AS "word", COALESCE(i."reason", '') AS "reason" FROM "inquiry" i WHERE i."answers" = ? UNION ALL SELECT p."event_id", 'part', COALESCE(p."part_id", ''), COALESCE(p."coverage", ''), COALESCE(p."reason", '') FROM "question_part" p WHERE p."answers" = ?) x JOIN "events" e ON e."id" = x."event_id" ORDER BY x."event_id"
+  CO-ROUTINE x
+    COMPOUND QUERY
+      LEFT-MOST SUBQUERY
+        SEARCH i USING INDEX inquiry_answers (answers=?)
+      UNION ALL
+        SEARCH p USING INDEX question_part_answers (answers=?)
+  SCAN x
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
   USE TEMP B-TREE FOR ORDER BY

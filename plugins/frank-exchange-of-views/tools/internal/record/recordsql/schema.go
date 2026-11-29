@@ -243,6 +243,10 @@ CREATE INDEX "regrade_answers" ON "regrade" ("answers", "event_id");
 CREATE INDEX "amend_answers" ON "amend" ("answers", "event_id");
 CREATE INDEX "blue_edit_answers" ON "blue_edit" ("answers", "event_id");
 CREATE INDEX "retire_answers" ON "retire" ("answers", "event_id");
+-- The inquiry fates and question parts naming a gap, which the change view scoped to it lists beside its edits
+-- (record.fatesAndPartsAt).
+CREATE INDEX "inquiry_answers" ON "inquiry" ("answers", "event_id");
+CREATE INDEX "question_part_answers" ON "question_part" ("answers", "event_id");
 -- A motion's rulings: motion_answers, inquiry_state, gap_refresh's unruled docket filing, and the
 -- bench's docket readers.
 CREATE INDEX "motion_rule_motion" ON "motion_rule" ("motion_id");

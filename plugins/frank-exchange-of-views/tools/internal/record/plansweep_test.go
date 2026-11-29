@@ -104,6 +104,14 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 		_, _ = rulingsProtectingAll(db)
 	}
 
+	// A proposal no longer standing, whose answer its acceptor reads; a gap holding a closing's statement;
+	// and the recorded edits a red text is looked for in.
+	if db, err := openRunForRead(run); err == nil && db != nil {
+		_ = requireAcceptedAsFiled(db, "G1", "M2", "", nil)
+		_, _ = gapCarriesStatementAt(db, "G1", &recordpb.Closing{})
+		_, _ = editSpansAt(db)
+	}
+
 	// Whether red's closing takes text where a proposal stands on an open gap about no inquiry or
 	// section reads the proposal's act.
 	sentence := retBoard(t).sit(2, evLens).add(evLens, &recordpb.Mint{GapId: proto.String("G9"), Class: recordpb.GapClass_GAP_CLASS_SPEC_UNDERSPECIFICATION.Enum(),
@@ -112,11 +120,18 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 		add("blue-respond", &recordpb.Motion{MotionId: proto.String("M9"), Basis: proto.String("b"),
 			Filing: &recordpb.Motion_Docket{Docket: &recordpb.DocketMotion{GapId: proto.String("G9")}},
 			Act: &recordpb.Motion_Close{Close: &recordpb.Close{GapId: proto.String("G9"), ClosureClass: recordpb.Disposition_DISPOSITION_MOOT.Enum(),
-				Prose: proto.String("moot"), AnchorSeat: proto.String("blue-respond"), AnchorTool: proto.String("t"), AnchorTarget: proto.String("s")}}}).seed()
+				Prose: proto.String("moot"), AnchorSeat: proto.String("blue-respond"), AnchorTool: proto.String("t"), AnchorTarget: proto.String("s")}}}).
+		add(evLens, &recordpb.Mint{GapId: proto.String("G10"), Class: recordpb.GapClass_GAP_CLASS_SPEC_UNDERSPECIFICATION.Enum(),
+			AboutKind: recordtest.P(recordpb.AboutKind_ABOUT_KIND_SECTION), AboutRef: proto.String("Method"),
+			Problem: proto.String("p"), AcceptanceCheck: proto.String("c"), CheckKind: recordtest.P(recordpb.CheckKind_CHECK_KIND_DOCUMENT),
+			Severity: recordtest.P(recordpb.Grade_GRADE_HIGH), Likelihood: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Impact: recordtest.P(recordpb.Grade_GRADE_MEDIUM)}).seed()
 	if db, err := openRunForRead(sentence); err == nil && db != nil {
 		if takes, _, err := closingTakesText(db, "G9"); err != nil || !takes {
 			t.Errorf("red's closing on G9, a proposed close standing on it, takes text: %v (%v)", takes, err)
 		}
+		// A fate answering a gap about a section reads the inquiry's prior status.
+		_ = requireInquiryAnswers(db, "blue-respond", &recordpb.Inquiry{InquiryId: proto.String("Q-1"), Answers: proto.String("G10"),
+			Status: recordpb.InquiryStatus_INQUIRY_STATUS_ABANDONED.Enum(), SupersedesStatus: proto.String("proposed")})
 	}
 
 	_, _ = AppendSeatTurns(run, "agent-1", []seatturn.Turn{{Index: 0, Model: "m"}})
@@ -127,6 +142,7 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 	_, _ = Append(Identity{Run: run, SeatID: "harness"}, admitted, OneAdmissionASitting(admitted))
 	_, _ = Append(Identity{Run: run, SeatID: "harness"}, &recordpb.Log{Text: proto.String("t")}, Check(func(l *Landing) error {
 		_, _ = l.AboutAnchor("G1")
+		_, _ = l.AboutGap("G1")
 		return ErrWritesNothing
 	}))
 }

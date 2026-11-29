@@ -329,10 +329,9 @@ WITH "placed" AS (
 )
 SELECT p."anchor_id" AS "anchor_id", p."kind" AS "kind", p."check_kind" AS "check_kind",
        p."answers" AS "answers", p."placed_event" AS "placed_event",
-       (SELECT MIN(x."event_id") FROM (
-          SELECT ra."event_id" AS "event_id" FROM "retire_anchors" ra WHERE ra."value" = p."anchor_id"
-          UNION ALL
-          SELECT er."event_id" FROM "blue_edit_removed_anchors" er WHERE er."value" = p."anchor_id") x) AS "retired_event"
+       ` + firstEventSQL(
+	`SELECT MIN(ra."event_id") FROM "retire_anchors" ra WHERE ra."value" = p."anchor_id"`,
+	`SELECT MIN(er."event_id") FROM "blue_edit_removed_anchors" er WHERE er."value" = p."anchor_id"`) + ` AS "retired_event"
 FROM "placed" p;
 
 -- THE TOMBSTONES THAT STAND: per (gap_id, kind), the latest row, where it places one. A tombstone is
@@ -507,8 +506,9 @@ SELECT
   fre."id"                                            AS "ruled_seq"
 FROM (SELECT ai."motion_id" AS "motion_id",
              (SELECT MIN(x."event_id") FROM "motion_rule" x WHERE x."motion_id" = ai."motion_id") AS "ruled",
-             (SELECT MIN(a."event_id") FROM (SELECT x."event_id" FROM "regrade" x WHERE x."accepts" = ai."motion_id"
-                                             UNION ALL SELECT x."event_id" FROM "close" x WHERE x."accepts" = ai."motion_id") a) AS "accepted"
+             ` + firstEventSQL(
+	`SELECT MIN(x."event_id") FROM "regrade" x WHERE x."accepts" = ai."motion_id"`,
+	`SELECT MIN(x."event_id") FROM "close" x WHERE x."accepts" = ai."motion_id"`) + ` AS "accepted"
       FROM (SELECT "motion_id" FROM "motion_rule" WHERE "motion_id" IS NOT NULL
             UNION SELECT "accepts" FROM "regrade" WHERE "accepts" IS NOT NULL
             UNION SELECT "accepts" FROM "close" WHERE "accepts" IS NOT NULL) ai) ids
@@ -810,6 +810,13 @@ func evidenceChecksSQL() string {
 		words[i] = "'" + t.Check + "'"
 	}
 	return strings.Join(words, ", ")
+}
+
+// firstEventSQL is the earlier of two scalar selects' events, NULL where neither selects one: two
+// indexed lookups, where MIN() over their union walks the union's rows.
+func firstEventSQL(a, b string) string {
+	const none = `9223372036854775807`
+	return `NULLIF(MIN(IFNULL((` + a + `), ` + none + `), IFNULL((` + b + `), ` + none + `)), ` + none + `)`
 }
 
 // docketWordSQL is a docket ruling's word over its row r (an SQL alias): its closing word where one
