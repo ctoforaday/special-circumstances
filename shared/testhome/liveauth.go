@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -25,9 +26,10 @@ import (
 // tokens); 295s, 285s, and 240s trigger refresh (and hang refresh-stripped children on OAuth login).
 const AgyRefreshThreshold = 5 * time.Minute
 
-// AgyTestRuntimeBudget is the worst-case runtime headroom a single live Antigravity test needs
-// between StageAgyAccessToken and its final `agy -p` invocation (covering callers such as
-// telepathy/live_agy_test.go, pluginparity/harness_load_test.go, and hookcore shipped-plugin tests).
+// AgyTestRuntimeBudget is the expected runtime headroom a single live Antigravity test needs
+// between StageAgyAccessToken and its final `agy -p` invocation (observed longest caller <=41s
+// across telepathy/live_agy_test.go, pluginparity/harness_load_test.go, and hookcore shipped-plugin
+// tests; 10m provides margin above agy's 5m refresh cliff).
 const AgyTestRuntimeBudget = 10 * time.Minute
 
 // DefaultAgyMinTokenLifetime is the minimum remaining validity required before lending a host
@@ -41,12 +43,14 @@ const DefaultAgyMinTokenLifetime = AgyRefreshThreshold + AgyTestRuntimeBudget
 // refresh threshold.
 const DefaultClaudeMinTokenLifetime = 15 * time.Minute
 
-// agyRefreshMargin is added past AgyRefreshThreshold when waiting for the token to enter agy's
-// refresh window so clock/startup jitter never triggers a no-op host turn.
+// agyRefreshMargin is subtracted from AgyRefreshThreshold to form the 4m55s immediate-renew
+// cutoff (and wait target) so clock/startup jitter never triggers a no-op host turn in the
+// unmeasured (295s, 305s) cliff gap.
 const agyRefreshMargin = 5 * time.Second
 
-// MaxAgyRefreshWait caps how long StageAgyAccessToken will sleep waiting for a host token to cross
-// AgyRefreshThreshold before failing fast with ErrAgyTokenWaitTooLong rather than stalling a test.
+// MaxAgyRefreshWait caps how long StageAgyAccessToken will sleep waiting for a host token to reach
+// the 4m55s cutoff (AgyRefreshThreshold - agyRefreshMargin) before failing fast with
+// ErrAgyTokenWaitTooLong rather than stalling a test.
 const MaxAgyRefreshWait = 90 * time.Second
 
 // AgyRenewalAction is the pure decision returned by PlanAgyTokenRenewal.
@@ -76,19 +80,21 @@ func (a AgyRenewalAction) String() string {
 
 // PlanAgyTokenRenewal is the pure decision function governing host Antigravity token lending:
 //   - left >= minLifetime: stage immediately (AgyTokenStage).
-//   - left < refreshThreshold: renew immediately via host `agy -p` (AgyTokenRenewNow).
-//   - refreshThreshold <= left < minLifetime: wait (left - refreshThreshold) + agyRefreshMargin
-//     and then renew (AgyTokenWaitThenRenew) if that wait is <= maxWait; otherwise fail fast
-//     (AgyTokenFail, returning the needed wait duration for diagnostics) rather than blocking or
-//     running a no-op host turn.
+//   - left <= refreshThreshold - agyRefreshMargin (4m55s): renew immediately via host `agy -p`
+//     (AgyTokenRenewNow), staying outside the unmeasured (295s, 305s) cliff gap.
+//   - (refreshThreshold - agyRefreshMargin, minLifetime): wait left - (refreshThreshold -
+//     agyRefreshMargin) and then renew (AgyTokenWaitThenRenew) if that wait is <= maxWait;
+//     otherwise fail fast (AgyTokenFail, returning the needed wait duration for diagnostics) rather
+//     than blocking or running a no-op host turn.
 func PlanAgyTokenRenewal(left, minLifetime, refreshThreshold, maxWait time.Duration) (AgyRenewalAction, time.Duration) {
 	if left >= minLifetime {
 		return AgyTokenStage, 0
 	}
-	if left < refreshThreshold {
+	effectiveThreshold := refreshThreshold - agyRefreshMargin
+	if left <= effectiveThreshold {
 		return AgyTokenRenewNow, 0
 	}
-	wait := (left - refreshThreshold) + agyRefreshMargin
+	wait := left - effectiveThreshold
 	if wait > maxWait {
 		return AgyTokenFail, wait
 	}
@@ -101,8 +107,8 @@ func PlanAgyTokenRenewal(left, minLifetime, refreshThreshold, maxWait time.Durat
 var ErrAgyTokenNotRefreshed = errors.New("agy did not refresh")
 
 // ErrAgyTokenWaitTooLong is returned when the host Antigravity token is below minLifetime but still
-// further above AgyRefreshThreshold than MaxAgyRefreshWait, so neither staging nor waiting is safe
-// and no host `agy -p` renewal turn is attempted.
+// further above the 4m55s cutoff (AgyRefreshThreshold - agyRefreshMargin) than MaxAgyRefreshWait,
+// so neither staging nor waiting is safe and no host `agy -p` renewal turn is attempted.
 var ErrAgyTokenWaitTooLong = errors.New("antigravity token wait exceeds max")
 
 // DefaultMaxScanBytes is the per-file ceiling for HostRefreshGuard.CheckTempHome (64 MiB — large
@@ -300,10 +306,14 @@ func NeedsRenewal(left, minLifetime time.Duration) bool {
 	return left < minLifetime
 }
 
-// renewHostAgyTokenFn and sleepAgyRenewFn are swappable in package-internal tests.
+// renewHostAgyTokenFn, sleepAgyRenewFn, nowAgyRenewFn, agyRenewTimeout, and agyRenewKillGrace
+// are swappable in package-internal tests.
 var (
 	renewHostAgyTokenFn = renewHostAgyToken
 	sleepAgyRenewFn     = time.Sleep
+	nowAgyRenewFn       = time.Now
+	agyRenewTimeout     = 45 * time.Second
+	agyRenewKillGrace   = 2 * time.Second
 )
 
 // StageAgyAccessToken stages a minimal, refresh-stripped Antigravity OAuth access token into
@@ -311,77 +321,254 @@ var (
 //
 // If the host access token has less than DefaultAgyMinTokenLifetime (15m) remaining, it acquires an
 // exclusive cross-process file lock in the user cache directory and decides via PlanAgyTokenRenewal:
-// below AgyRefreshThreshold (5m) it renews immediately; within MaxAgyRefreshWait (90s) of 5m it
-// waits and renews; further above 5m it fails fast with ErrAgyTokenWaitTooLong without calling agy.
+// at or below 4m55s (AgyRefreshThreshold - agyRefreshMargin) it renews immediately; within
+// MaxAgyRefreshWait (90s) above that cutoff ((4m55s, 6m25s]) it waits and renews; further above
+// 6m25s it fails fast with ErrAgyTokenWaitTooLong without calling agy.
 func StageAgyAccessToken(fakeHome string) error {
 	hostHome, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("testhome: resolve user home for Antigravity credentials: %w", err)
 	}
 	lockPath := agyRenewLockPath(hostHome)
-	return stageAgyAccessTokenWithRenew(hostHome, fakeHome, DefaultAgyMinTokenLifetime, lockPath, renewHostAgyTokenFn, sleepAgyRenewFn)
+	return stageAgyAccessTokenWithRenewContext(
+		context.Background(),
+		hostHome,
+		fakeHome,
+		DefaultAgyMinTokenLifetime,
+		lockPath,
+		func(ctx context.Context, hh string) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return renewHostAgyTokenFn(hh)
+		},
+		func(ctx context.Context, d time.Duration) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			sleepAgyRenewFn(d)
+			return ctx.Err()
+		},
+		nil,
+	)
+}
+
+// LendAgyAccessTokenContext resolves a minimal, refresh-stripped Antigravity OAuth token JSON
+// document from hostHome without writing any files into a target home. Acquiring the cross-process
+// lock, waiting through the refresh margin, and running the host `agy -p` renewal turn all honour
+// ctx, and ctx is checked right before starting the host turn. When cancelled, any in-flight host
+// turn receives SIGTERM followed by SIGKILL after agyRenewKillGrace and is reaped before the lock
+// is released.
+func LendAgyAccessTokenContext(ctx context.Context, hostHome string, minLifetime time.Duration, model string, logf func(string, ...any)) ([]byte, error) {
+	lockPath := agyRenewLockPath(hostHome)
+	stripped, exp, err := resolveAgyAccessTokenContext(
+		ctx,
+		hostHome,
+		minLifetime,
+		lockPath,
+		func(rctx context.Context, hh string) error {
+			return renewHostAgyTokenContext(rctx, hh, model)
+		},
+		sleepAgyRenewCtx,
+		logf,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if logf != nil {
+		logf("antigravity access token lent (refresh_token stripped) for %d min; the run must finish inside it", int(exp.Sub(nowAgyRenewFn())/time.Minute))
+	}
+	return stripped, nil
 }
 
 // StageAgyAccessTokenFrom is StageAgyAccessToken scoped to an explicit hostHome and minimum
 // remaining lifetime without attempting host renewal (for unit tests).
 func StageAgyAccessTokenFrom(hostHome, fakeHome string, minLifetime time.Duration) error {
-	return stageAgyAccessTokenWithRenew(hostHome, fakeHome, minLifetime, "", nil, nil)
+	return stageAgyAccessTokenWithRenewContext(context.Background(), hostHome, fakeHome, minLifetime, "", nil, nil, nil)
 }
 
 // StageAgyAccessTokenWithRenew is the injectable renewal entry point used by StageAgyAccessToken
 // and unit tests (pinning the renewal trigger, wait-then-renew band, fail-fast band, and post-lock
 // re-check).
 func StageAgyAccessTokenWithRenew(hostHome, fakeHome string, minLifetime time.Duration, lockPath string, renew func(hostHome string) error) error {
-	return stageAgyAccessTokenWithRenew(hostHome, fakeHome, minLifetime, lockPath, renew, sleepAgyRenewFn)
+	var renewCtx func(context.Context, string) error
+	if renew != nil {
+		renewCtx = func(ctx context.Context, hh string) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return renew(hh)
+		}
+	}
+	return stageAgyAccessTokenWithRenewContext(context.Background(), hostHome, fakeHome, minLifetime, lockPath, renewCtx, sleepAgyRenewCtx, nil)
 }
 
-func stageAgyAccessTokenWithRenew(hostHome, fakeHome string, minLifetime time.Duration, lockPath string, renew func(hostHome string) error, sleep func(time.Duration)) error {
-	_, _, err := stageAgyAccessTokenOnce(hostHome, fakeHome, minLifetime)
-	if err == nil || renew == nil || !errors.Is(err, errAgyTokenShort) {
+func sleepAgyRenewCtx(ctx context.Context, d time.Duration) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if d <= 0 {
+		return nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return ctx.Err()
+	}
+}
+
+func resolveAgyAccessTokenContext(
+	ctx context.Context,
+	hostHome string,
+	minLifetime time.Duration,
+	lockPath string,
+	renew func(context.Context, string) error,
+	sleep func(context.Context, time.Duration) error,
+	logf func(string, ...any),
+) ([]byte, time.Time, error) {
+	emit := func(format string, args ...any) {
+		if logf != nil {
+			logf(format, args...)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, time.Time{}, err
+	}
+	exp0, _, stripped0, err := buildStrippedAgyToken(hostHome, minLifetime)
+	if err == nil {
+		return stripped0, exp0, nil
+	}
+	if renew == nil || !errors.Is(err, errAgyTokenShort) {
+		return nil, time.Time{}, err
+	}
+	var outStripped []byte
+	var outExp time.Time
 	runLocked := func() error {
-		// Re-check inside the cross-process lock in case another test process or universe.sh
-		// already renewed the host token while we waited for the lock.
-		beforeExp, srcTok, err2 := stageAgyAccessTokenOnce(hostHome, fakeHome, minLifetime)
-		if err2 == nil || !errors.Is(err2, errAgyTokenShort) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		// Re-check inside the cross-process lock in case another process already renewed.
+		beforeExp, srcTok, stripped2, err2 := buildStrippedAgyToken(hostHome, minLifetime)
+		if err2 == nil {
+			outStripped, outExp = stripped2, beforeExp
+			return nil
+		}
+		if !errors.Is(err2, errAgyTokenShort) {
 			return err2
 		}
-		left := time.Until(beforeExp)
+		left := beforeExp.Sub(nowAgyRenewFn())
 		action, wait := PlanAgyTokenRenewal(left, minLifetime, AgyRefreshThreshold, MaxAgyRefreshWait)
+		effThresh := AgyRefreshThreshold - agyRefreshMargin
 		switch action {
 		case AgyTokenFail:
 			return fmt.Errorf("testhome: %w: %s left (< %s min), agy refreshes only below %s (wait %s or retry after %s; %s)",
 				ErrAgyTokenWaitTooLong, left.Round(time.Second), minLifetime, AgyRefreshThreshold,
-				wait.Round(time.Second), time.Now().Add(wait).UTC().Format(time.RFC3339), srcTok)
+				wait.Round(time.Second), nowAgyRenewFn().Add(wait).UTC().Format(time.RFC3339), srcTok)
 		case AgyTokenWaitThenRenew:
+			emit("antigravity access token has %s left (above %s refresh cutoff): waiting %s before renewing through the host login",
+				left.Round(time.Second), effThresh.Round(time.Second), wait.Round(time.Second))
 			if sleep != nil && wait > 0 {
-				sleep(wait)
+				if serr := sleep(ctx, wait); serr != nil {
+					return serr
+				}
 			}
-			// Re-check in case another writer (e.g. universe.sh or host agy) renewed during sleep.
-			if _, _, err3 := stageAgyAccessTokenOnce(hostHome, fakeHome, minLifetime); err3 == nil || !errors.Is(err3, errAgyTokenShort) {
+			// Re-check and re-plan after sleep: skip renewal if another writer refreshed the token,
+			// and renew only when the post-sleep plan is AgyTokenRenewNow (never above 4m55s).
+			beforeExp2, srcTok2, stripped3, err3 := buildStrippedAgyToken(hostHome, minLifetime)
+			if err3 == nil {
+				outStripped, outExp = stripped3, beforeExp2
+				return nil
+			}
+			if !errors.Is(err3, errAgyTokenShort) {
 				return err3
+			}
+			beforeExp, srcTok = beforeExp2, srcTok2
+			left3 := beforeExp.Sub(nowAgyRenewFn())
+			act3, wait3 := PlanAgyTokenRenewal(left3, minLifetime, AgyRefreshThreshold, MaxAgyRefreshWait)
+			switch act3 {
+			case AgyTokenStage:
+				expS, _, strippedS, errStage := buildStrippedAgyToken(hostHome, minLifetime)
+				if errStage != nil {
+					return errStage
+				}
+				outStripped, outExp = strippedS, expS
+				return nil
+			case AgyTokenRenewNow:
+				left = left3
+			case AgyTokenFail:
+				return fmt.Errorf("testhome: %w: %s left (< %s min), agy refreshes only below %s (wait %s or retry after %s; %s)",
+					ErrAgyTokenWaitTooLong, left3.Round(time.Second), minLifetime, AgyRefreshThreshold,
+					wait3.Round(time.Second), nowAgyRenewFn().Add(wait3).UTC().Format(time.RFC3339), srcTok)
+			case AgyTokenWaitThenRenew:
+				return fmt.Errorf("testhome: %w: %s still left after waiting %s (need <= %s before renewing; %s)",
+					ErrAgyTokenWaitTooLong, left3.Round(time.Second), wait.Round(time.Second),
+					effThresh, srcTok)
 			}
 		case AgyTokenRenewNow:
 			// Proceed directly to single host renewal below.
 		}
-		if rerr := renew(hostHome); rerr != nil {
+		// Check ctx right before launching the host renewal turn so a cancelled caller never
+		// starts `agy -p`.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		emit("antigravity access token has %s left (<= %s): renewing through the host login",
+			left.Round(time.Second), effThresh.Round(time.Second))
+		if rerr := renew(ctx, hostHome); rerr != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return cerr
+			}
 			return fmt.Errorf("testhome: host Antigravity access token needed renewal (%v), and automatic renewal failed (run `agy -p ok --model gemini-3.8-flash-low` in your real HOME): %w", err2, rerr)
 		}
-		afterExp, _, errAfter := stageAgyAccessTokenOnce(hostHome, fakeHome, minLifetime)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		afterExp, _, strippedAfter, errAfter := buildStrippedAgyToken(hostHome, minLifetime)
 		if errAfter == nil {
+			outStripped, outExp = strippedAfter, afterExp
 			return nil
 		}
 		if errors.Is(errAfter, errAgyTokenShort) && !afterExp.IsZero() && !afterExp.After(beforeExp) {
 			return fmt.Errorf("testhome: %w: %s left, its threshold is %s (%s)",
-				ErrAgyTokenNotRefreshed, time.Until(afterExp).Round(time.Second), AgyRefreshThreshold, srcTok)
+				ErrAgyTokenNotRefreshed, afterExp.Sub(nowAgyRenewFn()).Round(time.Second), AgyRefreshThreshold, srcTok)
 		}
 		return errAfter
 	}
 	if lockPath == "" {
-		return runLocked()
+		if err := runLocked(); err != nil {
+			return nil, time.Time{}, err
+		}
+		return outStripped, outExp, nil
 	}
-	return withProcessLock(lockPath, runLocked)
+	if err := withProcessLockContext(ctx, lockPath, runLocked); err != nil {
+		return nil, time.Time{}, err
+	}
+	return outStripped, outExp, nil
+}
+
+func stageAgyAccessTokenWithRenewContext(
+	ctx context.Context,
+	hostHome, fakeHome string,
+	minLifetime time.Duration,
+	lockPath string,
+	renew func(context.Context, string) error,
+	sleep func(context.Context, time.Duration) error,
+	logf func(string, ...any),
+) error {
+	stripped, _, err := resolveAgyAccessTokenContext(ctx, hostHome, minLifetime, lockPath, renew, sleep, logf)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return writeStagedAgyFiles(hostHome, fakeHome, stripped)
 }
 
 func agyRenewLockPath(hostHome string) string {
@@ -392,13 +579,20 @@ func agyRenewLockPath(hostHome string) string {
 	return filepath.Join(cacheDir, "special-circumstances", "agy-renew.lock")
 }
 
-func withProcessLock(lockPath string, fn func() error) error {
+func withProcessLockContext(ctx context.Context, lockPath string, fn func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
 		return fmt.Errorf("testhome: mkdir lock dir: %w", err)
 	}
 	fl := flock.New(lockPath)
-	if err := fl.Lock(); err != nil {
+	locked, err := fl.TryLockContext(ctx, 15*time.Millisecond)
+	if err != nil {
 		return fmt.Errorf("testhome: flock %s: %w", lockPath, err)
+	}
+	if !locked {
+		return fmt.Errorf("testhome: flock %s: not acquired", lockPath)
 	}
 	defer func() { _ = fl.Unlock() }()
 	return fn()
@@ -406,68 +600,139 @@ func withProcessLock(lockPath string, fn func() error) error {
 
 var errAgyTokenShort = errors.New("antigravity access token below minimum lifetime")
 
+// renewHostAgyEnv builds the host-home environment for renewHostAgyTokenContext: strips
+// FEOV_*, CLAUDE_*, ANTHROPIC_*, ANTIGRAVITY_*, PLUGIN_ROOT, PLUGIN_DATA, and
+// SC_RELEASE_BASE_URL, anchors HOME/USERPROFILE at hostHome, disables auto-updaters, and preserves
+// host XDG_* variables (defaulting XDG_CONFIG_HOME, XDG_CACHE_HOME, and XDG_DATA_HOME under
+// hostHome when unset). Does not invoke `go env` (host `agy` turns need no Go cache overrides).
+func renewHostAgyEnv(base []string, hostHome string) []string {
+	lookup := func(key string) string {
+		prefix := key + "="
+		var val string
+		for _, e := range base {
+			if strings.HasPrefix(e, prefix) {
+				val = strings.TrimPrefix(e, prefix)
+			}
+		}
+		return val
+	}
+	xdgOr := func(key, fallback string) string {
+		if v := lookup(key); v != "" {
+			return v
+		}
+		return fallback
+	}
+	env := make([]string, 0, len(base)+10)
+	for _, e := range base {
+		k, _, _ := strings.Cut(e, "=")
+		switch {
+		case k == "HOME", k == "USERPROFILE", k == "APPDATA",
+			k == "PLUGIN_ROOT", k == "PLUGIN_DATA",
+			k == "SC_RELEASE_BASE_URL",
+			strings.HasPrefix(k, "XDG_"),
+			strings.HasPrefix(k, "CLAUDE_"),
+			strings.HasPrefix(k, "ANTHROPIC_"),
+			strings.HasPrefix(k, "ANTIGRAVITY_"),
+			strings.HasPrefix(k, "FEOV_"):
+			continue
+		}
+		env = append(env, e)
+	}
+	env = append(env,
+		"HOME="+hostHome,
+		"USERPROFILE="+hostHome,
+		"AGY_CLI_DISABLE_AUTO_UPDATE=true",
+		"DISABLE_AUTOUPDATER=1",
+		"XDG_CONFIG_HOME="+xdgOr("XDG_CONFIG_HOME", filepath.Join(hostHome, ".config")),
+		"XDG_CACHE_HOME="+xdgOr("XDG_CACHE_HOME", filepath.Join(hostHome, ".cache")),
+		"XDG_DATA_HOME="+xdgOr("XDG_DATA_HOME", filepath.Join(hostHome, ".local", "share")),
+	)
+	if rt := lookup("XDG_RUNTIME_DIR"); rt != "" {
+		env = append(env, "XDG_RUNTIME_DIR="+rt)
+	}
+	if st := lookup("XDG_STATE_HOME"); st != "" {
+		env = append(env, "XDG_STATE_HOME="+st)
+	}
+	return env
+}
+
 // renewHostAgyToken runs one short `agy -p` turn in hostHome to refresh the host's access token.
-// Like scripts/universe.sh lend_agy_access_token, it intentionally preserves host XDG_RUNTIME_DIR
-// and XDG_STATE_HOME (while stripping FEOV_*/CLAUDE_*/ANTIGRAVITY_*) so the host-home turn behaves
-// identically to a normal host invocation and never disturbs the running remote-control daemon.
 func renewHostAgyToken(hostHome string) error {
+	return renewHostAgyTokenContext(context.Background(), hostHome, "")
+}
+
+// renewHostAgyTokenContext runs one bounded `agy -p` turn in hostHome honouring ctx.
+// On Linux, Start and Wait execute on the same runtime.LockOSThread goroutine with
+// SysProcAttr.Pdeathsig = SIGKILL so an uncatchable kill of the tool kills the turn without
+// spurious Pdeathsig delivery from Go thread recycling. Cancellation sends SIGTERM, then SIGKILL
+// after agyRenewKillGrace, and Wait reaps the child before returning so the caller's lock is
+// released only after the turn is dead and reaped.
+func renewHostAgyTokenContext(ctx context.Context, hostHome, model string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	agyBin, err := exec.LookPath("agy")
 	if err != nil {
 		return fmt.Errorf("agy not found on PATH: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	if model == "" {
+		model = "gemini-3.8-flash-low"
+	}
+	turnCtx, cancel := context.WithTimeout(ctx, agyRenewTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, agyBin, "-p", "Reply with ok.", "--model", "gemini-3.8-flash-low", "--output-format", "text", "--print-timeout", "30s")
-	cmd.Dir = hostHome
-	extra := []string{
-		"XDG_CONFIG_HOME=" + filepath.Join(hostHome, ".config"),
-		"XDG_CACHE_HOME=" + filepath.Join(hostHome, ".cache"),
-		"XDG_DATA_HOME=" + filepath.Join(hostHome, ".local", "share"),
+	if err := turnCtx.Err(); err != nil {
+		return err
 	}
-	if rt := os.Getenv("XDG_RUNTIME_DIR"); rt != "" {
-		extra = append(extra, "XDG_RUNTIME_DIR="+rt)
-	}
-	if st := os.Getenv("XDG_STATE_HOME"); st != "" {
-		extra = append(extra, "XDG_STATE_HOME="+st)
-	}
-	cmd.Env = stripAndBuildLiveEnv(os.Environ(), hostHome, extra...)
-	if err := cmd.Run(); err != nil {
+
+	env := renewHostAgyEnv(os.Environ(), hostHome)
+	errCh := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+
+		cmd := exec.CommandContext(turnCtx, agyBin, "-p", "Reply with ok.", "--model", model, "--output-format", "text", "--print-timeout", "30s")
+		cmd.Dir = hostHome
+		cmd.Env = env
+		configureHostAgyCmd(cmd, agyRenewKillGrace)
+		errCh <- cmd.Run()
+	}()
+	if err := <-errCh; err != nil {
 		return fmt.Errorf("host `agy -p` renewal failed: %w", err)
 	}
 	return nil
 }
 
-func stageAgyAccessTokenOnce(hostHome, fakeHome string, minLifetime time.Duration) (time.Time, string, error) {
+func buildStrippedAgyToken(hostHome string, minLifetime time.Duration) (time.Time, string, []byte, error) {
 	srcDir := filepath.Join(hostHome, ".gemini", "antigravity-cli")
 	srcTok := filepath.Join(srcDir, "antigravity-oauth-token")
 	raw, err := os.ReadFile(srcTok)
 	if err != nil {
-		return time.Time{}, srcTok, fmt.Errorf("testhome: read Antigravity credentials %s (sign in with `agy`): %w", srcTok, err)
+		return time.Time{}, srcTok, nil, fmt.Errorf("testhome: read Antigravity credentials %s (sign in with `agy`): %w", srcTok, err)
 	}
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return time.Time{}, srcTok, fmt.Errorf("testhome: parse Antigravity credentials %s: %w", srcTok, err)
+		return time.Time{}, srcTok, nil, fmt.Errorf("testhome: parse Antigravity credentials %s: %w", srcTok, err)
 	}
 	tokObj, ok := doc["token"].(map[string]any)
 	if !ok {
-		return time.Time{}, srcTok, fmt.Errorf("testhome: %s missing token object", srcTok)
+		return time.Time{}, srcTok, nil, fmt.Errorf("testhome: %s missing token object", srcTok)
 	}
 	accessTok, _ := tokObj["access_token"].(string)
 	if accessTok == "" {
-		return time.Time{}, srcTok, fmt.Errorf("testhome: %s missing token.access_token", srcTok)
+		return time.Time{}, srcTok, nil, fmt.Errorf("testhome: %s missing token.access_token", srcTok)
 	}
 	expStr, _ := tokObj["expiry"].(string)
 	if expStr == "" {
-		return time.Time{}, srcTok, fmt.Errorf("testhome: %s missing token.expiry (refusing unverified expiry)", srcTok)
+		return time.Time{}, srcTok, nil, fmt.Errorf("testhome: %s missing token.expiry (refusing unverified expiry)", srcTok)
 	}
 	exp, perr := parseExpiry(expStr)
 	if perr != nil {
-		return time.Time{}, srcTok, fmt.Errorf("testhome: %s has unparseable token.expiry %q (refusing fail-closed): %w", srcTok, expStr, perr)
+		return time.Time{}, srcTok, nil, fmt.Errorf("testhome: %s has unparseable token.expiry %q (refusing fail-closed): %w", srcTok, expStr, perr)
 	}
-	left := time.Until(exp)
+	left := exp.Sub(nowAgyRenewFn())
 	if NeedsRenewal(left, minLifetime) {
-		return exp, srcTok, fmt.Errorf("%w: %s expires in %s (need >= %s; renew with `agy -p ok --model gemini-3.8-flash-low`)",
-			errAgyTokenShort, srcTok, left.Round(time.Second), minLifetime)
+		return exp, srcTok, nil, fmt.Errorf("%w: %s expires in %s (need >= %s; `agy -p ok --model gemini-3.8-flash-low` refreshes only below %s remaining)",
+			errAgyTokenShort, srcTok, left.Round(time.Second), minLifetime, AgyRefreshThreshold)
 	}
 
 	// Build a minimal staged token carrying only what agy needs to authenticate with the access
@@ -488,19 +753,23 @@ func stageAgyAccessTokenOnce(hostHome, fakeHome string, minLifetime time.Duratio
 
 	stripped, err := json.Marshal(minimalDoc)
 	if err != nil {
-		return exp, srcTok, fmt.Errorf("testhome: marshal refresh-stripped Antigravity token: %w", err)
+		return exp, srcTok, nil, fmt.Errorf("testhome: marshal refresh-stripped Antigravity token: %w", err)
 	}
 	if bytes.Contains(stripped, []byte("refresh_token")) {
-		return exp, srcTok, errors.New("testhome: refresh_token substring survived strip in Antigravity token JSON")
+		return exp, srcTok, nil, errors.New("testhome: refresh_token substring survived strip in Antigravity token JSON")
 	}
+	return exp, srcTok, stripped, nil
+}
 
+func writeStagedAgyFiles(hostHome, fakeHome string, stripped []byte) error {
+	srcDir := filepath.Join(hostHome, ".gemini", "antigravity-cli")
 	dstDir := filepath.Join(fakeHome, ".gemini", "antigravity-cli")
 	if err := os.MkdirAll(dstDir, 0o700); err != nil {
-		return exp, srcTok, fmt.Errorf("testhome: mkdir %s: %w", dstDir, err)
+		return fmt.Errorf("testhome: mkdir %s: %w", dstDir, err)
 	}
 	dstTok := filepath.Join(dstDir, "antigravity-oauth-token")
-	if err := os.WriteFile(dstTok, stripped, 0o600); err != nil {
-		return exp, srcTok, fmt.Errorf("testhome: write %s: %w", dstTok, err)
+	if err := writeFileAtomic(dstTok, stripped, 0o600); err != nil {
+		return fmt.Errorf("testhome: write %s: %w", dstTok, err)
 	}
 	for _, extra := range []string{"antigravity_state.pbtxt", "installation_id"} {
 		data, err := os.ReadFile(filepath.Join(srcDir, extra))
@@ -508,10 +777,10 @@ func stageAgyAccessTokenOnce(hostHome, fakeHome string, minLifetime time.Duratio
 			continue
 		}
 		if err := os.WriteFile(filepath.Join(dstDir, extra), data, 0o600); err != nil {
-			return exp, srcTok, fmt.Errorf("testhome: write %s: %w", extra, err)
+			return fmt.Errorf("testhome: write %s: %w", extra, err)
 		}
 	}
-	return exp, srcTok, nil
+	return nil
 }
 
 func parseExpiry(s string) (time.Time, error) {
@@ -519,6 +788,38 @@ func parseExpiry(s string) (time.Time, error) {
 		return t, nil
 	}
 	return time.Parse(time.RFC3339, s)
+}
+
+func writeFileAtomic(dst string, data []byte, perm os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(dst), filepath.Base(dst)+".tmp.*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if runtime.GOOS != "windows" {
+		if err := f.Chmod(perm); err != nil {
+			_ = f.Close()
+			return err
+		}
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 // HostRefreshGuard enforces the #1890 invariant structurally: no refresh token ever reaches the

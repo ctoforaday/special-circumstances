@@ -107,7 +107,7 @@ the local release copy (`$WORKDIR.release/...`), or ask the staged one directly 
 
 ### Binaries are built in the checkout into the local release
 
-`build` builds each plugin's Go binaries from the checkout's `tools/` with `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w"` into the local release (`$WORKDIR.release`), so `--version` carries the commit. Every `build` also builds each native helper a plugin carries under `native/` (`feov-ocr`) into the same release, or reuses it from the helper cache (`${XDG_CACHE_HOME:-~/.cache}/sc-universe/native/<helper>/<digest>/`), keyed by the helper's source digest (`nativedigest -print`), so only a change to a helper's inputs rebuilds it. A cache miss runs `native/build.sh`, which fetches the `zig` and `cmake` that `native/PINS.txt` pins (on a linux-x86_64 host; elsewhere set `ZIG` and `CMAKE`) and runs `go`, `curl`, `tar`, `xz`, `sha256sum`, `flock`, `make` and `python3` from `PATH`; `build` checks those first and, when one is absent, exits non-zero naming it. Each `ASSETS` export is downloaded from its `PINS.txt` record and checked against its sha256, and an export with no record fails the build. It never skips a helper: a release without one fails the fetch. `fetch-bin.sh fetch` then installs each binary, helper, and model asset from the local release into the staged marketplace's `bin/`.
+`build` builds each plugin's Go binaries from the checkout's `tools/` with `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w"` into the local release (`$WORKDIR.release`), so `--version` carries the commit. `build` also compiles `scripts/agylend` (`-buildvcs=false`) into `$WORKDIR/bin/agylend`, which `run` and `shell` under `--harness agy` invoke to lend a refresh-stripped Antigravity access token over a pipe (dying naming `universe.sh ... build` if the binary is missing). Every `build` also builds each native helper a plugin carries under `native/` (`feov-ocr`) into the same release, or reuses it from the helper cache (`${XDG_CACHE_HOME:-~/.cache}/sc-universe/native/<helper>/<digest>/`), keyed by the helper's source digest (`nativedigest -print`), so only a change to a helper's inputs rebuilds it. A cache miss runs `native/build.sh`, which fetches the `zig` and `cmake` that `native/PINS.txt` pins (on a linux-x86_64 host; elsewhere set `ZIG` and `CMAKE`) and runs `go`, `curl`, `tar`, `xz`, `sha256sum`, `flock`, `make` and `python3` from `PATH`; `build` checks those first and, when one is absent, exits non-zero naming it. Each `ASSETS` export is downloaded from its `PINS.txt` record and checked against its sha256, and an export with no record fails the build. It never skips a helper: a release without one fails the fetch. `fetch-bin.sh fetch` then installs each binary, helper, and model asset from the local release into the staged marketplace's `bin/`.
 
 ## Seeing what is happening
 
@@ -298,12 +298,12 @@ Each live test runs in a throwaway home created with `shared/testhome.NewLiveHom
 refresh tokens into temp homes, `#1890`). Both hosts must be signed in (`claude auth login` and
 `agy`) with at least 15 minutes remaining on their access tokens (`DefaultClaudeMinTokenLifetime`
 and `DefaultAgyMinTokenLifetime` = `agy`'s 5-minute refresh cliff + 10-minute test budget);
-`StageAgyAccessToken` auto-renews immediately below 5 minutes, waits past 5 minutes when within 90
-seconds of the cliff (`[5m, 6m25s]`), and fails fast with `ErrAgyTokenWaitTooLong` in `(6m25s, 15m)`
-without running a futile host turn (or
-a short or expired host Antigravity access token under a cross-process lock via one host turn (or
-renew manually with `agy -p ok --model gemini-3.8-flash-low`; renew Claude with `claude auth login`
-or `claude -p "Reply with the single word ok" --model haiku --max-turns 1` in your real HOME). Under `HOOKCORE_LIVE=1`, missing binaries and missing or unrenewable
+`StageAgyAccessToken` auto-renews under a cross-process lock via one host turn when `<= 4m55s` remain,
+waits down to `4m55s` before renewing when within 90 seconds (`(4m55s, 6m25s]`), and fails fast with
+`ErrAgyTokenWaitTooLong` in `(6m25s, 15m)` without running a futile host turn (manual renewal with
+`agy -p ok --model gemini-3.8-flash-low` in your real HOME refreshes only when `< 5m` remain; renew
+Claude with `claude auth login` or `claude -p "Reply with the single word ok" --model haiku --max-turns 1`
+in your real HOME). Under `HOOKCORE_LIVE=1`, missing binaries and missing or unrenewable
 credentials fail closed rather than skipping. Run them on `gemini-3.8-flash-low`, a few turns at a
 time. Run them after a change to hookcore's Antigravity paths, to a plugin's root `hooks.json`, or
 to `telepathy send`/`agy-provision`/`agy-wake`, and after an agy upgrade. A model-driven assertion can miss on one run,
