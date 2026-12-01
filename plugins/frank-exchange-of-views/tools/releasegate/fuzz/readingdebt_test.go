@@ -21,7 +21,7 @@ import (
 // against is its lens's debt (record.BlockerReadingDebt) until that gap stands on the subject in
 // either form, or the lens reads the subject again; the debt refuses the lens's envelope, readies
 // the lens once, holds the PASS on the chair's list, and is discharged by blue's retire of the
-// citation, cite of the sentence, removal of the sentence or verbatim application of red's text.
+// citation, cite of the sentence, removal of the sentence or verbatim application of the raiser's text.
 // Every path below is counted after the record's answer was read, and the sweep gates each at zero.
 
 const (
@@ -81,7 +81,7 @@ type readingCounts struct {
 // readingDischarges are the keys of debtsDischarged, each a gate: the lens's own mint on the
 // reading; its re-read of the subject; another seat's gap of the class in the same form
 // (other_seat_gap) or the other form (cross_form, F9); blue's retire of the citation; blue's edit
-// that applied red's text verbatim (estoppel); blue's removal of the sentence, outright or inside a
+// that applied the raiser's text verbatim (estoppel); blue's removal of the sentence, outright or inside a
 // paragraph rewrite (F8 (a), F11); any seat's unsourced_claim quoting an uncited sentence a found
 // source was read `absent` for (F7 (a)); and blue's cite of that sentence.
 var readingDischarges = []string{"mint", "reread", "other_seat_gap", "cross_form", "retire", "estoppel", "removed", "removed_in_rewrite", classUnsourced, "cite"}
@@ -258,7 +258,7 @@ func (r *runner) mintOnReading(seatID, class string, subject []string, at int64,
 			noteEither(args[:2], "a mint on a reading, refused by estoppel over text blue applied from a red --new", false)
 		case (strings.Contains(out, standingReadingWords) || strings.Contains(out, citedDefectWords)) && at != 0 && !r.debtStandsSince(seatID, at):
 			// THE RECORD, ASKED NOW, HOLDS NO DEBT ON THE READING: another seat's act — blue's verbatim
-			// re-application of red's text, its edit, cite or retire — ended it after the drive read it.
+			// re-application of the raiser's text, its edit, cite or retire — ended it after the drive read it.
 			res.refusedBy = "standing"
 			noteEither(args[:2], "a mint on a reading another seat's act discharged after the drive read it", false)
 		case strings.Contains(out, standingReadingWords), strings.Contains(out, citedDefectWords):

@@ -263,8 +263,8 @@ func (r *runner) remedyRemovalSentences(blue string) string {
 	if !r.lastEditVerbatim(blue) {
 		return "blue's accept of " + estoppedGap + " is not recorded applied_verbatim"
 	}
-	if !r.debtDischargedBy(lens, s.estopped, "estoppel", "blue's verbatim application of red's text over the read sentence") {
-		return "the debt on the estopped sentence stands after blue applied red's text verbatim"
+	if !r.debtDischargedBy(lens, s.estopped, "estoppel", "blue's verbatim application of the raiser's text over the read sentence") {
+		return "the debt on the estopped sentence stands after blue applied the raiser's text verbatim"
 	}
 	if _, ok := r.do("edit", blue).set("--quote", s.cut+" ").set("--new", "").
 		set("--reason", "fuzz: the claim cannot stand").admit(); !ok {
@@ -625,7 +625,7 @@ func TestEveryReadingMintedClassHasItsGates(t *testing.T) {
 	}
 }
 
-// lastEditVerbatim reports whether seatID's latest edit on the record applied red's text verbatim.
+// lastEditVerbatim reports whether seatID's latest edit on the record applied the raiser's text verbatim.
 func (r *runner) lastEditVerbatim(seatID string) bool {
 	b, ok := r.board()
 	if !ok {

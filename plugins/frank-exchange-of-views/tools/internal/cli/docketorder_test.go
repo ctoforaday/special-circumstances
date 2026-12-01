@@ -64,7 +64,7 @@ func TestTheDispatchConvenesTheBenchOnTheReadyRun(t *testing.T) {
 	states := func(gap string, quote, with string) {
 		t.Helper()
 		if out, err := redStates(t, runDir, gap, "--quote", quote, "--new", with); err != nil {
-			t.Fatalf("red's closing on %s: %v\n%s", gap, err, out)
+			t.Fatalf("the raiser's closing on %s: %v\n%s", gap, err, out)
 		}
 		if out, err := blueStates(t, runDir, gap, ""); err != nil {
 			t.Fatalf("blue's closing on %s: %v\n%s", gap, err, out)

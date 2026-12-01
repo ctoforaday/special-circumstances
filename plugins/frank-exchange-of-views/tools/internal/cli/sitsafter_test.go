@@ -23,9 +23,9 @@ func storePlan(t *testing.T, runDir string, epoch, limit int) {
 
 // T-B46: NO RAISER STATEMENT LANDS WHERE NO LENS SITS AFTER, AND NO REMAND WHERE THE GAP'S PARTIES DO
 // NOT BOTH SIT AFTER (#1695 §III.B4, lensSitsAfter and partiesSitAfter). A quote gap, blue its author,
-// docketed at impasse with red's text stated, is ruled in a docket sitting the plan of each epoch
+// docketed at impasse with the raiser's text stated, is ruled in a docket sitting the plan of each epoch
 // convenes under an epoch limit, and in the terminal and the assembly sittings. --for-raiser, which
-// applies red's text, lands only where a lens sits after; --remand only where blue sits after for more
+// applies the raiser's text, lands only where a lens sits after; --remand only where blue sits after for more
 // than its closings, so in the epoch before the held-out one it is refused while --for-raiser lands;
 // --for-author lands everywhere. The lens-author rows (a remand admitted in the epoch before the
 // held-out one) stand on a gap about a gap, whose mint is R4's: TestPartiesSitAfterKeysOnTheAuthor
@@ -49,7 +49,7 @@ func TestNoRaiserStatementLandsWhereNoLensSitsAfter(t *testing.T) {
 			t.Run(c.name+", "+answer, func(t *testing.T) {
 				runDir, gap, d := positionsRun(t)
 				if out, err := redStates(t, runDir, gap); err != nil {
-					t.Fatalf("red's closing: %v\n%s", err, out)
+					t.Fatalf("the raiser's closing: %v\n%s", err, out)
 				}
 				storePlan(t, runDir, c.epoch, c.limit)
 				if c.occasion == "" {
@@ -81,14 +81,14 @@ func TestNoRaiserStatementLandsWhereNoLensSitsAfter(t *testing.T) {
 		}
 	}
 
-	// An answer for the raiser that applies nothing — red's text already stands — lands where no lens
+	// An answer for the raiser that applies nothing — the raiser's text already stands — lands where no lens
 	// sits after: nothing reaches the report that a lens has not audited. After the author's
-	// concession (its --accept of red's stated pair) a later docketing of the gap finds red's text
+	// concession (its --accept of red's stated pair) a later docketing of the gap finds the raiser's text
 	// applied, and --for-raiser in the terminal sitting writes the ruling alone.
-	t.Run("the terminal sitting, red's text applied by the author's concession: --for-raiser lands with no edit", func(t *testing.T) {
+	t.Run("the terminal sitting, the raiser's text applied by the author's concession: --for-raiser lands with no edit", func(t *testing.T) {
 		runDir, gap, d := positionsRun(t)
 		if out, err := redStates(t, runDir, gap); err != nil {
-			t.Fatalf("red's closing: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing: %v\n%s", err, out)
 		}
 		asSeat(t, runDir, blueSeat, "register")
 		if out, err := actOnce(t, "edit", "--run", runDir, "--seat-id", blueSeat, "--accept", gap, "--reason", "red is right", "--json"); err != nil {
@@ -104,14 +104,14 @@ func TestNoRaiserStatementLandsWhereNoLensSitsAfter(t *testing.T) {
 		st := &recordpb.Closing{GapId: proto.String(gap), Text: proto.String("red's case again"),
 			Location: proto.String(acceptS + "."), FixNew: proto.String(acceptN + ".")}
 		if _, err := record.Append(record.Identity{Run: runtest.Open(t, runDir), SeatID: lensSeat}, st); err != nil {
-			t.Fatalf("red's closing on the later docketing: %v", err)
+			t.Fatalf("the raiser's closing on the later docketing: %v", err)
 		}
 		asSeat(t, runDir, "judge", "register", "--occasion", "terminal")
 		if out, err := answerDocketing(t, runDir, d2, "for-raiser", "--final"); err != nil {
-			t.Fatalf("--for-raiser with red's text standing: %v\n%s", err, out)
+			t.Fatalf("--for-raiser with the raiser's text standing: %v\n%s", err, out)
 		}
 		if n := len(benchActs(t, runDir, recordpb.EventType_EVENT_TYPE_BLUE_EDIT)); n != 0 {
-			t.Errorf("the bench wrote %d edits; red's text already stood", n)
+			t.Errorf("the bench wrote %d edits; the raiser's text already stood", n)
 		}
 	})
 }

@@ -21,7 +21,7 @@ func TestAgainTellsARepeatedNameFromADiagnosis(t *testing.T) {
 		{"close", "--id names gap G-1, which is already CLOSED — closing it twice double-counts; the chair's `carry --carried-from 1` restates it", false},
 		{"carry", "red-chair has already recorded a close on \"G-1\" this sitting", false},
 		{"mint", "mint refused — the first sentence prints in the report", true},
-		{"mint", "--supersedes names G-1, which no mint event has created", false},
+		{"mint", "--about names G-1, which no mint event has created", false},
 		{"compute", "blue's `compute` --answers names gap G-1, which no mint event created", true},
 		{"reproduce", "the computation is blue's `compute` and its script is gone", false},
 		{"edit", "No act of blue's adds a row; blue's `edit` answering the gap is what takes it out", false},

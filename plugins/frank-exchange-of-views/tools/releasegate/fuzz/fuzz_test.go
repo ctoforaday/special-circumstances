@@ -1461,7 +1461,7 @@ func (r *runner) fileClosing(seatID, id string) bool {
 		return ok
 	}
 	var roads [][]string
-	// ON A GAP ABOUT A CITATION OR A COMPUTATION, RED'S TEXT MAY BE THE ANCHOR'S RETIRE, its sentence
+	// ON A GAP ABOUT A CITATION OR A COMPUTATION, THE RAISER'S TEXT MAY BE THE ANCHOR'S RETIRE, its sentence
 	// kept word for word.
 	if fam, err := record.FamilyOf(r.run()); err == nil {
 		if g := fam.Gap(id); g != nil && g.Mint.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_ANCHOR && r.coin(50) {
@@ -1501,13 +1501,13 @@ func (r *runner) fileClosing(seatID, id string) bool {
 // unpassed on an honest sweep.
 var amendFixTurn atomic.Int64
 
-// raiserRoadText is the replacement red's closing on gap id states for words: its own text, keeping the
+// raiserRoadText is the replacement the raiser's closing on gap id states for words: its own text, keeping the
 // phrasing of the cost sentence the edit drives swap where words hold one. A ruling for red applies the
 // text over the sentence, and a sentence that lost both phrasings leaves every later gap's proposal and
 // counter-edit nothing to quote for the rest of the run: an APPLY gap minted with no proposal then has no
-// edit of blue's answering it (seed 21, after the bench applied red's text on a disputed gap).
+// edit of blue's answering it (seed 21, after the bench applied the raiser's text on a disputed gap).
 func raiserRoadText(id, words string) string {
-	text := "fuzz: red's text for " + id
+	text := "fuzz: the raiser's text for " + id
 	shown := plainText(words)
 	for _, phrase := range []string{"rising over time", "climbing sharply"} {
 		if strings.Contains(shown, phrase) {
@@ -10403,7 +10403,7 @@ func (r *runner) blueRespondTo(seatID string, open []string) {
 					// TWO WAYS TO APPLY THE SAME PROPOSAL, and the sweep only ever drove one.
 					//
 					// `--accept` is the whole point of the flag: the tool reads --quote and --new
-					// off the gap's own mint, so blue accepts red's text WITHOUT retyping it.
+					// off the gap's own mint, so blue accepts the raiser's text WITHOUT retyping it.
 					// Retyping is the path that can silently diverge — a seat that mistypes one
 					// character has authored an edit while claiming to have accepted one — which
 					// is why the flag exists and why leaving it undriven mattered.
@@ -10568,7 +10568,7 @@ func (r *runner) counterEdit(seatID, gapID string) {
 	}
 	run := r.edgeRun(cur, oldSpan)
 	a := r.do("edit", seatID).set("--quote", oldSpan+run).set("--new", newSpan+run).
-		set("--answers", gapID).set("--reason", "fuzz: counter-edit, not red's text")
+		set("--answers", gapID).set("--reason", "fuzz: counter-edit, not the raiser's text")
 	out, err := a.result()
 	switch {
 	case err == nil:
@@ -11073,7 +11073,7 @@ func (r *runner) benchDisposes(seatID, gapID, want string, extra ...string) (rem
 //
 // WHETHER THE ITEM STANDS IS ASKED OF THE RECORD, AT THE CHECK, on both sides of it (owesNaming) —
 // never of what the caller read earlier. Other seats sit while this one does: blue's verbatim
-// re-application of red's text ends a lens's reading debt on the sentence by estoppel, blue's cite,
+// re-application of the raiser's text ends a lens's reading debt on the sentence by estoppel, blue's cite,
 // edit or retire ends others, a sibling's gap discharges one. CI run 42952536058 (seed 2) drove a
 // lens's envelope off a reading-debt list read before the loop's earlier acts and blue's concurrent
 // ones, and the record, with no debt left, admitted it. An item the record no longer lists before the

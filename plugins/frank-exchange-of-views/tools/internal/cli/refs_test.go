@@ -10,7 +10,7 @@ import (
 // EVERY CROSS-REFERENCE, CHECKED.
 //
 // An audit of the whole surface found TWELVE OF TWELVE references unvalidated: only
-// `close --id` and `mint --supersedes` were checked, and every other field naming a gap
+// `close --id` was checked, and every other field naming a gap
 // or a seat was accepted on the seat's say-so.
 //
 // That is the mechanism behind the 2026-07-18 run's worst damage. Eight judicial closures

@@ -215,7 +215,7 @@ func TestNoEditPutsAnAnchorOnAHeading(t *testing.T) {
 	t.Run("a prescription", func(t *testing.T) {
 		runDir := newRun(t)
 		writeReport(t, runDir, report)
-		// The accept carries the gap's own anchor on red's text, so the refusal names it, the first
+		// The accept carries the gap's own anchor on the raiser's text, so the refusal names it, the first
 		// anchor the heading would take.
 		_, err := mintQuote(t, runDir, "G", "The sieve", "--new", "## The sieve")
 		if err == nil || !regexp.MustCompile(`this edit puts <!--gap:G-[0-9a-f]{8}--> on a section heading`).MatchString(err.Error()) {

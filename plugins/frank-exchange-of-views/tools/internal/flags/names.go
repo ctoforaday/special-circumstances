@@ -117,7 +117,7 @@ const (
 	Restore   = "restore"
 	Remand    = "remand"
 
-	// Red's closing states its text as a road: --quote with --new, or the anchor's --retire; NoText says
+	// The raiser's closing states its text as a road: --quote with --new, or the anchor's --retire; NoText says
 	// it states none, where every road it can state is refused.
 	Retire = "retire"
 	NoText = "no-text"

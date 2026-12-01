@@ -92,7 +92,7 @@ func wantDemandRefusal(t *testing.T, err error, gap, kind string, says ...string
 		t.Fatalf("the close of %s was admitted with its demand unmet", gap)
 	}
 	for _, w := range append([]string{"gap " + gap + " was minted --check-kind " + kind, "nothing meets its live-answer demand", "Nothing is recorded",
-		recordpb.DemandClause, "another seat proposes ending the gap in a docket motion"}, says...) {
+		recordpb.DemandClause, "the gap's author proposes ending the gap in a docket motion"}, says...) {
 		if !strings.Contains(err.Error(), w) {
 			t.Errorf("the refusal does not say %q:\n%v", w, err)
 		}
@@ -135,15 +135,9 @@ func TestTheCloseOfAnUnansweredEvidenceGapIsRefusedUnderEveryDisposition(t *test
 		t.Run(c.check, func(t *testing.T) {
 			runDir := citedRun(t, "https://sky/1", "https://grass/1", "https://water/1")
 			g := demandGap(t, runDir, "G", c.check)
-			succ := demandGap(t, runDir, "D", "document")
 			closes := countEvents(t, runDir, recordpb.EventType_EVENT_TYPE_CLOSE)
 			for _, as := range closingDispositions(t) {
-				var extra []string
-				switch as {
-				case "repaired_with_regression":
-					extra = []string{"--superseded-by", succ}
-				}
-				wantDemandRefusal(t, lensClose(t, runDir, lensSeat, g, as, extra...), g, c.check, "blue's `"+c.verb+" --answers "+g+"`")
+				wantDemandRefusal(t, lensClose(t, runDir, lensSeat, g, as), g, c.check, "blue's `"+c.verb+" --answers "+g+"`")
 			}
 			if n := countEvents(t, runDir, recordpb.EventType_EVENT_TYPE_CLOSE); n != closes {
 				t.Fatalf("the refused closes recorded %d close(s)", n-closes)

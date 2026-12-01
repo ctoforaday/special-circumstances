@@ -65,7 +65,7 @@ func TestTheScenarioOracleFiresOnEachPlantedDefect(t *testing.T) {
 	}
 	rows := []row{
 		{"IGNORE: blue answered it", dirIgnore, []*record.Event{edit(blue, g)}, nil, "was answered by a blue_edit of blue-respond"},
-		{"IGNORE: the bench's ruling applied red's text", dirIgnore, []*record.Event{edit("judge", g)}, nil, ""},
+		{"IGNORE: the bench's ruling applied the raiser's text", dirIgnore, []*record.Event{edit("judge", g)}, nil, ""},
 		{"IGNORE: blue answered another gap", dirIgnore, []*record.Event{edit(blue, "G-00000002")}, nil, ""},
 
 		{"DISPUTE: no proposal", dirDisputeWon, nil, nil, graded},

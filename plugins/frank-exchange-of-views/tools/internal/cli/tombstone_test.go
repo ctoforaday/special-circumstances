@@ -302,7 +302,7 @@ func TestABenchRulingIsFinalForItsText(t *testing.T) {
 	})
 }
 
-// raiserRoad is the text red's closing states for ruledSentence on a for-raiser ruling.
+// raiserRoad is the text the raiser's closing states for ruledSentence on a for-raiser ruling.
 const raiserRoad = "The index rose by four points in the spring survey of producers, on revised weights."
 
 // quoteImpasseBoardFixing is quoteImpasseBoard with its gap's mint prescribing fix.
@@ -334,7 +334,7 @@ func ruleForRaiserAtImpasse(t *testing.T, runDir string) string {
 		t.Fatalf("--for-raiser: %v\n%s", err, out)
 	}
 	if md := renders(t, runDir); !strings.Contains(md, strings.TrimSuffix(raiserRoad, ".")) {
-		t.Fatalf("the for-raiser ruling did not apply red's text: %q", md)
+		t.Fatalf("the for-raiser ruling did not apply the raiser's text: %q", md)
 	}
 	return d.GetDocketingId()
 }
@@ -345,8 +345,8 @@ func ruleForRaiserAtImpasse(t *testing.T, runDir string) string {
 // ruling's transaction holds G's ruling tombstone and nothing else; red's re-raising of G — a mint of
 // G's class on G's sentence, by another lens and by G's minter, a proposal on
 // G — is refused naming the ruling; a mint of another class on the sentence lands (T-B19 (4)). The
-// bench's application of red's text is no blue accept: on a for-raiser ruling it places no estoppel row,
-// whether G's mint prescribes nothing or prescribes the very text red's closing states.
+// bench's application of the raiser's text is no blue accept: on a for-raiser ruling it places no estoppel row,
+// whether G's mint prescribes nothing or prescribes the very text the raiser's closing states.
 func TestARulingBarsItsGapForEitherSide(t *testing.T) {
 	const class = "spec_underspecification"
 	for _, c := range []struct {
@@ -357,7 +357,7 @@ func TestARulingBarsItsGapForEitherSide(t *testing.T) {
 	}{
 		{"for blue", ruledSentence, quoteImpasseBoard, func(t *testing.T, runDir string) string { return ruleAtImpasse(t, runDir, false) }},
 		{"for red", raiserRoad, quoteImpasseBoard, ruleForRaiserAtImpasse},
-		{"for red, G's mint prescribing red's text", raiserRoad, func(t *testing.T, runDir string) { quoteImpasseBoardFixing(t, runDir, raiserRoad) }, ruleForRaiserAtImpasse},
+		{"for red, G's mint prescribing the raiser's text", raiserRoad, func(t *testing.T, runDir string) { quoteImpasseBoardFixing(t, runDir, raiserRoad) }, ruleForRaiserAtImpasse},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			runDir := newRun(t)

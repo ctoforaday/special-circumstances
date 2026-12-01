@@ -9,9 +9,9 @@ import (
 // the lines below the exit status is carried onto it.
 func TestRunstatNamesTheRefusal(t *testing.T) {
 	err := "an act the drive issued: refused, and the drive expects it admitted: mint --seat-id L: exit status 2\n" +
-		`  {"verb":"mint","role":"lens","ok":false,"code":"validation","error":"--supersedes names G-1, which no mint event has created — dangling lineage refused"}`
+		`  {"verb":"mint","role":"lens","ok":false,"code":"validation","error":"--about names G-1, which no mint event has created"}`
 	got := runstatErr(err)
-	for _, want := range []string{"exit status 2", "refused (validation)", "dangling lineage refused"} {
+	for _, want := range []string{"exit status 2", "refused (validation)", "which no mint event has created"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("RUNSTAT err %q does not say %q", got, want)
 		}

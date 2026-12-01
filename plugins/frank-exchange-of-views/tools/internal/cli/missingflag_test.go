@@ -36,8 +36,8 @@ func TestAMissingRequiredFlagIsRefusedInAFewLines(t *testing.T) {
 			t.Errorf("the refusal does not carry --%s's usage line (%q):\n%s", name, u, stderr)
 		}
 	}
-	// AND NOT THE FLAGS THE CALL DOES NOT OWE: --id was passed, --superseded-by is optional.
-	for _, name := range []string{"--id ", "--superseded-by "} {
+	// AND NOT THE FLAGS THE CALL DOES NOT OWE: --id was passed, --anchor is optional.
+	for _, name := range []string{"--id ", "--anchor "} {
 		if strings.Contains(stderr, name) {
 			t.Errorf("the refusal lists %s, which this call does not owe:\n%s", name, stderr)
 		}

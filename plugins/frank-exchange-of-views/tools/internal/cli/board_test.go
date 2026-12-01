@@ -73,7 +73,7 @@ func TestBoardJSONAndMarkdownLedgerAgreeOnWhatIsOpen(t *testing.T) {
 		t.Errorf("JSON board open = %v, want [%s]", got, open1)
 	}
 	if b.Counts.ClosedByBench != 1 {
-		t.Errorf("closed_by_bench = %d, want 1 — WHO closed a gap decides whether red may close it again, and double-counting corrupts the repair_regression denominator", b.Counts.ClosedByBench)
+		t.Errorf("closed_by_bench = %d, want 1 — WHO closed a gap decides whether red may close it again", b.Counts.ClosedByBench)
 	}
 
 	// And the markdown must say the same thing about every one of them.

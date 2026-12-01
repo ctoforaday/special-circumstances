@@ -412,6 +412,6 @@ func TestTheAssemblyDocketsAStandingProposal(t *testing.T) {
 		t.Fatalf("bench outcome after the assembly's ruling: %s", r.actErr)
 	}
 	t.Run("red's side at the assembly", func(t *testing.T) {
-		t.Skip("S3: red's side is refused naming the missing red closing text — needs red's closing text and the for-raiser comparison")
+		t.Skip("S3: red's side is refused naming the missing red closing text — needs the raiser's closing text and the for-raiser comparison")
 	})
 }

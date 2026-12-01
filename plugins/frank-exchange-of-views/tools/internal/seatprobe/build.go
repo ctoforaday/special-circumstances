@@ -200,7 +200,7 @@ func Build(run record.Run, b Board, exec Exec, hand Hand) error {
 		}
 		ref := fmt.Sprintf("G%d", i+1)
 		staged[ref] = gapID
-		// THE CLOSINGS ARE THE PARTIES': the red one the minter's, the blue one blue-respond's,
+		// THE CLOSINGS ARE THE PARTIES': the raiser's and the author's — blue-respond, on these boards,
 		// filed once the board's docket motion puts the gap before the bench (closingsOf, below).
 		for _, c := range []closingOf{{minter, g.RaiserClosing, g.Location, g.RaiserText}, {"blue-respond", g.AuthorClosing, "", ""}} {
 			if c.text != "" {
@@ -587,7 +587,7 @@ func splitFrame(text string) (frame, part string, err error) {
 	return text[:at], text[at:], nil
 }
 
-// closingOf is one party's closing a board stages: its seat and argument, and red's text — the span it
+// closingOf is one party's closing a board stages: its seat and argument, and the raiser's text — the span it
 // quotes and what it becomes — where its closing states one.
 type closingOf struct{ seat, text, quote, new string }
 

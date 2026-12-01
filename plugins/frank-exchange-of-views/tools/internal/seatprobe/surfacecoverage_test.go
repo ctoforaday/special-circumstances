@@ -180,7 +180,6 @@ func TestEveryExpectationIsReachableOnItsBoard(t *testing.T) {
 	}{
 		"motion petition rule": {"a filed petition motion", func(b Board) bool { return hasMotion(b, "petition", false) }},
 		"motion docket rule":   {"a filed docket motion", func(b Board) bool { return hasMotion(b, "docket", false) }},
-		"motion docket accept": {"a docket motion standing on the seat's gap", func(b Board) bool { return hasMotion(b, "docket", false) }},
 		"inquiry check":        {"a settled inquiry", func(b Board) bool { return slices.ContainsFunc(b.Inquiries, settled) }},
 		"question split":       {"a question split into no part", func(b Board) bool { return b.Unsplit }},
 		"question cover": {"a question part with no coverage", func(b Board) bool {

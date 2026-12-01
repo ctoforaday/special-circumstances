@@ -84,7 +84,7 @@ func (r *runner) lockedByRuling(args []string, refusal string) bool {
 }
 
 // heldUntilItsRuling reports whether a refusal of blue's edit, retire, cite or compute is the freeze on
-// a statement standing before the bench: red's text in its closing on a docketed gap holds until the
+// a statement standing before the bench: the raiser's text in its closing on a docketed gap holds until the
 // bench rules, and an act that would leave it unable to apply is refused as a conflict. Blue's drives
 // edit, cite and compute at will, so that refusal is the draw's, and noteEither tallies it.
 func heldUntilItsRuling(args []string, refusal string) bool {

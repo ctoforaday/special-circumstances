@@ -12,9 +12,9 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/runtest"
 )
 
-// A SEAT FILES THE ACT IT WANTS ON A GAP (`motion docket file regrade|close|supersede`) once the gap
+// A GAP'S AUTHOR FILES THE ACT IT WANTS ON IT (`motion docket file regrade|close`) once the gap
 // has had one exchange; once it is docketed, the bench, in the docket sitting the dispatch convenes for
-// it, sides with the filer or the other party, or remands it. These helpers let the fixtures below read
+// it, sides with a party, or remands it. These helpers let the fixtures below read
 // as one act: the exchange, the filing, the docketing, the convening, the ruling.
 
 // exchangeOn gives gap its one counted exchange, the cheapest the record counts: the chair engages

@@ -360,9 +360,7 @@ func telemetryRows(in Input) ([]*recordpb.TelemetryLine, error) {
 	//
 	// It cost more than a chart. TelemetryAudit asks whether the series covers every RED epoch, so
 	// a converged epoch made capture FAIL — the gate firing on the healthy outcome, which is the
-	// expensive direction because it teaches a reader to discount the audit. And
-	// scorecard.go's repair_regression_ratio reported "no telemetry epochs with closures", which is
-	// this defect wearing the name of a metric.
+	// expensive direction because it teaches a reader to discount the audit.
 	//
 	// Dense rather than mint-∪-close, because an epoch where red sat and the board did NOT move is
 	// itself the convergence signal: a zero row says "nothing moved", a missing row says nothing
@@ -644,7 +642,7 @@ func debateMD(in Input) []byte {
 				// the only thing that can name what was settled. The bench's argument is
 				// `MotionRule.opinion`, the prose channel every subject's ruling carries.
 				if d, isDocket := t.GetRuling().(*recordpb.MotionRule_Docket); isDocket {
-					// THE BENCH'S RULINGS ONLY: a gap's minter accepting a proposed act is its own act.
+					// THE BENCH'S RULINGS ONLY.
 					if seatclass.RoleOfSeat(l.GetSeatId()) != "bench" {
 						continue
 					}

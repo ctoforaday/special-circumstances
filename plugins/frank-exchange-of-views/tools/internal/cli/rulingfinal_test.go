@@ -195,8 +195,8 @@ func TestNoLaterDocketingOverturnsARuling(t *testing.T) {
 		})
 	}
 
-	// Audit p8's trace: blue proposes close W, red's closing missing — --for-raiser refused naming the
-	// missing text; with red's text, --for-raiser closes G repaired, and no later plan dockets G.
+	// Audit p8's trace: blue proposes close W, the raiser's closing missing — --for-raiser refused naming the
+	// missing text; with the raiser's text, --for-raiser closes G repaired, and no later plan dockets G.
 	t.Run("audit p8: blue's close, for red", func(t *testing.T) {
 		runDir := newRun(t)
 		quoteBoardBelowImpasse(t, runDir)
@@ -206,7 +206,7 @@ func TestNoLaterDocketingOverturnsARuling(t *testing.T) {
 		asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 		asSeat(t, runDir, "judge", "register", "--occasion", "docket")
 		out, err := answerDocketing(t, runDir, d, "for-raiser", "--final")
-		heldRefusal(t, "--for-raiser with red's closing missing", out, err, "filed no closing")
+		heldRefusal(t, "--for-raiser with the raiser's closing missing", out, err, "filed no closing")
 		asSeat(t, runDir, "red-lens-evidence", "register")
 		asSeat(t, runDir, "red-lens-evidence", "closing", "--id", boardGap, "--reason", "the sentence still misleads",
 			"--quote", ruledSentence, "--new", raiserRoad)

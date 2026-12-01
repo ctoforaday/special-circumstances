@@ -16,7 +16,7 @@ import (
 // was registered as a bare string and checked — or not checked — somewhere downstream.
 //
 // A 2026-08-13 sweep of every flag in the tree found the gap is not uniform. Some values were
-// cross-checked properly (`--supersedes` against
+// cross-checked properly (`--ids` against
 // the board, `--fix-old` against the report); others were accepted raw and read back by someone
 // who assumed they meant something.
 //

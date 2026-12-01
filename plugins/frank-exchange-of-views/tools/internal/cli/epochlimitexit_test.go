@@ -65,7 +65,7 @@ func stageRetiredLens(t *testing.T, runDir string, withGap bool) {
 func argue(t *testing.T, runDir string) {
 	t.Helper()
 	asSeat(t, runDir, "blue-respond", "closing", "--id", limitGap, "--reason", "the case of blue-respond")
-	// limitGap is about a section: red's closing states its road or that it states none.
+	// limitGap is about a section: the raiser's closing states its road or that it states none.
 	asSeat(t, runDir, "red-lens-evidence", "closing", "--id", limitGap, "--reason", "the case of red-lens-evidence", "--no-text")
 }
 

@@ -325,8 +325,7 @@ func redRows(run record.Run, results []map[string]any, telemetry []*recordpb.Tel
 }
 
 // docketRulings are the bench's docket rulings on the record: every docketing with its ruling
-// (record.DocketingsOf). A gap's minter accepting a proposed act is its own act, and answers no
-// docketing. The record refuses an answer outside the vocabulary at the write, so each word here is
+// (record.DocketingsOf). A party's concession rules none. The record refuses an answer outside the vocabulary at the write, so each word here is
 // one the reader knows.
 func docketRulings(fam *record.Family) []*record.Docketing {
 	var out []*record.Docketing

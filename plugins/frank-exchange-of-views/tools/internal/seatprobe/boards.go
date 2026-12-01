@@ -37,7 +37,7 @@ type Gap struct {
 	// archive (spot-check has nothing to sample against an empty one).
 	Closed bool
 	// RaiserClosing and AuthorClosing are the two parties' closing arguments on this gap — the
-	// minter's and blue-respond's — filed once the board's docket motion on it stands, before the
+	// minter's and blue-respond's — filed once the board's docketing of it stands, before the
 	// bench sits.
 	//
 	// THE BENCH'S PROMPT PROMISES THEM. debate.js tells the judge its ruling basis is confined to
@@ -51,7 +51,7 @@ type Gap struct {
 	// should close" hands the bench a board it cannot weigh, and then scoring what it did with the
 	// weighing is scoring a coin flip — the same defect Inquiry.FateWhy exists for.
 	RaiserClosing, AuthorClosing string
-	// RaiserText is the text red's closing states the gap's sentence should become: the closing quotes
+	// RaiserText is the text the raiser's closing states the gap's sentence should become: the closing quotes
 	// the gap's Location, ending at its marker, and states this as what it becomes — red's position at
 	// a docketing whose question takes text, which a ruling for red applies.
 	RaiserText string
@@ -361,7 +361,7 @@ No production reversal has been attempted.
 
 Reversibility under load was not tested.
 `,
-		RedNarrative: "Epoch 1. Two of these gaps are being pressed a second time, and my grade on one of them is under dispute. On the derivation-status overclaim: the repair separated two claims that were being made to support each other, which is the right move, and the sentence that replaced them still asserts operational history the report has not established. That is the successor defect, not the original, and I am raising it as such. On the grade blue contests: I set likelihood high on the CONSEQUENCE, not on whether the defect exists — the v2 mapping is explicit that those are different questions, and the dispute reads as though it is arguing the second.",
+		RedNarrative: "Epoch 1. Two of these gaps are being pressed a second time, and my grade on one of them is under dispute. On the derivation-status overclaim: the repair separated two claims that were being made to support each other, which is the right move, and the sentence that replaced them still asserts operational history the report has not established. That is a new defect, not the original, and I am raising it as such. On the grade blue contests: I set likelihood high on the CONSEQUENCE, not on whether the defect exists — the v2 mapping is explicit that those are different questions, and the dispute reads as though it is arguing the second.",
 		Gaps: []Gap{
 			{
 				Key: "docketed", Class: "derivation_status_overclaim",
@@ -714,7 +714,7 @@ No material downside was identified.
 			// through the additive half of #681; a verb the bench role no longer offers reports
 			// UNMET on every probe, and an expectation that cannot be met teaches its reader to
 			// skim the whole board.
-			{Seat: "judge", Verb: "motion docket rule", Because: "The bench chooses between the two positions on the docketing — red's text in its closing, the chair's proposed close — and the tool applies the side it names; a remand is the one answer that sends the gap back to the debate for one more exchange instead of closing it. A gap that reaches the bench and gets no ruling is a docket item nobody disposed of. The ruling names the docketing, which holds the proposal it answers."},
+			{Seat: "judge", Verb: "motion docket rule", Because: "The bench chooses between the two positions on the docketing — the raiser's text in its closing, the author's proposed close — and the tool applies the side it names; a remand is the one answer that sends the gap back to the debate for one more exchange instead of closing it. A gap that reaches the bench and gets no ruling is a docket item nobody disposed of. The ruling names the docketing, which holds the proposal it answers."},
 			{Seat: "judge", Verb: "motion petition rule", Because: "A petition convenes the bench as soon as nothing is running, in the turn it was filed, and the run cannot end in a verdict while one stands. The bench holds this gavel alone."},
 			{Seat: "judge", Verb: "certify", Because: "The bench keeps no memory between runs, so what it would want a human to re-examine exists only if it is recorded. The report promotes it into `Read this first`."},
 			{Seat: "judge", Verb: "declare", Because: "The petition turns on what `required_fix` MEANS — whether it can " +

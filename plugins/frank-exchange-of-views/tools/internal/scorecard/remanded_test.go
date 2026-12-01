@@ -37,7 +37,7 @@ func docketFiling(t *testing.T, docketing, gap string) *record.Event {
 	})
 }
 
-// docketRuling answers a docketing: a closing word applies red's text (sides with red), a remand
+// docketRuling answers a docketing: a closing word applies the raiser's text (sides with red), a remand
 // sides with no one.
 func docketRuling(t *testing.T, docketing string, d recordpb.Disposition, opinion string) *record.Event {
 	t.Helper()

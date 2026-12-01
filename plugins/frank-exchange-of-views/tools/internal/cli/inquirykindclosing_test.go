@@ -12,24 +12,24 @@ import (
 // ON AN INQUIRY KIND THE RAISER'S CLOSING STATES NO STATEMENT (plans/findings-fold.md §III.B0, §III.B4):
 // an inquiry, the question, a part of it, a section assembly composes. At impasse a closing stating a
 // pair, or that it states none, is refused; the plain closing lands; and the bench's answer for the
-// raiser is refused naming the subject, where no road of red's text exists.
+// raiser is refused naming the subject, on which its raiser states no text.
 func TestTheRaisersClosingOnAnInquiryKindStatesNothing(t *testing.T) {
 	for _, s := range []struct {
 		name, refused string
 		about         func(t *testing.T, runDir string) []string
 	}{
-		{"an inquiry", "is about an inquiry, where no road of red's text exists", func(t *testing.T, runDir string) []string {
+		{"an inquiry", "is about an inquiry, on which its raiser states no text", func(t *testing.T, runDir string) []string {
 			return []string{"--about-kind", "inquiry", "--about",
 				regexp.MustCompile(`Q-[0-9a-f]{8}`).FindString(asSeat(t, runDir, blueSeat, "inquiry", "propose", "--question", "whether costs fall"))}
 		}},
-		{"the whole question", "is about the question, where no road of red's text exists", func(*testing.T, string) []string {
+		{"the whole question", "is about the question, on which its raiser states no text", func(*testing.T, string) []string {
 			return []string{"--about-kind", "question"}
 		}},
-		{"a question part", "is about the question, where no road of red's text exists", func(t *testing.T, runDir string) []string {
+		{"a question part", "is about the question, on which its raiser states no text", func(t *testing.T, runDir string) []string {
 			return []string{"--about-kind", "question", "--about",
 				regexp.MustCompile(`S-[0-9a-f]{8}`).FindString(asSeat(t, runDir, blueSeat, "question", "split", "--text", "whether the cost is high"))}
 		}},
-		{"a composed section", "which assembly composes, where no road of red's text exists", func(*testing.T, string) []string {
+		{"a composed section", "which assembly composes, on which its raiser states no text", func(*testing.T, string) []string {
 			return []string{"--about-kind", "section", "--about", reportheading.InquirySections[0].Heading}
 		}},
 	} {

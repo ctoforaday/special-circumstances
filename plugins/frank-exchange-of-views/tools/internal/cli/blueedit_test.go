@@ -557,7 +557,7 @@ func TestAClosingsAppliedPairEstopsItsRaiser(t *testing.T) {
 	}
 	docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 	if out, err := redStates(t, runDir, g); err != nil {
-		t.Fatalf("red's closing on G: %v\n%s", err, out)
+		t.Fatalf("the raiser's closing on G: %v\n%s", err, out)
 	}
 	if err := acceptEdit(t, runDir, "A", g, "--accept"); err != nil {
 		t.Fatalf("blue's accept of G's closing pair: %v\n%s", err, readReport(t, runDir))
@@ -598,12 +598,12 @@ func TestEstoppelDoesNotBlockAGapAgainstUnrelatedText(t *testing.T) {
 // A REWORD ENDS ESTOPPEL AND A RE-APPLY RESTORES IT (plans/gap-is-the-one-holder.md F12), through
 // the verbs: the prescribing lens's mint quoting its applied text is refused naming the prescribing gap; once blue
 // rewords the sentence the same mint lands, the span being blue's; once blue puts its words back and
-// accepts red's text again, the mint is refused again. record.TestARewordEndsEstoppel pins the fold;
+// accepts the raiser's text again, the mint is refused again. record.TestARewordEndsEstoppel pins the fold;
 // this pins the refusal the mint verb gives on the record the edits wrote.
 func TestARewordEndsEstoppelAndAReapplyRestoresIt(t *testing.T) {
 	runDir := newRun(t)
 	prior := seedProposalApplied(t, runDir)
-	// 76 characters of red's text, the sentence's end left out so the reword can extend it.
+	// 76 characters of the raiser's text, the sentence's end left out so the reword can extend it.
 	const quote = "Five verification approaches agree, all sharing one definition of primality"
 	// Each admitted-or-refused question is asked in a class no gap on the sentence holds, so the only
 	// refusal open to it is estoppel's: one class per subject would refuse (c)'s mint on its own.
@@ -655,7 +655,7 @@ func TestARewordEndsEstoppelAndAReapplyRestoresIt(t *testing.T) {
 		}
 	}
 
-	// (a) red's text applied verbatim writes P's estoppel row, and estops.
+	// (a) the raiser's text applied verbatim writes P's estoppel row, and estops.
 	rowsAre("(a) applied", "place")
 	estopped("(a) applied", mint("R1", "risk_coverage_omission"))
 
@@ -670,7 +670,7 @@ func TestARewordEndsEstoppelAndAReapplyRestoresIt(t *testing.T) {
 		t.Fatalf("(b) reworded: a mint of the text blue reworded was refused — a reword ends estoppel: %v", err)
 	}
 
-	// (c) blue puts its own words back and accepts red's text again; the mint is refused again.
+	// (c) blue puts its own words back and accepts the raiser's text again; the mint is refused again.
 	report := readReport(t, runDir)
 	at := strings.Index(report, quote)
 	if at < 0 {
@@ -689,7 +689,7 @@ func TestARewordEndsEstoppelAndAReapplyRestoresIt(t *testing.T) {
 	rowsAre("(b) a second reword, nothing standing", "place", "end")
 	if _, err := run(t, "edit", "--run", runDir, "--seat-id", blueSeat,
 		"--key", "A2", "--accept", prior, "--reason", "red's wording after all"); err != nil {
-		t.Fatalf("(c) blue's re-application of red's text: %v\n%s", err, readReport(t, runDir))
+		t.Fatalf("(c) blue's re-application of the raiser's text: %v\n%s", err, readReport(t, runDir))
 	}
 	if !lastBody(t, runDir, &recordpb.BlueEdit{}).GetAppliedVerbatim() {
 		t.Fatal("(c) the re-application is not recorded as verbatim")
@@ -757,7 +757,7 @@ func TestACutOfAnEstoppedSentenceEndsItsEstoppel(t *testing.T) {
 	}
 }
 
-// --- blue edit --accept: the tool supplies red's text so blue cannot mis-transcribe it -------
+// --- blue edit --accept: the tool supplies the raiser's text so blue cannot mis-transcribe it -------
 
 // ACCEPTING APPLIES RED'S RECORDED FIX, with blue passing neither span nor replacement.
 func TestAcceptAppliesTheRecordedFix(t *testing.T) {

@@ -55,7 +55,7 @@ func positionsRun(t *testing.T) (runDir, gap, docketing string) {
 	return runDir, gap, docketing
 }
 
-// redStates files the lens's closing on gap stating red's text: acceptS becomes acceptN.
+// redStates files the lens's closing on gap stating the raiser's text: acceptS becomes acceptN.
 func redStates(t *testing.T, runDir, gap string, extra ...string) (string, error) {
 	t.Helper()
 	if len(extra) == 0 {
@@ -97,10 +97,10 @@ func benchActs(t *testing.T, runDir string, typ recordpb.EventType) []*record.Ev
 }
 
 func TestTheBenchChoosesBetweenThePartiesPositions(t *testing.T) {
-	t.Run("impasse, for red: red's text applied as the bench's edit, then repaired", func(t *testing.T) {
+	t.Run("impasse, for red: the raiser's text applied as the bench's edit, then repaired", func(t *testing.T) {
 		runDir, gap, d := positionsRun(t)
 		if out, err := redStates(t, runDir, gap); err != nil {
-			t.Fatalf("red's closing with a planned pair: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing with a planned pair: %v\n%s", err, out)
 		}
 		conveneBench(t, runDir, gap)
 		if out, err := answerDocketing(t, runDir, d, "for-raiser", "--final"); err != nil {
@@ -112,13 +112,13 @@ func TestTheBenchChoosesBetweenThePartiesPositions(t *testing.T) {
 		}
 		edits := benchActs(t, runDir, recordpb.EventType_EVENT_TYPE_BLUE_EDIT)
 		if len(edits) != 1 {
-			t.Fatalf("the bench wrote %d edits, want red's text as one", len(edits))
+			t.Fatalf("the bench wrote %d edits, want the raiser's text as one", len(edits))
 		}
 		if e, _ := recordpb.BodyAs[*recordpb.BlueEdit](edits[0]); e.GetAnswers() != gap || !e.GetAppliedVerbatim() {
-			t.Errorf("the bench's edit = %+v, want red's text answering %s verbatim", e, gap)
+			t.Errorf("the bench's edit = %+v, want the raiser's text answering %s verbatim", e, gap)
 		}
 		if rep := readReport(t, runDir); !strings.Contains(rep, acceptN) || strings.Contains(rep, acceptS+".") {
-			t.Errorf("the report does not carry red's text:\n%s", rep)
+			t.Errorf("the report does not carry the raiser's text:\n%s", rep)
 		}
 		if g := gapOf(t, runDir, gap); g == nil || g.Open {
 			t.Errorf("gap %s is open after a ruling for red", gap)
@@ -195,7 +195,7 @@ func TestTheBenchChoosesBetweenThePartiesPositions(t *testing.T) {
 		}
 	})
 
-	t.Run("blue's close proposal: for blue writes its word, for red applies red's text", func(t *testing.T) {
+	t.Run("blue's close proposal: for blue writes its word, for red applies the raiser's text", func(t *testing.T) {
 		for _, side := range []string{"for-author", "for-raiser"} {
 			runDir := acceptRun(t)
 			gap, err := mintQuote(t, runDir, "G", acceptS+".")
@@ -205,7 +205,7 @@ func TestTheBenchChoosesBetweenThePartiesPositions(t *testing.T) {
 			exchangeOn(t, runDir, gap)
 			m := proposeClose(t, runDir, blueSeat, gap, "defect_owed_elsewhere", "the engine owns this")
 			if _, err := redStates(t, runDir, gap); err != nil {
-				t.Fatalf("red's closing in the window: %v", err)
+				t.Fatalf("the raiser's closing in the window: %v", err)
 			}
 			d := docketNow(t, runDir, gap, recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL, m)
 			conveneBench(t, runDir, gap)
@@ -274,19 +274,18 @@ func TestTheBenchHasNoGradeOfItsOwn(t *testing.T) {
 }
 
 func TestEachSideStatesItsPositionAtTheDocketing(t *testing.T) {
-	t.Run("blue's word: each of the five lands, the two no ruling carries are refused", func(t *testing.T) {
-		for _, word := range []string{"repaired", "not_a_defect", "defect_accepted", "defect_owed_elsewhere", "moot", "repaired_with_regression", "amends_prior"} {
+	t.Run("blue's word: each of the five lands", func(t *testing.T) {
+		for _, word := range []string{"repaired", "not_a_defect", "defect_accepted", "defect_owed_elsewhere", "moot"} {
 			runDir, gap, _ := positionsRun(t)
-			_, err := blueStates(t, runDir, gap, word)
-			if refused := word == "repaired_with_regression" || word == "amends_prior"; refused != (err != nil) {
+			if _, err := blueStates(t, runDir, gap, word); err != nil {
 				t.Errorf("blue's closing --as %s: %v", word, err)
 			}
 		}
 	})
-	t.Run("a word on red's closing, and on blue's at a proposal, is refused", func(t *testing.T) {
+	t.Run("a word on the raiser's closing, and on blue's at a proposal, is refused", func(t *testing.T) {
 		runDir, gap, _ := positionsRun(t)
 		if _, err := runAt(t, "closing", "--run", runDir, "--seat-id", lensSeat, "--id", gap, "--reason", "r", "--as", "moot"); err == nil {
-			t.Error("red's closing took a word")
+			t.Error("the raiser's closing took a word")
 		}
 		runDir = acceptRun(t)
 		gap, _ = mintQuote(t, runDir, "G", acceptS+".")
@@ -297,7 +296,7 @@ func TestEachSideStatesItsPositionAtTheDocketing(t *testing.T) {
 			t.Errorf("blue's word on its own proposal's docketing: %v\n%s", err, out)
 		}
 	})
-	t.Run("red's closing at impasse states its text: no road refused, --no-text lands, a road with --no-text refused", func(t *testing.T) {
+	t.Run("the raiser's closing at impasse states its text: no road refused, --no-text lands, a road with --no-text refused", func(t *testing.T) {
 		runDir, gap, d := positionsRun(t)
 		if out, err := runAt(t, "closing", "--run", runDir, "--seat-id", lensSeat, "--id", gap, "--reason", "r"); err == nil || !strings.Contains(err.Error()+out, "--no-text") {
 			t.Errorf("a road-less red closing: %v\n%s", err, out)

@@ -31,8 +31,8 @@ func gapIsOpen(t *testing.T, runDir, id string) bool {
 		t.Fatalf("the projection has no closure index; open and closed cannot be distinguished.\n%s", ledger)
 	}
 
-	// Membership is an ENTRY, not a substring. A closed gap names its successor on its
-	// own closure row, so a naive strings.Contains reports the successor as living in
+	// Membership is an ENTRY, not a substring. A closure row may name another
+	// gap, so a naive strings.Contains reports that gap as living in
 	// both sections at once — the same too-weak assertion that let the original
 	// bench-closure defect through, reappearing in the helper written to catch it.
 	// Open entries are "### <id> — ..." headings; closure rows begin with the id.

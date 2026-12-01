@@ -16,10 +16,10 @@ func TestRedsRoadKeepsTheSwappedPhrasing(t *testing.T) {
 	} {
 		got := raiserRoadText("G-1", c.words)
 		if c.want != "" && !strings.Contains(got, c.want) {
-			t.Errorf("red's text over %q is %q, which drops %q", c.words, got, c.want)
+			t.Errorf("the raiser's text over %q is %q, which drops %q", c.words, got, c.want)
 		}
-		if c.want == "" && got != "fuzz: red's text for G-1" {
-			t.Errorf("red's text over %q is %q, want its own text alone", c.words, got)
+		if c.want == "" && got != "fuzz: the raiser's text for G-1" {
+			t.Errorf("the raiser's text over %q is %q, want its own text alone", c.words, got)
 		}
 	}
 }

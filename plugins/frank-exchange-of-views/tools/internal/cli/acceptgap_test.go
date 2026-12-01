@@ -50,13 +50,13 @@ func acceptEdit(t *testing.T, runDir, key, gap string, args ...string) error {
 		}
 	}
 	_, err := run(t, append(append([]string{"edit", "--run", runDir, "--seat-id", blueSeat, "--key", key,
-		"--reason", "red's text is right"}, answers...), args...)...)
+		"--reason", "the raiser's text is right"}, answers...), args...)...)
 	return err
 }
 
 // --ACCEPT CARRIES THE GAP'S ANCHOR (R-13, R-17, R-24). The pair the board serves, the pair
 // `--accept` sends and the pair a typed application is compared with are one function's output over
-// one render: old is the location through the anchor run holding the gap's anchor, new is red's text
+// one render: old is the location through the anchor run holding the gap's anchor, new is the raiser's text
 // with each of that run's gap anchors at its end. Every row runs with the location stored without
 // and with its terminator.
 func TestAcceptCarriesTheGapAnchor(t *testing.T) {
@@ -80,7 +80,7 @@ func TestAcceptCarriesTheGapAnchor(t *testing.T) {
 				t.Error("the accept is not applied_verbatim")
 			}
 			if g := openGap(t, runDir, gap); g.LocationState != record.LocationMarked || g.Location != acceptN+"." {
-				t.Errorf("the gap reads %s %q, want marked on red's text", g.LocationState, g.Location)
+				t.Errorf("the gap reads %s %q, want marked on the raiser's text", g.LocationState, g.Location)
 			}
 		})
 
@@ -162,7 +162,7 @@ func TestAcceptCarriesTheGapAnchor(t *testing.T) {
 				}
 				rep := readReport(t, runDir)
 				if strings.Count(rep, ctok) != 1 || strings.Count(rep, anchor.Token(gap)) != 1 || !strings.Contains(rep, c.want(ctok)) {
-					t.Errorf("offered prescription %d: the report does not hold red's text with each anchor once:\n%s", i, rep)
+					t.Errorf("offered prescription %d: the report does not hold the raiser's text with each anchor once:\n%s", i, rep)
 				}
 			}
 		})
@@ -406,7 +406,7 @@ func TestMintVerifiesExactlyWhatTheAcceptApplies(t *testing.T) {
 	rows = append(rows,
 		row{"a punctuation repair on the literal span", stray, func(*testing.T, string) (string, string) { return strayPeriod, "on their own.)" }, true},
 		row{"a repair that changes nothing", stray, func(*testing.T, string) (string, string) { return "on their own.);", "on their own.)" }, false},
-		row{"red's text made a heading", heading, func(*testing.T, string) (string, string) { return "The sieve", "## The sieve" }, false},
+		row{"the raiser's text made a heading", heading, func(*testing.T, string) (string, string) { return "The sieve", "## The sieve" }, false},
 	)
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {

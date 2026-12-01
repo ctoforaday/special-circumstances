@@ -271,7 +271,7 @@ func TestEverySetShapedFlagIsEitherDeclaredOrExempt(t *testing.T) {
 			// catch, inverted. ToolOnly is derived from the schema facet, so this is still the
 			// declared set asking itself a question rather than a second list.
 			// A PAGE MAY OFFER LESS THAN THE SET, AND ONLY WHERE IT REFUSES THE REST: a proposed
-			// close leaves off repaired_with_regression, the minter's own act, and its flag refuses
+			// verb may leave off a word another verb writes, and its flag refuses
 			// that word naming why. A word left off the menu that the parse still takes is the drift
 			// this test exists for, and a word on the menu that the parse refuses is its inverse.
 			var absent []string

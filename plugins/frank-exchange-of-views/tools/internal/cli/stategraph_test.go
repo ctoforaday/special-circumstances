@@ -293,7 +293,7 @@ func gapProbe(t *testing.T) entityProbe {
 			// the point: `carried` defers and leaves the gap OPEN, anything else ends it. A probe
 			// that drove only the closing word would report a lifecycle whose defer state the
 			// record can reach and the graph cannot see.
-			// A PROPOSAL IS THE GAP'S DISPUTE: another seat proposes the act it wants, the minter
+			// A PROPOSAL IS THE GAP'S DISPUTE: the gap's author proposes the act it wants, the minter
 			// may accept it, else the bench rules it.
 			{"motion docket file close", append([]string{"motion", "docket", "file", "close", "--id", "G1",
 				"--reason", "contested and not mine to close"}, closeFlags("not_a_defect")...)},
@@ -360,7 +360,7 @@ func gapProbe(t *testing.T) entityProbe {
 		},
 		accumulates: []string{"regrades"},
 		terminal: map[string]string{
-			"closed": "A closed gap is the finish of the gap lifecycle: red closes on the merits or the bench disposes of it, and what comes after is a SUCCESSOR gap with its own id, minted with `--supersedes`, rather than a reopening of this one. The lineage is the exit, and it belongs to the successor.",
+			"closed": "A closed gap is the finish of the gap lifecycle: red closes on the merits or the bench disposes of it, and what comes after is a new gap with its own id, rather than a reopening of this one. The lineage is the exit, and it belongs to the successor.",
 		},
 		refusedForOtherReasons: map[string]string{
 			"carry": "a carry restates a closure an EARLIER ROUND argued, and every probe here builds a single round-1 board — so its refusal is about the round, not about the gap's state. Driving it needs a two-round fixture, which is the fuzz's shape rather than this prober's.",

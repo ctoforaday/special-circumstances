@@ -4,7 +4,7 @@
 // # Why this exists as a package rather than as one test
 //
 // The record is a single event log with at least ten independent readers — the gap family, the
-// board/work JSON, five markdown renders, the telemetry series, the lineage graph, report
+// board/work JSON, five markdown renders, the telemetry series, the gap graph, report
 // assembly, capture's audits. Every reader is its own traversal of the same facts, and the bug
 // class that architecture invites is PROJECTION DISAGREEMENT: two readers deriving different
 // answers from one record, each locally plausible. It is not hypothetical — the measured
@@ -104,7 +104,7 @@ func walk(events []*record.Event) *groundTruth {
 	// ruling first, so the pairing is built before the walk — an oracle that quietly counted
 	// nothing would agree with a broken board, which is the one thing it must never do.
 	// A BENCH RULING'S GAP RIDES ITS DOCKETING (record.DocketRulingGap's rule): the docketing's gap,
-	// else, for the minter's accept, its motion's filing's.
+	// else its motion's filing's.
 	docketGap := map[string]string{}
 	docketingGap := map[string]string{}
 	docketingMotion := map[string]string{}
@@ -238,8 +238,7 @@ func walk(events []*record.Event) *groundTruth {
 				continue
 			}
 			w := recordpb.Word(d.Docket.GetDisposition())
-			// A RULING WITH NO CLOSING WORD closes nothing here. The minter's accept names no docketing,
-			// and closes through its act. An amend closes nothing.
+			// A RULING WITH NO CLOSING WORD closes nothing here. An amend closes nothing.
 			if d.Docket.Disposition == nil {
 				continue
 			} else if !closes[w] {
@@ -503,7 +502,7 @@ func Check(run record.Run) (Result, error) {
 		}
 	}
 
-	// ---- the lineage graph ----
+	// ---- the gap graph ----
 	mmd := graph.Mermaid(fam)
 	for id := range gt.gaps {
 		if !strings.Contains(mmd, `["`+id) && !strings.Contains(mmd, id) {

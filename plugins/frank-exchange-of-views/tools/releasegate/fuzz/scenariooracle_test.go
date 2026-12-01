@@ -85,7 +85,7 @@ func (r *runner) scenarioFault(board record.Family, f scenarioFacts, g *record.G
 	switch g.Mint.GetRequiredFix() {
 	case dirIgnore:
 		// BLUE'S OWN EDIT, not the bench's: a gap blue ignored reaches impasse, and the bench's ruling
-		// for red applies red's text as an edit answering it.
+		// for red applies the raiser's text as an edit answering it.
 		var blue []string
 		for seat := range f.answeredBy[id] {
 			if seatclass.RoleOfSeat(seat) != "bench" {
@@ -129,10 +129,10 @@ func (r *runner) scenarioFault(board record.Family, f scenarioFacts, g *record.G
 		}
 	case dirApply:
 		// A GAP THE BENCH CLOSED IS THE BENCH'S ANSWER: docketed, the gap is off blue's list and
-		// red's closing road freezes its span, so blue's apply is refused or never reached, and a
-		// ruling for blue closes it with no edit (a ruling for red applies red's text as an edit
+		// the raiser's closing road freezes its span, so blue's apply is refused or never reached, and a
+		// ruling for blue closes it with no edit (a ruling for red applies the raiser's text as an edit
 		// answering it). The bench's close of a gap is that gap's answer, as COMPUTE reads it.
-		// AND A SPAN THE FREEZE HOLDS IS THE RECORD'S ANSWER: red's text in its closing on a docketed
+		// AND A SPAN THE FREEZE HOLDS IS THE RECORD'S ANSWER: the raiser's text in its closing on a docketed
 		// gap holds the sentence until its ruling, and blue's edit of it is refused naming the
 		// statement (record/freeze.go).
 		// AND A PARTY'S ANSWER CLOSED IT where the raiser took blue's proposed close (takeProposals)

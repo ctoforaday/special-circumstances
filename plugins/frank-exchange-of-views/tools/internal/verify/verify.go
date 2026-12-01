@@ -311,8 +311,8 @@ func Compute(f record.Family) Stats {
 				withClosing[gid] = true
 			}
 		case *recordpb.Motion:
-			// The dispute stat: a docket motion proposing an act on the gap — a regrade, a close
-			// or a supersede. The gap is the docket filing's own.
+			// The dispute stat: a docket motion proposing an act on the gap — a regrade or a
+			// close. The gap is the docket filing's own.
 			if gid := f.GetDocket().GetGapId(); gid != "" && f.GetAct() != nil {
 				withDispute[gid] = true
 			}
@@ -321,7 +321,7 @@ func Compute(f record.Family) Stats {
 	// THE DISPOSITION STAT NEEDS THE JOIN, so it cannot be gathered in the loop above. A bench ruling
 	// carries the docketing's id; the gap rides the DOCKETING. record.DocketingsOf is the one place
 	// that pairing is computed, and reading it a second way here is how counters come to disagree. A
-	// gap's minter accepting a proposed act answers no docketing, and settled nothing before it.
+	// party's concession rules no docketing, and settled nothing before the bench.
 	for _, d := range record.DocketingsOf(f.Events) {
 		if d.Ruled() && d.GapID != "" {
 			withDisposition[d.GapID] = true

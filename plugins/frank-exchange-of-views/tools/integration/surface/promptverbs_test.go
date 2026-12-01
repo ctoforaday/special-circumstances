@@ -561,7 +561,7 @@ func TestNoRenderedPromptSpellsAFlag(t *testing.T) {
 	// receives as its system prompt, and which are agent-facing by definition — were never checked
 	// for flags at all. Found by reading them rather than by any failure. They carried
 	// `fetch --url <the cited url>`, `compute --quote "<the sentence>" --dir <bundle>
-	// [--answers <gap>]`, `--supersedes <that gap>`, `blue cite --quote … --url <u> --title <t>`,
+	// [--answers <gap>]`, `blue cite --quote … --url <u> --title <t>`,
 	// and `--check-kind document | computation | source` — the last of which is quoted in THIS
 	// TEST'S OWN comment above as the example of what must not survive a strip.
 	//
@@ -588,8 +588,8 @@ func TestNoRenderedPromptSpellsAFlag(t *testing.T) {
 		// trains its reader to skip the whole gate, which costs more than the flag it caught.
 		// AND CODE COMMENTS ARE NOT A SURFACE A SEAT READS — the same reason jsComment exists for
 		// the verb gates. It was not needed while this gate read only rendered goldens, which have
-		// no comments; widening the scope to authored files brought debate.js's `// mint
-		// --supersedes` history into a gate that had never had to think about it.
+		// no comments; widening the scope to authored files brought debate.js's comments into a gate that had never had to
+		// think about them.
 		text := anchorToken.ReplaceAllString(jsComment.ReplaceAllString(withoutGeneratedSurface(string(b)), ""), "")
 		for _, m := range promptFlag.FindAllStringSubmatch(text, -1) {
 			if vocabulary[m[1]] {

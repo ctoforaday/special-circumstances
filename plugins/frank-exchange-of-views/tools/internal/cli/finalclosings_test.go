@@ -25,7 +25,7 @@ func closingParties(t *testing.T, plan record.Plan) []string {
 
 // T-B37: RED GETS ITS CLOSING AT THE FINAL SITTING (amendment 5, L44′), and held-out blue its own
 // (amendment 6). A gap docketed at impasse by the FinalSitting plan, and one docketed before it, each
-// ready the gap's minter and blue for their closings before the terminal bench: the plan's parties
+// ready the gap's raiser and its author for their closings before the terminal bench: the plan's parties
 // are exactly those, and the plan says the limit is reached. In that sitting each closing lands and
 // every other act of a party is refused naming the final sitting; the terminal bench rules the
 // docketing. A proposal its raiser left untaken in its window, where the raiser argued its closing, is
@@ -56,8 +56,8 @@ func TestRedGetsItsClosingAtTheFinalSitting(t *testing.T) {
 	terminalBench := func(t *testing.T, runDir string) {
 		t.Helper()
 		asSeat(t, runDir, "judge", "register", "--occasion", "terminal")
-		t.Run("--for-raiser applies red's text; with red's closing not filed it is refused", func(t *testing.T) {
-			t.Skip("S3: needs `motion docket rule --for-raiser` and red's closing text (the for-raiser comparison)")
+		t.Run("--for-raiser applies the raiser's text; with the raiser's closing not filed it is refused", func(t *testing.T) {
+			t.Skip("S3: needs `motion docket rule --for-raiser` and the raiser's closing text (the for-raiser comparison)")
 		})
 		if err := benchRules(t, runDir, boardGap, recordpb.SidedWith_SIDED_WITH_AUTHOR, recordpb.Disposition_DISPOSITION_NOT_A_DEFECT); err != nil {
 			t.Fatalf("the terminal bench's ruling for blue: %v", err)

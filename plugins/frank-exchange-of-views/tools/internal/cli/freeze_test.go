@@ -10,7 +10,7 @@ import (
 )
 
 // THE FREEZE HOLDS EVERY STATEMENT STANDING ON A GAP UNTIL ITS RULING (#1695 §III.B14, L43, L45, L48),
-// driven through the command tree as the seats run it: red's closing's road is re-planned on the report
+// driven through the command tree as the seats run it: the raiser's closing's road is re-planned on the report
 // each blue edit leaves, and a road is estopped as a red mint is, at the closing and at the ruling.
 
 const (
@@ -49,7 +49,7 @@ func TestRedsTextIsAppliedWhenTheBenchSidesWithRed(t *testing.T) {
 	t.Run("the freeze: blue's edit over red's span is refused naming the docketing; an edit elsewhere lands", func(t *testing.T) {
 		runDir, gap, d := positionsRun(t)
 		if out, err := redStates(t, runDir, gap); err != nil {
-			t.Fatalf("red's closing: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing: %v\n%s", err, out)
 		}
 		out, err := blueEditOf(t, runDir, "over", gap, acceptS, "Costs rose a little across the first quarter")
 		heldRefusal(t, "blue's edit over red's span", out, err, d, gap)
@@ -61,7 +61,7 @@ func TestRedsTextIsAppliedWhenTheBenchSidesWithRed(t *testing.T) {
 		}
 		conveneBench(t, runDir, gap)
 		if out, err := answerDocketing(t, runDir, d, "for-raiser", "--final"); err != nil {
-			t.Errorf("--for-raiser after the freeze held red's text: %v\n%s", err, out)
+			t.Errorf("--for-raiser after the freeze held the raiser's text: %v\n%s", err, out)
 		}
 	})
 
@@ -71,7 +71,7 @@ func TestRedsTextIsAppliedWhenTheBenchSidesWithRed(t *testing.T) {
 	t.Run("the freeze: an edit elsewhere copying red's quote leaves the pair planning, and for red applies it at the marker", func(t *testing.T) {
 		runDir, gap, d := positionsRun(t)
 		if out, err := redStates(t, runDir, gap); err != nil {
-			t.Fatalf("red's closing: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing: %v\n%s", err, out)
 		}
 		if out, err := blueEditOf(t, runDir, "dup", "", freezeLater, freezeLater+" "+acceptS+"."); err != nil {
 			t.Fatalf("an edit copying red's quote elsewhere: %v\n%s", err, out)
@@ -85,7 +85,7 @@ func TestRedsTextIsAppliedWhenTheBenchSidesWithRed(t *testing.T) {
 		}
 	})
 
-	t.Run("the freeze in the minter's window: red's closing for blue's close proposal holds its span, naming the proposal", func(t *testing.T) {
+	t.Run("the freeze in the minter's window: the raiser's closing for blue's close proposal holds its span, naming the proposal", func(t *testing.T) {
 		runDir := acceptRun(t)
 		gap, err := mintQuote(t, runDir, "G", acceptS+".")
 		if err != nil {
@@ -98,10 +98,10 @@ func TestRedsTextIsAppliedWhenTheBenchSidesWithRed(t *testing.T) {
 		exchangeOn(t, runDir, gap)
 		m := proposeClose(t, runDir, blueSeat, gap, "defect_owed_elsewhere", "the engine owns this")
 		if out, err := blueEditOf(t, runDir, "before", later, freezeLater, "Volume recovered by June"); err != nil {
-			t.Fatalf("an edit before red's closing stands: %v\n%s", err, out)
+			t.Fatalf("an edit before the raiser's closing stands: %v\n%s", err, out)
 		}
 		if out, err := redStates(t, runDir, gap); err != nil {
-			t.Fatalf("red's closing in the window: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing in the window: %v\n%s", err, out)
 		}
 		out, err := blueEditOf(t, runDir, "over", gap, acceptS, "Costs rose a little across the first quarter")
 		heldRefusal(t, "blue's edit over red's span in the window", out, err, m)
@@ -116,14 +116,14 @@ func TestRedsTextIsAppliedWhenTheBenchSidesWithRed(t *testing.T) {
 		docketing := docketNow(t, runDir, gap, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 		p := estoppelOver(t, runDir)
 		out, err := redStates(t, runDir, gap)
-		heldRefusal(t, "red's closing quoting estopped text", out, err, p)
+		heldRefusal(t, "the raiser's closing quoting estopped text", out, err, p)
 		_ = docketing
 	})
 
-	t.Run("estoppel at the ruling: a prescription applied after red's closing refuses --for-raiser, naming it; --for-author lands", func(t *testing.T) {
+	t.Run("estoppel at the ruling: a prescription applied after the raiser's closing refuses --for-raiser, naming it; --for-author lands", func(t *testing.T) {
 		runDir, gap, d := positionsRun(t)
 		if out, err := redStates(t, runDir, gap); err != nil {
-			t.Fatalf("red's closing: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing: %v\n%s", err, out)
 		}
 		p := estoppelOver(t, runDir)
 		conveneBench(t, runDir, gap)
@@ -202,10 +202,10 @@ func TestTheDocketsFirstIsRuledAndALaterBrokenStatementLosesNamingTheRuling(t *t
 	t.Run("the head's text applies over a later road, which then loses for red naming the ruling; for blue lands", func(t *testing.T) {
 		runDir, g, h, dg, dh := setup(t)
 		if out, err := redStates(t, runDir, g); err != nil {
-			t.Fatalf("red's closing on G: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on G: %v\n%s", err, out)
 		}
 		if out, err := redStates(t, runDir, h, "--quote", acceptS+".", "--new", steep); err != nil {
-			t.Fatalf("red's closing on H: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on H: %v\n%s", err, out)
 		}
 		conveneBench(t, runDir, g, h)
 		out, err := answerDocketing(t, runDir, dh, "for-author", "--final")
@@ -224,7 +224,7 @@ func TestTheDocketsFirstIsRuledAndALaterBrokenStatementLosesNamingTheRuling(t *t
 		}
 		for _, duty := range record.ClosingDuties(all.Events, all.At) {
 			if duty.Docketing == dh && duty.Party == lensSeat && duty.State != record.ClosingFiled {
-				t.Errorf("red's closing on %s is owed again after G's ruling broke its statement: %+v", dh, duty)
+				t.Errorf("the raiser's closing on %s is owed again after G's ruling broke its statement: %+v", dh, duty)
 			}
 		}
 		if out, err := answerDocketing(t, runDir, dh, "for-author", "--final"); err != nil {
@@ -238,10 +238,10 @@ func TestTheDocketsFirstIsRuledAndALaterBrokenStatementLosesNamingTheRuling(t *t
 	t.Run("a road an earlier ruling broke does not freeze blue's edit elsewhere", func(t *testing.T) {
 		runDir, g, h, dg, _ := setup(t)
 		if out, err := redStates(t, runDir, g); err != nil {
-			t.Fatalf("red's closing on G: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on G: %v\n%s", err, out)
 		}
 		if out, err := redStates(t, runDir, h, "--quote", acceptS+".", "--new", steep); err != nil {
-			t.Fatalf("red's closing on H: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on H: %v\n%s", err, out)
 		}
 		conveneBench(t, runDir, g, h)
 		if out, err := answerDocketing(t, runDir, dg, "for-raiser", "--final"); err != nil {
@@ -258,7 +258,7 @@ func TestTheDocketsFirstIsRuledAndALaterBrokenStatementLosesNamingTheRuling(t *t
 	t.Run("the bench's application of a later road leaves the earlier ruling's tombstone standing", func(t *testing.T) {
 		runDir, g, h, dg, dh := setup(t)
 		if out, err := redStates(t, runDir, h, "--quote", acceptS+".", "--new", steep); err != nil {
-			t.Fatalf("red's closing on H: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on H: %v\n%s", err, out)
 		}
 		conveneBench(t, runDir, g, h)
 		if out, err := answerDocketing(t, runDir, dg, "for-author", "--final"); err != nil {
@@ -293,24 +293,24 @@ func TestTheDocketsFirstIsRuledAndALaterBrokenStatementLosesNamingTheRuling(t *t
 		}
 	})
 
-	// EACH STATEMENT IS CHECKED WHEN STATED AS ITS APPLICATION WOULD BE (§III.B2): the answer for red
+	// EACH STATEMENT IS CHECKED WHEN STATED AS ITS APPLICATION WOULD BE (§III.B2): the answer for the raiser
 	// applies the pair as an edit answering H, so a pair that changes nothing H is about is refused.
 	t.Run("a pair off the gap's sentence is refused when stated", func(t *testing.T) {
 		runDir, _, h, _, _ := setup(t)
 		out, err := redStates(t, runDir, h, "--quote", freezeLater, "--new", "Volume recovered by June.")
 		if err == nil || !strings.Contains(err.Error()+out, "changes nothing "+h+" is about") {
-			t.Fatalf("red's closing on H with a pair on another sentence = %v; want refused\n%s", err, out)
+			t.Fatalf("the raiser's closing on H with a pair on another sentence = %v; want refused\n%s", err, out)
 		}
 	})
 
 	t.Run("the head's text leaves the later road planning: both ruled for red in one sitting, in order", func(t *testing.T) {
 		runDir, g, h, dg, dh := setupOn(t, freezeLater)
 		if out, err := redStates(t, runDir, g); err != nil {
-			t.Fatalf("red's closing on G: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on G: %v\n%s", err, out)
 		}
 		// H's road quotes text G's road leaves whole.
 		if out, err := redStates(t, runDir, h, "--quote", freezeLater, "--new", "Volume recovered by June."); err != nil {
-			t.Fatalf("red's closing on H: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on H: %v\n%s", err, out)
 		}
 		conveneBench(t, runDir, g, h)
 		if out, err := answerDocketing(t, runDir, dg, "for-raiser", "--final"); err != nil {

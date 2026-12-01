@@ -14,9 +14,9 @@ import (
 
 // OWED BUT FROZEN DOES NOT BLOCK; RED'S OWN TEXT IS ADMITTED (gblock 2026-11-23). A citation on a
 // docketed gap's sentence whose source no lens could read owes blue its remedy: the citation's retire,
-// or an edit of its sentence. Where red's text on the gap quotes the span the citation's token stands
+// or an edit of its sentence. Where the raiser's text on the gap quotes the span the citation's token stands
 // in, the freeze refuses both — so the item does not hold blue's sitting, and still holds the PASS.
-// Where red's text IS the citation's retire, blue's retire does what red's text does: the freeze
+// Where the raiser's text IS the citation's retire, blue's retire does what the raiser's text does: the freeze
 // admits it, and the bench's answer for red applies nothing more.
 
 // frozenRemedyRun is acceptRun with blue's citation on acceptS, a gap of the evidence lens's on it —
@@ -70,11 +70,11 @@ func TestAnOwedRemedyTheFreezeHoldsDoesNotHoldBluesSitting(t *testing.T) {
 		t.Fatalf("the citation's token does not end the words: %q", report)
 	}
 	if out, err := redStates(t, runDir, gap, "--quote", words+run_, "--new", "Costs rose a little"+run_); err != nil {
-		t.Fatalf("red's text over the cited words: %v %s", err, out)
+		t.Fatalf("the raiser's text over the cited words: %v %s", err, out)
 	}
 	unreadAndClosed(t, runDir, cite, gap)
 	out, err := run(t, "retire", "--run", runDir, "--seat-id", blueSeat, "--anchor", cite, "--reason", "no lens can read it")
-	heldRefusal(t, "blue's retire of the citation red's text quotes", out, err, "holds until its ruling", words)
+	heldRefusal(t, "blue's retire of the citation the raiser's text quotes", out, err, "holds until its ruling", words)
 	if err != nil && strings.Contains(err.Error()+out, "your replacement") {
 		t.Errorf("the freeze's refusal speaks to a seat typing a pair: %v", err)
 	}
@@ -98,15 +98,15 @@ func TestAnOwedRemedyTheFreezeHoldsDoesNotHoldBluesSitting(t *testing.T) {
 func TestBluesRetireThatIsRedsTextLandsAndTheBenchAppliesNothingMore(t *testing.T) {
 	runDir, cite, gap, d := frozenRemedyRun(t, true)
 	if out, err := redStates(t, runDir, gap, "--retire"); err != nil {
-		t.Fatalf("red's text, the citation's retire: %v %s", err, out)
+		t.Fatalf("the raiser's text, the citation's retire: %v %s", err, out)
 	}
 	unreadAndClosed(t, runDir, cite, gap)
 	if out, err := run(t, "retire", "--run", runDir, "--seat-id", blueSeat, "--anchor", cite, "--answers", gap, "--reason", "no lens can read it"); err != nil {
-		t.Fatalf("blue's retire of the citation red's text retires: %v %s", err, out)
+		t.Fatalf("blue's retire of the citation the raiser's text retires: %v %s", err, out)
 	}
 	conveneBench(t, runDir, gap)
 	if out, err := answerDocketing(t, runDir, d, "for-raiser", "--final"); err != nil {
-		t.Fatalf("--for-raiser with red's text already done: %v %s", err, out)
+		t.Fatalf("--for-raiser with the raiser's text already done: %v %s", err, out)
 	}
 	if body := lastBody(t, runDir, &recordpb.Retire{}); len(body.GetAnchors()) != 1 || body.GetAnchors()[0] != cite {
 		t.Errorf("the last retire on the record is %+v, want blue's of %s alone", body, cite)
@@ -114,7 +114,7 @@ func TestBluesRetireThatIsRedsTextLandsAndTheBenchAppliesNothingMore(t *testing.
 }
 
 // BLUE'S EDIT THAT IS RED'S REPLACEMENT LANDS, and the bench's answer for red applies nothing more: the
-// report already holds red's text at the gap's place (record.RaiserTextApplied).
+// report already holds the raiser's text at the gap's place (record.RaiserTextApplied).
 func TestBluesEditThatIsRedsReplacementLandsAndTheBenchAppliesNothingMore(t *testing.T) {
 	runDir, _, gap, d := frozenRemedyRun(t, false)
 	report, err := record.RenderRun(runtest.Open(t, runDir))
@@ -125,12 +125,12 @@ func TestBluesEditThatIsRedsReplacementLandsAndTheBenchAppliesNothingMore(t *tes
 	tail := report[strings.Index(report, words)+len(words):]
 	run_ := tail[:anchor.SkipRun(tail, 0)]
 	if out, err := redStates(t, runDir, gap, "--quote", words+run_, "--new", "Costs rose a little"+run_); err != nil {
-		t.Fatalf("red's text over the cited words: %v %s", err, out)
+		t.Fatalf("the raiser's text over the cited words: %v %s", err, out)
 	}
 	if out, err := blueStates(t, runDir, gap, ""); err != nil {
 		t.Fatalf("blue's closing: %v %s", err, out)
 	}
-	if out, err := run(t, "edit", "--run", runDir, "--seat-id", blueSeat, "--quote", words, "--new", "Costs rose a little", "--answers", gap, "--reason", "red's text"); err != nil {
+	if out, err := run(t, "edit", "--run", runDir, "--seat-id", blueSeat, "--quote", words, "--new", "Costs rose a little", "--answers", gap, "--reason", "the raiser's text"); err != nil {
 		t.Fatalf("blue's edit applying red's replacement: %v %s", err, out)
 	}
 	edits := func() int {
@@ -149,14 +149,14 @@ func TestBluesEditThatIsRedsReplacementLandsAndTheBenchAppliesNothingMore(t *tes
 	before := edits()
 	conveneBench(t, runDir, gap)
 	if out, err := answerDocketing(t, runDir, d, "for-raiser", "--final"); err != nil {
-		t.Fatalf("--for-raiser with red's text already done: %v %s", err, out)
+		t.Fatalf("--for-raiser with the raiser's text already done: %v %s", err, out)
 	}
 	if after := edits(); after != before {
-		t.Errorf("the answer for red wrote %d edit(s) over red's text already standing, want none", after-before)
+		t.Errorf("the answer for the raiser wrote %d edit(s) over the raiser's text already standing, want none", after-before)
 	}
 }
 
-// BLUE'S OWN REWORD OF RED'S SPAN IS STILL HELD: an edit of the words red's text quotes that is not
+// BLUE'S OWN REWORD OF RED'S SPAN IS STILL HELD: an edit of the words the raiser's text quotes that is not
 // exactly red's replacement — other words, or red's with words added — is refused by the freeze.
 func TestBluesOwnRewordOfRedsSpanIsHeld(t *testing.T) {
 	runDir, _, gap, _ := frozenRemedyRun(t, false)
@@ -168,7 +168,7 @@ func TestBluesOwnRewordOfRedsSpanIsHeld(t *testing.T) {
 	tail := report[strings.Index(report, words)+len(words):]
 	run_ := tail[:anchor.SkipRun(tail, 0)]
 	if out, err := redStates(t, runDir, gap, "--quote", words+run_, "--new", "Costs rose a little"+run_); err != nil {
-		t.Fatalf("red's text over the cited words: %v %s", err, out)
+		t.Fatalf("the raiser's text over the cited words: %v %s", err, out)
 	}
 	for _, own := range []string{"Costs rose somewhat", "In fact, Costs rose a little"} {
 		out, err := run(t, "edit", "--run", runDir, "--seat-id", blueSeat, "--quote", words, "--new", own, "--answers", gap, "--reason", "blue's own")
@@ -178,7 +178,7 @@ func TestBluesOwnRewordOfRedsSpanIsHeld(t *testing.T) {
 
 // A RETIRE ROAD L6 WOULD REFUSE IS REFUSED WHEN STATED. Red's statement is checked as its application
 // would be: while a computation still in the report applies the citation's method, the bench's retire
-// for red and blue's `retire --accept` are both refused, so red's closing stating that retire is refused
+// for red and blue's `retire --accept` are both refused, so the raiser's closing stating that retire is refused
 // naming the computation, and nothing is recorded (seed 5, CI run 46094143286). Each remedy the refusal
 // names is then statable: a pair over the citation's sentence, or --no-text; and the retire itself once
 // the computation is retired.
@@ -244,7 +244,7 @@ func TestARetireRoadL6WouldRefuseIsRefusedWhenStated(t *testing.T) {
 func TestAComputationThatBreaksAStandingRetireIsRefused(t *testing.T) {
 	runDir, cite, gap, d := frozenRemedyRun(t, true)
 	if out, err := redStates(t, runDir, gap, "--retire"); err != nil {
-		t.Fatalf("red's statement, the citation's retire: %v %s", err, out)
+		t.Fatalf("the raiser's statement, the citation's retire: %v %s", err, out)
 	}
 	s := script(t, runDir, "k.js", "console.log('k');")
 	computations := countType(t, runDir, recordpb.EventType_EVENT_TYPE_COMPUTATION)
@@ -281,7 +281,7 @@ func TestACitationThatBreaksAStandingPairIsRefused(t *testing.T) {
 
 // OWED EVIDENCE THE FREEZE HOLDS DOES NOT HOLD BLUE'S SITTING EITHER (gblock 2026-11-23, the citation
 // and computation arm): a `source` gap on a sentence owes blue a citation placed on it as its answer;
-// where red's text on another gap, docketed, quotes the span the gap's marker stands in, the freeze
+// where the raiser's text on another gap, docketed, quotes the span the gap's marker stands in, the freeze
 // refuses that citation, so the item does not hold blue's sitting, and the gap still holds the PASS.
 // With no statement standing, the item holds the sitting.
 func TestOwedEvidenceTheFreezeHoldsDoesNotHoldBluesSitting(t *testing.T) {
@@ -295,7 +295,7 @@ func TestOwedEvidenceTheFreezeHoldsDoesNotHoldBluesSitting(t *testing.T) {
 		}
 		if stated {
 			if out, err := redStates(t, runDir, gap); err != nil {
-				t.Fatalf("red's text over the sentence: %v %s", err, out)
+				t.Fatalf("the raiser's text over the sentence: %v %s", err, out)
 			}
 		}
 		dispatchBlueOnto(t, runDir, src)

@@ -11,7 +11,7 @@ import (
 
 // A RAISER'S STATED SPAN IS BROKEN ONLY WHERE THE RECORD SAYS WHY (#1695 X21, §III.B4; seed 29 of the
 // release fuzz, whose bench's --for-raiser was refused with the planner's raw "quoted span was not
-// found"). Per act that can change the span red's closing quotes, the act is refused by the freeze
+// found"). Per act that can change the span the raiser's closing quotes, the act is refused by the freeze
 // (roadsHold), or the later ruling for the raiser is refused naming the ruling that broke it
 // (RaiserRulingSince) — never the planner's bare refusal.
 func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
@@ -37,7 +37,7 @@ func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
 		}
 	}
 
-	// THE BLUE ACTS ON THE SPAN, each held by the freeze from red's closing on.
+	// THE BLUE ACTS ON THE SPAN, each held by the freeze from the raiser's closing on.
 	for _, c := range []struct {
 		name string
 		act  func(t *testing.T, runDir, g string) (string, error)
@@ -68,7 +68,7 @@ func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
 			runDir, g, _ := twoGaps(t)
 			d := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 			if out, err := redStates(t, runDir, g); err != nil {
-				t.Fatalf("red's closing: %v\n%s", err, out)
+				t.Fatalf("the raiser's closing: %v\n%s", err, out)
 			}
 			out, err := c.act(t, runDir, g)
 			heldRefusal(t, c.name, out, err, d, g)
@@ -81,7 +81,7 @@ func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
 		})
 	}
 
-	// A RETIRE OF A CITATION THE ROAD CARRIES: red's text keeps the sentence's citation, and blue's
+	// A RETIRE OF A CITATION THE ROAD CARRIES: the raiser's text keeps the sentence's citation, and blue's
 	// retire of it after the closing leaves the road no longer planning — held by the freeze.
 	t.Run("a retire of a citation the road carries", func(t *testing.T) {
 		runDir := acceptRun(t)
@@ -99,7 +99,7 @@ func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
 		}
 		d := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 		if out, err := redStates(t, runDir, g, "--quote", acceptS+".", "--new", acceptN+cite+"."); err != nil {
-			t.Fatalf("red's closing carrying the citation: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing carrying the citation: %v\n%s", err, out)
 		}
 		id := strings.TrimSuffix(strings.TrimPrefix(cite, "<!--cite:"), "-->")
 		out, err := run(t, "retire", "--run", runDir, "--seat-id", blueSeat, "--anchor", id, "--reason", "it does not hold")
@@ -136,7 +136,7 @@ func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
 		dh := docketNow(t, runDir, h, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 		dg := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 		if out, err := redStates(t, runDir, g, "--quote", acceptS+".", "--new", acceptN+cite+"."); err != nil {
-			t.Fatalf("red's closing on G carrying the citation: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on G carrying the citation: %v\n%s", err, out)
 		}
 		if out, err := redStates(t, runDir, h, "--retire"); err != nil {
 			t.Fatalf("red's retire road on H: %v\n%s", err, out)
@@ -173,10 +173,10 @@ func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
 		xt := "<!--gap:" + x + "-->"
 		open := strings.TrimSuffix(sectionOpening, ".")
 		if out, err := closingOn(t, runDir, lensSeat, sg, "--quote", open+xt+".", "--new", "The findings stand within limits"+xt+"."); err != nil {
-			t.Fatalf("red's closing on the section gap: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on the section gap: %v\n%s", err, out)
 		}
 		if out, err := closingOn(t, runDir, lensSeat, x, "--quote", sectionOpening, "--new", "The findings stand, as measured."); err != nil {
-			t.Fatalf("red's closing on X: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on X: %v\n%s", err, out)
 		}
 		conveneBench(t, runDir, x, sg)
 		if out, err := answerDocketing(t, runDir, dx, "for-raiser", "--final"); err != nil {
@@ -192,7 +192,7 @@ func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
 		runDir, g, _ := twoGaps(t)
 		d := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 		if out, err := redStates(t, runDir, g); err != nil {
-			t.Fatalf("red's closing: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing: %v\n%s", err, out)
 		}
 		out, err := amendGap(t, runDir, lensSeat, g, "--acceptance-check", "the quarter's rise is stated as modest")
 		notRaw(t, "the amend", out, err)
@@ -215,10 +215,10 @@ func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
 			dh := docketNow(t, runDir, h, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 			dg := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 			if out, err := redStates(t, runDir, g); err != nil {
-				t.Fatalf("red's closing on G: %v\n%s", err, out)
+				t.Fatalf("the raiser's closing on G: %v\n%s", err, out)
 			}
 			if out, err := redStates(t, runDir, h, c.road...); err != nil {
-				t.Fatalf("red's closing on H: %v\n%s", err, out)
+				t.Fatalf("the raiser's closing on H: %v\n%s", err, out)
 			}
 			conveneBench(t, runDir, h, g)
 			if out, err := answerDocketing(t, runDir, dh, "for-raiser", "--final"); err != nil {
@@ -237,11 +237,11 @@ func TestABrokenStatedSpanIsRefusedNamingItsCause(t *testing.T) {
 		runDir, g, h := twoGaps(t)
 		m := docketFile(t, runDir, blueSeat, g, "not a defect, and the lens will not close it")
 		if out, err := redStates(t, runDir, g); err != nil {
-			t.Fatalf("red's closing in the window: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing in the window: %v\n%s", err, out)
 		}
 		dh := docketNow(t, runDir, h, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 		if out, err := redStates(t, runDir, h, "--quote", acceptS+".", "--new", steep); err != nil {
-			t.Fatalf("red's closing on H: %v\n%s", err, out)
+			t.Fatalf("the raiser's closing on H: %v\n%s", err, out)
 		}
 		conveneBench(t, runDir, h)
 		if out, err := answerDocketing(t, runDir, dh, "for-raiser", "--final"); err != nil {

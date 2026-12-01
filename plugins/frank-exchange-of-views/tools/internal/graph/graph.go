@@ -86,7 +86,7 @@ func tallyByGap(f record.Family) map[string]*perGap {
 	}
 	// A DOCKETING PUTS THE GAP BEFORE THE BENCH, and counts as filed where it holds no proposal (one
 	// holding a proposal counted above, as that proposal). A DISPOSITION IS THE BENCH'S: its ruling of
-	// the docketing; a minter's accept answered a proposal and settled nothing before the bench.
+	// the docketing; a concession settled nothing before the bench.
 	for _, d := range record.DocketingsOf(f.Events) {
 		if d.GapID == "" {
 			continue
@@ -189,7 +189,7 @@ func tallyLabel(t map[string]int) string {
 }
 
 // gapFlowMermaid renders each gap as a node coloured by terminal state, annotated with its
-// dialectic tally, plus supersedes edges. A gap CLOSED with no closing and no disposition, or a
+// dialectic tally. A gap CLOSED with no closing and no disposition, or a
 // gap with a dispute but zero dispute-responds, is a hole the annotation makes visible.
 func gapFlowMermaid(f record.Family) string {
 	tally := tallyByGap(f)

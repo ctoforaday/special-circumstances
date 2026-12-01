@@ -160,7 +160,7 @@ func (r *runner) docketAnswer(id, want string, extra []string) (answer []string,
 		var side recordpb.SidedWith
 		switch {
 		case p.HeldSide() != 0:
-			// A CLOSE IS THE FILER'S MOST OFTEN, and on a coin the other side's: red's text.
+			// A CLOSE IS THE FILER'S MOST OFTEN, and on a coin the other side's: the raiser's text.
 			side = p.HeldSide()
 			_, isClose := p.Act.(*recordpb.Close)
 			if (!isClose && r.scenarioOf(p.GapID) != dirDisputeWon) || (isClose && r.coin(30)) {
@@ -284,9 +284,9 @@ func (r *runner) benchRules(args []string) bool {
 		}
 		r.countGate("bench_no_lens_after_refused")
 	case env.Code == string(feov.Validation) || env.Code == string(feov.Conflict):
-		// RED'S TEXT THE RECORD WILL NOT APPLY AS IT STANDS — a retire of a citation a computation still
+		// THE RAISER'S TEXT THE RECORD WILL NOT APPLY AS IT STANDS — a retire of a citation a computation still
 		// applies, say — is refused like any act of that text: the bench answers the other side.
-		noteEither(args, "the bench's answer applying red's text the record refuses as it stands", false)
+		noteEither(args, "the bench's answer applying the raiser's text the record refuses as it stands", false)
 		r.countGate("bench_text_refused")
 	default:
 		r.noteActErr("refused, and the drive expects it admitted: " + err.Error())

@@ -255,7 +255,7 @@ func TestVerbPayloads(t *testing.T) {
 }
 
 // spot-check's --ids is a CSV field, so it is ALWAYS present as an array — the
-// same "lineage none, not lineage unknown" rule the mint lists follow.
+// same "none, not unknown" rule the mint lists follow.
 func TestSpotCheckIdsAreAlwaysAnArray(t *testing.T) {
 	t.Parallel()
 	t.Run("with ids", func(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 
 // THE BENCH'S REMAND, ON A GAP THAT IS NOT MATERIAL (gblock, 2026-10-24).
 //
-// A remand of an open gap routes its minter and blue to one more exchange whatever its
+// A remand of an open gap routes its raiser and its author to one more exchange whatever its
 // materiality, and holds the PASS until that exchange has begun. On universe-m33 a remand was stored
 // and never acted on, and the run passed against the bench's holding.
 //
