@@ -8,13 +8,12 @@ import (
 	"syscall"
 )
 
-// cancelSignals always handles SIGTERM (including Linux PR_SET_PDEATHSIG) and adds SIGINT/SIGHUP
-// only when not inherited as ignored, so a nohup'd run keeps ignoring SIGHUP.
+// cancelSignals always handles SIGTERM (including Linux PR_SET_PDEATHSIG) and SIGINT (bash 5.3
+// process substitution sets SIGINT to SIG_IGN for the child in non-interactive shells, and
+// signal.Notify overrides an inherited SIG_IGN), and adds SIGHUP only when not inherited as
+// ignored so a nohup'd run keeps ignoring SIGHUP.
 func cancelSignals() []os.Signal {
-	sigs := []os.Signal{syscall.SIGTERM}
-	if !signal.Ignored(syscall.SIGINT) {
-		sigs = append(sigs, syscall.SIGINT)
-	}
+	sigs := []os.Signal{syscall.SIGTERM, syscall.SIGINT}
 	if !signal.Ignored(syscall.SIGHUP) {
 		sigs = append(sigs, syscall.SIGHUP)
 	}

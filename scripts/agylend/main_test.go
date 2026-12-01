@@ -144,11 +144,13 @@ func TestAgylendCancelExitsNonZeroWithEmptyStdout(t *testing.T) {
 	bin := buildTestAgylend(t)
 
 	for _, tc := range []struct {
-		name string
-		sig  syscall.Signal
+		name      string
+		sig       syscall.Signal
+		ignoreInt bool
 	}{
-		{"SIGTERM", syscall.SIGTERM},
-		{"SIGINT", syscall.SIGINT},
+		{"SIGTERM", syscall.SIGTERM, false},
+		{"SIGINT", syscall.SIGINT, false},
+		{"SIGINT_inherited_SIG_IGN", syscall.SIGINT, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			host := t.TempDir()
@@ -172,7 +174,14 @@ done
 				t.Fatal(err)
 			}
 
-			cmd := exec.Command(bin, "--host-home", host, "--min-minutes", "15")
+			var cmd *exec.Cmd
+			if tc.ignoreInt {
+				cmd = exec.Command("python3", "-c",
+					"import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_IGN); os.execv(sys.argv[1], sys.argv[1:])",
+					bin, "--host-home", host, "--min-minutes", "15")
+			} else {
+				cmd = exec.Command(bin, "--host-home", host, "--min-minutes", "15")
+			}
 			cmd.Env = append(os.Environ(),
 				"HOME="+host,
 				"XDG_CACHE_HOME="+cache,
@@ -207,7 +216,16 @@ done
 			if err := cmd.Process.Signal(tc.sig); err != nil {
 				t.Fatal(err)
 			}
-			err := cmd.Wait()
+			waitDone := make(chan error, 1)
+			go func() { waitDone <- cmd.Wait() }()
+			var err error
+			select {
+			case err = <-waitDone:
+			case <-time.After(3 * time.Second):
+				_ = cmd.Process.Kill()
+				<-waitDone
+				t.Fatalf("agylend did not exit within 3s on %s; stdout=%q stderr=%q", tc.name, stdout.String(), stderr.String())
+			}
 			if err == nil {
 				t.Fatalf("agylend exited 0 on %s; stdout=%q stderr=%q", tc.name, stdout.String(), stderr.String())
 			}
