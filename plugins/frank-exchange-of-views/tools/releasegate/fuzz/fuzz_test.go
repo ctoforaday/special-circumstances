@@ -3640,7 +3640,7 @@ func (r *runner) forcedChainCitation(anchor string) bool {
 	if anchor == "" {
 		return false
 	}
-	if anchor == r.chainCitation() || r.sourceDemandCitation(anchor) || r.partyID("cite") == anchor {
+	if anchor == r.chainCitation() || r.sourceDemandCitation(anchor) || slices.ContainsFunc([]string{"cite", "arm0", "arm1", "arm2"}, func(k string) bool { return r.partyID(k) == anchor }) {
 		return true
 	}
 	r.mu.Lock()
@@ -3816,6 +3816,17 @@ func (r *runner) citeAbsentSpan(seatID string) {
 	out, err := r.do("cite", seatID).set("--quote", "§ fuzz sentence").set("--url", sourceURL("/blue-shared")).
 		set("--title", sourceTitle).set("--source-span", "fuzz words the source does not hold").result()
 	r.citeSpanRefused(seatID, out, err)
+	// THE OTHER TWO SPANS THE ROTATION DRAWS, a span stopped inside its clause and one that starts inside it.
+	for _, cut := range []struct {
+		n    *int
+		span string
+	}{{&r.truncationsDriven, sourceTruncation("/blue-shared")}, {&r.fragmentsDriven, sourceFragment("/blue-shared")}} {
+		r.do("cite", seatID).set("--quote", "§ fuzz sentence").set("--url", sourceURL("/blue-shared")).
+			set("--title", sourceTitle).set("--source-span", cut.span).refuse(feov.Validation)
+		r.mu.Lock()
+		*cut.n++
+		r.mu.Unlock()
+	}
 }
 
 // cutEvidencedClaim is the forced drive of evidencedCutSeed's run, one evidenced claim out of the

@@ -31,7 +31,7 @@ var partyMust = map[int64][]string{
 	partyProposalSeed: {"conceded:raiser:accept_close", "conceded:raiser:accept_regrade", "bench:close:raiser", "one_gap_redirects_ruled",
 		"accept:proposal:concession", "conceded:author:proposal", "unstated_side_refused:proposal:raiser"},
 	blueFailsSeed:     {"bench_sitting:assemble"},
-	partyMovementSeed: {"grade_movement_ended_by_close"},
+	partyMovementSeed: {"grade_movement_ended_by_close", "unstated_side_refused:impasse:raiser"},
 	gogGradesSeed:     {"author_accept:regrade:gap", "gap_on_gap_grades", "conceded:author:impasse"},
 	gogBenchSeed:      {"gap_lock_refused", "amend:bench", "bench_gog:raiser", "docketings_ended_by_amend:bench"},
 	gogProposalSeed:   {"motion:lens:regrade", "motion:lens:close", "raiser_accept:gog:regrade", "raiser_accept:gog:close", "amend:answer"},
@@ -320,6 +320,13 @@ func (r *runner) partyLens(seatID string) {
 		}
 		if b {
 			r.partyMint(seatID, "B2", "high", "--quote", partyLines[0], "--class", "false_universal")
+			for i := range 3 {
+				if c := r.partyID(fmt.Sprint("arm", i)); c != "" && r.partyOnce(fmt.Sprint("drove arm", i)) {
+					if why := r.crossArmChain(seatID, c, i); why != "" {
+						r.noteActErr(fmt.Sprintf("the play's one-gap arm %d stopped: %s", i, why))
+					}
+				}
+			}
 		}
 	case partyAnswersSeed:
 		if a {
@@ -347,6 +354,15 @@ func (r *runner) partyLens(seatID string) {
 			if r.party == gogTwiceSeed {
 				r.partyMint(seatID, "H", "low", "--quote", partyLines[1], "--class", "unclassified")
 			}
+			if r.party == gogRemandSeed {
+				// A GAP ONE GRADE ABOVE ITS MATERIAL BAR, answered and then taken below it in its audit: blue
+				// proposes on it, and the bench's remand of it is the one a plan routes on a gap that is not
+				// material.
+				r.partyMint(seatID, "T", "medium", "--quote", partyLines[2], "--class", "unclassified")
+				if t := r.partyID("T"); r.partyDid("answered T") && r.openOnRecord(t) && !r.beforeTheBench(t) && r.partyOnce("lowered T") {
+					r.admitFresh(t, "regrade", "--seat-id", seatID, "--id", t, "--severity", "low", "--reason", "fuzz: the raiser takes the gap below its material bar")
+				}
+			}
 			r.partyAnswersAsAuthor(seatID)
 		}
 		if b && r.partyWaits(partyA, "G") != "" {
@@ -366,7 +382,7 @@ func (r *runner) partyLens(seatID string) {
 					}
 				}
 			}
-			if r.party == gogGradesSeed && r.partyDid("took G2") || r.party == gogRemandSeed && r.partyDid("answered G2") && r.partyDid("never") {
+			if r.party == gogGradesSeed && r.partyDid("took G2") {
 				r.partyClose(seatID, "G2", "repaired")
 			}
 		}
@@ -501,7 +517,7 @@ func (r *runner) partyClosing(seatID, gapID string) (states []string, ok bool) {
 	switch {
 	case key == "C" && r.party == partyTextSeed && seatID == partyA:
 		return []string{"--retire"}, true
-	case key == "P5" && seatID == partyA:
+	case (key == "P5" || key == "N" && r.party == partyMovementSeed) && seatID == partyA:
 		return []string{"--no-text"}, true
 	case key == "X" && r.party == partyTextSeed && seatID == partyA:
 		return []string{"--quote", partyBlock, "--new", "The sampled years run without any gap between them."}, true
@@ -606,6 +622,32 @@ func (r *runner) partyBlue(seatID string) {
 				}
 			}
 		}
+	case gogRemandSeed:
+		if t := open("T"); t != "" && !r.beforeTheBench(t) {
+			switch {
+			case !r.exchanged(t) && slices.Contains(engaged, t):
+				if r.partyEdit(seatID, t, "The third party line states a plain", "The third party line states a bare") {
+					r.partyOnce("answered T")
+				}
+			case r.partyDid("lowered T") && r.partyRuled("T") == nil && r.partyOnce("proposed T"):
+				r.admitFresh(t, proposeCloseArgs(seatID, t, "not_a_defect", "fuzz: the author escalates a gap below material")...)
+			}
+		}
+	case partyBrokenSeed:
+		// THREE CITATIONS, one for each arm of the one-gap rule over a reading (crossArmChain).
+		for i := range 3 {
+			key := fmt.Sprint("arm", i)
+			if r.partyID(key) != "" {
+				continue
+			}
+			out, ok := r.do("cite", seatID).set("--quote", partyLines[2+i]).set("--url", sourceURL("/blue-shared")).set("--title", sourceTitle).
+				set("--source-span", sourceBody("/blue-shared")).bare("--json").admit()
+			if label := citeLabelOf(out); ok && label != "" {
+				r.mu.Lock()
+				r.partyGaps[key] = label
+				r.mu.Unlock()
+			}
+		}
 	case partyAnswersSeed:
 		if id := open("Q"); id != "" && slices.Contains(engaged, id) && !r.beforeTheBench(id) {
 			if parts, ok := r.questionParts(); ok && len(parts) > 0 {
@@ -683,7 +725,7 @@ func (r *runner) partyBlue(seatID string) {
 // play rules gapID.
 func (r *runner) partyBench(seatID, gapID string) bool {
 	key := r.partyKey(gapID)
-	if key == "" || key == "cite" {
+	if key == "" || key == "cite" || strings.HasPrefix(key, "arm") {
 		return false
 	}
 	want := "author"
@@ -704,8 +746,16 @@ func (r *runner) partyBench(seatID, gapID string) bool {
 		if r.party == partyBrokenSeed && !r.partyDid("off first") {
 			r.rulesOffFirst(seatID)
 		}
+		if _, parties := r.sitsAfterRuling(); parties && r.remandPastLimit(seatID, gapID) {
+			r.remandPastLimitRefused(seatID, gapID)
+		}
+		if key == "T" && r.partyRuled(key) == nil {
+			want = "remand"
+		}
 		if _, parties := r.sitsAfterRuling(); want == "remand" && parties {
-			r.admit(append(common, "--remand", "--direction", "the author answering the gap on its gap")...)
+			if _, ok := r.admit(append(common, "--remand", "--direction", "the author answering the gap")...); ok {
+				r.remandRouted(gapID)
+			}
 			continue
 		} else if want == "remand" {
 			want = "author"
@@ -717,7 +767,7 @@ func (r *runner) partyBench(seatID, gapID string) bool {
 		}
 		side := recordpb.SidedWith_SIDED_WITH_AUTHOR
 		subject, _ := r.subjectOfGapOnGap(gapID)
-		if key == "P5" && r.partyOnce("unstated P5") && !p.Stated(recordpb.SidedWith_SIDED_WITH_RAISER) {
+		if (key == "P5" || key == "N") && r.partyOnce("unstated "+key) && !p.Stated(recordpb.SidedWith_SIDED_WITH_RAISER) {
 			r.refuseUnstated(d.ID, recordpb.SidedWith_SIDED_WITH_RAISER, common)
 		}
 		if want == "raiser" && p.Stated(recordpb.SidedWith_SIDED_WITH_RAISER) && (subject == "" || r.openOnRecord(subject)) {
@@ -756,6 +806,19 @@ func (r *runner) rulesOffFirst(seatID string) {
 // naming each and the docketings its gaps held; "" otherwise.
 func (r *runner) partyForcedErr(tally map[string]int) string {
 	var missed []string
+	for _, c := range []struct {
+		seed int64
+		n    int
+		what string
+	}{
+		{gogRemandSeed, r.pastLimitRemandsRefused, "a remand past the limit refused"},
+		{gogRemandSeed, r.trifleRemandsRouted, "a remand of a gap not material routed"},
+		{partyBrokenSeed, btoi(r.partySteps["drove arm2"]), "the one-gap rule's three arms over a reading"},
+	} {
+		if r.party == c.seed && c.n == 0 {
+			missed = append(missed, c.what)
+		}
+	}
 	for _, k := range partyMust[r.party] {
 		if tally[k] == 0 {
 			missed = append(missed, k)
