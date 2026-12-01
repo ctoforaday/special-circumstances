@@ -187,9 +187,9 @@ func applyAnswer(s seat.Context, run record.Run, p record.Positions, answer stri
 	case side != 0 && side == p.TextSide && p.Stated(side):
 		return applyText(s, run, p, ruling, opinion)
 	case side != 0 && side == p.HeldSide():
-		switch p.Act.(type) {
-		case *recordpb.Regrade, *recordpb.Mint:
-			return applyProposal(s, run, p.MotionID, ruling)
+		if rg, ok := p.Act.(*recordpb.Regrade); ok {
+			_, err := record.AppendActs(s.Identity(), record.Act{Body: rg}, ruling)
+			return err
 		}
 	}
 	_, err := record.AppendActs(s.Identity(), ruling)

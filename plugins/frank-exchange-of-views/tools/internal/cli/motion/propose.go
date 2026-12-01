@@ -133,30 +133,3 @@ func propose(act, says string, register func(*cobra.Command), fill func(run reco
 	seat.Supplies(c, "motion_id", "the tool assigns it on filing; the raiser's accept names it with --accept")
 	return c
 }
-
-// applyProposal writes ruling and then the act motion id proposes, through the act's own write, under
-// s's identity: the bench's application of the author's proposal. A motion that
-// proposes no act writes the ruling alone, for the record to refuse in its own words.
-func applyProposal(s seat.Context, run record.Run, id string, ruling record.Act) error {
-	p, ok, err := record.DocketProposalOf(run, id)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return feov.Errorf(feov.Validation, "no docket motion %s is on the record", id)
-	}
-	switch a := record.StoredAct(p.Motion).(type) {
-	case *recordpb.Regrade:
-		// On the bench's side the stored regrade is written as the bench's, before the ruling that applies it.
-		if s.Role == "bench" {
-			_, err := record.AppendActs(s.Identity(), record.Act{Body: a}, ruling)
-			return err
-		}
-		return seat.WriteRegrade(s, a, ruling)
-	case *recordpb.Close:
-		return lens.WriteClose(s, run, a, ruling)
-	default:
-		_, err := record.AppendActs(s.Identity(), ruling)
-		return err
-	}
-}

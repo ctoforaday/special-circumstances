@@ -46,16 +46,16 @@ type Result struct {
 	ReportOrder         string                        // what became of the order of the report's text (order.go)
 	ProseRewrites       []migration.ProseRewrite      // every archived id rewritten inside a seat's wording, in order
 	DroppedPlanBlockers int                           // stored plans' archived reading blockers of a found source, which leave the plan (TranslateReadingBlockers)
-	QuotelessReadings   []int64                       // source ids of the readings whose quote held only tokens the fold takes out, written as no event (EventSchema 80)
-	SettledEdits        []int64                       // source ids of the edits whose change a finding's token kept from standing, written as no event (EventSchema 80)
-	UnowedEngagements   []int64                       // source ids of the engagements whose sitting owes none on the migrated record, written as no event (EventSchema 80)
+	QuotelessReadings   []int64                       // source ids of the readings whose quote held only tokens the fold takes out, written as no event (EventSchema 86)
+	SettledEdits        []int64                       // source ids of the edits whose change a finding's token kept from standing, written as no event (EventSchema 86)
+	UnowedEngagements   []int64                       // source ids of the engagements whose sitting owes none on the migrated record, written as no event (EventSchema 86)
 	UnchangedAnswers    []int64                       // source ids of the edits, retires, citations and computations written without the answer they named, whose subject they change nothing of (EventSchema 86)
 	ReasonAnswers       []migration.ReasonAnswer      // the edits written answering the gap their reason names and whose subject they change, where they named no answer (EventSchema 86)
 	DocumentChecks      []migration.DocumentCheck     // the mints written with check kind document, no citation or computation answering a gap on their subject (EventSchema 86)
 	SupersedeLinks      []migration.SupersedeLink     // Translation 7: every archived supersede link and what it became (supersede.go)
 	RekeyedAnchors      []int64                       // Translation 7: source ids of an amended successor's marker placements, written as no event
 	AmendedAncestorActs []int64                       // Translation 7: source ids of a close or regrade naming a gap an amended link restated, after it, written as no event
-	Dockets             migration.DocketResidue       // Translations 3 and 4's residue: the source ids written as no event (EventSchema 80)
+	Dockets             migration.DocketResidue       // Translations 3 and 4's residue: the source ids written as no event (EventSchema 86)
 	LostActs            []migration.Refusal           // archived acts the delivered-text rule refuses, written as no event (undeliveredLoss)
 
 	computations []migratedComputation          // every computation written, and where its artifact is (computations.go)
@@ -149,7 +149,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 	// event; a reading that named it comes forward as a reading of the label's source. The labels and
 	// their sources are read off the SOURCE stream: the migrated Verify has no label to be found by.
 	labelled := labelSources(evs, rm)
-	// A FINDING IS WRITTEN AS NO EVENT (EventSchema 80), and every name it carries leaves the id
+	// A FINDING IS WRITTEN AS NO EVENT (EventSchema 86), and every name it carries leaves the id
 	// lists and the token fields of the record (remap.dropped). The names are read off the SOURCE
 	// stream: no translated body carries them.
 	rm.dropFindings(findingNames(evs))
@@ -161,7 +161,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 	// mint named is read off the SOURCE stream, since no translated mint carries it.
 	ancestors := supersededBy(evs)
 	amendedAncestors := map[string]bool{} // first gaps an amended link restated (actOnAmendedAncestor)
-	// AN ARCHIVED DOCKET IS A DOCKETING, OR NO EVENT (EventSchema 80, docketing.go): which docket the
+	// AN ARCHIVED DOCKET IS A DOCKETING, OR NO EVENT (EventSchema 86, docketing.go): which docket the
 	// dispatch filed is read off the source stream's order, which no translated body carries.
 	dockets, err := docketsOf(evs, reg, rm)
 	if err != nil {
@@ -268,7 +268,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 	// refusal's read point, a report read's head and a stored plan's ids that named such an act each
 	// translate to it, so the act's absence moves no read point past an act the seat had not seen.
 	// The acts left out this way are an act on an amended ancestor (actOnAmendedAncestor), a finding
-	// (EventSchema 80) and a quoteless reading; a settled edit is headBefore's. An act the write REFUSED is not one of
+	// (EventSchema 86) and a quoteless reading; a settled edit is headBefore's. An act the write REFUSED is not one of
 	// them, nor is a dropped Anchor, which no archived pin names: a pin naming either is refused,
 	// below, since the record never held what it read.
 	pinBefore := func(oldID int64) error {
@@ -500,7 +500,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 					continue
 				}
 			}
-			// THE BENCH SIDES WITH A STATED POSITION, AND NOTHING ELSE (EventSchema 80, docketing.go): a
+			// THE BENCH SIDES WITH A STATED POSITION, AND NOTHING ELSE (EventSchema 86, docketing.go): a
 			// ruling of a docketing a Close or an Amend ended first, a regrade of the bench's own, and a spot-check of
 			// a gap a dropped bench act left open, and an inquiry check such a gap alone holds wanting, are
 			// written as no event, each stated.

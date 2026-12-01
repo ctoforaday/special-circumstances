@@ -5,7 +5,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
 )
 
-// The readers migrate's Translation 3 asks of the record it is replaying (EventSchema 80): an
+// The readers migrate's Translation 3 asks of the record it is replaying (EventSchema 86): an
 // archived docket the dispatch filed becomes the Docketing the dispatch writes now, and its ruling the
 // ruling of that docketing. Each answers off the record as the replay has written it, by the rules the
 // live write path holds — no reader here is a tolerance the live path lacks.

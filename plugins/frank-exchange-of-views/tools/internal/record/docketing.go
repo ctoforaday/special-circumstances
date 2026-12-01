@@ -704,12 +704,24 @@ func requireGapStatement(q recordsql.Querier, seatID string, c *recordpb.Closing
 	if _, err := queryRowAt(q, []any{&under}, `SELECT "about_ref" FROM "mint" WHERE "gap_id" = ?`, g); err != nil {
 		return err
 	}
-	if err := refuseMintReportVoice(&recordpb.Mint{Problem: c.Problem, RequiredFix: c.RequiredFix}); err != nil {
+	if err := refuseAmendReportVoice(&recordpb.Amend{Problem: c.Problem, RequiredFix: c.RequiredFix}); err != nil {
+		return err
+	}
+	if err := requireWordingUndecided(q, &recordpb.Amend{GapId: proto.String(under.String),
+		Problem: c.Problem, RequiredFix: c.RequiredFix, AcceptanceCheck: c.AcceptanceCheck}); err != nil {
 		return err
 	}
 	if !grades {
 		return nil
 	}
-	return requireRegradeWithinBenchLock(writeView{q: q}, seatID, &recordpb.Regrade{GapId: proto.String(under.String),
-		Severity: c.Severity, Likelihood: c.Likelihood, Impact: c.Impact, ComplexityCost: c.ComplexityCost})
+	rg := &recordpb.Regrade{GapId: proto.String(under.String),
+		Severity: c.Severity, Likelihood: c.Likelihood, Impact: c.Impact, ComplexityCost: c.ComplexityCost}
+	if err := requireRegradeWithinBenchLock(writeView{q: q}, seatID, rg); err != nil {
+		return err
+	}
+	axes, err := benchSetAxesAt(writeView{q: q})
+	if err != nil {
+		return err
+	}
+	return requireAxesUndecided(rg, axes[under.String])
 }

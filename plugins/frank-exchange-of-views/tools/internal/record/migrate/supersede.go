@@ -14,7 +14,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
 )
 
-// TRANSLATION 7 — A SUPERSEDE LINK (EventSchema 82, plans/findings-fold.md §III.B8). The record holds no
+// TRANSLATION 7 — A SUPERSEDE LINK (EventSchema 86, plans/findings-fold.md §III.B8). The record holds no
 // link between gaps: a gap's wording is its minter's to restate on its open gap (Amend), under the
 // gap's own id, and a different defect is a gap of its own. An archived mint that superseded a gap is
 // one of the two:

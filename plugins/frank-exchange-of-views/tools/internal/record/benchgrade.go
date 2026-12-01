@@ -21,9 +21,10 @@ import (
 // the ruling after it as one step. While an axis is locked:
 //
 //   - a lens's regrade that MOVES it is refused; one that keeps it is the lens saying its gap stands,
-//     and is admitted.
+//     and is admitted;
+//   - a later ruling's application that moves it is refused (requireAxesUndecided).
 //
-// No move lifts a lock. A later ruling on the axis re-locks it at its own grade. The lock ends with the
+// No move lifts a lock. The lock ends with the
 // ruling's tombstone (gblock 2026-11-21, "Ends with the tombstone"): the Tombstone row that ends the
 // ruled gap's RULING tombstone — blue's reword of its sentence, or whatever act the rule says ends it
 // (tombstone.go) — ends the lock of every axis a ruling on that gap decided. The fold reads the rows the write path wrote; it keeps no end list of its own.
@@ -58,6 +59,11 @@ type axisGrade struct {
 	grade recordpb.Grade
 	// benchAt is the place of the ruling that locked the axis, 0 while it is unlocked.
 	benchAt int64
+	// ruled is the docketing whose ruling decided the axis, "" while no ruling's tombstone holds it: a
+	// later ruling's application moves no such axis (requireUndecided). A ruling on a gap about this one
+	// decides the axes its applied statement names, and locks none of them to the gap's minter, whose
+	// regrade ends that ruling's tombstone.
+	ruled string
 }
 
 // benchSetAxesOf folds evs into every gap's four axes. ids is evs's places, aligned with it.
@@ -74,7 +80,8 @@ func benchSetAxesOf(evs []*Event, ids []int64) map[string][4]axisGrade {
 		cause       recordpb.DocketingCause
 	}
 	docketings := map[string]docketed{}
-	rulingsOn := map[string]map[int64]bool{} // a gap -> the places of the grade rulings on it that locked an axis
+	applied := map[string]*recordpb.Regrade{} // a docketed gap -> the bench's regrade of the gap it is about, applying its statement
+	rulingsOn := map[string]map[int64]bool{}  // a gap -> the places of the grade rulings on it that locked an axis
 	for i, e := range evs {
 		switch b := mustBody(e).(type) {
 		case *recordpb.Mint:
@@ -100,6 +107,9 @@ func benchSetAxesOf(evs []*Event, ids []int64) map[string][4]axisGrade {
 			g := b.GetGapId()
 			cur := out[g]
 			bench := seatclass.RoleOfSeat(e.GetSeatId()) == "bench"
+			if bench && b.GetAnswers() != "" {
+				applied[b.GetAnswers()] = b
+			}
 			// THE GRADES ARE THE ONES THE REGRADE STORED (recordsql.stampRegradeResult, the one
 			// statement of the overlay); this fold re-derives none. An axis whose stored grade differs
 			// from the one before is an axis this regrade moved. The bench's regrade is a ruling's
@@ -124,6 +134,16 @@ func benchSetAxesOf(evs []*Event, ids []int64) map[string][4]axisGrade {
 			if r == nil || !ok || r.GetDisposition() == recordpb.Disposition_DISPOSITION_REMANDED {
 				continue
 			}
+			if rg := applied[k.gap]; rg != nil {
+				delete(applied, k.gap)
+				under := out[rg.GetGapId()]
+				for ax, g := range regradeAxes(rg) {
+					if g != nil {
+						under[ax].ruled = r.GetDocketingId()
+					}
+				}
+				out[rg.GetGapId()] = under
+			}
 			var decided [4]bool
 			switch {
 			case k.cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT:
@@ -135,7 +155,7 @@ func benchSetAxesOf(evs []*Event, ids []int64) map[string][4]axisGrade {
 			m := moved[k.gap]
 			for ax, d := range decided {
 				if d {
-					cur[ax].benchAt = ids[i]
+					cur[ax].benchAt, cur[ax].ruled = ids[i], r.GetDocketingId()
 					m[ax] = false
 					if rulingsOn[k.gap] == nil {
 						rulingsOn[k.gap] = map[int64]bool{}
@@ -147,7 +167,18 @@ func benchSetAxesOf(evs []*Event, ids []int64) map[string][4]axisGrade {
 			out[k.gap] = cur
 		case *recordpb.Tombstone:
 			// THE RULING'S TOMBSTONE ENDS, AND EVERY LOCK A RULING ON ITS GAP SET ENDS WITH IT.
-			if !b.GetEnds() || b.GetKind() != recordpb.TombstoneKind_TOMBSTONE_KIND_RULING || len(rulingsOn[b.GetGapId()]) == 0 {
+			if !b.GetEnds() || b.GetKind() != recordpb.TombstoneKind_TOMBSTONE_KIND_RULING {
+				continue
+			}
+			for g, axes := range out {
+				for ax := range axes {
+					if axes[ax].ruled != "" && docketings[axes[ax].ruled].gap == b.GetGapId() {
+						axes[ax].ruled = ""
+					}
+				}
+				out[g] = axes
+			}
+			if len(rulingsOn[b.GetGapId()]) == 0 {
 				continue
 			}
 			ended := rulingsOn[b.GetGapId()]
@@ -180,8 +211,8 @@ func benchLockWords(gap string, k int, ax axisGrade) string {
 
 // requireRegradeWithinBenchLock is the regrade arm of the lock. A lens's regrade may move no axis a
 // ruling holds locked. The bench's regrade is a ruling's statement, written by the tool before the
-// ruling: it needs a docketing standing on the gap, unruled, and must move an axis; it may move a locked
-// axis, which the ruling after it re-locks at its own grade.
+// ruling: it needs a docketing standing on the gap, unruled, must move an axis, and moves none that an
+// earlier ruling decided while that ruling's tombstone stands (requireAxesUndecided).
 func requireRegradeWithinBenchLock(w writeView, seatID string, r *recordpb.Regrade) error {
 	if r.GetGapId() == "" {
 		return nil
@@ -208,7 +239,7 @@ func requireRegradeWithinBenchLock(w writeView, seatID string, r *recordpb.Regra
 		}
 		for k, g := range regradeAxes(r) {
 			if g != nil && *g != cur[k].grade {
-				return nil
+				return requireAxesUndecided(r, cur)
 			}
 		}
 		return feov.Errorf(feov.Validation,
@@ -223,6 +254,142 @@ func requireRegradeWithinBenchLock(w writeView, seatID string, r *recordpb.Regra
 			benchLockWords(r.GetGapId(), k, cur[k]), recordpb.Word(cur[k].grade))
 	}
 	return nil
+}
+
+// requireAxesUndecided refuses a later application that moves an axis an earlier ruling decided, while
+// that ruling's tombstone stands (plans/findings-fold.md §III.B4): a ruling is overturned by no later one,
+// and the side whose statement would overturn it loses.
+func requireAxesUndecided(r *recordpb.Regrade, cur [4]axisGrade) error {
+	for k, g := range regradeAxes(r) {
+		if g == nil || *g == cur[k].grade || cur[k].ruled == "" {
+			continue
+		}
+		return feov.Errorf(feov.Conflict,
+			"gap %s's %s is %s, which the bench's ruling on docketing %s decided, and no later statement moves it while that ruling's tombstone stands. %s",
+			r.GetGapId(), recordpb.Word(gradeAxes[k]), recordpb.Word(cur[k].grade), cur[k].ruled, decidedRoads)
+	}
+	return nil
+}
+
+// decidedRoads is what a statement an earlier ruling decides against leaves each writer of it.
+const decidedRoads = "The bench answers for the other side, or remands where both parties sit after; a raiser's closing states what no ruling decided, or --no-text. Nothing was recorded"
+
+// wordingFields is an amend's four wording fields, by the flag that states each.
+var wordingFields = [4]string{"problem", "required fix", "acceptance check", "prescription"}
+
+func amendFields(a *recordpb.Amend) [4]*string {
+	return [4]*string{a.Problem, a.RequiredFix, a.AcceptanceCheck, a.FixNew}
+}
+
+// requireWordingUndecided is requireAxesUndecided for a gap's wording: an amend applying a later ruling
+// changes no field an earlier ruling's amend wrote, while that ruling's tombstone stands. Two gaps on one
+// gap, of different classes, reach it in either order; the minter's next amend of the gap ends the earlier
+// ruling's tombstone, and the hold with it.
+func requireWordingUndecided(q recordsql.Querier, a *recordpb.Amend) error {
+	evs, _, err := eventsAt(q)
+	if err != nil {
+		return err
+	}
+	var cur, ruled [4]string // the gap's wording, and the docketing whose ruling wrote each field
+	var applied *recordpb.Amend
+	docketed := map[string]string{} // a docketing -> its gap
+	for _, e := range evs {
+		switch b := mustBody(e).(type) {
+		case *recordpb.Mint:
+			if b.GetGapId() == a.GetGapId() {
+				cur = [4]string{b.GetProblem(), b.GetRequiredFix(), b.GetAcceptanceCheck(), b.GetFixNew()}
+			}
+		case *recordpb.Docketing:
+			docketed[b.GetDocketingId()] = b.GetGapId()
+		case *recordpb.Amend:
+			if b.GetGapId() != a.GetGapId() {
+				continue
+			}
+			for k, w := range amendFields(b) {
+				if w != nil {
+					cur[k] = *w
+				}
+			}
+			if seatclass.RoleOfSeat(e.GetSeatId()) == "bench" {
+				applied = b
+			}
+		case *recordpb.MotionRule:
+			d := b.GetDocket().GetDocketingId()
+			if d == "" || applied == nil || docketed[d] != applied.GetAnswers() {
+				continue
+			}
+			for k, w := range amendFields(applied) {
+				if w != nil {
+					ruled[k] = d
+				}
+			}
+			applied = nil
+		case *recordpb.Tombstone:
+			if !b.GetEnds() || b.GetKind() != recordpb.TombstoneKind_TOMBSTONE_KIND_RULING {
+				continue
+			}
+			for k := range ruled {
+				if ruled[k] != "" && docketed[ruled[k]] == b.GetGapId() {
+					ruled[k] = ""
+				}
+			}
+		}
+	}
+	for k, w := range amendFields(a) {
+		if w == nil || *w == cur[k] || ruled[k] == "" {
+			continue
+		}
+		return feov.Errorf(feov.Conflict,
+			"gap %s's %s is the wording the bench's ruling on docketing %s wrote, and no later statement changes it while that ruling's tombstone stands. %s",
+			a.GetGapId(), wordingFields[k], ruled[k], decidedRoads)
+	}
+	return nil
+}
+
+// requireBenchAmendRuled holds the bench's amend to a docketing standing on the gap it answers: it is
+// that docketing's for-raiser application and nothing else's, as the bench's regrade is.
+func requireBenchAmendRuled(q recordsql.Querier, a *recordpb.Amend) error {
+	docketing := ""
+	if g := a.GetAnswers(); g != "" {
+		var err error
+		if docketing, _, err = standingOnGap(q, g); err != nil {
+			return err
+		}
+	}
+	if docketing == "" {
+		return feov.Errorf(feov.Conflict,
+			"the bench's amend of gap %s answers no gap a docketing stands on unruled: it is the statement a ruling applies, written in that ruling's transaction. Nothing was recorded", a.GetGapId())
+	}
+	return requireWordingUndecided(q, a)
+}
+
+// requireRulingBeside refuses a transaction holding the bench's amend of a gap, or its regrade answering a
+// gap about one, with no ruling of a docketing after it: the bench acts on a gap only as a ruling's
+// application.
+func requireRulingBeside(seatID string, acts []Act) error {
+	if seatclass.RoleOfSeat(seatID) != "bench" {
+		return nil
+	}
+	applying := ""
+	for _, a := range acts {
+		switch b := a.Body.(type) {
+		case *recordpb.Amend:
+			applying = b.GetGapId()
+		case *recordpb.Regrade:
+			if b.GetAnswers() != "" {
+				applying = b.GetGapId()
+			}
+		case *recordpb.MotionRule:
+			if b.GetDocket() != nil {
+				applying = ""
+			}
+		}
+	}
+	if applying == "" {
+		return nil
+	}
+	return feov.Errorf(feov.Conflict,
+		"the bench's act on gap %s stands in no ruling's transaction: the bench writes a gap's wording or grades only as the statement its ruling applies. Nothing was recorded", applying)
 }
 
 // requireNoRegradeResult refuses a regrade that arrives with result grades. The insert stamps them

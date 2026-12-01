@@ -105,7 +105,7 @@ var wantDocketings = map[string][]string{
 	"bundle-store/2026-11-04_is-91-prime-m38.tar.gz": {"G-845422d8 impasse", "G-ca807516 impasse"},
 }
 
-// T-B26. AN ARCHIVED DOCKET BECOMES A DOCKETING (EventSchema 80, §III.B13 Translation 3). Every
+// T-B26. AN ARCHIVED DOCKET BECOMES A DOCKETING (EventSchema 86, §III.B13 Translation 3). Every
 // docket the dispatch filed (O3, structural) is a Docketing at its place; its ruling names that
 // docketing and no motion; every other docket and its ruling are written as no event (O2), with the
 // opinion era's pairs, and the
@@ -189,7 +189,7 @@ func TestAnArchivedDocketBecomesADocketing(t *testing.T) {
 	}
 }
 
-// T-B31. AN ARCHIVED BENCH WORD TAKES ITS SIDE (EventSchema 80, §III.B14 Translation 4). Each
+// T-B31. AN ARCHIVED BENCH WORD TAKES ITS SIDE (EventSchema 86, §III.B14 Translation 4). Each
 // docketing's cause is the live rule's, printed beside the archived basis's impasse: every one is
 // impasse but m29 G-6f6f47fb, whose lens's regrade (ev 540) moved it past the grade-movement threshold
 // (ruled 2026-11-22: the live cause stands). A kept closing word is a for-author answer with blue stating

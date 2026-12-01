@@ -10,7 +10,7 @@ import (
 
 // THE ARCHIVE THAT HELD THE OLD WORD. is-7-prime-run2's bench deferred gap R1-1 under the
 // disposition's earlier spelling, "carried", through the shard era's opinion. An opinion is written as
-// no event (EventSchema 80), so its seven opinions are the manifest's stated residue, no docket ruling
+// no event (EventSchema 86), so its seven opinions are the manifest's stated residue, no docket ruling
 // is on the migrated record, R1-1 reads open as the opinion found it, and verify holds.
 // TestAnIdentityRowHoldingTheOldDispositionMigrates holds the old word's respelling.
 func TestIs7PrimeRun2Archive(t *testing.T) {

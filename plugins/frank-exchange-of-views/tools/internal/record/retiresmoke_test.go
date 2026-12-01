@@ -84,7 +84,7 @@ func TestTheSmokesRetiresLeaveNoGapWithoutASeat(t *testing.T) {
 	// G-78817cfa STANDS AS ITS OWN GAP: the link G-c7f98181's mint named it by moved its class, about,
 	// location and check kind, which Translation 7 drops, so it reads open at the run's end (its stated
 	// residue). G-342d3cdc's docket was blue's, and G-221322e1's docketing was ended by its lens's
-	// close: neither bench ruling is on the migrated record (EventSchema 80), so G-a0c6ca1e reads open
+	// close: neither bench ruling is on the migrated record (EventSchema 86), so G-a0c6ca1e reads open
 	// at the run's end, its demand met, and G-221322e1 closed by its lens.
 	_, s1Closed, s1Register := sittingAfter(r1)
 	_, s2Closed, s2Register := sittingAfter(r2)

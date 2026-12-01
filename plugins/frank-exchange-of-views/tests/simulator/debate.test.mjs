@@ -1438,6 +1438,20 @@ test('T-B55: no second sitting without an engage, or on a gap this epoch already
   assert.equal(await sittings(blueEnv({ engage: ['G-00000002'] }), 'G-00000001', 'G-00000002'), 1, 'a gap the plan already engaged blue on was sat twice')
   assert.equal(await sittings(blueEnv({ found_closed: ['G-00000001'] }), 'G-00000001'), 1, 'a gap found closed with no engage sat blue again')
 })
+// A GAP TWO OF BLUE'S SITTINGS ENGAGE IS SAT ONCE MORE, and a gap one envelope names twice is named once
+// to the sitting it buys: the set of engaged gaps grows as blue engages, not at the plan alone.
+test('T-B55: a gap two sittings engage, or one names twice, is sat once', async () => {
+  const run = async (parties, blueRespond) => {
+    const w = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan(parties) }), passChair()], blueRespond }))
+    await w.run(script, ARGS)
+    return w.calls.filter((c) => /^blue-respond /.test(c.opts.label))
+  }
+  const two = await run([party('blue-respond', 'G-00000001'), party('blue-respond', 'G-00000002')],
+    [blueEnv({ engage: ['G-00000003'] }), blueEnv({ engage: ['G-00000003'] }), blueEnv()])
+  assert.equal(two.length, 3, 'a gap two sittings engaged was sat twice')
+  const twice = await run([party('blue-respond', 'G-00000001')], [blueEnv({ engage: ['G-00000003', 'G-00000003'] }), blueEnv()])
+  assert.ok(twice[1].prompt.includes('You are engaged on: G-00000003.'), 'a gap named twice is told twice')
+})
 test('a respond envelope takes gap ids in engage, and refuses prose there', async () => {
   const w = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('blue-respond', 'G-00000001')]) }), passChair()] }))
   await w.run(script, ARGS)

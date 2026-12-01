@@ -11,7 +11,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
-// TRANSLATIONS 3 AND 4 (EventSchema 80, #1695 §III.B13–B14). The bench convenes on a docketing the
+// TRANSLATIONS 3 AND 4 (EventSchema 86, #1695 §III.B13–B14). The bench convenes on a docketing the
 // dispatch writes, and a motion is only a party's proposal, which stores an act. No archived docket
 // motion stores one, so none is written as a motion:
 //

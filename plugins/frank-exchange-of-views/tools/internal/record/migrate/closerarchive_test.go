@@ -13,7 +13,7 @@ import (
 // two gaps closed by red and then ruled closed by the bench on a docket the chair filed by hand
 // (G-ede17021: close ev376, ruling ev432; G-77b3a089: ev574, ev609) — the shape universe-m25 had
 // four of, whose outcome then said the bench closed them. A docket no dispatch filed is written as no
-// event with its ruling (EventSchema 80, O2), so migrated, the board and the family name red as the
+// event with its ruling (EventSchema 86, O2), so migrated, the board and the family name red as the
 // closer, hold no bench closure for either, and the lens's word is the fate. The
 // archive's pairs are lost acts; the fixture's G2 is the same shape on delivered sittings.
 func TestAGapItsLensClosedBeforeTheBenchRuledIsTheLenss(t *testing.T) {

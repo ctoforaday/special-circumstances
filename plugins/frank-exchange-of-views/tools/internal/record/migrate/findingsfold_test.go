@@ -157,8 +157,8 @@ func TestNoMigratedArchiveHoldsAFindingIDOrToken(t *testing.T) {
 	}
 	// 373, the 1838 and 1883 archives' 12 among them, less those in the acts the delivered-text rule
 	// loses (each is a lost act, written as no event): the two in grade rulings' opinions (sleeper-service-plan, b9) leave with those rulings
-	// (EventSchema 80), and the 47 in bench opinions, party dockets' rulings and the rulings of ended
-	// docketings leave with them (EventSchema 80): each translates to no event. 387 since Translation 7:
+	// (EventSchema 86), and the 47 in bench opinions, party dockets' rulings and the rulings of ended
+	// docketings leave with them (EventSchema 86): each translates to no event. 387 since Translation 7:
 	// m29's three and m30's one docketing stand on gaps whose supersede link it drops or amends, so
 	// their rulings come forward (m29 +6 review flags, +5 opinions; m30 +1 opinion), with a regrade
 	// each (m29's on an ancestor that is open now; m30's written beside its amend, with the

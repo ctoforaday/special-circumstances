@@ -27,7 +27,7 @@ import (
 // THE ARCHIVE IS THE FIXTURE (plan §V.4). The 2026-09-02 run is the one SQLite-era record
 // whose vocabulary the current schema retired, and its mining pass is the ground truth this
 // replay is held to: 813 events across 29 words WAL-inclusive — friction 35, friction_none
-// 10, opinion 17 — and its 17 bench opinions are written as no event (EventSchema 80).
+// 10, opinion 17 — and its 17 bench opinions are written as no event (EventSchema 86).
 //
 // Skipped LOUDLY where the tarball is absent (a consumer checkout without run-archive/),
 // never silently green.
@@ -75,7 +75,7 @@ func TestQuadraticFormulaArchive(t *testing.T) {
 		outTotal += n
 	}
 	// 813 in + the synthesized cast, LESS the 17 bench opinions and the 3 spot-checks of the gaps they
-	// closed, which read open without them (EventSchema 80), LESS the 10 entries that
+	// closed, which read open without them (EventSchema 86), LESS the 10 entries that
 	// asserted a clean sitting, the 10 revisions and the 4 coinings. The three types are retired —
 	// clean is derived from a bracketed sitting that filed nothing, a sitting's change is its edits,
 	// and a gap's class is a value of the closed set — so those rows carry forward as an absence,
@@ -92,7 +92,7 @@ func TestQuadraticFormulaArchive(t *testing.T) {
 	// none (epoch 65) — LESS the 5 FAIL verdicts, one per round, written as none (epoch 78) — LESS
 	// the 40 findings and the 40 Anchors that placed their tokens, which a lens's defect no longer
 	// writes, and the 1 reading whose quote was only a finding's token and a dropped label's (source
-	// event 758), and the 4 grade motions and their 4 rulings, written as none (epoch 80).
+	// event 758), and the 4 grade motions and their 4 rulings, written as none (epoch 86).
 	// LESS every lost act: an archived close or spot-check stands only on a delivery in its seat's
 	// sitting, which no sitting of this run holds, so each — and any act on a gap it took with it — is
 	// written as no event and listed in lost_acts. Every one of the 10 closes is lost: the 7 the R2

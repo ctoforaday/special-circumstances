@@ -514,6 +514,14 @@ func deriveKey(tx *sql.Tx, seatID string, typ recordpb.EventType, body proto.Mes
 		// once per RUN — 53 of the quadratic-formula run's re-verifications refused at migration, and
 		// the same refusal waiting for the first live lens that sat twice. Within a sitting the label
 		// still dedups a crash-retry to one event; across sittings a re-verification is a new act.
+		//
+		// THE BENCH'S APPLICATIONS OF TWO RULINGS ON ONE GAP ARE TWO ACTS, in one sitting as in two: each
+		// is keyed on the gap about it that it answers as well.
+		if seatclass.RoleOfSeat(seatID) == "bench" {
+			if g := gapAnswers(body); g != "" {
+				v += ":" + g
+			}
+		}
 		return fmt.Sprintf("%s:%s:#%d:%s", seatID, slug, sitting, v), nil
 	}
 	var prior int
@@ -692,6 +700,9 @@ func appendBodies(id Identity, acts []Act) ([]*Event, error) {
 		if err != nil {
 			return out, err
 		}
+	}
+	if err := requireRulingBeside(id.SeatID, acts); err != nil {
+		return out, err
 	}
 	// WHAT THE ACTS LEAVE, asked of the record with every act of the transaction on it — a mint with
 	// the anchor that places it, an edit with the report it leaves: each verb's landed guards
@@ -1225,6 +1236,8 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 			if err := requireOriginator(q, b.GetGapId(), seatID, "amend"); err != nil {
 				return err
 			}
+		} else if err := requireBenchAmendRuled(q, b); err != nil {
+			return err
 		}
 		// AN AMEND CHANGES SOMETHING: the schema's CHECK holds it for every writer; refused here first,
 		// in the verb's words.
@@ -1244,7 +1257,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		if err := requireNoAmendResult(b); err != nil {
 			return err
 		}
-		if err := refuseMintReportVoice(&recordpb.Mint{Problem: b.Problem, RequiredFix: b.RequiredFix, FixNew: b.FixNew}); err != nil {
+		if err := refuseAmendReportVoice(b); err != nil {
 			return err
 		}
 	case *recordpb.Motion:
@@ -1794,9 +1807,23 @@ func requireNoDocketingOnFiling(q recordsql.Querier, gapID string) error {
 	if err != nil || docketing == "" {
 		return err
 	}
+	// THE AUTHOR'S CONCESSION is its accept of the statement the raiser made, where one stands; a
+	// grade-movement docketing has no parties, and takes none.
+	k, _, err := docketingAt(q, docketing)
+	if err != nil {
+		return err
+	}
+	st, _, err := statementAt(q, gapID)
+	if err != nil {
+		return err
+	}
+	concede := ""
+	if k.Cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT && st.States() {
+		concede = fmt.Sprintf(" You concede by taking %s's raiser's statement (--accept %s), which ends the docketing with no ruling.", gapID, gapID)
+	}
 	return feov.Errorf(feov.Conflict,
-		"gap %s is docketed for the bench: docketing %s stands on it, and no proposal is filed on a docketed gap — your position goes in your closing on %s, which the bench reads before it rules for a side. Nothing was recorded",
-		gapID, docketing, gapID)
+		"gap %s is docketed for the bench: docketing %s stands on it, and no proposal is filed on a docketed gap — your position goes in your closing on %s, which the bench reads before it rules for a side.%s Nothing was recorded",
+		gapID, docketing, gapID, concede)
 }
 
 // closingThisSittingSQL is the seat's closing on a gap attributed to its current sitting, or no row

@@ -527,9 +527,9 @@ func TestAPrintedPlanKeepsItsProofIds(t *testing.T) {
 // argument stays as it was written; the act it describes keeps its id. Counted over every argument
 // field, per archive, as the migrated record holds them — a note carried to a second anchor counts
 // once per anchor. A finding's text held one in each of quadratic-formula, b, b4 and b7; a finding
-// translates to no event (EventSchema 80), so those four are not counted; nor is the one a
+// translates to no event (EventSchema 86), so those four are not counted; nor is the one a
 // quadratic-formula bench opinion's rationale held, since an opinion translates to no event
-// (EventSchema 80).
+// (EventSchema 86).
 func TestASeatsProofStorePathStaysAsWritten(t *testing.T) {
 	want := map[string]int{
 		"2026-09-02_quadratic-formula.tar.gz":  13,

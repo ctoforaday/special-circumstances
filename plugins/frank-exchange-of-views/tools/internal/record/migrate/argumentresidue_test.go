@@ -21,7 +21,7 @@ import (
 // THE DUTIES ARE THE ONES THE RECORD SAID BEFORE THE DROP. A dropped closing is the chair's, or
 // blue's on a gap no unruled docket motion stood on, and a dropped position is no chair's, so none of
 // them discharged a duty: a tally that moves here means the drop took an argument a duty read. The
-// exceptions are Translations 3 and 4's (EventSchema 80): a docket no dispatch filed, an opinion, and a
+// exceptions are Translations 3 and 4's (EventSchema 86): a docket no dispatch filed, an opinion, and a
 // dispatch's docket left on a superseded gap are written as no event, so no closing is owed on them
 // and their closings are refused with them; a docketing a Close ended owes nothing after it, so the
 // closings filed after the close are refused (no docketing stands); and red's closing on a docketing

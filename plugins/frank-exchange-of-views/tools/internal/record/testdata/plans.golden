@@ -513,6 +513,14 @@
 -- INSERT INTO "amend" ("event_id", "gap_id", "acceptance_check", "basis", "result_problem", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
+== stmt 2e735e8842af
+-- INSERT INTO "amend" ("event_id", "gap_id", "fix_new", "basis", "result_problem", "result_acceptance_check", "result_fix_new") VALUES (?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt a90a90e0413e
+-- INSERT INTO "amend" ("event_id", "gap_id", "fix_new", "fix_basis", "basis", "result_problem", "result_acceptance_check", "result_fix_new", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
 == stmt a6e868c3c28a
 -- INSERT INTO "amend" ("event_id", "gap_id", "problem", "basis", "answers", "accepted", "result_problem", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
@@ -535,6 +543,18 @@
 
 == stmt b4aa8246250c
 -- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "acceptance_check", "fix_basis", "basis", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_new", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 7db68a5d14b0
+-- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "acceptance_check", "fix_new", "fix_basis", "basis", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_new", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 038bfcf82cf5
+-- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "basis", "result_problem", "result_required_fix", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 9caf35f167f0
+-- INSERT INTO "amend" ("event_id", "gap_id", "required_fix", "basis", "result_problem", "result_required_fix", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt f082d7ed827d
@@ -577,6 +597,11 @@
 
 == stmt b6ed5dd55fe7
 -- INSERT INTO "blue_edit" ("event_id", "edit_key", "answers", "old", "new", "accepted") VALUES (?, ?, ?, ?, ?, ?)
+  SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
+  SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
+
+== stmt eb9f1f7cdbee
+-- INSERT INTO "blue_edit" ("event_id", "edit_key", "answers", "old", "new", "applied_verbatim") VALUES (?, ?, ?, ?, ?, ?)
   SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
   SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
 
@@ -787,8 +812,20 @@
 -- INSERT INTO "closing" ("event_id", "gap_id", "text", "closure_class") VALUES (?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
+== stmt be20d45330de
+-- INSERT INTO "closing" ("event_id", "gap_id", "text", "likelihood") VALUES (?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 5576aa2aa423
+-- INSERT INTO "closing" ("event_id", "gap_id", "text", "location", "fix_new") VALUES (?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
 == stmt 1be923a27c60
 -- INSERT INTO "closing" ("event_id", "gap_id", "text", "no_text") VALUES (?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt ac873077a2c9
+-- INSERT INTO "closing" ("event_id", "gap_id", "text", "problem") VALUES (?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt b0081933b4cd
@@ -1135,6 +1172,23 @@
   SCAN motion_regrade
   SEARCH motion_docket USING COVERING INDEX motion_docket_gap (gap_id=?)
 
+== stmt ddb2b4c3c588
+-- INSERT INTO "mint" ("event_id", "gap_id", "class", "location", "problem", "fix_new", "fix_basis", "acceptance_check", "check_kind", "severity", "likelihood", "impact", "class_material") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  SEARCH amend USING COVERING INDEX amend_answers (answers=?)
+  SEARCH amend USING COVERING INDEX amend_gap (gap_id=?)
+  SEARCH docketing USING COVERING INDEX docketing_gap (gap_id=?)
+  SCAN tombstone USING COVERING INDEX tombstone_kind_gap
+  SCAN stale
+  SEARCH regrade USING COVERING INDEX regrade_answers (answers=?)
+  SEARCH regrade USING COVERING INDEX regrade_gap (gap_id=?)
+  SCAN closing
+  SEARCH close USING COVERING INDEX close_gap (gap_id=?)
+  SCAN motion_rule_position_gap_ids
+  SCAN motion_close
+  SCAN motion_regrade
+  SCAN motion_regrade
+  SEARCH motion_docket USING COVERING INDEX motion_docket_gap (gap_id=?)
+
 == stmt 15a994fcf893
 -- INSERT INTO "mint" ("event_id", "gap_id", "class", "location", "problem", "required_fix", "acceptance_check", "check_kind", "severity", "likelihood", "impact", "class_material") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   SEARCH amend USING COVERING INDEX amend_answers (answers=?)
@@ -1171,6 +1225,23 @@
 
 == stmt 6f514a363639
 -- INSERT INTO "mint" ("event_id", "gap_id", "class", "location", "problem", "required_fix", "fix_new", "acceptance_check", "check_kind", "severity", "likelihood", "impact", "class_material") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  SEARCH amend USING COVERING INDEX amend_answers (answers=?)
+  SEARCH amend USING COVERING INDEX amend_gap (gap_id=?)
+  SEARCH docketing USING COVERING INDEX docketing_gap (gap_id=?)
+  SCAN tombstone USING COVERING INDEX tombstone_kind_gap
+  SCAN stale
+  SEARCH regrade USING COVERING INDEX regrade_answers (answers=?)
+  SEARCH regrade USING COVERING INDEX regrade_gap (gap_id=?)
+  SCAN closing
+  SEARCH close USING COVERING INDEX close_gap (gap_id=?)
+  SCAN motion_rule_position_gap_ids
+  SCAN motion_close
+  SCAN motion_regrade
+  SCAN motion_regrade
+  SEARCH motion_docket USING COVERING INDEX motion_docket_gap (gap_id=?)
+
+== stmt 78f6b9644424
+-- INSERT INTO "mint" ("event_id", "gap_id", "class", "location", "problem", "required_fix", "fix_new", "fix_basis", "acceptance_check", "check_kind", "severity", "likelihood", "impact", "class_material") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   SEARCH amend USING COVERING INDEX amend_answers (answers=?)
   SEARCH amend USING COVERING INDEX amend_gap (gap_id=?)
   SEARCH docketing USING COVERING INDEX docketing_gap (gap_id=?)
@@ -1670,6 +1741,10 @@
 
 == stmt 9288edd3aa24
 -- INSERT INTO "regrade" ("event_id", "gap_id", "severity", "basis", "result_severity", "result_likelihood", "result_impact", "answers") VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 8a6c873df2ac
+-- INSERT INTO "regrade" ("event_id", "gap_id", "severity", "basis", "result_severity", "result_likelihood", "result_impact", "answers", "accepted") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt c5c724f886dd

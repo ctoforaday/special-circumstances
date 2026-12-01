@@ -83,6 +83,9 @@ type GapExchanges struct {
 	// never remanded the gap: each party's act on the gap after it is what clears the remand's item
 	// on that party's work list (remandItemsOf).
 	latestRemand int64
+	// amended is the place of each amend that ended a docketing on the gap, in order: the exchange
+	// restarts there (impasseOf).
+	amended []int64
 }
 
 // exchangeRound is one counted exchange: the places it opened and ended, whether anything moved the
@@ -168,12 +171,12 @@ func exchangesOf(evs []*Event, ids []int64, win WindowIndex, p Params, when Read
 	out := exchangeFold(evs, ids, win, when, remands)
 	for g, x := range out {
 		ruled := remandSittingsOf(remands[g])
-		x.remandSittings = countedRemands(x.rounds, ruled, p)
+		x.remandSittings = countedRemands(x.rounds, ruled, x.amended, p)
 		x.latestRemandOwed = latestRemandOwed(x.rounds, ruled)
 		if len(ruled) > 0 {
 			x.latestRemand = ruled[len(ruled)-1]
 		}
-		x.Impasse = impasseOf(x.rounds, x.remandSittings, p, math.MaxInt64)
+		x.Impasse = impasseOf(x.rounds, x.remandSittings, x.amended, p, math.MaxInt64)
 		x.Remand = remandStageOf(x)
 		x.lensFirst = lensGoesFirst(x, p)
 		x.lensAudit = x.lensTurn && !auditSpent(x, p)
@@ -198,7 +201,7 @@ func lensGoesFirst(x *GapExchanges, p Params) bool {
 	case !x.lensTurn:
 		return false
 	}
-	return impasseOf(append(slices.Clone(x.rounds), x.pending), x.remandSittings, p, math.MaxInt64)
+	return impasseOf(append(slices.Clone(x.rounds), x.pending), x.remandSittings, x.amended, p, math.MaxInt64)
 }
 
 // auditSpent reports whether the lens's last re-audit was already at impasse: every round before it
@@ -220,7 +223,7 @@ func auditSpent(x *GapExchanges, p Params) bool {
 			return false
 		}
 	}
-	return impasseOf(x.rounds[:n-1], x.remandSittings, p, last.end)
+	return impasseOf(x.rounds[:n-1], x.remandSittings, x.amended, p, last.end)
 }
 
 // gapSittingsOf is each gap's party sittings for the dispatches engaging them, in place order: a
@@ -392,10 +395,11 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 	closes := subjectClosesOf(evs, ids)
 	authorOf := authorsOn(evs)
 	opens := benchAmendPlaces(evs, ids)
+	ends := amendEndPlaces(evs, ids)
 
 	out := map[string]*GapExchanges{}
 	for g := range minted {
-		x := &GapExchanges{GapID: g}
+		x := &GapExchanges{GapID: g, amended: ends[g]}
 		out[g] = x
 		lens, author, moves := minted[g], authorOf(g), movement[g]
 		audits := seatclass.RoleOfSeat(lens) == "lens"
@@ -424,6 +428,9 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 			for ; next < len(openers) && openers[next] < s.start; next++ {
 				start = openers[next] // a ruling or the bench's amend hands the turn to the author: what it heard opens nothing
 			}
+			// THE ROUND AFTER AN AMEND THAT ENDED A DOCKETING BEGINS AT IT, so the author's next answer
+			// is an exchange of the new count.
+			start = max(start, latestBefore(x.amended, s.start-1))
 			switch {
 			case s.open:
 				// NOT COUNTED AND NOT ZERO. A sitting the record cannot close is reported as itself;
@@ -451,6 +458,7 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 		for ; next < len(openers); next++ {
 			start = openers[next]
 		}
+		start = max(start, latestBefore(x.amended, math.MaxInt64))
 		x.subjectClosed = closes[g] > 0
 		// The author's acts before an opener answered what it replaced: the lens reads from the latest
 		// floor. A remand is discharged only by an act after the remand ruling itself.
@@ -472,6 +480,27 @@ func benchAmendPlaces(evs []*Event, ids []int64) map[string][]int64 {
 		if a, ok := recordpb.BodyAs[*recordpb.Amend](e); ok && seatclass.RoleOfSeat(e.GetSeatId()) == "bench" {
 			out[a.GetGapId()] = append(out[a.GetGapId()], ids[i])
 		}
+	}
+	return out
+}
+
+// amendEndPlaces is the place of each amend that ended a docketing standing on the gap it amends
+// (docketingsAt), by gap and in record order. ids are evs's places.
+func amendEndPlaces(evs []*Event, ids []int64) map[string][]int64 {
+	amendOf := map[int64]string{}
+	for i, e := range evs {
+		if a, ok := recordpb.BodyAs[*recordpb.Amend](e); ok {
+			amendOf[ids[i]] = a.GetGapId()
+		}
+	}
+	out := map[string][]int64{}
+	for _, d := range docketingsAt(evs, ids) {
+		if d.ended != 0 && amendOf[d.ended] == d.GapID {
+			out[d.GapID] = append(out[d.GapID], d.ended)
+		}
+	}
+	for g := range out {
+		slices.Sort(out[g])
 	}
 	return out
 }

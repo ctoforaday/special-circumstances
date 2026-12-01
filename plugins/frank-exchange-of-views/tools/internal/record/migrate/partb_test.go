@@ -39,7 +39,7 @@ func migratedMinters(t *testing.T, dir string) (writer map[string]string, run re
 	return writer, run
 }
 
-// T-B11. AN ARCHIVED GRADE MOTION LEAVES NO EVENT (EventSchema 80, §III.B7). Each grade motion and each
+// T-B11. AN ARCHIVED GRADE MOTION LEAVES NO EVENT (EventSchema 86, §III.B7). Each grade motion and each
 // ruling on one, by source events.id: the motion subject is gone, and none moved a grade. Both eras
 // are counted — the SQLite era's `grade` arm and the flat shard era's `subject = grade` — so an
 // archive that adds one changes a row here. Every archive migrates with zero refusals.

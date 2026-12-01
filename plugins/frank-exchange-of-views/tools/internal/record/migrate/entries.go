@@ -48,13 +48,13 @@ func Entries() Registry {
 			"result_fix_new":          amendResultDrop,
 			"result_fix_basis":        amendResultDrop,
 		}, nil),
-		// A FINDING TRANSLATES TO NO EVENT (EventSchema 80). A lens reports a defect as a gap, and a
+		// A FINDING TRANSLATES TO NO EVENT (EventSchema 86). A lens reports a defect as a gap, and a
 		// small defect is a gap graded below what holds the gate; a finding has no equivalent. Its id
 		// leaves every id list, its token every field, and its Anchor is written as no event
 		// (findingIDs, remap.dropped). A seat's prose keeps the id it wrote, which names nothing in the
 		// migrated record. The manifest counts each in events_in and none in events_out.
 		"finding": {Translate: toNoEvent},
-		// A TOMBSTONE ROW TRANSLATES TO NO EVENT (EventSchema 80). The replay's write path writes each
+		// A TOMBSTONE ROW TRANSLATES TO NO EVENT (EventSchema 86). The replay's write path writes each
 		// row again after the act that owes it (record.writeTombstones), so a source written at this
 		// epoch would otherwise carry each row twice. The manifest counts the source's rows in
 		// events_in and the rewritten ones in events_out, equal on a source at the binary's rule.

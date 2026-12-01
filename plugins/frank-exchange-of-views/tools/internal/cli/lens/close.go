@@ -89,7 +89,7 @@ func newClose() *cobra.Command {
 		//
 		// AN UNREADABLE RECORD REFUSES THE CLOSURE (gblock, 2026-10-23). A closure admitted
 		// because the check could not be asked is a closure the tool vouched for on nothing.
-		if err := WriteClose(s, run, p); err != nil {
+		if err := writeClose(s, run, p); err != nil {
 			return nil, err
 		}
 		return seat.CloseResult{GapID: p.GetGapId(), Class: recordpb.Word(p.GetClosureClass()), Accepts: accept.String()}, nil
@@ -171,15 +171,13 @@ func (ev *CloseEvidence) fill(cmd *cobra.Command, p *recordpb.Close) {
 // Fill is fill, for another package's verb.
 func (ev *CloseEvidence) Fill(cmd *cobra.Command, p *recordpb.Close) { ev.fill(cmd, p) }
 
-// WriteClose is the close's write, whoever takes it: `close` itself, or the bench's ruling applying a
-// proposed close, with before — the ruling — written ahead of it in the same transaction.
-// The live-answer demand is asked first, and again in the write's transaction (record.judgeAct).
-func WriteClose(s seat.Context, run record.Run, p *recordpb.Close, before ...record.Act) error {
+// writeClose is the close's write. The live-answer demand is asked first, and again in the write's transaction (record.judgeAct).
+func writeClose(s seat.Context, run record.Run, p *recordpb.Close) error {
 	if err := requireEvidenceAnswered(p.GetGapId(),
 		func(id string) (record.EvidenceDemand, error) { return record.EvidenceDemandOf(run, id) }); err != nil {
 		return err
 	}
-	_, err := record.AppendActs(s.Identity(), append(before, record.Act{Body: p})...)
+	_, err := record.AppendActs(s.Identity(), record.Act{Body: p})
 	return err
 }
 

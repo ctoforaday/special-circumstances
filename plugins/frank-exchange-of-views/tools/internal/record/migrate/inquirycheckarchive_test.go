@@ -22,7 +22,7 @@ type archivedInquiryRun struct {
 	passes                      int // the archive's gates recording `pass`; the migrated record's gates
 	motionRules, motionsArchive int
 	// docketRulings and dockets are the archive's docket rulings and docket motions that come forward
-	// as no ruling and no motion (EventSchema 80): a dispatch's docket is a Docketing, any other docket
+	// as no ruling and no motion (EventSchema 86): a dispatch's docket is a Docketing, any other docket
 	// and its ruling are no event, and a ruling of a docketing a Close ended is no event.
 	docketRulings, dockets int
 }

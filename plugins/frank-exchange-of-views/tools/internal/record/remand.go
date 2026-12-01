@@ -84,10 +84,10 @@ func remandSittingsOf(rows []remandRow) []int64 {
 
 // countedRemands is the remand sittings that found the gap at impasse, each judged with the remands
 // counted before it — the second remand is heard at the impasse the first one's exchange left.
-func countedRemands(rounds []exchangeRound, sittings []int64, p Params) []int64 {
+func countedRemands(rounds []exchangeRound, sittings, ended []int64, p Params) []int64 {
 	var counted []int64
 	for _, at := range sittings {
-		if impasseOf(rounds, counted, p, at) {
+		if impasseOf(rounds, counted, ended, p, at) {
 			counted = append(counted, at)
 		}
 	}
@@ -98,13 +98,17 @@ func countedRemands(rounds []exchangeRound, sittings []int64, p Params) []int64 
 // counted before it. With no remand it is Stalled >= K or Exchanges >= KMax. After one, it is the
 // remand's exchange first — the first round begun at the ruling or after it in which blue acted on
 // the gap: none had, or it left the gap unmoved, and the gap is still at impasse; it moved the gap,
-// and the terms are counted from it.
-func impasseOf(rounds []exchangeRound, remands []int64, p Params, upto int64) bool {
+// and the terms are counted from it. An amend that ended a docketing on the gap (ended) restarts the
+// count the same way, with no first exchange owed: the terms are counted from the rounds begun after it.
+func impasseOf(rounds []exchangeRound, remands, ended []int64, p Params, upto int64) bool {
 	ruled, remanded := int64(math.MinInt64), false
 	for _, at := range remands {
 		if at < upto {
 			ruled, remanded = at, true
 		}
+	}
+	if at := latestBefore(ended, upto-1); at > ruled {
+		ruled, remanded = at, false
 	}
 	var since []exchangeRound
 	for _, r := range rounds {

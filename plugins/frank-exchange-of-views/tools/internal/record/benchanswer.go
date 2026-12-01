@@ -29,7 +29,7 @@ type Positions struct {
 	// Pair is the two sides a ruling may side with; zero at grade movement, whose answer is a grade
 	// answer.
 	Pair [2]recordpb.SidedWith
-	// Act is the held proposal's stored act (Regrade, Close or Mint); nil with none.
+	// Act is the held proposal's stored act (Regrade or Close); nil with none.
 	Act proto.Message
 	// GapOpen is whether G is open; AboutKind what it is about ("" for a sentence).
 	GapOpen   bool
@@ -204,7 +204,7 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 	if p.GapOpen && p.Pair[0] != 0 {
 		textual := d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE
 		switch p.Act.(type) {
-		case *recordpb.Close, *recordpb.Mint:
+		case *recordpb.Close:
 			textual = true
 		}
 		if textual {

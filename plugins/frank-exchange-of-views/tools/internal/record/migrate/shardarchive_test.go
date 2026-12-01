@@ -25,7 +25,7 @@ func TestShardEraArchivesMigrate(t *testing.T) {
 		if len(res.Refusals) != 0 {
 			t.Fatalf("refusals: %+v", res.Refusals)
 		}
-		// 2 opinions -> no event, stated (EventSchema 80); friction -> log; the era's inquiry -> inquiry; its
+		// 2 opinions -> no event, stated (EventSchema 86); friction -> log; the era's inquiry -> inquiry; its
 		// review -> no event, as an inquiry review translates.
 		//
 		// friction_none CONTRIBUTES NOTHING. It was the explicit empty form, and the type that

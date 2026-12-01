@@ -21,6 +21,11 @@ type Statement struct {
 	AboutRef string
 }
 
+// States reports whether the raiser offers anything its author's accept would take.
+func (s Statement) States() bool {
+	return s.FixNew != "" || s.Retire || s.Wording != nil || s.Grades != nil
+}
+
 // statementAt is gap g's standing statement on q's record: the raiser's latest closing that states
 // one, else the mint's prescription; found false for an unknown gap.
 func statementAt(q recordsql.Querier, g string) (Statement, bool, error) {

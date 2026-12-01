@@ -7,7 +7,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 )
 
-// A BENCH OPINION IS WRITTEN AS NO EVENT (EventSchema 80). The opinion era's engine convened the bench
+// A BENCH OPINION IS WRITTEN AS NO EVENT (EventSchema 86). The opinion era's engine convened the bench
 // with no party stating a position, and the bench sides with a party's stated position or remands; an
 // opinion is neither, so it translates to nothing, whatever columns it holds, and the replay states it
 // in the manifest (migration.DocketResidue.Opinions).
