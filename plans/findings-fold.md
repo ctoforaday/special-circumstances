@@ -723,7 +723,10 @@ While D stands on G, an act on S lands only if D's stated statements still apply
 - **the lock** (picked 2026-11-25, "lock the anchor"; F-FREEZE keeps statements held for every report subject): while
   D(G2) stands, at the docket's first or behind it, A's amend, regrade and close of G, and A's `--accept M` of a
   proposal on G, are refused naming D(G2); A's `--accept G2` and the bench's application, each carrying `answers =
-  G2`, land. An amend moves no token and no quote, so blue's reword of G's sentence cannot refuse it;
+  G2`, land. An amend moves no token and no quote, so blue's reword of G's sentence cannot refuse it. Residue: while
+  D(G2) and D(G3), two gaps on G, both stand, A takes neither raiser's statement (the lock excepts only the docketing
+  an act answers), each waits for the bench until either docketing ends, and either raiser may still concede by its
+  close;
 - **the statement hold** (F-FREEZE): an author act that leaves D's stated statement unplannable is refused naming D —
   for text the built re-plan (`roadsHold` on `edit` and `retire`); for a retire, the anchor standing; for a gap's
   wording, G′ open; for grades, each stated axis still moving. It holds every standing docketing's statements, a

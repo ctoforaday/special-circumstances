@@ -171,6 +171,62 @@ func TestTheAuthorTakesTheStatementOnAGapAboutItsGap(t *testing.T) {
 	}
 }
 
+// THE LOCK'S RESIDUE (§III.B5): while two gaps on G are docketed A takes neither raiser's statement,
+// each refused naming the other's docketing; either raiser's close of its own gap still lands and ends
+// its docketing, and so does the bench's ruling, and the remaining statement is then A's to take.
+func TestTwoDocketedGapsOnOneGapEachLockTheOthersTake(t *testing.T) {
+	const third = "red-lens-dark-side"
+	for _, c := range []struct {
+		name string
+		end  func(t *testing.T, runDir, g2, d2 string)
+	}{
+		{"the raiser's close", func(t *testing.T, runDir, g2, d2 string) {
+			if out, err := runAt(t, "close", "--run", runDir, "--seat-id", otherLens, "--id", g2, "--as", "not_a_defect",
+				"--verified-by", otherLens, "--verified-with", "a re-read", "--verified-against", "the gap", "--reason", "r"); err != nil {
+				t.Fatalf("the raiser's close of its docketed gap: %v\n%s", err, out)
+			}
+		}},
+		{"the bench's ruling", func(t *testing.T, runDir, g2, d2 string) {
+			conveneBench(t, runDir, g2)
+			if out, err := answerDocketing(t, runDir, d2, "for-author", "--final"); err != nil {
+				t.Fatalf("--for-author: %v\n%s", err, out)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			runDir, g, g2, d2 := gapOnGapDocketed(t)
+			asSeat(t, runDir, third, "register")
+			out, err := run(t, "mint", "--run", runDir, "--seat-id", third, "--key", "on-gap-2", "--about-kind", "gap", "--about", g,
+				"--class", "unsourced_claim", "--problem", "the gap's problem names no source", "--fix", "name one",
+				"--check-kind", "document", "--check", "the problem names a source",
+				"--severity", "medium", "--likelihood", "medium", "--impact", "medium", "--complexity", "low")
+			if err != nil {
+				t.Fatalf("the second gap on %s: %v\n%s", g, err, out)
+			}
+			g3 := gapID(out)
+			d3 := docketNow(t, runDir, g3, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+			for _, s := range []struct{ seat, gap, problem string }{{otherLens, g2, "the second gap's wording"}, {third, g3, "the third gap's wording"}} {
+				if out, err := closingOn(t, runDir, s.seat, s.gap, "--problem", s.problem); err != nil {
+					t.Fatalf("%s's statement: %v\n%s", s.seat, err, out)
+				}
+			}
+			for _, x := range []struct{ take, names string }{{g2, d3}, {g3, d2}} {
+				for _, verb := range []string{"amend", "regrade"} {
+					out, err := runAt(t, verb, "--run", runDir, "--seat-id", lensSeat, "--accept", x.take, "--reason", "r")
+					heldRefusal(t, verb+" --accept "+x.take+" while the other is docketed", out, err, "is locked", x.names)
+				}
+			}
+			c.end(t, runDir, g2, d2)
+			if _, docketing, err := record.StandingOnGap(runtest.Open(t, runDir), g2); err != nil || docketing != "" {
+				t.Errorf("D(G2) still stands: %q (%v)", docketing, err)
+			}
+			if out, err := runAt(t, "amend", "--run", runDir, "--seat-id", lensSeat, "--accept", g3, "--reason", "the raiser is right"); err != nil {
+				t.Fatalf("the take of the remaining statement: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
 // T-B54 (from the CLI): AN AMEND OF G ENDS THE DOCKETING STANDING ON G. With D(G2) first and D(G)
 // behind it, the bench's amend from D(G2)'s for-raiser ruling ends D(G) unruled, and so does A's
 // accept of G2's statement; a statement of grades alone writes no amend and ends nothing.
