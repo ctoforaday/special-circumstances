@@ -6,7 +6,7 @@ change the report — the only path into report.md, and how every repair lands
 
 A raw write or a shell edit of the report is denied.
 
-TAKING RED'S FIX AS IT STANDS. Where the gap's raiser states concrete replacement text — its mint's
+TAKING THE RAISER'S FIX AS IT STANDS. Where the gap's raiser states concrete replacement text — its mint's
 prescription, or the pair its closing states at a docketing — accepting G applies that text instead
 of your retyping it, and the edit answers G, so you name no gap it answers. Your argument for the change
 is still required. Under a docketing on G it is your concession: it ends the docketing and your own
@@ -15,13 +15,13 @@ question. A closing of the raiser's that states no text withdraws what it offere
 then refused.
 
 Retyping it is the same act only if every byte matches: a stray space or a re-wrapped line records
-that you did NOT take red's text, and costs you the estoppel that stops the prescribing lens re-opening its own words. The estoppel lasts while your verbatim application is the latest edit of that sentence: rewording it afterwards makes the text yours, and red audits it normally; applying red's text again binds red again.
+that you did NOT take the raiser's text, and costs you the estoppel that stops the prescribing lens re-opening its own words. The estoppel lasts while your verbatim application is the latest edit of that sentence: rewording it afterwards makes the text yours, and its lens audits it normally; applying the lens's text again binds it again.
 
 AN EDIT ANSWERS ONLY THE GAP WHOSE SUBJECT IT CHANGES. Name a gap as the edit's answer where the edit changes a word of the gap's sentence or of text touching it, cuts the sentence, or meets the section a section gap heads; an edit that only moves a marker changes no word. An edit at another site answers no gap, a sweep of the same defect included: name none, and your reason may say which gap it mirrors. Where your reason names a gap whose subject the edit changes, name that gap as the answer.
 
 A REWORD OR A CUT ENDS A BENCH RULING'S BAR. A ruling for either side leaves a tombstone on its gap, which refuses a mint of the gap's class on its sentence and every proposal on the gap: your edit that rewords that sentence, or the sentence of a citation or computation a ruled gap is about, ends it, and red audits the sentence as it now stands. A cut that takes the sentence, and the gap's token with it, ends it too.
 
-A LENS'S READING THAT FINDS A SOURCE AGAINST A SENTENCE IS THAT LENS'S DEBT, which holds the PASS until the lens mints the gap on it or reads the sentence again. Your edit of the sentence a citation backs, or your retire of the citation, discharges the debt on that citation. Of a sentence a source the lens found was read against, an edit that REWORDS it leaves the debt standing — the lens reads the sentence as it now stands — and one that removes the sentence, or applies red's text verbatim, discharges it.
+A LENS'S READING THAT FINDS A SOURCE AGAINST A SENTENCE IS THAT LENS'S DEBT, which holds the PASS until the lens mints the gap on it or reads the sentence again. Your edit of the sentence a citation backs, or your retire of the citation, discharges the debt on that citation. Of a sentence a source the lens found was read against, an edit that REWORDS it leaves the debt standing — the lens reads the sentence as it now stands — and one that removes the sentence, or applies a raiser's text verbatim, discharges it.
 
 You are never obliged to accept. Writing your own replacement is your right to disagree and is
 recorded as one.
@@ -42,7 +42,7 @@ Quote enough context that the span matches exactly ONE place, or the edit is ref
 
 REPAIRING PUNCTUATION. Because of that trim, a repair confined to the trailing punctuation — dropping a stray period, changing a terminator — would land on the span without it. When the trimmed span would change nothing, or would leave the old terminator standing beside the new one, the tool uses your quote exactly as written instead, punctuation included — provided it occurs byte-for-byte exactly once in the report. So quote the punctuation as the report prints it, anchors and spacing included; this works at the end of the document too.
 
-AN EDIT THAT CHANGES NOTHING IS REFUSED, and nothing is recorded: the refusal says whether the punctuation trim was the cause. The same holds when taking red's fix — a prescription that would leave the report as it is is refused as changing nothing, which is different from a prescription the report has moved away from.
+AN EDIT THAT CHANGES NOTHING IS REFUSED, and nothing is recorded: the refusal says whether the punctuation trim was the cause. The same holds when taking the raiser's fix — a prescription that would leave the report as it is is refused as changing nothing, which is different from a prescription the report has moved away from.
 
 NO SECTION THE TOOL COMPOSES. Assembly composes these itself, from the record: {{.RefusedHeadings}}. An edit that adds one of them to the report as a `## ` heading, or an `**Outcome:**` line above the first heading, is refused and nothing is recorded; a heading the edit completes from parts is one it adds. The refusal names the section, what assembly composes it from, and how content reaches it: the act that puts such content on the record, or that no act of yours does and whose does; and it lists every section assembly composes. {{.SubjectHeadingsNote}}
 
@@ -54,4 +54,4 @@ A SECTION MOVES IN ONE EDIT. Quote the section together with everything that sta
 
 WHAT MAY BE IN THE REPORT: research prose for a reader of the SUBJECT, and the markers this tool places — nothing else. No provenance or attribution tags, no notes to another seat, no argument about the run, no narration of how the report was made. A fact that LIMITS THE CONCLUSION stays, re-voiced as a limit on the answer rather than a story about the attempt. Operational facts go to `log`, arguments to `closing`, or to `position` where your seat files one.
 
-A STATEMENT STANDING ON A GAP HOLDS UNTIL ITS RULING. While a docketing or a proposal stands on a gap, the text the gap's lens states in its closing there, is what the bench applies when it sides with it: an edit after which it no longer applies to the report is refused, naming that docketing or proposal, and nothing is recorded. An edit that leaves each of them applying lands.
+A STATEMENT STANDING ON A GAP HOLDS UNTIL ITS RULING OR A CONCESSION. While a docketing or a proposal stands on a gap, the text the gap's lens states in its closing there is what the bench applies when it sides with it: an edit after which it no longer applies to the report is refused, naming that docketing or proposal, and nothing is recorded. An edit that leaves each of them applying lands. The bench's ruling there frees it, and so does either party's concession — yours, the accept of that text.

@@ -48,7 +48,7 @@ func sectionDocketed(t *testing.T, heading string, others ...string) (runDir, ga
 }
 
 // T-B52 (the pair), T-B42 (the section's estoppel cell): A SECTION GAP'S RAISER STATES A PAIR AT ITS
-// HEADING OR ITS OPENING BLOCK (§III.B0 "Sections"). Red's closing on a section gap docketed at impasse
+// HEADING OR ITS OPENING BLOCK (§III.B0 "Sections"). The raiser's closing on a section gap docketed at impasse
 // states a road — the pair planned within the section, at the heading (a heading the layout names: the
 // opening block only) or the section's opening block — or --no-text; a pair elsewhere in the section,
 // or outside it, is refused naming the section. The bench's for-raiser applies the pair as its edit,
@@ -74,9 +74,9 @@ func TestASectionGapsPairPlansWithinTheSection(t *testing.T) {
 			out, err := closingOn(t, runDir, lensSeat, gap, c.road...)
 			switch {
 			case c.want == "" && err != nil:
-				t.Fatalf("red's closing stating %s was refused: %v\n%s", c.name, err, out)
+				t.Fatalf("the raiser's closing stating %s was refused: %v\n%s", c.name, err, out)
 			case c.want != "" && (err == nil || !strings.Contains(err.Error()+out, c.want)):
-				t.Fatalf("red's closing stating %s: want a refusal saying %q, got %v\n%s", c.name, c.want, err, out)
+				t.Fatalf("the raiser's closing stating %s: want a refusal saying %q, got %v\n%s", c.name, c.want, err, out)
 			}
 		})
 	}
@@ -92,7 +92,7 @@ func TestASectionGapsPairPlansWithinTheSection(t *testing.T) {
 		t.Run("for the raiser, "+c.name, func(t *testing.T) {
 			runDir, gap, d := sectionDocketed(t, "Findings")
 			if out, err := closingOn(t, runDir, lensSeat, gap, c.road...); err != nil {
-				t.Fatalf("red's closing: %v\n%s", err, out)
+				t.Fatalf("the raiser's closing: %v\n%s", err, out)
 			}
 			conveneBench(t, runDir, gap)
 			if out, err := answerDocketing(t, runDir, d, "for-raiser", "--final"); err != nil {
@@ -116,7 +116,7 @@ func TestASectionGapsPairPlansWithinTheSection(t *testing.T) {
 	}
 }
 
-// A SECTION ASSEMBLY COMPOSES TAKES NO ROAD (§III.B0's inquiry row, #1942): red's closing on a gap about
+// A SECTION ASSEMBLY COMPOSES TAKES NO ROAD (§III.B0's inquiry row, #1942): the raiser's closing on a gap about
 // one states nothing, and a --no-text or a pair there is refused; for-raiser is refused naming the
 // composed section.
 func TestAComposedSectionGapTakesNoRoad(t *testing.T) {
@@ -133,11 +133,11 @@ func TestAComposedSectionGapTakesNoRoad(t *testing.T) {
 	d := docketNow(t, runDir, gap, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
 	for _, road := range [][]string{{"--no-text"}, {"--quote", acceptS + ".", "--new", acceptN + "."}} {
 		if out, err := closingOn(t, runDir, lensSeat, gap, road...); err == nil || !strings.Contains(err.Error()+out, "takes none") {
-			t.Errorf("red's closing %v on a composed section's gap: want refused as taking none, got %v\n%s", road, err, out)
+			t.Errorf("the raiser's closing %v on a composed section's gap: want refused as taking none, got %v\n%s", road, err, out)
 		}
 	}
 	if out, err := closingOn(t, runDir, lensSeat, gap); err != nil {
-		t.Fatalf("red's closing stating nothing on a composed section's gap: %v\n%s", err, out)
+		t.Fatalf("the raiser's closing stating nothing on a composed section's gap: %v\n%s", err, out)
 	}
 	conveneBench(t, runDir, gap)
 	if out, err := answerDocketing(t, runDir, d, "for-raiser", "--final"); err == nil || !strings.Contains(err.Error()+out, "assembly composes") {
@@ -153,7 +153,7 @@ func TestASectionGapsAppliedPairEstopsItsRaiser(t *testing.T) {
 	const applied = "The findings stand here, within their limits."
 	runDir, gap, _ := sectionDocketed(t, "Findings", other)
 	if out, err := closingOn(t, runDir, lensSeat, gap, "--quote", sectionOpening, "--new", applied); err != nil {
-		t.Fatalf("red's closing on the section gap: %v\n%s", err, out)
+		t.Fatalf("the raiser's closing on the section gap: %v\n%s", err, out)
 	}
 	if err := acceptEdit(t, runDir, "A", gap, "--accept"); err != nil {
 		t.Fatalf("blue's accept of the section gap's pair: %v\n%s", err, readReport(t, runDir))
@@ -186,7 +186,7 @@ func TestBluesEditDoingTheSectionPairLeavesItApplied(t *testing.T) {
 	const applied = "The findings stand here, within their limits."
 	runDir, gap, d := sectionDocketed(t, "Findings")
 	if out, err := closingOn(t, runDir, lensSeat, gap, "--quote", sectionOpening, "--new", applied); err != nil {
-		t.Fatalf("red's closing: %v\n%s", err, out)
+		t.Fatalf("the raiser's closing: %v\n%s", err, out)
 	}
 	if out, err := blueEditOf(t, runDir, "same", gap, sectionOpening, applied); err != nil {
 		t.Fatalf("blue's edit doing the raiser's pair was refused by the freeze: %v\n%s", err, out)
@@ -197,5 +197,33 @@ func TestBluesEditDoingTheSectionPairLeavesItApplied(t *testing.T) {
 	}
 	if n := len(benchActs(t, runDir, recordpb.EventType_EVENT_TYPE_BLUE_EDIT)); n != 0 {
 		t.Errorf("the bench wrote %d edits over text that already stood, want none", n)
+	}
+}
+
+// THE CLOSING'S REFUSAL NAMES NO ROAD OF BLUE'S. The pair is planned by blue's accept, whose refusals
+// teach blue's cut and retire; a lens has neither, so the closing states the fact — the anchor and its
+// sentence, or the anchor left bare — and the lens's own roads: another pair, or --no-text.
+func TestTheClosingsPairRefusalNamesOnlyTheLensesRoads(t *testing.T) {
+	runDir := acceptRun(t)
+	cite := citeSentence(t, runDir, "The year opened badly.", "https://costs/1")
+	gap, err := mintQuote(t, runDir, "G", acceptS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docketNow(t, runDir, gap, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+	for _, c := range []struct{ name, quote, new, want string }{
+		{"a dropped citation", "The year opened badly. " + acceptS, "Costs rose a little", "the span carries citation " + anchor.Token(cite)},
+		{"a bared marker", acceptS, ".", "leaves " + anchor.Token(gap) + " bare"},
+	} {
+		out, err := closingOn(t, runDir, lensSeat, gap, "--quote", c.quote, "--new", c.new)
+		if err == nil || !strings.Contains(err.Error()+out, c.want) {
+			t.Errorf("%s: want a refusal saying %q, got %v\n%s", c.name, c.want, err, out)
+			continue
+		}
+		for _, road := range []string{"cut its sentence", "cut it whole", "retire it", "--anchor", "--old"} {
+			if strings.Contains(err.Error()+out, road) {
+				t.Errorf("%s: the refusal names %q, which no lens does: %v", c.name, road, err)
+			}
+		}
 	}
 }

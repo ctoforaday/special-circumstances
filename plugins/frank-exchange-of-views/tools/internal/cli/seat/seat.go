@@ -1171,11 +1171,9 @@ func Str(cmd *cobra.Command, name string) string {
 // nothing at all". Every field on this schema is `optional` precisely to keep those apart, and the
 // write path was throwing the distinction away on the way in.
 //
-// MEASURED, and the foreign keys are what found it: `lens close` set `successor` unconditionally,
-// so an ordinary closure stored `successor = ”` — and once successor referenced `mint.gap_id`,
-// every close in the tool failed with `FOREIGN KEY constraint failed`, because no gap is named ”.
-// Before the constraint existed the same rows were written and simply read as a closure whose
-// successor was the empty gap.
+// MEASURED, and the foreign keys are what found it: a verb that set an optional gap reference
+// unconditionally stored ”, and every such write failed with `FOREIGN KEY constraint failed`,
+// because no gap is named ”.
 //
 // It keys on Given (pflag's Changed), not on emptiness: a seat that passes `--reason ""` has said
 // something — that there is nothing to say — and that is a fact the record keeps.

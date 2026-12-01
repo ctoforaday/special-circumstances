@@ -55,7 +55,7 @@ stdout:
 position POSITION001 recorded
 NOTHING HERE IS YOURS TO CLEAR (6 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (4) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minter, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
   · lens red-lens-evidence owes its full re-read, the whole report once more: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is refused until blue's `question split` splits it
@@ -78,7 +78,7 @@ dispatch against head 3:
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is not permitted until blue splits it
 NOTHING HERE IS YOURS TO CLEAR (6 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (4) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minter, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
   · lens red-lens-evidence owes its full re-read, the whole report once more: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is refused until blue's `question split` splits it
@@ -115,7 +115,7 @@ stdout:
 motion MOTION001 filed (docket, proposing a close)
 2 STILL TO CLEAR before you may end your turn (of 3 item(s) open to you):
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — split it before your sitting ends: one `question split` for each part of the question a reader would ask answered, in the subject's terms. A part not split out is a part nothing holds the report to, and the PASS is refused while the question has none
-  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of blue-respond on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
+  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of blue-respond on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules it or a party concedes it
 
 $ close --run {RUN} --seat-id red-lens-evidence --id GAP001 --as repaired --verified-by L1 --verified-with Read --verified-against report.md#S2 --reason verified at the leaf
 exit 2
@@ -130,7 +130,7 @@ minted GAP002
   (read it back — a shell may have rewritten it before this tool saw it; your amend restates it at your next sitting)
 2 STILL TO CLEAR before you may end your turn (of 3 item(s) open to you):
   · you were dispatched against report head 3 and no sitting of yours has opened since — this sitting is not on the record, and dispatch readies you again until it is; register for this sitting
-  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
+  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules it or a party concedes it
 
 $ close --run {RUN} --seat-id red-lens-evidence --id GAP002 --as repaired --verified-by L1 --verified-with Read --verified-against report.md#S2 --reason verified at the  leaf
 exit 0
@@ -138,7 +138,7 @@ stdout:
 closed GAP002 (repaired)
 2 STILL TO CLEAR before you may end your turn (of 3 item(s) open to you):
   · you were dispatched against report head 3 and no sitting of yours has opened since — this sitting is not on the record, and dispatch readies you again until it is; register for this sitting
-  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
+  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules it or a party concedes it
 
 $ close --run {RUN} --seat-id red-lens-evidence --id GAP002 --as repaired --verified-by L1 --verified-with Read --verified-against report.md#S2 --reason verified at the leaf
 exit 2
@@ -153,7 +153,7 @@ minted GAP003
   (read it back — a shell may have rewritten it before this tool saw it; your amend restates it at your next sitting)
 2 STILL TO CLEAR before you may end your turn (of 3 item(s) open to you):
   · you were dispatched against report head 3 and no sitting of yours has opened since — this sitting is not on the record, and dispatch readies you again until it is; register for this sitting
-  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
+  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules it or a party concedes it
 
 $ register --run {RUN} --seat-id red-chair
 exit 0
@@ -167,12 +167,12 @@ TWO CONSEQUENCES:
   REGISTERING AGAIN WILL NOT FIX IT. If a later call says "this agent has not registered", it is THIS, not a lost registration — and a second register cannot supply an agent id the hook never sent. Your work is safe either way; the record is append-only and keeps both sittings.
 NOTHING HERE IS YOURS TO CLEAR (9 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (8) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
-  · gap GAP003 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minter, red-lens-evidence, closes it
+  · gap GAP003 is open and material — PASS is refused while it is; its minter, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
-  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
-  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of blue-respond on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
-  · motion MOTION001 (docket, a proposal its minter red-lens-evidence may accept in its window) was filed and never ruled — PASS is refused while it stands
+  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules it or a party concedes it
+  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of blue-respond on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules it or a party concedes it
+  · motion MOTION001 (docket, a proposal its raiser red-lens-evidence may accept in its window) was filed and never ruled — PASS is refused while it stands
   · lens red-lens-evidence owes its full re-read, the whole report once more: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is refused until blue's `question split` splits it
 
@@ -182,12 +182,12 @@ stdout:
 position POSITION002 recorded
 NOTHING HERE IS YOURS TO CLEAR (10 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (8) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
-  · gap GAP003 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minter, red-lens-evidence, closes it
+  · gap GAP003 is open and material — PASS is refused while it is; its minter, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
-  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
-  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of blue-respond on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
-  · motion MOTION001 (docket, a proposal its minter red-lens-evidence may accept in its window) was filed and never ruled — PASS is refused while it stands
+  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules it or a party concedes it
+  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of blue-respond on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules it or a party concedes it
+  · motion MOTION001 (docket, a proposal its raiser red-lens-evidence may accept in its window) was filed and never ruled — PASS is refused while it stands
   · lens red-lens-evidence owes its full re-read, the whole report once more: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is refused until blue's `question split` splits it
 

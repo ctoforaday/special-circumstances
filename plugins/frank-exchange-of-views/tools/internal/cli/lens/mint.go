@@ -130,7 +130,7 @@ func (g *gapFlags) fill(cmd *cobra.Command, text, key string) (*recordpb.Mint, e
 	// RED'S ARGUMENT IS KEPT.
 	//
 	// MEASURED 2026-08-16 BY ASKING THE BENCH. Dispatched to a petition sitting about what
-	// a required_fix may demand, it reported first among its missing things: "Red's closing
+	// a required_fix may demand, it reported first among its missing things: "The raiser's closing
 	// or reasoning — Why did red mint this gap? Do they believe blue DID run a search and
 	// just didn't describe it? The gap's problem statement is clear, but red's intent for
 	// the fix isn't visible to me." It was adjudicating red's intent with red's intent
@@ -562,7 +562,7 @@ func (st *Statement) Register(c *cobra.Command) {
 }
 
 // Fill is the Mint the statement's flags state, with text as its argument and key as its --key, its
-// subject resolved against run's record. Its id, ancestor and a verified --new are the writer's.
+// subject resolved against run's record. Its id and a verified --new are the writer's.
 func (st *Statement) Fill(run record.Run, cmd *cobra.Command, text, key string) (*recordpb.Mint, error) {
 	p, err := st.g.fill(cmd, text, key)
 	if err != nil {

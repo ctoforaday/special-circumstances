@@ -78,7 +78,7 @@ func newClose() *cobra.Command {
 		// red accepting prose for the kind of evidence it declared prose cannot settle — the round the
 		// 2026-08-05 smoke spent: R1-2 asked blue to "test it on a false claim", blue ASSERTED the test
 		// had happened, and red's R2-2 refused it as "no evidence shown". It is asked under every
-		// disposition, a close to a successor included, and before the record's failed-check refusal,
+		// disposition, and before the record's failed-check refusal,
 		// so a close the demand admits can still be refused by a check that stands.
 		//
 		// IT IS ASKED HERE FIRST, SO IT REFUSES BEFORE THE RECORD'S SHAPE CHECKS, AND AGAIN IN THE

@@ -36,8 +36,10 @@ func TestShowWorkCarriesTheParagraphsOfTheRoleItIsRenderedFor(t *testing.T) {
 	}{
 		{"ON THE CHAIR'S LIST a blocking item holds a PASS", []string{"chair"}},
 		{"FOR EACH GAP OF YOURS WHOSE TURN HAS COME", []string{"lens"}},
-		{"A DOCKETED GAP IS OFF YOUR LIST UNTIL THE BENCH RULES IT", []string{"lens", "blue"}},
+		{"A DOCKETED GAP IS OFF YOUR LIST WHILE THE DOCKETING STANDS", []string{"lens", "blue"}},
 		{"WHERE THE LENS PRESCRIBED EXACT TEXT", []string{"lens", "blue"}},
+		{"A GAP YOU ARE THE AUTHOR OF WHOSE LENS KEPT ITS GRADE", []string{"lens", "blue"}},
+		{"WHERE A RULING WENT THE AUTHOR'S WAY", []string{"lens", "blue"}},
 		{"`engaged` IS BLUE'S RESPONSE SITTING'S", []string{"blue"}},
 		// Every seat's: its work arrives one item at a time, cut from this list; what an item is, what
 		// does not block, what an open gap carries, what is estopped.

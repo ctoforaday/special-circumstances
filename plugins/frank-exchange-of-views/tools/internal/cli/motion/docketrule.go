@@ -15,7 +15,7 @@ import (
 )
 
 // THE BENCH ANSWERS A DOCKETING BY NAMING A SIDE (#1695 §III.B14). Each docketing puts two statements
-// before the bench, each stated by its party: red's text in its closing, blue's word in its closing, a
+// before the bench, each stated by its party: the raiser's statement in its closing, the author's word in its closing, a
 // held proposal's act, G's grades, G's closure. The answer names a side of the docketing's pair, keeps
 // or restores the moved grades at grade movement, or remands; the tool applies the side's statement
 // in the ruling's transaction and writes the closing word it gives (record.Positions.AnswerWord). No
@@ -26,8 +26,8 @@ var docketAnswers = []struct {
 	flag, help string
 	side       recordpb.SidedWith
 }{
-	{flags.ForRaiser, "side with the raiser, the lens that minted the gap: at impasse and on the author's close proposal, the tool applies the text the raiser's closing states — the edit of the span it quotes, or the anchor's retire — and the gap closes repaired; on the author's regrade proposal, the gap stays at its grades. Refused where the raiser's closing states no text, or where the text applied leaves another gap's standing statement no longer applying", recordpb.SidedWith_SIDED_WITH_RAISER},
-	{flags.ForAuthor, "side with the author of the text the gap is about: at impasse the gap closes with the word the author's closing states, or not_a_defect where it states none — the author's text stands; on the author's proposal the tool applies it as filed: a close with its word, a regrade at its grades", recordpb.SidedWith_SIDED_WITH_AUTHOR},
+	{flags.ForRaiser, "side with the raiser, the lens that minted the gap: at impasse and on the author's close proposal, the tool applies what the raiser's closing states — the edit of the span it quotes, the anchor's retire, or, on a gap about a gap, that gap's wording and grades — and the gap closes repaired; on the author's regrade proposal, the gap stays at its grades. Refused where the raiser's closing states no text, or where the text applied leaves another gap's standing statement no longer applying", recordpb.SidedWith_SIDED_WITH_RAISER},
+	{flags.ForAuthor, "side with the author of what the gap is about — blue, or, on a gap about a lens's gap, that gap's lens: at impasse the gap closes with the word the author's closing states, or not_a_defect where it states none — what the gap is about stands as it is; on the author's proposal the tool applies it as filed: a close with its word, a regrade at its grades", recordpb.SidedWith_SIDED_WITH_AUTHOR},
 	{flags.Keep, "at grade movement: the moved grades stand, and each moved axis is locked at the grade it keeps", 0},
 	{flags.Restore, "at grade movement: the tool restores each moved axis to the grade the movement started from, and locks it there", 0},
 	{flags.Remand, "send an open gap back for one more exchange on --direction; refused at grade movement and past the remand limit", 0},
@@ -35,13 +35,14 @@ var docketAnswers = []struct {
 
 // docketRuleSays is what the docket ruling's page teaches.
 const docketRuleSays = "A DOCKETING PUTS TWO STATEMENTS BEFORE YOU, EACH STATED BY ITS PARTY, AND YOU CHOOSE BETWEEN THEM. Name the docketing with --id (your work list names it, with its cause and basis), and answer with exactly one of its pair — `--for-raiser | --for-author`; `--keep | --restore` at grade movement — or `--remand`. " +
-	"Each side states what it holds in the closing it owes on the docketing: red its text — the span of the report it quotes, ending at the gap's marker (on a gap about a section, within its heading or its opening block), and what it becomes, or the retire of the anchor the gap is about — and blue its closing word. A held proposal is its filer's statement; the gap's grades are the other side's against a regrade proposal; at grade movement the moved grades stand against the recorded ones. " +
-	"THE TOOL APPLIES THE STATEMENT OF THE SIDE YOU NAME, in your ruling's transaction, and writes no word, grade or text of yours: red's text as blue's `edit --accept` applies a prescription, and the gap closes `repaired`; blue's word, or `not_a_defect` where blue's closing states none — blue's text stands; a proposal as filed — a close with its word, a regrade at its grades; the restored grades on --restore. " +
-	"A SIDE WINS ONLY BY WHAT IT STATED: siding with red (the minter) where its closing states no text — none filed, `--no-text`, or a gap about an inquiry, the question or a part of it, or a section assembly composes — is refused naming what is missing, and you answer for the other side or remand." +
-	"\n\nYOU RULE THE DOCKET ONE DOCKETING AT A TIME, IN THE ORDER IT WAS WRITTEN: a ruling of any but the docket's first is refused naming the first, and each ruling stands on the one before — a statement an earlier ruling's applied text broke is refused naming that ruling, and you answer for the other side or remand. " +
-	"RED'S TEXT IS APPLIED ONLY WHERE A LENS SITS AFTER YOUR RULING TO AUDIT IT, and a remand is open only where both of the gap's parties sit after it: in the epoch that holds blue out, the final one, the terminal sitting and the assembly, an answer that would apply red's text, and a remand, are refused naming why. " +
-	"Every answer but one on a grade closes the gap; a ruling on a grade locks each axis it decided at the grade it leaves, and the minter may not move it back." +
-	"\n\nA REMAND SENDS AN OPEN GAP BACK for one more exchange between its minter and blue, on --direction, whether or not the gap is material, and a PASS is refused until that exchange has been had: the exchange begins only when blue records an act on the gap, and blue's sitting cannot end until it has; the dispatch readies the minter on the gap once blue has acted, to audit the answer. " +
+	"THE TWO PARTIES are the gap's raiser, the lens that minted it, and the author of what it is about: blue, or, on a gap about a lens's gap, the lens that minted that one. Each states what it holds in the closing it owes on the docketing: the raiser its text — the span of the report it quotes, ending at the gap's marker (on a gap about a section, within its heading or its opening block), and what it becomes, or the retire of the anchor the gap is about, or, on a gap about a gap, that gap's wording, its grades, or both — and the author its closing word. A held proposal is its filer's statement; the gap's grades are the other side's against a regrade proposal; at grade movement the moved grades stand against the recorded ones. " +
+	"THE TOOL APPLIES THE STATEMENT OF THE SIDE YOU NAME, in your ruling's transaction, and writes no word, grade or text of yours: the raiser's text as blue's `edit --accept` applies a prescription, or its wording and grades as your amend and regrade of the gap it is about, and the gap closes `repaired`; the author's word, or `not_a_defect` where its closing states none — what the gap is about stands as it is; a proposal as filed — a close with its word, a regrade at its grades; the restored grades on --restore. " +
+	"A SIDE WINS ONLY BY WHAT IT STATED: siding with the raiser where its closing states no text — none filed, `--no-text`, or a gap about an inquiry, the question or a part of it, or a section assembly composes — is refused naming what is missing, and you answer for the other side or remand." +
+	"\n\nA PARTY MAY CONCEDE BEFORE YOU RULE: the raiser by closing the gap or taking the proposal the docketing holds, the author by taking the raiser's statement — at grade movement, the raiser's close alone. The concession ends the docketing with no ruling: it is off your work list, you owe it nothing, and a ruling of it is refused. Your amend of a gap, which a ruling for the raiser of a gap about it applies, ends what stands on the amended gap the same way." +
+	"\n\nYOU RULE THE DOCKET ONE DOCKETING AT A TIME, IN THE ORDER IT WAS WRITTEN, ACROSS THE WHOLE RUN: a ruling of any but the docket's first is refused naming the first, and each ruling stands on the one before — a statement an earlier ruling's applied text broke is refused naming that ruling, and you answer for the other side or remand. " +
+	"THE RAISER'S STATEMENT IS APPLIED ONLY WHERE A LENS SITS AFTER YOUR RULING TO AUDIT IT, and a remand is open only where both of the gap's parties sit after it: in the epoch that holds blue out, the final one, the terminal sitting and the assembly, an answer that would apply the raiser's statement, and a remand, are refused naming why. " +
+	"Every answer but one on a grade closes the gap; a ruling on a grade locks each axis it decided at the grade it leaves, and its minter may not move it back." +
+	"\n\nA REMAND SENDS AN OPEN GAP BACK for one more exchange between its raiser and its author, on --direction, whether or not the gap is material, and a PASS is refused until that exchange has been had: the exchange begins only when the author records an act on the gap, and the author's sitting cannot end until it has; the dispatch readies the raiser on the gap once the author has acted, to audit the answer. " +
 	"A REMAND PAST THE LIMIT IS REFUSED — " + record.RemandLimitRule + ". So a gap you remanded at impasse, back before you at impasse, takes a side of its pair. A gap's grade movement takes no remand: the question is grades already on the record."
 
 // newDocketRule is the bench's `motion docket rule`.
@@ -169,9 +170,9 @@ func docketAnswer(cmd *cobra.Command, p record.Positions) (string, error) {
 	return answer, nil
 }
 
-// applyAnswer writes the ruling with the statement its answer applies, in one transaction: red's
-// (the minter's) text as the bench's edit or retire before the ruling; a held regrade, or the
-// restoring regrade, as the bench's regrade before it; a held supersede's successor after it; the
+// applyAnswer writes the ruling with the statement its answer applies, in one transaction: the
+// raiser's text as the bench's edit or retire before the ruling; a held regrade, or the
+// restoring regrade, as the bench's regrade before it; the
 // ruling alone for every other answer. A side that stated nothing writes the ruling alone, which the
 // record refuses naming what is missing.
 func applyAnswer(s seat.Context, run record.Run, p record.Positions, answer string, body *recordpb.MotionRule, opinion string) error {
@@ -195,7 +196,7 @@ func applyAnswer(s seat.Context, run record.Run, p record.Positions, answer stri
 	return err
 }
 
-// applyText writes the text red's (the minter's) closing states as the bench's act, then the ruling:
+// applyText writes the text the raiser's closing states as the bench's act, then the ruling:
 // the anchor's retire where the closing states one, else the edit blue's `edit --accept` makes of its
 // pair, planned on the report the write lands on. No other statement holds it: the bench rules the
 // docket's first, and a later docketing's statement this text breaks is checked again at that
@@ -206,9 +207,9 @@ func applyText(s seat.Context, run record.Run, p record.Positions, ruling record
 		return applyGapStatement(s, run, p, ruling, opinion)
 	}
 	if p.Road.GetRetire() {
-		// RED'S TEXT ALREADY STANDS: the anchor its road retires is out of the report — retired, or cut
+		// THE RAISER'S TEXT ALREADY STANDS: the anchor its road retires is out of the report — retired, or cut
 		// with its sentence — which matches it, and the freeze admits it (blue.roadPlans), so the answer
-		// for red writes its ruling alone.
+		// for the raiser writes its ruling alone.
 		if _, removed, err := record.AnchorRemovedAt(run, p.AboutRef); err != nil || removed {
 			if err != nil {
 				return err
@@ -220,8 +221,8 @@ func applyText(s seat.Context, run record.Run, p record.Positions, ruling record
 		_, err := record.AppendActs(s.Identity(), record.Act{Body: rt, Guards: []record.Guard{record.Check(blue.RetireAnchor(rt, p.AboutRef))}}, ruling)
 		return err
 	}
-	// RED'S TEXT ALREADY STANDS: the report holds the pair's replacement at the gap's place, as an edit
-	// of blue's that matched it left it, so the answer for red writes its ruling alone.
+	// THE RAISER'S TEXT ALREADY STANDS: the report holds the pair's replacement at the gap's place, as an edit
+	// of blue's that matched it left it, so the answer for the raiser writes its ruling alone.
 	if done, err := record.RaiserTextApplied(run, p.GapID, p.Road.GetLocation(), p.Road.GetFixNew()); err != nil {
 		return err
 	} else if done {
@@ -239,7 +240,7 @@ func applyText(s seat.Context, run record.Run, p record.Positions, ruling record
 			return err
 		}
 		return feov.Wrap(feov.Conflict, err,
-			"red's text on %s no longer applies to the report: docketing %s, ruled before this one for its raiser, applied text over the span it quotes. The bench rules the docket in order and each ruling stands on the one before, so a statement an earlier ruling broke cannot win: answer for the author, or remand where both parties sit after. Nothing was recorded",
+			"the raiser's text on %s no longer applies to the report: docketing %s, ruled before this one for its raiser, applied text over the span it quotes. The bench rules the docket in order and each ruling stands on the one before, so a statement an earlier ruling broke cannot win: answer for the author, or remand where both parties sit after. Nothing was recorded",
 			p.GapID, broke)
 	})
 	_, err := record.AppendActs(s.Identity(), record.Act{Body: ed, Guards: []record.Guard{plan}}, ruling)

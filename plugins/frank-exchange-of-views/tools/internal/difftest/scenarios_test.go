@@ -284,7 +284,7 @@ func scenarios() []scenario {
 				// projection under test reads the JOIN — the gap is on the filing and the
 				// disposition on the ruling.
 				proposeClose("blue-respond", "GAP001", "not_a_defect", "the figure stands as stated, and the bench should say so"),
-				// THE PARTIES ARGUE THE DOCKETED GAP before the bench rules: its minter and blue.
+				// THE PARTIES ARGUE THE DOCKETED GAP before the bench rules: its raiser and its author.
 				base("closing", "--run", "{RUN}", "--seat-id", "red-lens-evidence", "--id", "GAP001", "--reason", "the lens's closing", "--no-text"),
 				base("closing", "--run", "{RUN}", "--seat-id", "blue-respond", "--id", "GAP001", "--reason", "blue's closing"),
 			}, windowEnds, convene, []cmd{
