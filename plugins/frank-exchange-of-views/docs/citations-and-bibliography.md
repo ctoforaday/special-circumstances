@@ -177,10 +177,10 @@ records a `cite` event and inserts an invisible `<!--cite:C-…-->` marker at th
   In either state the seat's close of the gap that carries the check is refused while the check
   stands; a closing ruling of the bench closes the gap, and the check still holds the PASS. Whatever
   cleared the check, a gap whose check kind is `source` or `computation` closes — under every
-  disposition, a close naming a successor included — only on a live answer of its kind placed as its
+  disposition — only on a live answer of its kind placed as its
   answer, once the anchor it is about leaves the report, or once the seat whose check it carries checks that
-  anchor again after the mint and the check holds. A lens's mint superseding such a gap while nothing
-  answers it carries the same check kind, and the demand moves to the successor.
+  anchor again after the mint and the check holds. An amend of such a gap keeps its check
+  kind, so the demand stays.
 - **A reading that finds the source against its sentence is its lens's debt.** A `verify --anchor`
   that reads the work and finds the cited source against the sentence (`refutes`, `absent`), or a
   `verify --url` that reads the work and `refutes` the sentence it quotes, records the reading and
@@ -194,7 +194,7 @@ records a `cite` event and inserts an invisible `<!--cite:C-…-->` marker at th
   sentence as it now stands. From the mint on, the gap's grade alone holds the PASS, and the gap takes
   no mint while open. Blue's edit of the cited sentence or retire of the citation discharges a debt
   on a citation; of a sentence a found source was read against, an edit that removes the sentence,
-  or applies red's text verbatim, discharges it, and a reword leaves it standing — the lens reads
+  or applies the raiser's text verbatim, discharges it, and a reword leaves it standing — the lens reads
   the sentence as it now stands. An `absent` reading of a found source is a debt only on a sentence
   no citation or computation marks, where it obliges `unsourced_claim`.
 - **The id** is `C-` plus 8 random hex digits, minted by the tool.

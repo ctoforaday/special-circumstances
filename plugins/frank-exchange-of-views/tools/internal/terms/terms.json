@@ -217,7 +217,7 @@
     },
     {
       "term": "exchange",
-      "definition": "An exchange is blue's sitting on one gap followed by its minter's audit of the answer, and k-max counts them.",
+      "definition": "An exchange is the author's sitting on one gap followed by its raiser's audit of the answer, and k-max counts them.",
       "seats": [
         "lens",
         "chair",
@@ -682,6 +682,37 @@
       "collisions": []
     },
     {
+      "term": "author",
+      "definition": "An author is a gap's other party, the seat that wrote what the gap is about: blue for the report, the inquiries and the question, and the lens that minted it for a gap — it answers the gap, proposes an act on it, and may take the raiser's statement.",
+      "seats": [
+        "lens",
+        "chair",
+        "blue",
+        "bench",
+        "operator"
+      ],
+      "bans": [],
+      "collisions": [
+        {
+          "word": "author (a seat writing report text)",
+          "resolution": "the synthesizer and blue author report text; a gap's author is the party that answers the gap"
+        }
+      ]
+    },
+    {
+      "term": "amend",
+      "definition": "An amend is the act that restates a gap's wording — the raiser's on its own open gap, or the bench's, applying the statement of a gap about it — restating its problem, required fix, acceptance check or prescription: the gap keeps its id and gains a version, and its class, subject, location, check kind and grades stay.",
+      "seats": [
+        "lens",
+        "chair",
+        "blue",
+        "bench",
+        "operator"
+      ],
+      "bans": [],
+      "collisions": []
+    },
+    {
       "term": "material",
       "definition": "A gap is material when its class is always material, or when its class goes by grade and its current severity is medium or above, and an open material gap holds the PASS gate.",
       "seats": [
@@ -914,7 +945,7 @@
     },
     {
       "term": "docketing",
-      "definition": "A docketing is the tool's record that a gap is before the bench, and why — written by the dispatch at impasse, for the open gaps' grade movement, or for the author's proposal its raiser did not take in its window, and filed by no seat — which the bench rules once, by siding with a party or remanding it, and while it stands the gap takes no proposal and its parties owe it their closings.",
+      "definition": "A docketing is the tool's record that a gap is before the bench, and why — written by the dispatch at impasse, for the open gaps' grade movement, or for the author's proposal its raiser did not take in its window, and filed by no seat — which the bench rules once, in the order the docketings were written across the run, by siding with a party or remanding it; a party's concession, or an amend of the gap, ends it with no ruling, and while it stands the gap takes no proposal and its parties owe it their closings.",
       "seats": [
         "lens",
         "chair",
@@ -932,7 +963,7 @@
     },
     {
       "term": "tombstone",
-      "definition": "A tombstone is the row the tool writes on a gap a bench ruling decided, for either side, and on a gap whose stated text blue applied verbatim: while a ruling's stands, a mint of the gap's class on its sentence, inquiry, citation, question part or section and every proposal on the gap are refused, and blue's reword or cut of the sentence, a reword, cut or retire of the anchor the gap is about, the inquiry's next fate or the question part's next coverage ends it; the bench's application ends none.",
+      "definition": "A tombstone is the row the tool writes on a gap a bench ruling decided, for either side, and on a gap whose stated text blue applied verbatim: while a ruling's stands, a mint of the gap's class on its sentence, inquiry, citation, question part, section or gap and every proposal on the gap are refused, and blue's reword or cut of the sentence, a reword, cut or retire of the anchor the gap is about, the inquiry's next fate, the question part's next coverage, an edit meeting the section, or, on a gap about a lens's gap, that lens's next amend, regrade or close of it ends it; the bench's application ends none.",
       "seats": [
         "lens",
         "chair",

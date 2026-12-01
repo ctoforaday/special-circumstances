@@ -86,5 +86,4 @@ step: **[citations-and-bibliography.md](citations-and-bibliography.md)**. What t
 
 ## Out of scope (separate concepts)
 
-`blue/candidates/<lane>.md` is where a lane writes its part before `ingest` records it and removes the file. `#62 pt2`
-(de-editorialising the chair via `supersedes`/tool-side dedup) is a later change.
+`blue/candidates/<lane>.md` is where a lane writes its part before `ingest` records it and removes the file.

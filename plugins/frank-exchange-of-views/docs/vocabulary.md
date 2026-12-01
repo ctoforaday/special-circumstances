@@ -39,6 +39,8 @@ A **GATED** variant fails the gate wherever it appears, unless a mask blanks it 
 | [outcome](#outcome) | lens, chair, blue, lane, bench, operator |
 | [gap](#gap) | lens, chair, blue, lane, bench, operator |
 | [raiser](#raiser) | lens, chair, blue, bench, operator |
+| [author](#author) | lens, chair, blue, bench, operator |
+| [amend](#amend) | lens, chair, blue, bench, operator |
 | [material](#material) | lens, chair, blue, lane, bench, operator |
 | [blocker](#blocker) | lens, chair, bench |
 | [current item](#current-item) | lens, chair, blue, bench, operator |
@@ -172,7 +174,7 @@ A failed sitting is a sitting of a seat whose work arrives as items that closed 
 
 ## exchange
 
-An exchange is blue's sitting on one gap followed by its minter's audit of the answer, and k-max counts them.
+An exchange is the author's sitting on one gap followed by its raiser's audit of the answer, and k-max counts them.
 
 **Delivered to:** lens, chair, blue, lane, bench, operator
 
@@ -415,6 +417,22 @@ A raiser is the seat whose gap it is: the lens that minted the gap — it takes 
 
 **Delivered to:** lens, chair, blue, bench, operator
 
+## author
+
+An author is a gap's other party, the seat that wrote what the gap is about: blue for the report, the inquiries and the question, and the lens that minted it for a gap — it answers the gap, proposes an act on it, and may take the raiser's statement.
+
+**Delivered to:** lens, chair, blue, bench, operator
+
+**Collisions:**
+
+- **author (a seat writing report text)** — the synthesizer and blue author report text; a gap's author is the party that answers the gap
+
+## amend
+
+An amend is the act that restates a gap's wording — the raiser's on its own open gap, or the bench's, applying the statement of a gap about it — restating its problem, required fix, acceptance check or prescription: the gap keeps its id and gains a version, and its class, subject, location, check kind and grades stay.
+
+**Delivered to:** lens, chair, blue, bench, operator
+
 ## material
 
 A gap is material when its class is always material, or when its class goes by grade and its current severity is medium or above, and an open material gap holds the PASS gate.
@@ -531,7 +549,7 @@ Grade movement is the change a lens's regrade makes to a gap's severity, likelih
 
 ## docketing
 
-A docketing is the tool's record that a gap is before the bench, and why — written by the dispatch at impasse, for the open gaps' grade movement, or for the author's proposal its raiser did not take in its window, and filed by no seat — which the bench rules once, by siding with a party or remanding it, and while it stands the gap takes no proposal and its parties owe it their closings.
+A docketing is the tool's record that a gap is before the bench, and why — written by the dispatch at impasse, for the open gaps' grade movement, or for the author's proposal its raiser did not take in its window, and filed by no seat — which the bench rules once, in the order the docketings were written across the run, by siding with a party or remanding it; a party's concession, or an amend of the gap, ends it with no ruling, and while it stands the gap takes no proposal and its parties owe it their closings.
 
 **Delivered to:** lens, chair, blue, bench, operator
 
@@ -541,7 +559,7 @@ A docketing is the tool's record that a gap is before the bench, and why — wri
 
 ## tombstone
 
-A tombstone is the row the tool writes on a gap a bench ruling decided, for either side, and on a gap whose stated text blue applied verbatim: while a ruling's stands, a mint of the gap's class on its sentence, inquiry, citation, question part or section and every proposal on the gap are refused, and blue's reword or cut of the sentence, a reword, cut or retire of the anchor the gap is about, the inquiry's next fate or the question part's next coverage ends it; the bench's application ends none.
+A tombstone is the row the tool writes on a gap a bench ruling decided, for either side, and on a gap whose stated text blue applied verbatim: while a ruling's stands, a mint of the gap's class on its sentence, inquiry, citation, question part, section or gap and every proposal on the gap are refused, and blue's reword or cut of the sentence, a reword, cut or retire of the anchor the gap is about, the inquiry's next fate, the question part's next coverage, an edit meeting the section, or, on a gap about a lens's gap, that lens's next amend, regrade or close of it ends it; the bench's application ends none.
 
 **Delivered to:** lens, chair, blue, bench, operator
 
