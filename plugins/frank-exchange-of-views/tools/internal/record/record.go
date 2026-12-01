@@ -1214,6 +1214,9 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		if err := requireGap(q, b.GetGapId(), "--id"); err != nil {
 			return err
 		}
+		if err := requireBenchAppliesToOpen(q, seatID, b.GetGapId()); err != nil {
+			return err
+		}
 		if err := requireOpenGap(q, b.GetGapId(), "--id",
 			"a grade only decides what happens NEXT to a gap, so moving one on a finished gap changes a number nobody reads"); err != nil {
 			return err
@@ -1245,6 +1248,9 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 			return feov.Errorf(feov.Validation, "an amend restates at least one of the gap's wording: --problem, --required-fix, --acceptance-check or --fix-new; each one you omit keeps the current one, so an amend naming none restates nothing. Nothing was recorded")
 		}
 		if err := requireGap(q, b.GetGapId(), "--id"); err != nil {
+			return err
+		}
+		if err := requireBenchAppliesToOpen(q, seatID, b.GetGapId()); err != nil {
 			return err
 		}
 		if err := requireOpenGap(q, b.GetGapId(), "--id",

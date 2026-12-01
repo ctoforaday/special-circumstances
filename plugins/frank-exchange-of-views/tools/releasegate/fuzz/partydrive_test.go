@@ -27,17 +27,17 @@ import (
 // partyMust is the gates each party seed's run counts.
 var partyMust = map[int64][]string{
 	partyTextSeed: {"author_accept:blue_edit:sentence", "author_accept:blue_edit:section", "author_accept:retire:anchor",
-		"concession:author:edit", "conceded:author:impasse", "raiser_act_refused_while_standing", "estoppel_other_lens_admitted", "tombstone_ended:estoppel"},
+		"concession:author:edit", "conceded:author:impasse", "raiser_act_refused_while_standing", "estoppel_other_lens_admitted", "tombstone_ended:estoppel", "conceded:author:retire"},
 	partyProposalSeed: {"conceded:raiser:accept_close", "conceded:raiser:accept_regrade", "bench:close:raiser", "one_gap_redirects_ruled",
-		"accept:proposal:concession", "conceded:author:proposal", "unstated_side_refused:proposal:raiser"},
+		"accept:proposal:concession", "conceded:author:proposal", "unstated_side_refused:proposal:raiser", "conceded:raiser:proposal", "estopped_refused:close"},
 	blueFailsSeed:     {"bench_sitting:assemble"},
 	partyMovementSeed: {"grade_movement_ended_by_close", "unstated_side_refused:impasse:raiser"},
-	gogGradesSeed:     {"author_accept:regrade:gap", "gap_on_gap_grades", "conceded:author:impasse"},
+	gogGradesSeed:     {"author_accept:regrade:gap", "gap_on_gap_grades", "conceded:author:impasse", "conceded:author:regrade"},
 	gogBenchSeed:      {"gap_lock_refused", "amend:bench", "bench_gog:raiser", "docketings_ended_by_amend:bench"},
 	gogProposalSeed:   {"motion:lens:regrade", "motion:lens:close", "raiser_accept:gog:regrade", "raiser_accept:gog:close", "amend:answer"},
 	gogRemandSeed:     {"bench_gog:remand", "answers:regrade", "bench_gog:author"},
 	gogTwiceSeed:      {"overturn_refused:grades", "overturn_refused:wording", "bench_gog:raiser", "bench_gog:author"},
-	gogAmendEndSeed:   {"docketings_ended_by_amend:accept", "author_accept:amend:gap"},
+	gogAmendEndSeed:   {"docketings_ended_by_amend:accept", "author_accept:amend:gap", "amend:accept", "conceded:author:amend"},
 	partyBrokenSeed:   {"ruling_refused_off_first", "bench_ruling_broke_refused"},
 	partyAnswersSeed: {"turn:cut", "turn:question_part", "answers:question_part:cover", "answers:question_part:split", "section_turns",
 		"amend:raiser", "author_turns_after_amend"},
@@ -289,6 +289,11 @@ func (r *runner) partyLens(seatID string) {
 				}
 			}
 		}
+		// A GAP RAISED WHILE THE PROPOSALS STAND IN THEIR WINDOW keeps blue sitting in the epoch they are
+		// docketed, where every other gap of its own may be before the bench.
+		if b && r.partyDid("proposed P4") {
+			r.partyMint(seatID, "E", "high", "--about-kind", "section", "--about", partyHeading, "--class", "false_universal")
+		}
 		if b && r.partyRuled("P3") != nil && !r.openOnRecord(r.partyID("P3")) && r.partyOnce("redirected") {
 			r.partyRefused("one_gap_redirects_ruled", r.partyID("P3"), "the bench ruled gap", "mint", "--seat-id", seatID, "--quote", r.partyLine("P3"),
 				"--class", "spec_underspecification", "--problem", "The text claims more than its source shows.", "--fix", dirParty, "--check-kind", "document",
@@ -324,6 +329,8 @@ func (r *runner) partyLens(seatID string) {
 				if c := r.partyID(fmt.Sprint("arm", i)); c != "" && r.partyOnce(fmt.Sprint("drove arm", i)) {
 					if why := r.crossArmChain(seatID, c, i); why != "" {
 						r.noteActErr(fmt.Sprintf("the play's one-gap arm %d stopped: %s", i, why))
+					} else {
+						r.partyOnce(fmt.Sprintf("arm %d done", i))
 					}
 				}
 			}
@@ -407,6 +414,10 @@ func (r *runner) partyLens(seatID string) {
 	}
 }
 
+// partyWait bounds a play's wait for another lens's sitting of its own epoch: a sitting's whole length on a
+// loaded box, which nothing in the run outlasts.
+const partyWait = 5 * time.Minute
+
 // partyRaw is the paragraph that holds the play's gap key's marker, as the report holds it now.
 func (r *runner) partyRaw(key string) string {
 	cur, err := record.RenderRun(r.run())
@@ -449,16 +460,14 @@ func (r *runner) partyAnswersAsAuthor(seatID string) {
 		if r.partyDid("proposed") {
 			return
 		}
-		// Its return is written after its dispatch is off the open ones, so the wait runs a little past that.
-		ended := time.Time{}
-		for deadline := time.Now().Add(raiserWait); !(r.exchanged(g2) && r.exchanged(g3)) && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-			if r.sitsNow(partyB) {
-				ended = time.Time{}
-			} else if ended.IsZero() {
-				ended = time.Now()
-			} else if time.Since(ended) > raiserWait/10 {
-				break
-			}
+		// THE RECORD ENDS THE EXCHANGE AT B'S CLOSE, so the wait is on that, and only where this plan engages B on
+		// both gaps: B's sitting ends in it whatever its place among the sittings beside this one.
+		engagedB := r.engaged(partyB)
+		if !slices.Contains(engagedB, g2) && !r.exchanged(g2) || !slices.Contains(engagedB, g3) && !r.exchanged(g3) {
+			return
+		}
+		for deadline := time.Now().Add(partyWait); !(r.exchanged(g2) && r.exchanged(g3)) && time.Now().Before(deadline); {
+			time.Sleep(20 * time.Millisecond)
 		}
 		if r.beforeTheBench(g2) || r.beforeTheBench(g3) || !r.exchanged(g2) || !r.exchanged(g3) {
 			return
@@ -589,6 +598,9 @@ func (r *runner) partyBlue(seatID string) {
 		// docketed.
 		if !r.partyEdit(seatID, "", "The fifth party line states a plain", "The fifth party line states a bare") {
 			r.partyEdit(seatID, "", "The fifth party line states a bare", "The fifth party line states a plain")
+		}
+		if id := r.partyID("P5"); r.partyRuled("P5") != nil && r.partyOnce("estopped P5") {
+			r.partyRefused("estopped_refused:close", id, tombstoneStands, proposeCloseArgs(seatID, id, "not_a_defect", "fuzz: the author proposes on a ruled gap")...)
 		}
 		for i, k := range []string{"P1", "P2", "P3", "P4", "P5"} {
 			id := open(k)
@@ -813,7 +825,7 @@ func (r *runner) partyForcedErr(tally map[string]int) string {
 	}{
 		{gogRemandSeed, r.pastLimitRemandsRefused, "a remand past the limit refused"},
 		{gogRemandSeed, r.trifleRemandsRouted, "a remand of a gap not material routed"},
-		{partyBrokenSeed, btoi(r.partySteps["drove arm2"]), "the one-gap rule's three arms over a reading"},
+		{partyBrokenSeed, btoi(r.partySteps["arm 0 done"] && r.partySteps["arm 1 done"] && r.partySteps["arm 2 done"]), "the one-gap rule's three arms over a reading"},
 	} {
 		if r.party == c.seed && c.n == 0 {
 			missed = append(missed, c.what)

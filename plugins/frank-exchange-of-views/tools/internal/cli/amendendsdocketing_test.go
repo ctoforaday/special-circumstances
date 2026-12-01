@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"slices"
 	"strings"
 	"testing"
@@ -179,7 +180,9 @@ func TestAGapOnAGapRuledAfterItsSubject(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		closes bool
-	}{{"G's ruling leaves it open", false}, {"G's ruling closes it", true}} {
+		states []string
+	}{{"G's ruling leaves it open", false, []string{"--problem", "restated"}}, {"G's ruling closes it", true, []string{"--problem", "restated"}},
+		{"G's ruling closes it, a grade stated", true, []string{"--severity", "high"}}} {
 		t.Run(c.name, func(t *testing.T) {
 			runDir := seatRun(t)
 			g := mintGap(t, runDir, "under", "spec_underspecification")
@@ -192,7 +195,7 @@ func TestAGapOnAGapRuledAfterItsSubject(t *testing.T) {
 			}
 			g2 := aboutGapByOther(t, runDir, g)
 			d2 := docketNow(t, runDir, g2, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
-			if out, err := closingOn(t, runDir, otherLens, g2, "--problem", "restated"); err != nil {
+			if out, err := closingOn(t, runDir, otherLens, g2, c.states...); err != nil {
 				t.Fatalf("the statement: %v\n%s", err, out)
 			}
 			conveneBench(t, runDir, g, g2)
@@ -205,7 +208,13 @@ func TestAGapOnAGapRuledAfterItsSubject(t *testing.T) {
 			}
 			out, err := answerDocketing(t, runDir, d2, "for-raiser", "--final")
 			if c.closes {
-				heldRefusal(t, "--for-raiser on a gap about a closed gap", out, err, handleText(t, runDir, g), "CLOSED")
+				heldRefusal(t, "--for-raiser on a gap about a closed gap", out, err, handleText(t, runDir, g), "CLOSED", "rule the docketing --for-author")
+				if feov.CodeOf(err) != string(feov.Conflict) {
+					t.Errorf("the refusal is %s, want a conflict", feov.CodeOf(err))
+				}
+				if strings.Contains(err.Error()+out, "--id names gap") {
+					t.Errorf("the refusal names an --id the bench did not type: %v", err)
+				}
 				if n := len(benchActs(t, runDir, recordpb.EventType_EVENT_TYPE_AMEND)); n != 0 {
 					t.Errorf("the refused answer left %d bench amends", n)
 				}

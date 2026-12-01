@@ -363,6 +363,20 @@ func requireBenchAmendRuled(q recordsql.Querier, a *recordpb.Amend) error {
 	return requireWordingUndecided(q, a)
 }
 
+// requireBenchAppliesToOpen refuses the bench's amend or regrade of a closed gap, in a ruling's terms: the
+// bench names a docketing, and the gap its ruling would apply a statement to has closed.
+func requireBenchAppliesToOpen(q recordsql.Querier, seatID, gapID string) error {
+	if seatclass.RoleOfSeat(seatID) != "bench" {
+		return nil
+	}
+	closed, err := gapState(q, gapID)
+	if err != nil || !closed {
+		return err
+	}
+	return feov.Errorf(feov.Conflict,
+		"gap %s is already CLOSED, so the statement this ruling would apply to it has nothing left to change, and the raiser's side cannot win: rule the docketing --for-author. Nothing was recorded", gapID)
+}
+
 // requireRulingBeside refuses a transaction in which the bench's amend of a gap, or its regrade, answers a
 // gap about it whose docketing the transaction leaves unruled: the bench acts on a gap only as a ruling's
 // application. Each such act found its docketing standing at its own write (requireBenchAmendRuled,

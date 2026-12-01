@@ -41,6 +41,7 @@ var proposalGateKeys = []struct{ key, what string }{
 	{"unstated_side_refused:proposal:raiser", "answers on a proposal for a raiser that stated nothing refused"},
 	{"blue_closing_word_refused", "blue closings stating a word the docketing does not take refused"},
 	{"estopped_refused:regrade", "proposed regrades refused by a ruling's standing tombstone"},
+	{"estopped_refused:close", "proposed closes refused by a ruling's standing tombstone"},
 	{"closing_no_text", "red closings stating no text (--no-text)"},
 	{"closings_only_refused", "acts other than a closing refused in a closings-only sitting"},
 	{"final_sitting_closings:red", "red closings filed in a closings-only sitting"},
@@ -243,7 +244,7 @@ func TestEveryProposalGateKeyIsOneItsCountersWrite(t *testing.T) {
 	for _, m := range []recordpb.MovedGrades{recordpb.MovedGrades_MOVED_GRADES_KEPT, recordpb.MovedGrades_MOVED_GRADES_RESTORED} {
 		answers[recordpb.Word(m)] = true
 	}
-	drives := map[string]bool{"estopped_refused:regrade": true, "blue_closing_word_refused": true,
+	drives := map[string]bool{"estopped_refused:regrade": true, "estopped_refused:close": true, "blue_closing_word_refused": true,
 		"unstated_side_refused:impasse:raiser": true, "unstated_side_refused:proposal:raiser": true,
 		"closing_no_text": true, "closings_only_refused": true,
 		"final_sitting_closings:red": true, "final_sitting_closings:blue": true,
