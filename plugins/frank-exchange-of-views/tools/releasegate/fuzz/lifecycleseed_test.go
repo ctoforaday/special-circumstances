@@ -238,7 +238,7 @@ func (t lifecycleTally) gates() []struct {
 		{t.RetiredAboutMintsRefused, "mints about a retired evidence anchor refused naming the retire"},
 		{t.ReachingRetireTurns, "plans engaging a gap's minter whose turn a reaching retire gave it"},
 		{t.ScreenedUnsound, "assembly screens FAILING on a live unsound computation at a run's end"},
-		{t.QuoteGapMootAfterMarkerCut, "moot closes admitted of a --quote computation or source gap once a pure cut took out its marker, or its ancestor's"},
+		{t.QuoteGapMootAfterMarkerCut, "moot closes admitted of a --quote computation or source gap once a pure cut took out its marker"},
 		{t.CutReadiedRaiser, "pure cuts of a gap's marked sentence, answering no gap, leaving the gap open and gone with its minting lens engaged on it"},
 		{t.CutStaledDelivery, "closes refused on a delivery that predates a pure cut of the gap's subject, then admitted after the lens's next delivery"},
 		{t.CutMovedTokens, "cuts of a cited sentence onto its neighbour that carried the token there, removing no anchor"},

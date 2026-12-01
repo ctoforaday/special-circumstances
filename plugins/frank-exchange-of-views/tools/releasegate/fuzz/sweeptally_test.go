@@ -1171,8 +1171,8 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 			t.Errorf("fuzz drove %d mints refused over an open gap of their class and subject across %d runs — it must be non-zero, or the one-gap rule is unexercised (false green)", f.oneGapRefused, f.completed)
 		}
 		// ONE_GAP_REDIRECTS (plans/findings-fold.md §III.A6): the refusal states the refused seat's road
-		// by whose gap holds the subject — its own gap's, regraded; another seat's, on the
-		// board already or disputed by a proposed act — and no road names a finding. Each road must be
+		// by whose gap holds the subject — its own gap's, amended or regraded; another
+		// seat's, on the board already or raised on as a gap about it — and no road names a finding. Each road must be
 		// reached, or the text of the one unreached is unexercised behind a green sweep.
 		for _, road := range []string{"own", "another"} {
 			if f.oneGapRedirects[road] == 0 {
@@ -1180,7 +1180,7 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 			}
 		}
 		if f.oneGapNamingFinding > 0 {
-			t.Errorf("%d one-gap refusal(s) named a finding or a reconsideration's grounds as the road — a lens reports a defect one way, as a gap", f.oneGapNamingFinding)
+			t.Errorf("%d one-gap refusal(s) named a finding as the road — a lens reports a defect one way, as a gap", f.oneGapNamingFinding)
 		}
 		// NON_MATERIAL_MINTS (§III.A6): a small defect is a gap minted in a by_grade class below medium.
 		t.Logf("non-material mints: %d gap(s) minted in a by_grade class below medium", f.nonMaterialMints)
@@ -1354,12 +1354,12 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 		// PROPOSED ACTS AND DOCKETINGS (#1695 §III.B9, §III.B13, §III.B14): each key is a path the sweep
 		// must drive; zero is a path unexercised (proposalgates_test.go).
 		t.Logf("proposals and docketings: %v", f.proposalGates)
-		for _, g := range proposalGateKeys {
+		for _, g := range slices.Concat(proposalGateKeys, partyGateKeys) {
 			if f.proposalGates[g.key] == 0 {
 				t.Errorf("fuzz drove ZERO %s across %d runs — the path is unexercised (false green)", g.what, f.completed)
 			}
 		}
-		for _, o := range proposalOracles {
+		for _, o := range slices.Concat(proposalOracles, partyOracles) {
 			if n := f.proposalGates[o.key]; n != 0 {
 				t.Errorf("the record holds %d of %s across %d runs — each is a defect", n, o.what, f.completed)
 			}

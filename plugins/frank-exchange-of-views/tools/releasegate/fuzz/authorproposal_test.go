@@ -84,7 +84,7 @@ func (r *runner) authorProposalGaps(seatID string) []string {
 		minter := r.minter[id]
 		r.mu.Unlock()
 		d := r.scenarioOf(id)
-		if minter == "" || seatclass.RoleOfSeat(minter) != "lens" || ruled[id] || d == dirDisputeWon || d == dirDisputeLost ||
+		if minter == "" || seatclass.RoleOfSeat(minter) != "lens" || ruled[id] || d == dirDisputeWon || d == dirDisputeLost || d == dirParty ||
 			r.closedThisSitting(seatID, id) || r.beforeTheBench(id) || !r.exchanged(id) {
 			continue
 		}
@@ -160,7 +160,7 @@ func (r *runner) concedes(gapID string, turn *atomic.Int64) bool {
 		return false
 	}
 	switch r.scenarioOf(gapID) {
-	case dirDisputeWon, dirDisputeLost, dirCompute, dirComputeDrifts:
+	case dirDisputeWon, dirDisputeLost, dirCompute, dirComputeDrifts, dirParty:
 		return false
 	}
 	return (turn.Add(1)-1)%3 == 0
@@ -193,7 +193,7 @@ func (r *runner) takeProposals(seatID string) {
 			continue
 		}
 		switch r.scenarioOf(m.GapID) {
-		case dirDisputeWon, dirDisputeLost, dirCompute, dirComputeDrifts:
+		case dirDisputeWon, dirDisputeLost, dirCompute, dirComputeDrifts, dirParty:
 			continue
 		}
 		if m.Act == "close" {
@@ -258,7 +258,7 @@ func (r *runner) concedeByAccept(seatID string) {
 		default:
 			continue
 		}
-		if !r.openOnRecord(d.GapID) || r.scenarioOf(d.GapID) == dirIgnore {
+		if !r.openOnRecord(d.GapID) || r.scenarioOf(d.GapID) == dirIgnore || r.playsParty(d.GapID) {
 			continue
 		}
 		cur, err := record.RenderRun(r.run())

@@ -604,7 +604,7 @@ type runner struct {
 	oneGapRefused int
 	// oneGapRedirects counts those refusals by the road they state — "own" for the refused seat's own
 	// gap, "another" for another seat's — and oneGapNamingFinding the ones whose road names a finding
-	// or a reconsideration's grounds (plans/findings-fold.md §III.A2, §III.A6). The
+	// (plans/findings-fold.md §III.A2, §III.A6). The
 	// sweep gates each road at zero and the finding count above it.
 	oneGapRedirects     map[string]int
 	oneGapNamingFinding int
@@ -677,8 +677,13 @@ type runner struct {
 	// the drive raised, gogLive is the latest, and gogConceded is set once the author's take landed.
 	forceGapOnGap bool
 	gogMints      int
-	gogLive       string
-	gogConceded   bool
+	// party is the party seed whose play the run drives (partydrive_test.go), 0 for none; partyGaps is
+	// the play's gaps by key, and partySteps the steps it has taken.
+	party       int64
+	partyGaps   map[string]string
+	partySteps  map[string]bool
+	gogLive     string
+	gogConceded bool
 	// betweenStaleRetries is called after each stale refusal admitFresh records again, before the
 	// act is recorded again: a deterministic test lands the other seats' acts there that a sweep's
 	// concurrent seats land at will. nil in the sweep.
@@ -1445,6 +1450,10 @@ func (r *runner) fileClosings(seatID string) {
 // word of its own here.
 func (r *runner) fileClosing(seatID, id string) bool {
 	args := []string{"closing", "--seat-id", seatID, "--id", id, "--reason", "closing-for-" + id + "-by-" + seatID}
+	if states, ok := r.partyClosing(seatID, id); ok {
+		_, ok := r.admitFresh(id, append(args, states...)...)
+		return ok
+	}
 	if seatclass.RoleOfSeat(seatID) != "lens" {
 		_, ok := r.admitFresh(id, append(args, r.blueClosingWord(seatID, id)...)...)
 		return ok
@@ -2761,7 +2770,7 @@ func (r *runner) sit(role, seatID string, occasion ...string) {
 	// from retiring — needs all three.
 	case r.forceOwedComputation && seatID == computationOwner:
 		r.admit(registerArgs(seatID, occ)...)
-	case r.openUnderAgent || r.blueFails() && seatID == "blue-respond" || r.coin(25):
+	case r.openUnderAgent || r.party != 0 || r.blueFails() && seatID == "blue-respond" || r.coin(25):
 		agent = r.registerTwice(seatID, occ)
 	case strings.HasPrefix(seatID, "red-lens-") && r.coin(33):
 		agent = r.lookThenRegister(seatID)
@@ -2924,7 +2933,7 @@ func (r *runner) dispatchReturns(seatID string, admitted bool) {
 		return
 	}
 	drawn := !r.forcedVerdict()
-	if drawn && r.coin(neverClosedPct) {
+	if drawn && r.party == 0 && r.coin(neverClosedPct) {
 		sittingsLeftOpen.Add(1)
 		return
 	}
@@ -3630,7 +3639,7 @@ func (r *runner) forcedChainCitation(anchor string) bool {
 	if anchor == "" {
 		return false
 	}
-	if anchor == r.chainCitation() || r.sourceDemandCitation(anchor) {
+	if anchor == r.chainCitation() || r.sourceDemandCitation(anchor) || r.partyID("cite") == anchor {
 		return true
 	}
 	r.mu.Lock()
@@ -4081,7 +4090,7 @@ func mintBareClaim(kind string) string { return "Whether the " + kind + " anchor
 
 // citeForBareMint is blue's half of mintBareSeed's forced run: blue-respond's first sitting adds a
 // sentence per anchor kind and places blue's own kinds on theirs, a citation and a computation; the
-// lens's half places the finding and the gap (mintBaringCitation). It draws nothing from the run's RNG.
+// lens's half places the gap (mintBaringCitation). It draws nothing from the run's RNG.
 func (r *runner) citeForBareMint(seatID string) {
 	r.mu.Lock()
 	due := r.forceMintBare && !r.mintBareCited && seatID == "blue-respond"
@@ -4110,7 +4119,7 @@ func (r *runner) citeForBareMint(seatID string) {
 }
 
 // mintBaringCitation is the lens's half of mintBareSeed's forced run, over every anchor kind: a lens
-// sitting after blue's half places the kinds a lens places (a finding, and a gap of a class the
+// sitting after blue's half places the kind a lens places (a gap of a class the
 // prescription does not mint), then on each kind's sentence prescribes that anchor's token alone as the
 // sentence's replacement. Blue's accept would leave the token on no words, so the mint must refuse it
 // naming the token, with no mint of the lens's recorded (mintBareKinds, one per kind). A mint refused for anything
@@ -4181,7 +4190,7 @@ func (r *runner) mintsRecordedBy(seatID string) (int, error) {
 	return n, nil
 }
 
-// mintBaringKind is mintBaringCitation's drive of one kind: the lens places a finding or a gap where
+// mintBaringKind is mintBaringCitation's drive of one kind: the lens places a gap where
 // the sentence holds none, then prescribes the kind's token alone.
 func (r *runner) mintBaringKind(seatID, kind string) {
 	claim := mintBareClaim(kind)
@@ -4193,9 +4202,6 @@ func (r *runner) mintBaringKind(seatID, kind string) {
 	id := mintBareAnchor(md, kind)
 	if id == "" {
 		switch kind {
-		case "finding":
-			r.do("finding", seatID).set("--quote", claim).set("--severity", "low").set("--likelihood", "low").
-				set("--impact", "low").set("--reason", "fuzz: the finding a fix would leave bare").admit()
 		case "gap":
 			// THE LENS KEEPS ITS GAP AS ITS OWN (noteMint), and closes it once its prescription is refused.
 			if g, why := r.lifecycleMint(seatID, "document", claim, "", "low", "--class", mintPoolClasses[1]); g == "" {
@@ -4219,7 +4225,7 @@ func (r *runner) mintBaringKind(seatID, kind string) {
 	}
 	// WHETHER THE MINT WAS RECORDED IS READ OFF THIS LENS'S OWN MINTS, counted on the record before and
 	// after it (mintsRecordedBy), never off the rendered report. The lenses of an epoch sit at once, so
-	// a sibling's mint, finding or close lands between any two reads of the report and changes it, and
+	// a sibling's mint, edit or close lands between any two reads of the report and changes it, and
 	// the report as a whole says nothing of whose act that was. A sitting is one seat's, so nothing but
 	// this mint adds to the count while the drive holds it.
 	minted, err := r.mintsRecordedBy(seatID)
@@ -5017,7 +5023,7 @@ func (r *runner) mintWith(seatID, class string) string {
 	// --key is mint's crash-retry idempotency handle, keyed on the gap it names (contentKey) once
 	// every flag is drawn: a key is one gap's name, and a repeat stating another gap is refused.
 	keyed := r.coin(40)
-	// optional grade/lineage flags — exercised so mint's full flag surface runs, not the minimum.
+	// optional grade flags — exercised so mint's full flag surface runs, not the minimum.
 	if r.coin(50) {
 		args = append(args, "--complexity", r.g())
 	}
@@ -6695,7 +6701,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		// would stand where the scenario's proposed regrade goes.
 		closable := slices.DeleteFunc(slices.Clone(open), func(id string) bool {
 			d := r.scenarioOf(id)
-			return d == dirDisputeWon || d == dirDisputeLost
+			return d == dirDisputeWon || d == dirDisputeLost || d == dirParty
 		})
 		if len(closable) > 0 && !r.forcedVerdict() && r.coin(15) {
 			id := closable[r.rng.Intn(len(closable))]
@@ -6726,6 +6732,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 				}
 			}
 		}
+		r.partyBlue(seatID)
 		if !r.forcedVerdict() {
 			r.escalateTrifle(seatID)
 			r.reconsider(seatID)
@@ -6830,6 +6837,9 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 			stillOpen[id] = true
 		}
 		for _, id := range r.engaged(seatID) {
+			if r.playsParty(id) && r.partyBench(seatID, id) {
+				continue
+			}
 			const direction = "blue pursuing the stated direction and reporting what it found"
 			// A GAP CLOSED SINCE THE BENCH WAS ENGAGED ON IT IS NOT REMANDED: the bench answers it with
 			// a side, as for a lost dispute.
@@ -6945,6 +6955,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		// AFTER ACTS, THE SAME SITTING: what it was handed moves only where its acts discharged it.
 		r.queueHolds(seatID)
 		r.lensMovesBenchAxis(seatID)
+		r.partyLens(seatID)
 		engaged := slices.DeleteFunc(r.engaged(seatID), func(id string) bool { return id == leftClosed })
 		for _, id := range engaged {
 			// THE PLAN NAMED ITS GAPS OPEN, AND THE RECORD SAYS WHICH STILL ARE, read at each act
@@ -6955,7 +6966,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 			// A GAP ABOUT THIS LENS'S GAP IS THIS LENS'S TO ANSWER AS ITS AUTHOR, by an act on its own gap
 			// naming it, never by an act on the gap itself; and its own gap, while a gap about it is
 			// docketed, is locked to every act but the take of that gap's statement (authorTakesGapOnGap).
-			if _, author := r.subjectOfGapOnGap(id); author == seatID || r.lockedByGapOnGap(id) {
+			if _, author := r.subjectOfGapOnGap(id); author == seatID || r.lockedByGapOnGap(id) || r.playsParty(id) || r.playsGapOnGap(id) {
 				continue
 			}
 			if r.closesOverClosedSubject(seatID, id) {
@@ -7118,6 +7129,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 				// AND, AS THE AUTHOR OF A GAP ABOUT ITS GAP, ITS TAKE OF THAT GAP'S STATEMENT, after its own
 				// closing: it waits for the statement of a raiser sitting beside it (raiserStates).
 				r.authorTakesGapOnGap(seatID)
+				r.partyTakes(seatID)
 				// EVERY SETTLED INQUIRY NO CHECK STANDS ON IS CHECKED BY ITS OWNER: its item blocks the
 				// owner's envelope. Every other lens drives the owner's refusal.
 				r.checkInquiries(seatID)
@@ -8065,6 +8077,9 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 	r.forceBenchOrders = seed == benchOrdersSeed
 	r.forceAuthorProposal = seed == authorProposalSeed
 	r.forceGapOnGap = seed == gapOnGapSeed
+	if partyMust[seed] != nil {
+		r.party = seed
+	}
 	r.forceParts = seed == partsSeed
 	r.maxEpochs = runEpochLimit(seed)
 	if seed == limitSeed {
@@ -8403,6 +8418,19 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 					sec.Heading, sec.Ships, len(sec.Text), sec.From, sec.Path)
 				return res
 			}
+		}
+		// A GAP ITS RAISER AMENDED IS MARKED ON ITS ROW of what the run ships, with its amends counted.
+		var set strings.Builder
+		for _, sec := range layout.Sections {
+			set.WriteString(sec.Text)
+		}
+		marked, why := r.amendedRowsMarked(set.String())
+		for range marked {
+			r.countGate("amended_row_marked")
+		}
+		if why != "" {
+			res.err = why
+			return res
 		}
 		for _, sel := range [][]string{{"--match", "risk matrix"}, {"--quote", "Risk matrix"}} {
 			args := append([]string{"ops", "assembled"}, sel...)
@@ -8945,6 +8973,14 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 	// counts, lockedAxes through noteActErr on an unreadable record), and sync.Mutex is not reentrant.
 	_, res.gradeRulings = r.lockedAxes()
 	res.proposalGates = r.docketTally()
+	for _, o := range partyOracles {
+		if n := res.proposalGates[o.key]; n > 0 && res.err == "" {
+			res.err = fmt.Sprintf("the record holds %d of %s (%s)", n, o.what, o.key)
+		}
+	}
+	if msg := r.partyForcedErr(res.proposalGates); msg != "" && res.err == "" {
+		res.err = msg
+	}
 	// PARTS SEED'S RUN DRIVES EVERY PART REFUSAL, and one it drove none of fails it here.
 	if missed := r.partsMissed(); len(missed) > 0 && res.err == "" {
 		res.err = "forced parts: the run drove no " + strings.Join(missed, ", ") + " refusal"

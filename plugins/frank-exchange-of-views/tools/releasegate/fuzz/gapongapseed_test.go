@@ -74,6 +74,15 @@ func (r *runner) lockedByGapOnGap(gapID string) bool {
 	return false
 }
 
+// playsGapOnGap reports whether gapID is the gap on a gap gapOnGapSeed's drive raised, which its raiser's
+// drawn acts leave alone. Its class goes by grade and it is raised at medium, so one drawn regrade below
+// medium leaves it material to nobody: no seat is readied on it, and the dispatch dockets it never.
+func (r *runner) playsGapOnGap(gapID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.forceGapOnGap && r.gogLive == gapID
+}
+
 // heldForGapOnGap reports whether gapOnGapSeed's author keeps its gap open for the drive's gap about it:
 // while that gap stands, the author closes nothing under it, so the bench's answer for the raiser has an
 // open gap to apply the statement to. What a ruling for the raiser applies to a gap closed under its
@@ -510,4 +519,40 @@ func TestTheDriveRaisesOneGapOnAGapAtATime(t *testing.T) {
 	raises(other, "the first closed, its take landed", 0)
 	r.gogConceded = false
 	raises(other, "the first closed, its take not landed", 1)
+}
+
+// A DRAWN REGRADE BELOW MEDIUM TAKES THE PLAY'S GAP ON A GAP OFF THE DOCKET: at medium its author's silent
+// sitting brings it to impasse, and at low no plan readies its author or dockets it. The drive's raiser
+// leaves the play's gap alone (playsGapOnGap).
+func TestARegradedGapOnGapIsNeverDocketed(t *testing.T) {
+	for _, low := range []bool{false, true} {
+		r, author, g := proposalRun(t, dirDisputeLost)
+		raiser := fuzzLensSeats[1]
+		r.dispatchSits("lens", raiser)
+		g2 := gapIDOf(r.mustExec(t, "--json", "--seat-id", raiser, "mint", "--about-kind", "gap", "--about", g, "--class", "spec_underspecification",
+			"--check-kind", "document", "--check", "acc", "--problem", "the gap's check cannot fail", "--fix", dirDisputeLost,
+			"--severity", "medium", "--impact", "medium", "--likelihood", "medium", "--reason", "fuzz reason"))
+		r.noteMint(raiser, g2)
+		if low {
+			r.mustExec(t, "--json", "regrade", "--seat-id", raiser, "--id", g2, "--severity", "low", "--reason", "fuzz: the raiser's drawn regrade")
+		}
+		r.dispatchReturns(raiser, false)
+		for range 4 {
+			r.chairPlans(t)
+			r.openUnderAgent = true
+			r.dispatchSits("lens", author)
+			r.openUnderAgent = false
+			r.dispatchReturns(author, r.envelopeEnds(author))
+		}
+		if got := len(r.standingDocketings(g2)) > 0; r.actErr != "" || got == low {
+			t.Errorf("regraded low %t: docketed %t; %s", low, got, r.actErr)
+		}
+	}
+	r := &runner{gogLive: "G-00000001"}
+	if r.playsGapOnGap("G-00000001") {
+		t.Error("a run that is not gapOnGapSeed's plays a gap on a gap")
+	}
+	if r.forceGapOnGap = true; !r.playsGapOnGap("G-00000001") || r.playsGapOnGap("G-00000002") {
+		t.Error("gapOnGapSeed's play is the gap it raised, and no other")
+	}
 }

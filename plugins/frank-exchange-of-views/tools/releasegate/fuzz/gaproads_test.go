@@ -54,7 +54,7 @@ func (r *runner) disputeMovedGap(seatID string) {
 		r.mu.Unlock()
 		d := r.scenarioOf(id)
 		if open[id] && minter == e.GetSeatId() && !sitting && !r.closedThisSitting(seatID, id) && !r.beforeTheBench(id) && r.exchanged(id) && !ruled[id] &&
-			d != dirDisputeWon && d != dirDisputeLost {
+			d != dirDisputeWon && d != dirDisputeLost && d != dirParty {
 			gap = id
 		}
 	}

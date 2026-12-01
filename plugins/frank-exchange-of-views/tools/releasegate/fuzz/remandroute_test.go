@@ -127,6 +127,7 @@ func (r *runner) closeBeforeTheBench(seatID, gapID string) {
 		r.mu.Lock()
 		r.docketedClosesRefused++
 		r.mu.Unlock()
+		r.countGate("raiser_act_refused_while_standing")
 		return
 	}
 }
@@ -592,7 +593,15 @@ func (r *runner) remandHeldBeforeRegister() {
 	for _, bl := range blockers {
 		moved[bl.Subject] = moved[bl.Subject] || bl.Kind == record.BlockerGradeMovement
 	}
+	author := record.AuthorsOn(b.Events)
 	for _, o := range owedByPlan {
+		// A LENS'S GAP ABOUT ITS SUBJECT IS ITS AUTHOR LENS'S EXCHANGE: no item of it is blue's.
+		if a := author(o.GapID); a != "blue-respond" {
+			if blocksOn(w.Sitting, o.GapID, o.Direction) {
+				r.noteActErr(fmt.Sprintf("blue's remand item on gap %s blocks its list, and %s is its author", o.GapID, a))
+			}
+			continue
+		}
 		if !owed[o.GapID] || r.beforeTheBench(o.GapID) {
 			// closed, put before the bench again, or sent there for its grade movement since: no
 			// exchange is owed, and no item holds blue

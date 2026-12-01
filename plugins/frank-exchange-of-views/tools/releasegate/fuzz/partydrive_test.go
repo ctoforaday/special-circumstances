@@ -1,0 +1,740 @@
+package fuzz
+
+import (
+	"encoding/json"
+	"fmt"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+)
+
+// THE PARTIES' RARE SHAPES, FORCED (plans/findings-fold.md §III.B10). Each party seed's run raises the gaps
+// below on sentences of its own (partyLines), under the scenario dirParty that no drawn drive acts on, and
+// its two parties and the bench act on them by that seed's play alone: nothing here draws, so a seed
+// reaches its shapes in every process that runs it, whatever ran before it. partyMust is what each seed's
+// run counts at least once, and a run short of one is red (partyForcedErr).
+//
+// A party's act runs in its own sitting, never from another seat's. What it does next it reads off the
+// record — a docketing standing, a statement stated, a plan's engagement — so a sitting the engine skips
+// or repeats moves the play only as far as the record has moved.
+
+// partyMust is the gates each party seed's run counts.
+var partyMust = map[int64][]string{
+	partyTextSeed: {"author_accept:blue_edit:sentence", "author_accept:blue_edit:section", "author_accept:retire:anchor",
+		"conceded:author:impasse", "raiser_act_refused_while_standing", "estoppel_other_lens_admitted", "tombstone_ended:estoppel"},
+	partyProposalSeed: {"conceded:raiser:accept_close", "conceded:raiser:accept_regrade", "bench:close:raiser", "one_gap_redirects_ruled"},
+	partyMovementSeed: {"grade_movement_ended_by_close"},
+	gogGradesSeed:     {"author_accept:regrade:gap", "gap_on_gap_grades", "conceded:author:impasse"},
+	gogBenchSeed:      {"gap_lock_refused", "amend:bench", "bench_gog:raiser", "docketings_ended_by_amend:bench"},
+	gogProposalSeed:   {"motion:lens:regrade", "motion:lens:close", "raiser_accept:gog:regrade", "raiser_accept:gog:close", "amend:answer"},
+	gogRemandSeed:     {"bench_gog:remand", "answers:regrade", "bench_gog:author"},
+	gogTwiceSeed:      {"overturn_refused:grades", "overturn_refused:wording", "bench_gog:raiser", "bench_gog:author"},
+	gogAmendEndSeed:   {"docketings_ended_by_amend:accept", "author_accept:amend:gap"},
+	partyBrokenSeed:   {"ruling_refused_off_first", "bench_ruling_broke_refused"},
+	partyAnswersSeed: {"turn:cut", "turn:question_part", "answers:question_part:cover", "answers:question_part:split", "section_turns",
+		"amend:raiser", "author_turns_after_amend"},
+}
+
+// dirParty is the scenario of a party seed's gap: its play's alone.
+const dirParty = "FUZZ-PARTY: the forced seed's play alone moves this gap"
+
+// partyLines are the sentences a party seed's first lane adds to its part, one paragraph each, and
+// partySection the section after them.
+var partyLines = []string{
+	"The first party line states a plain count drawn from the sampled corpus.",
+	"The second party line states a plain share drawn from the sampled corpus.",
+	"The third party line states a plain range drawn from the sampled corpus.",
+	"The fourth party line states a plain rank drawn from the sampled corpus.",
+}
+
+const (
+	partyHeading = "Sampled years"
+	partyBlock   = "The sampled years run without a gap between them."
+	// partyFixed is the first line as the raiser prescribes it.
+	partyFixed = "The first party line states a plain and checkable count drawn from the whole sampled corpus."
+)
+
+// partyText is a party seed's first lane's part after its own sentences.
+func (r *runner) partyText() string {
+	if r.party == 0 {
+		return ""
+	}
+	return "\n" + strings.Join(partyLines, "\n\n") + "\n\n## " + partyHeading + "\n\n" + partyBlock + "\n"
+}
+
+// The party seeds' two lenses: the raiser of the report's gaps, and the lens that raises a gap on one.
+var partyA, partyB = fuzzLensSeats[1], fuzzLensSeats[2]
+
+// playsParty reports whether gapID is a party seed's, which no drawn drive acts on.
+func (r *runner) playsParty(gapID string) bool {
+	return r.party != 0 && r.scenarioOf(gapID) == dirParty
+}
+
+// partyID is the gap the play raised under key, "" before it stands.
+func (r *runner) partyID(key string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.partyGaps[key]
+}
+
+// partyKey is the key gapID was raised under, "" for a gap of no play.
+func (r *runner) partyKey(gapID string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for k, id := range r.partyGaps {
+		if id == gapID {
+			return k
+		}
+	}
+	return ""
+}
+
+// partyMint raises the play's gap under key, once: subject is the mint's own subject flags.
+func (r *runner) partyMint(seatID, key, grade string, subject ...string) {
+	if r.partyID(key) != "" {
+		return
+	}
+	args := append([]string{"mint", "--seat-id", seatID, "--key", "party-" + key, "--problem", "The text claims more than its source shows.",
+		"--fix", dirParty, "--check-kind", "document", "--check", "the text claims what its source shows",
+		"--severity", grade, "--likelihood", grade, "--impact", grade, "--complexity", "low", "--reason", "fuzz: the play's gap " + key}, subject...)
+	if !slices.Contains(args, "--class") {
+		args = append(args, "--class", "spec_underspecification")
+	}
+	out, err := r.exec(withJSON(args)...)
+	id := gapIDOf(out)
+	if err != nil || id == "" {
+		r.noteActErr("the play's mint of " + key + " was refused: " + firstLine(out))
+		return
+	}
+	r.noteMint(seatID, id)
+	r.mu.Lock()
+	if r.partyGaps == nil {
+		r.partyGaps = map[string]string{}
+	}
+	r.partyGaps[key] = id
+	r.mu.Unlock()
+}
+
+// partyWaits waits, in a lens's sitting beside another's, until the play's gap key stands or that seat's
+// sitting has ended.
+func (r *runner) partyWaits(seat, key string) string {
+	for deadline := time.Now().Add(raiserWait); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		sitting := r.sitsNow(seat)
+		if id := r.partyID(key); id != "" || !sitting {
+			return id
+		}
+	}
+	return ""
+}
+
+// partyOnce reports whether the play's step has not run yet, and marks it run.
+func (r *runner) partyOnce(step string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.partySteps == nil {
+		r.partySteps = map[string]bool{}
+	}
+	was := r.partySteps[step]
+	r.partySteps[step] = true
+	return !was
+}
+
+// partyDid reports whether the play's step has run.
+func (r *runner) partyDid(step string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.partySteps[step]
+}
+
+// partyDocket is the docketing standing on the play's gap key.
+func (r *runner) partyDocket(key string) *record.Docketing {
+	id := r.partyID(key)
+	if id == "" {
+		return nil
+	}
+	if ds := r.standingDocketings(id); len(ds) > 0 {
+		return ds[0]
+	}
+	return nil
+}
+
+// partyRuled is the docketing on the play's gap key the bench ruled last.
+func (r *runner) partyRuled(key string) *record.Docketing {
+	id, last := r.partyID(key), (*record.Docketing)(nil)
+	for _, d := range r.docketings() {
+		if id != "" && d.GapID == id && d.Ruled() {
+			last = d
+		}
+	}
+	return last
+}
+
+// partyProposal is the docket motion standing on the play's gap key.
+func (r *runner) partyProposal(key string) string {
+	if id := r.partyID(key); id != "" {
+		if ms := r.standingProposals(id); len(ms) > 0 {
+			return ms[0]
+		}
+	}
+	return ""
+}
+
+// partyRefused drives an act of the play the record must refuse as a conflict saying want, and counts
+// gate. A stale read the refusal moved is no answer to it, and the act is driven again.
+func (r *runner) partyRefused(gate, gapID, want string, args ...string) {
+	seatID := seatOfArgs(args)
+	for {
+		before := r.readPointOf(seatID, gapID)
+		out, err := r.exec(withJSON(args)...)
+		env, ok := refusalEnvelopeIn(out)
+		switch {
+		case err == nil:
+			r.noteActErr(strings.Join(args, " ") + ": admitted, and the play drives it to be refused (" + want + "): " + firstLine(out))
+		case ok && env.Code == string(feov.Conflict) && strings.Contains(env.Error, want):
+			r.countGate(gate)
+		case ok && env.Code == string(feov.Conflict) && r.staleMoved(seatID, gapID, before):
+			continue
+		default:
+			r.noteActErr(strings.Join(args, " ") + ": refused, and not as the play drives it (" + want + "): " + firstLine(out))
+		}
+		return
+	}
+}
+
+// partyClose is the raiser's close of the play's gap key, where nothing holds it.
+func (r *runner) partyClose(seatID, key string, class string) {
+	id := r.partyID(key)
+	if id == "" || !r.openOnRecord(id) || r.beforeTheBench(id) || r.lockedByGapOnGap(id) {
+		return
+	}
+	r.admitFresh(id, "close", "--seat-id", seatID, "--id", id, "--as", class, "--reason", "fuzz: the play ends "+key,
+		"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec")
+}
+
+// partyEdit is blue's edit of words, carrying the anchors standing at their end, answering gapID ("" for
+// none).
+func (r *runner) partyEdit(seatID, gapID, old, now string) bool {
+	cur, err := record.RenderRun(r.run())
+	if err != nil || !strings.Contains(cur, old) {
+		return false
+	}
+	run := r.edgeRun(cur, old)
+	e := r.do("edit", seatID).set("--quote", old+run).set("--new", now+run).set("--reason", "fuzz: the play's edit")
+	if gapID != "" {
+		e = e.set("--answers", gapID)
+	}
+	_, ok := e.admit()
+	return ok
+}
+
+// partyLens is a lens's part in the play, in its own sitting before its drawn acts.
+func (r *runner) partyLens(seatID string) {
+	a, b := seatID == partyA, seatID == partyB
+	onA := func(key string) []string { return []string{"--about-kind", "gap", "--about", r.partyID(key)} }
+	switch r.party {
+	case partyTextSeed:
+		if a {
+			r.partyMint(seatID, "S", "high", "--quote", partyLines[0], "--new", partyFixed)
+			r.partyMint(seatID, "X", "high", "--about-kind", "section", "--about", partyHeading, "--class", "false_universal")
+			if label := r.partyID("cite"); label != "" {
+				r.partyMint(seatID, "C", "high", "--about-kind", "anchor", "--about", label)
+			}
+			if r.partyDocket("S") != nil && r.partyOnce("standing") {
+				id := r.partyID("S")
+				r.partyRefused("raiser_act_refused_while_standing", id, "docketed", "amend", "--seat-id", seatID, "--id", id,
+					"--acceptance-check", "the line names a count a reader can find", "--reason", "fuzz: the raiser restating a docketed gap")
+			}
+			for _, k := range []string{"S", "X", "C"} {
+				// WHAT BLUE TOOK IS REPAIRED, and closed under a second docketing as much as before one.
+				if id := r.partyID(k); r.partyDid("took "+k) && r.openOnRecord(id) {
+					r.admitFresh(id, "close", "--seat-id", seatID, "--id", id, "--as", "repaired", "--reason", "fuzz: blue took the text stated on "+k,
+						"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec")
+				}
+			}
+		}
+		if b && r.partyDid("took S") && r.partyID("E") == "" {
+			r.partyMint(seatID, "E", "high", "--quote", partyFixed, "--class", "false_universal")
+		}
+		if b && r.partyDid("reworded S") {
+			r.partyClose(seatID, "E", "repaired")
+		}
+	case partyProposalSeed:
+		if a {
+			for i, k := range []string{"P1", "P2", "P3"} {
+				r.partyMint(seatID, k, "high", "--quote", partyLines[i])
+			}
+			// LEFT IN ITS WINDOW, TAKEN ONCE DOCKETED: the raiser's concession.
+			for k, verb := range map[string]string{"P1": "close", "P2": "regrade"} {
+				if d := r.partyDocket(k); d != nil && d.MotionID != "" {
+					r.admitFresh(d.GapID, verb, "--seat-id", seatID, "--accept", d.MotionID, "--reason", "fuzz: the raiser takes the docketed proposal on "+k)
+				}
+			}
+		}
+		if b && r.partyRuled("P3") != nil && !r.openOnRecord(r.partyID("P3")) && r.partyOnce("redirected") {
+			r.partyRefused("one_gap_redirects_ruled", r.partyID("P3"), "the bench ruled gap", "mint", "--seat-id", seatID, "--quote", r.partyLine("P3"),
+				"--class", "spec_underspecification", "--problem", "The text claims more than its source shows.", "--fix", dirParty, "--check-kind", "document",
+				"--check", "the text claims what its source shows", "--severity", "low", "--likelihood", "low", "--impact", "low", "--reason", "fuzz: the ruled defect again")
+		}
+	case partyMovementSeed:
+		if a {
+			// THE SECOND GAP KEEPS ITS RAISER SITTING: grade movement owes no closing, so nothing readies the
+			// raiser on the gap docketed for it.
+			r.partyMint(seatID, "M", "low", "--quote", partyLines[0])
+			r.partyMint(seatID, "N", "high", "--quote", partyLines[1])
+			id := r.partyID("M")
+			if r.partyDid("answered N") && r.openOnRecord(id) && !r.beforeTheBench(id) && r.partyOnce("moved M") {
+				r.admitFresh(id, "regrade", "--seat-id", seatID, "--id", id, "--severity", "high", "--likelihood", "high", "--impact", "high",
+					"--reason", "fuzz: the raiser moves the grades past the threshold")
+			}
+			if d := r.partyDocket("M"); d != nil && d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+				r.admitFresh(id, "close", "--seat-id", seatID, "--id", id, "--as", "repaired", "--reason", "fuzz: the raiser closes a gap docketed for its grades",
+					"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec")
+			}
+		}
+	case partyBrokenSeed:
+		if a {
+			r.partyMint(seatID, "B1", "high", "--quote", partyLines[0])
+		}
+		if b {
+			r.partyMint(seatID, "B2", "high", "--quote", partyLines[0], "--class", "false_universal")
+		}
+	case partyAnswersSeed:
+		if a {
+			if parts, ok := r.questionParts(); ok && len(parts) > 0 {
+				r.partyMint(seatID, "Q", "high", "--about-kind", "question", "--about", parts[0].ID)
+			}
+			r.partyMint(seatID, "W", "high", "--about-kind", "question", "--class", "false_universal")
+			r.partyMint(seatID, "K", "high", "--quote", partyLines[1])
+			r.partyMint(seatID, "X", "high", "--about-kind", "section", "--about", partyHeading)
+			r.partyMint(seatID, "F", "high", "--quote", partyLines[0], "--new", partyFixed)
+			if id := r.partyID("F"); id != "" && r.partyOnce("amended F") {
+				r.admitFresh(id, "amend", "--seat-id", seatID, "--id", id, "--fix-new", partyFixed+" The count is exact.", "--reason", "fuzz: the raiser restates its prescription")
+			}
+			for k, step := range map[string]string{"Q": "turned Q", "W": "answered W", "K": "cut K", "X": "turned X", "F": "answered F"} {
+				if r.partyDid(step) {
+					r.partyClose(seatID, k, map[bool]string{true: "moot", false: "repaired"}[k == "K"])
+				}
+			}
+		}
+	case gogGradesSeed, gogProposalSeed, gogRemandSeed, gogTwiceSeed:
+		// THE SUBJECT IS BELOW MATERIAL, so nothing readies blue on it and nothing dockets it: the gap on
+		// it is the one the play moves.
+		if a {
+			r.partyMint(seatID, "G", "low", "--quote", partyLines[0], "--class", "unclassified")
+			if r.party == gogTwiceSeed {
+				r.partyMint(seatID, "H", "low", "--quote", partyLines[1], "--class", "unclassified")
+			}
+			r.partyAnswersAsAuthor(seatID)
+		}
+		if b && r.partyWaits(partyA, "G") != "" {
+			r.partyMint(seatID, "G2", "high", onA("G")...)
+			if r.party == gogProposalSeed {
+				r.partyMint(seatID, "G3", "high", append(onA("G"), "--class", "false_universal")...)
+			}
+			if r.party == gogTwiceSeed && r.partyWaits(partyA, "H") != "" {
+				r.partyMint(seatID, "G3", "high", append(onA("G"), "--class", "false_universal")...)
+				r.partyMint(seatID, "H2", "high", onA("H")...)
+				r.partyMint(seatID, "H3", "high", append(onA("H"), "--class", "false_universal")...)
+			}
+			if r.party == gogProposalSeed {
+				for k, verb := range map[string]string{"G2": "regrade", "G3": "close"} {
+					if m := r.partyProposal(k); m != "" {
+						r.admitFresh(r.partyID(k), verb, "--seat-id", seatID, "--accept", m, "--reason", "fuzz: the raiser takes the author lens's proposal")
+					}
+				}
+			}
+			if r.party == gogGradesSeed && r.partyDid("took G2") || r.party == gogRemandSeed && r.partyDid("answered G2") && r.partyDid("never") {
+				r.partyClose(seatID, "G2", "repaired")
+			}
+		}
+	case gogBenchSeed, gogAmendEndSeed:
+		if a {
+			r.partyMint(seatID, "G", "high", "--quote", partyLines[0])
+			if r.partyDocket("G2") != nil && r.partyOnce("locked") {
+				id := r.partyID("G")
+				r.partyRefused("gap_lock_refused", id, "is locked: gap", "amend", "--seat-id", seatID, "--id", id,
+					"--acceptance-check", "the line names a count a reader can find", "--reason", "fuzz: the minter restating a locked gap")
+			}
+		}
+		// ONCE BLUE HAS ANSWERED THE SUBJECT, so the gap on it is docketed in the plan its subject would be
+		// next.
+		if id := r.partyID("G"); b && id != "" && r.partyDid("answered G") && !r.beforeTheBench(id) {
+			r.partyMint(seatID, "G2", "high", onA("G")...)
+		}
+	}
+}
+
+// partyRaw is the paragraph that holds the play's gap key's marker, as the report holds it now.
+func (r *runner) partyRaw(key string) string {
+	cur, err := record.RenderRun(r.run())
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(cur, "\n") {
+		if strings.Contains(line, anchor.Token(r.partyID(key))) {
+			return line
+		}
+	}
+	return ""
+}
+
+// partyLine is that paragraph as a reader sees it.
+func (r *runner) partyLine(key string) string { return plainText(r.partyRaw(key)) }
+
+// partyAnswersAsAuthor is A, the author of a gap on its gap, in its own sitting.
+func (r *runner) partyAnswersAsAuthor(seatID string) {
+	g, g2 := r.partyID("G"), r.partyID("G2")
+	if g2 == "" || !r.openOnRecord(g2) || !r.openOnRecord(g) {
+		return
+	}
+	switch r.party {
+	case gogProposalSeed:
+		// THE FIRST SITTING ANSWERS EACH, and the next proposes on each once its raiser, sitting beside it,
+		// has ended the exchange: a proposal before a counted exchange is refused, and the plan after the
+		// second dockets the gap.
+		g3 := r.partyID("G3")
+		if g3 == "" || !slices.Contains(r.engaged(seatID), g2) {
+			return
+		}
+		if r.partyOnce("amended G") {
+			r.admitFresh(g, "amend", "--seat-id", seatID, "--id", g, "--answers", g2, "--acceptance-check", "the line names a count a reader can find",
+				"--reason", "fuzz: the author's answer on the gap on its gap")
+			r.admitFresh(g, "regrade", "--seat-id", seatID, "--id", g, "--answers", g3, "--complexity", "medium",
+				"--reason", "fuzz: the author's answer on the other gap on its gap")
+			return
+		}
+		if r.partyDid("proposed") {
+			return
+		}
+		// Its return is written after its dispatch is off the open ones, so the wait runs a little past that.
+		ended := time.Time{}
+		for deadline := time.Now().Add(raiserWait); !(r.exchanged(g2) && r.exchanged(g3)) && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if r.sitsNow(partyB) {
+				ended = time.Time{}
+			} else if ended.IsZero() {
+				ended = time.Now()
+			} else if time.Since(ended) > raiserWait/10 {
+				break
+			}
+		}
+		if r.beforeTheBench(g2) || r.beforeTheBench(g3) || !r.exchanged(g2) || !r.exchanged(g3) {
+			return
+		}
+		r.partyOnce("proposed")
+		r.admitFresh(g2, "motion", "docket", "file", "regrade", "--seat-id", seatID, "--id", g2, "--impact", "medium",
+			"--reason", "fuzz: the author lens contests the grade")
+		r.admitFresh(g3, proposeCloseArgs(seatID, g3, "not_a_defect", "fuzz: the author lens proposes the close")...)
+	case gogRemandSeed:
+		if d := r.partyRuled("G2"); d != nil && d.Word() == "remanded" && r.partyOnce("answered G2") {
+			r.admitFresh(g, "regrade", "--seat-id", seatID, "--id", g, "--answers", g2, "--complexity", "medium",
+				"--reason", "fuzz: the author's regrade answers the remanded gap on its gap")
+		}
+	}
+}
+
+// partyTakes is a party's take of the other's statement once it is stated, in its own sitting after its
+// closings: A's on the gap on its gap, where the play concedes.
+func (r *runner) partyTakes(seatID string) {
+	if seatID != partyA || (r.party != gogGradesSeed && r.party != gogAmendEndSeed) || r.partyDid("took G2") {
+		return
+	}
+	d, g := r.partyDocket("G2"), r.partyID("G")
+	if d == nil || !r.openOnRecord(g) || !r.raiserStates(seatID, d.GapID) {
+		return
+	}
+	verb := "amend"
+	if r.party == gogGradesSeed {
+		verb = "regrade"
+	}
+	if _, ok := r.admitFresh(g, verb, "--seat-id", seatID, "--accept", d.GapID, "--reason", "fuzz: the author lens takes the statement on its gap"); ok {
+		r.partyOnce("took G2")
+		r.endedUnruled([]*record.Docketing{d}, "the author lens's take of "+d.GapID)
+	}
+}
+
+// partyClosing is the play's closing of seatID on gapID; ok is false where the play states none of its own.
+func (r *runner) partyClosing(seatID, gapID string) (states []string, ok bool) {
+	key := r.partyKey(gapID)
+	if key == "" {
+		return nil, false
+	}
+	if seatID == partyB && (strings.HasPrefix(key, "G") || strings.HasPrefix(key, "H")) {
+		switch {
+		case r.party == gogGradesSeed:
+			return gogStatements[2], true
+		case r.party == gogTwiceSeed && strings.HasPrefix(key, "G"):
+			sev := map[string]string{"G2": "medium", "G3": "high"}[key]
+			return []string{"--severity", sev}, true
+		case r.party == gogTwiceSeed:
+			return []string{"--problem", "The gap's problem, as " + key + "'s raiser states it."}, true
+		}
+		return gogStatements[0], true
+	}
+	switch {
+	case key == "C" && r.party == partyTextSeed && seatID == partyA:
+		return []string{"--retire"}, true
+	case key == "X" && r.party == partyTextSeed && seatID == partyA:
+		return []string{"--quote", partyBlock, "--new", "The sampled years run without any gap between them."}, true
+	}
+	return nil, false
+}
+
+// citeLabelOf is the label a cite's --json result names, "" for none.
+func citeLabelOf(out string) string {
+	var env struct {
+		Result struct {
+			Label string `json:"label"`
+		} `json:"result"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(out)), &env) != nil {
+		return ""
+	}
+	return env.Result.Label
+}
+
+// partyBlue is blue's part in the play, after its closings and before its drawn acts.
+func (r *runner) partyBlue(seatID string) {
+	engaged := r.engaged(seatID)
+	open := func(key string) string {
+		if id := r.partyID(key); id != "" && r.openOnRecord(id) {
+			return id
+		}
+		return ""
+	}
+	switch r.party {
+	case partyTextSeed:
+		if r.partyID("cite") == "" {
+			out, ok := r.do("cite", seatID).set("--quote", partyLines[1]).set("--url", sourceURL("/blue-shared")).set("--title", sourceTitle).
+				set("--source-span", sourceBody("/blue-shared")).bare("--json").admit()
+			if label := citeLabelOf(out); ok && label != "" {
+				r.mu.Lock()
+				if r.partyGaps == nil {
+					r.partyGaps = map[string]string{}
+				}
+				r.partyGaps["cite"] = label
+				r.mu.Unlock()
+			}
+		}
+		for _, k := range []string{"S", "X", "C"} {
+			d := r.partyDocket(k)
+			if d == nil {
+				continue
+			}
+			st, found, err := record.StatementOf(r.run(), d.GapID)
+			if err != nil || !found || st.Withdrawn {
+				continue
+			}
+			verb := "edit"
+			if st.Retire {
+				verb = "retire"
+			}
+			if _, ok := r.do(verb, seatID).set("--accept", d.GapID).set("--reason", "fuzz: blue takes the raiser's statement on "+k).admit(); ok {
+				r.partyOnce("took " + k)
+				r.endedUnruled([]*record.Docketing{d}, "blue's accept of "+d.GapID)
+			}
+		}
+		// THE OTHER LENS'S GAP IS ANSWERED BY REWORDING THE APPLIED SENTENCE, which ends the estoppel.
+		if id := open("E"); id != "" && slices.Contains(engaged, id) && !r.beforeTheBench(id) && r.partyEdit(seatID, id, "states a plain and checkable count", "states a bare and checkable count") {
+			r.partyOnce("reworded S")
+		}
+	case partyProposalSeed:
+		for i, k := range []string{"P1", "P2", "P3"} {
+			id := open(k)
+			switch {
+			case id == "" || r.beforeTheBench(id):
+			case !r.exchanged(id):
+				if slices.Contains(engaged, id) {
+					w := strings.Fields(partyLines[i])
+					r.partyEdit(seatID, id, strings.Join(w[:5], " ")+" a plain", strings.Join(w[:5], " ")+" a bare")
+				}
+			case !r.partyDid("proposed " + k):
+				r.partyOnce("proposed " + k)
+				if k == "P2" {
+					r.admitFresh(id, "motion", "docket", "file", "regrade", "--seat-id", seatID, "--id", id, "--impact", "low", "--reason", "fuzz: the author contests the grade")
+				} else {
+					r.admitFresh(id, proposeCloseArgs(seatID, id, "not_a_defect", "fuzz: the author proposes the close")...)
+				}
+			}
+		}
+	case partyAnswersSeed:
+		if id := open("Q"); id != "" && slices.Contains(engaged, id) && !r.beforeTheBench(id) {
+			if parts, ok := r.questionParts(); ok && len(parts) > 0 {
+				c := r.do("question cover", seatID).set("--id", parts[0].ID).set("--as", "covered")
+				if r.partyOnce("answered Q") {
+					c.set("--reason", "fuzz: what the report says of the part, answering the gap").set("--answers", id).admit()
+				} else if r.partyOnce("turned Q") {
+					c.set("--reason", "fuzz: what the report says of the part, told again").admit()
+				}
+			}
+		}
+		if id := open("W"); id != "" && slices.Contains(engaged, id) && !r.beforeTheBench(id) && r.partyOnce("answered W") {
+			r.do("question split", seatID).set("--text", "whether the trend holds where the gap doubts it").set("--answers", id).admit()
+		}
+		if id := open("K"); id != "" && !r.beforeTheBench(id) && !r.partyDid("cut K") {
+			// THE WHOLE SENTENCE, THE GAP'S MARKER IN IT, cut under no gap's name.
+			if line := r.partyRaw("K"); line != "" {
+				if _, ok := r.do("edit", seatID).set("--quote", line).set("--new", "").set("--reason", "fuzz: the line is out of scope").admit(); ok {
+					r.partyOnce("cut K")
+				}
+			}
+		}
+		if id := open("X"); id != "" && !r.beforeTheBench(id) && r.partyOnce("turned X") {
+			r.partyEdit(seatID, "", "The sampled years run without a gap", "The sampled years run without one gap")
+		}
+		if id := open("F"); id != "" && slices.Contains(engaged, id) && !r.beforeTheBench(id) && r.partyOnce("answered F") {
+			r.partyEdit(seatID, id, "The first party line states a plain", "The first party line states a bare")
+		}
+	case partyMovementSeed:
+		id := open("N")
+		if id == "" || !slices.Contains(engaged, id) || r.beforeTheBench(id) {
+			return
+		}
+		old, now := "The second party line states a plain", "The second party line states a bare"
+		if r.partyDid("answered N") {
+			old, now = now, old
+		}
+		if r.partyEdit(seatID, id, old, now) {
+			r.partyOnce("answered N")
+		}
+	case gogBenchSeed, gogAmendEndSeed:
+		id := open("G")
+		if id == "" || r.beforeTheBench(id) {
+			return
+		}
+		// BLUE FILES ITS PROPOSAL ON THE SUBJECT so its docketing stands beside the gap on it: in the epoch
+		// the author is first engaged on that gap where the bench is to amend (the docketing is then
+		// written one plan behind it), and one before where the author takes the statement.
+		ready := r.partyID("G2") != ""
+		if r.party == gogBenchSeed {
+			ready = ready && slices.Contains(r.engaged(partyA), r.partyID("G2"))
+		}
+		switch {
+		case !r.exchanged(id):
+			if slices.Contains(engaged, id) {
+				if r.partyEdit(seatID, id, "The first party line states a plain", "The first party line states a bare") {
+					r.partyOnce("answered G")
+				}
+			}
+		case ready && r.partyOnce("proposed G"):
+			r.admitFresh(id, "motion", "docket", "file", "regrade", "--seat-id", seatID, "--id", id, "--impact", "low", "--reason", "fuzz: the author contests the grade")
+		}
+	}
+}
+
+// partyBench is the bench's answer to the docketings standing on gapID by the play; it reports whether the
+// play rules gapID.
+func (r *runner) partyBench(seatID, gapID string) bool {
+	key := r.partyKey(gapID)
+	if key == "" || key == "cite" {
+		return false
+	}
+	want := "author"
+	switch {
+	case r.party == partyProposalSeed && key == "P3", r.party == partyBrokenSeed, r.party == gogTwiceSeed,
+		r.party == gogBenchSeed && key == "G2":
+		want = "raiser"
+	case r.party == gogRemandSeed && r.partyRuled(key) == nil:
+		want = "remand"
+	}
+	ds := r.standingDocketings(gapID)
+	for _, d := range ds {
+		if d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+			return false
+		}
+		common := []string{"motion", "docket", "rule", "--seat-id", seatID, "--id", d.ID, "--principle", "correctness", "--tension", "cost",
+			"--review-flag", "none: the play settles it", "--settled", settledByFuzzBench, "--reason", "fuzz: the play's ruling on " + key}
+		if r.party == partyBrokenSeed && r.partyOnce("off first") {
+			r.rulesOffFirst(seatID)
+		}
+		if _, parties := r.sitsAfterRuling(); want == "remand" && parties {
+			r.admit(append(common, "--remand", "--direction", "the author answering the gap on its gap")...)
+			continue
+		} else if want == "remand" {
+			want = "author"
+		}
+		p, found, err := record.PositionsOf(r.run(), d.ID)
+		if err != nil || !found {
+			r.noteActErr("docketing " + d.ID + "'s positions could not be read")
+			continue
+		}
+		side := recordpb.SidedWith_SIDED_WITH_AUTHOR
+		if want == "raiser" && p.Stated(recordpb.SidedWith_SIDED_WITH_RAISER) {
+			side = recordpb.SidedWith_SIDED_WITH_RAISER
+		}
+		args := append(slices.Clone(common), "--for-"+recordpb.Word(side))
+		if p.AnswerWord(side) != nil {
+			args = append(args, "--final")
+		}
+		r.benchRules(args)
+	}
+	return len(ds) > 0
+}
+
+// rulesOffFirst is the bench reaching for the docket's last docketing while an earlier one stands: the
+// record refuses it naming the first.
+func (r *runner) rulesOffFirst(seatID string) {
+	ds := r.standingDocketings("")
+	if len(ds) < 2 {
+		return
+	}
+	last := ds[len(ds)-1]
+	answer := []string{"--for-author", "--final"}
+	if last.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+		answer = []string{"--keep"}
+	}
+	r.partyRefused("ruling_refused_off_first", last.GapID, ds[0].ID, append([]string{"motion", "docket", "rule", "--seat-id", seatID, "--id", last.ID,
+		"--principle", "correctness", "--tension", "cost", "--review-flag", "none: driven to be refused", "--settled", settledByFuzzBench,
+		"--reason", "fuzz: a ruling ahead of the docket's first"}, answer...)...)
+}
+
+// partyForcedErr is the run's error where a party seed's run counted none of a gate it forces (partyMust),
+// naming each and the docketings its gaps held; "" otherwise.
+func (r *runner) partyForcedErr(tally map[string]int) string {
+	var missed []string
+	for _, k := range partyMust[r.party] {
+		if tally[k] == 0 {
+			missed = append(missed, k)
+		}
+	}
+	if len(missed) == 0 {
+		return ""
+	}
+	var held []string
+	for _, k := range slices.Sorted(maps.Keys(r.partyGaps)) {
+		held = append(held, fmt.Sprintf("%s=%s (open %t)", k, r.partyGaps[k], r.openOnRecord(r.partyGaps[k])))
+		for _, d := range r.docketings() {
+			if d.GapID == r.partyGaps[k] {
+				held = append(held, fmt.Sprintf("%s at %s ruled %q standing %t", d.ID, recordpb.Word(d.Cause), d.Word(), d.Standing()))
+			}
+		}
+	}
+	return fmt.Sprintf("forced party seed %d: the run drove none of %s; its gaps %s; steps %v", r.party, strings.Join(missed, ", "), strings.Join(held, "; "), slices.Sorted(maps.Keys(r.partySteps)))
+}
+
+// amendedRowsMarked is how many open amended gaps the shipped set marks on their rows (`**[amended ×N]**`), and
+// the fault where it marks fewer than the board holds.
+func (r *runner) amendedRowsMarked(set string) (marked int, fault string) {
+	bj, err := record.BoardJSONOfRun(r.runHandle)
+	if err != nil {
+		return 0, "the board could not be read for its amended gaps: " + err.Error()
+	}
+	want := map[int]int{}
+	for _, g := range bj.Open {
+		if g.Amends > 0 {
+			want[g.Amends]++
+			marked++
+		}
+	}
+	for n, rows := range want {
+		if got := strings.Count(set, fmt.Sprintf("**[amended ×%d]**", n)); got < rows {
+			return 0, fmt.Sprintf("the shipped set marks %d row(s) amended ×%d, and the board holds %d such open gap(s)", got, n, rows)
+		}
+	}
+	return marked, ""
+}

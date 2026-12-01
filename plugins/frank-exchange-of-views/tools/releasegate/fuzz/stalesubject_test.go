@@ -50,7 +50,7 @@ func (r *runner) staleOnASubject(seatID string) {
 	for _, e := range b.Events {
 		m, ok := recordpb.BodyAs[*recordpb.Mint](e)
 		if !ok || m.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_GAP || !strings.HasPrefix(e.GetSeatId(), "red-lens") ||
-			e.GetSeatId() == seatID || !slices.Contains(open, m.GetGapId()) || !r.sitsNow(e.GetSeatId()) || r.beforeTheBench(m.GetGapId()) {
+			e.GetSeatId() == seatID || !slices.Contains(open, m.GetGapId()) || !r.sitsNow(e.GetSeatId()) || r.beforeTheBench(m.GetGapId()) || r.playsParty(m.GetGapId()) {
 			continue
 		}
 		g, minter = m.GetGapId(), e.GetSeatId()

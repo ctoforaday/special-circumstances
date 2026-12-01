@@ -156,6 +156,9 @@ func (r *runner) lanePart(seatID string) {
 		return
 	}
 	part := lanePartText(seatID)
+	if seatID == seatclass.LaneSeatPrefix+"1" {
+		part += r.partyText()
+	}
 	r.laneResearches(seatID)
 	if r.partsArm() {
 		r.refusePart(partNoFile, feov.NotFound, "there is no part at "+r.partFile(seatID), "ingest", "--seat-id", seatID)

@@ -277,6 +277,10 @@ func (r *runner) benchRules(args []string) bool {
 	switch {
 	case env.Code == string(feov.Conflict) && strings.Contains(env.Error, "a statement an earlier ruling broke cannot win"):
 		r.countGate("bench_ruling_broke_refused")
+	case env.Code == string(feov.Conflict) && strings.Contains(env.Error, "decided, and no later statement moves it"):
+		r.countGate("overturn_refused:grades")
+	case env.Code == string(feov.Conflict) && strings.Contains(env.Error, "wrote, and no later statement changes it"):
+		r.countGate("overturn_refused:wording")
 	case env.Code == string(feov.Conflict) && strings.Contains(env.Error, "no lens sits after this ruling"):
 		if lens, _ := r.sitsAfterRuling(); lens {
 			r.noteActErr("the bench's --for-raiser was refused for want of a lens after the ruling, where the drive reads one sitting after it: " + firstLine(env.Error))

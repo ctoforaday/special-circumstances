@@ -30,10 +30,16 @@ var proposalGateKeys = []struct{ key, what string }{
 	{"answer:impasse:remand", "remands at impasse"},
 	{"answer:proposal:raiser", "bench answers for the raiser on a proposal"},
 	{"answer:proposal:author", "bench answers for the author on a proposal"},
+	{"answer:proposal:remand", "remands of a proposal"},
 	{"answer:grade_movement:kept", "grade-movement answers keeping the moved grades (--keep)"},
 	{"answer:grade_movement:restored", "grade-movement answers restoring the prior grades (--restore)"},
 	{"tombstone:placed:raiser", "ruling tombstones placed by a ruling for the raiser"},
 	{"tombstone:placed:author", "ruling tombstones placed by a ruling for the author"},
+	{"tombstone:placed:kept", "ruling tombstones placed by kept grades"},
+	{"tombstone:placed:restored", "ruling tombstones placed by restored grades"},
+	{"unstated_side_refused:impasse:raiser", "answers at impasse for a raiser that stated nothing refused"},
+	{"unstated_side_refused:proposal:raiser", "answers on a proposal for a raiser that stated nothing refused"},
+	{"blue_closing_word_refused", "blue closings stating a word the docketing does not take refused"},
 	{"estopped_refused:regrade", "proposed regrades refused by a ruling's standing tombstone"},
 	{"closing_no_text", "red closings stating no text (--no-text)"},
 	{"closings_only_refused", "acts other than a closing refused in a closings-only sitting"},
@@ -155,11 +161,11 @@ func (r *runner) docketTally() map[string]int {
 			continue
 		}
 		if t.GetEnds() {
-			out["tombstone:ended"]++
-			continue
+			continue // partyStream's, by kind
 		}
 		out["tombstone:placed:"+side[t.GetDocketingId()]]++
 	}
+	addParty(out, r.partyTally())
 	return out
 }
 
@@ -237,7 +243,8 @@ func TestEveryProposalGateKeyIsOneItsCountersWrite(t *testing.T) {
 	for _, m := range []recordpb.MovedGrades{recordpb.MovedGrades_MOVED_GRADES_KEPT, recordpb.MovedGrades_MOVED_GRADES_RESTORED} {
 		answers[recordpb.Word(m)] = true
 	}
-	drives := map[string]bool{"estopped_refused:regrade": true,
+	drives := map[string]bool{"estopped_refused:regrade": true, "blue_closing_word_refused": true,
+		"unstated_side_refused:impasse:raiser": true, "unstated_side_refused:proposal:raiser": true,
 		"closing_no_text": true, "closings_only_refused": true,
 		"final_sitting_closings:red": true, "final_sitting_closings:blue": true,
 		"accept:proposal:regrade": true, "accept:proposal:close": true, "accept:proposal:concession": true,
