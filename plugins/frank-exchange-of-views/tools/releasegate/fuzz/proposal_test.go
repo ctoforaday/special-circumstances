@@ -52,11 +52,15 @@ func (r *runner) standingDocketings(gapID string) []*record.Docketing {
 	return out
 }
 
-// endedUnruledSincePlan reports whether the latest docketing on gapID stood when the latest chair plan
-// was read and has since ended with no ruling: a party's concession or an amend of the gap ended it
-// (record.Docketing: neither standing nor ruled). One that ended before the plan is one the plan should
-// not have convened the bench on.
-func (r *runner) endedUnruledSincePlan(gapID string) bool {
+// answeredSincePlan reports whether the latest docketing on gapID stood when the latest chair plan was
+// read and has since been answered, so the bench the plan convened on the gap has nothing on it to rule:
+// ended with no ruling, by a party's concession or an amend of the gap (record.Docketing: neither standing
+// nor ruled); or, at the terminal sitting, ruled — the bench's docket sitting of the plan's own epoch ruled
+// it and left the gap open (a remand, a ruling on a grade), or the terminal sitting's own pass over every
+// standing docketing did. A docket sitting is the plan's one sitting on the gap, so a docketing it finds
+// ruled is one the plan convened it on twice. One that ended or was ruled before the plan is one the plan
+// should not have convened the bench on.
+func (r *runner) answeredSincePlan(gapID string) bool {
 	var last *record.Docketing
 	for _, d := range r.docketings() {
 		if d.GapID == gapID {
@@ -64,9 +68,36 @@ func (r *runner) endedUnruledSincePlan(gapID string) bool {
 		}
 	}
 	r.mu.Lock()
-	stood := last != nil && r.standingAtPlan[last.ID]
+	stood, terminal := last != nil && r.standingAtPlan[last.ID], r.benchOccasion == "terminal"
 	r.mu.Unlock()
-	return stood && !last.Standing() && !last.Ruled()
+	return stood && !last.Standing() && (!last.Ruled() || terminal)
+}
+
+// docketingWords is each docketing on gapID as the failure quotes it: its cause, whether the latest chair
+// plan found it standing, how it ended, and the occasion of the bench's sitting now.
+func (r *runner) docketingWords(gapID string) string {
+	r.mu.Lock()
+	at, occasion := r.standingAtPlan, r.benchOccasion
+	r.mu.Unlock()
+	// The occasion of the bench's sitting that ruled each docketing: its latest register before the ruling.
+	ruledIn, sat := map[string]string{}, ""
+	if b, ok := r.board(); ok {
+		for _, e := range b.Events {
+			if g := e.GetRegister(); g != nil && e.GetSeatId() == "judge" {
+				sat = recordpb.Word(g.GetOccasion())
+			}
+			if m := e.GetMotionRule(); m != nil {
+				ruledIn[m.GetDocket().GetDocketingId()] = sat
+			}
+		}
+	}
+	var out []string
+	for _, d := range r.docketings() {
+		if d.GapID == gapID {
+			out = append(out, fmt.Sprintf("%s at %s, standing at the plan %t, ruled %q in the %q sitting, standing now %t", d.ID, recordpb.Word(d.Cause), at[d.ID], d.Word(), ruledIn[d.ID], d.Standing()))
+		}
+	}
+	return fmt.Sprintf("in the %s sitting, its docketings %v", occasion, out)
 }
 
 // standingOn is the ids of what holds gapID for the bench: each docketing standing on it, and each
@@ -332,4 +363,52 @@ func (r *runner) mustExec(t *testing.T, args ...string) string {
 		t.Fatalf("%v: %v\n%s", args, err, out)
 	}
 	return out
+}
+
+// THE BENCH THE PLAN CONVENED FINDS NOTHING TO RULE ON AN OPEN GAP only where its docketing was answered
+// since that plan. A ruling on a grade leaves the gap open: the terminal sitting, whose plan is the stop
+// epoch's, may find it ruled by that epoch's docket sitting, and a docket sitting may not. A docketing
+// ruled before the plan, and a gap nothing ever docketed, answer for neither.
+func TestTheBenchConvenedOnNothingIsADefect(t *testing.T) {
+	r, lens, gapID := proposalRun(t, dirCounter)
+	const fault = "the bench sat on open gap "
+	sits := func(occasion string, atPlan ...string) string {
+		r.benchOccasion, r.standingAtPlan = occasion, map[string]bool{}
+		for _, id := range atPlan {
+			r.standingAtPlan[id] = true
+		}
+		r.benchDisposes("judge", gapID, "not_a_defect", "--reason", "fuzz: nothing stands", "--final")
+		got := r.actErr
+		r.actErr, r.laterActErrs = "", nil
+		return got
+	}
+	for _, occasion := range []string{"docket", "terminal"} {
+		if got := sits(occasion); !strings.HasPrefix(got, fault+gapID) {
+			t.Errorf("a %s sitting on a gap nothing docketed says %q", occasion, got)
+		}
+	}
+	d := r.docketProposal(t, lens, "regrade", gapID)
+	r.partiesClose(t, lens)
+	r.dispatchSits("bench", "judge", "docket")
+	if got := sits("docket", d.ID); got != "" || len(r.standingDocketings(gapID)) > 0 || !r.openOnRecord(gapID) {
+		t.Fatalf("the bench's ruling on the regrade: %q, standing %v, open %t", got, r.standingDocketings(gapID), r.openOnRecord(gapID))
+	}
+	if r.closingDocketEnded([]string{"--id", gapID}) {
+		t.Error("a docketing the bench ruled reads as ended by a concession")
+	}
+	for _, c := range []struct {
+		name, occasion string
+		atPlan         []string
+		fault          bool
+	}{
+		{"the terminal sitting, ruled since the plan", "terminal", []string{d.ID}, false},
+		{"the terminal sitting, ruled before the plan", "terminal", nil, true},
+		{"the terminal sitting, another docketing standing at the plan", "terminal", []string{"D-00000000"}, true},
+		{"a docket sitting, ruled since the plan", "docket", []string{d.ID}, true},
+		{"a docket sitting, ruled before the plan", "docket", nil, true},
+	} {
+		if got := sits(c.occasion, c.atPlan...); strings.HasPrefix(got, fault+gapID) != c.fault || (got != "") != c.fault {
+			t.Errorf("%s: %q, want a fault %t", c.name, got, c.fault)
+		}
+	}
 }

@@ -89,7 +89,7 @@ func (r *runner) closeBeforeTheBench(seatID, gapID string) {
 	args := []string{"close", "--seat-id", seatID, "--id", gapID, "--as", "repaired", "--reason", "fuzz: a close of a gap before the bench",
 		"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec"}
 	if ds := r.standingDocketings(gapID); len(ds) > 0 {
-		if !r.concedes(gapID) {
+		if !r.concedes(gapID, &concessionTurn) {
 			return
 		}
 		if _, ok := r.admitFresh(gapID, args...); !ok {

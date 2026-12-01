@@ -2187,6 +2187,10 @@ func firstLine(s string) string {
 // is driven only after the first was admitted: a second act after a refused first is a first.
 func (r *runner) repeatRefused(seatID string, args ...string) {
 	out, err := r.exec(append([]string{args[0], "--seat-id", seatID}, args[1:]...)...)
+	if err != nil && args[0] == "closing" && strings.Contains(out, notBeforeTheBenchWords) && r.closingDocketEnded(args[1:]) {
+		noteEither([]string{args[0]}, "a closing restated after another seat's concession ended the docketing", false)
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	what := seatID + "'s second `" + args[0] + "` in one sitting"
@@ -2202,6 +2206,28 @@ func (r *runner) repeatRefused(seatID string, args ...string) {
 	default:
 		r.repeatsRefused++
 	}
+}
+
+// notBeforeTheBenchWords is the refusal of a closing on a gap nothing docketed or proposed stands on.
+const notBeforeTheBenchWords = "is not before the bench: no docketing and no proposal stands on it"
+
+// closingDocketEnded reports whether the gap a closing's args name (--id) has had a docketing and holds
+// none now, nor a proposal, by a party's act and not a ruling: a seat sitting alongside conceded it
+// between the closing and its restatement, and the record asks what the closing answers before it asks
+// whether the sitting holds one. A docketing standing, or one the bench ruled, is no such end: no seat of
+// the docket sits with the bench.
+func (r *runner) closingDocketEnded(args []string) bool {
+	i := slices.Index(args, "--id")
+	if i < 0 || i+1 >= len(args) || r.beforeTheBench(args[i+1]) {
+		return false
+	}
+	var last *record.Docketing
+	for _, d := range r.docketings() {
+		if d.GapID == args[i+1] {
+			last = d
+		}
+	}
+	return last != nil && !last.Ruled()
 }
 
 // filedPetition is one petition the fuzz filed: its motion id, its filer, and the chair sitting it
@@ -7087,7 +7113,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 				// ITS CLOSING ON EACH GAP OF ITS OWN THAT IS DOCKETED: the lens is one of the gap's two parties.
 				r.fileClosings(seatID)
 				// AND, AS THE AUTHOR OF A GAP ABOUT ITS GAP, ITS TAKE OF THAT GAP'S STATEMENT, after its own
-				// closing, so a raiser sitting beside it has had its sitting's time to state.
+				// closing: it waits for the statement of a raiser sitting beside it (raiserStates).
 				r.authorTakesGapOnGap(seatID)
 				// EVERY SETTLED INQUIRY NO CHECK STANDS ON IS CHECKED BY ITS OWNER: its item blocks the
 				// owner's envelope. Every other lens drives the owner's refusal.
@@ -11005,7 +11031,7 @@ const settledByFuzzBench = "the proposition this ruling bars"
 // gap the bench sits on with no docketing standing is open only where the dispatch convened it on
 // nothing, or where an act after the plan that convened it ended its docketing unruled (§III.B5): a party's concession
 // in the same epoch — the raiser's close or `--accept M`, the author's `--accept G` — or an amend of
-// the gap. It reports whether a remand landed.
+// the gap; or, at the terminal sitting, where the bench ruled it since that plan (answeredSincePlan). It reports whether a remand landed.
 func (r *runner) benchDisposes(seatID, gapID, want string, extra ...string) (remanded bool) {
 	// THE BENCH FILES NO DOCKET MOTION: reaching for one on the gap it is about to rule is refused.
 	if r.coin(25) {
@@ -11014,8 +11040,8 @@ func (r *runner) benchDisposes(seatID, gapID, want string, extra ...string) (rem
 			"--reason", "fuzz: the bench docketing "+gapID+" to itself")
 	}
 	ds := r.standingDocketings(gapID)
-	if len(ds) == 0 && r.openOnRecord(gapID) && !r.endedUnruledSincePlan(gapID) {
-		r.noteActErr("the bench sat on open gap " + gapID + " with no docketing standing on it to answer, and none a concession ended since the plan convened it")
+	if len(ds) == 0 && r.openOnRecord(gapID) && !r.answeredSincePlan(gapID) {
+		r.noteActErr("the bench sat on open gap " + gapID + " with no docketing standing on it to answer, and none a concession ended since the plan convened it: " + r.docketingWords(gapID))
 	}
 	// A REMAND IS OPEN ONLY WHERE BOTH OF THE GAP'S PARTIES SIT AFTER THE RULING: elsewhere the bench
 	// reaches for it, the tool refuses it naming who does not sit, and the bench answers a side.

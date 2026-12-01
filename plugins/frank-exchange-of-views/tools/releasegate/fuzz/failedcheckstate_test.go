@@ -205,7 +205,7 @@ func TestAGapTheRecordHeldOpenWhenRedSatIsNotDoneButOpen(t *testing.T) {
 		r.evaluated.add(id)
 		r.docketProposal(t, lens, "regrade", id)
 		r.partiesFileClosings(t, lens)
-		concessionTurn.Store(1) // not the rotation's turn: red leaves the gap to the bench
+		rotationAt(t, &concessionTurn, 1) // not the rotation's turn: red leaves the gap to the bench
 		r.dispatchSits("lens", lens)
 		r.docketedOffTheList("lens", lens)
 		r.closeGap(lens, id)
@@ -254,6 +254,22 @@ func TestAGapTheRecordHeldOpenWhenRedSatIsNotDoneButOpen(t *testing.T) {
 		}
 		r.closeGap(lens, id)
 		judged(t, r, id, "its demand unmet", true)
+		// THE SAME DEMAND IN AN EPOCH THAT TAKES BLUE'S ANSWER IS RED'S TO SEE MET: a sitting that leaves it
+		// unmet there leaves work undone, and the gap is judged.
+		r.planEpoch, r.planLimit = 10, 12
+		if r.blueClosingsOnly() {
+			t.Fatal("epoch 10 of 12 holds blue to its closings, so this measures nothing")
+		}
+		bin := r.bin
+		r.bin = "/nonexistent" // blue's answer is not placed, whatever the record admits
+		r.closeGap(lens, id)
+		r.bin, r.actErr, r.laterActErrs = bin, "", nil
+		if d, ok := r.demandOf(id); !ok || !d.Unmet() || !r.openOnRecord(id) {
+			t.Fatalf("%s's demand is met, or it closed, so this measures nothing: %+v", id, d)
+		}
+		if r.heldOpen.has(id) || !r.doneButOpen(id, dirCounter, true) {
+			t.Errorf("%s, its demand left unmet in an epoch that takes blue's answer, does not read as done-but-open (held %t)", id, r.heldOpen.has(id))
+		}
 		r.planEpoch, r.planLimit = epoch, limit
 		closes(t, r, lens, id)
 	})

@@ -113,10 +113,13 @@ func (r *runner) authorProposal(seatID, act, id string) string {
 	return id
 }
 
-// concessionTurn rotates a party's concession across the sweep's runs in one process: one docketing in
-// three that a drive may concede it concedes, and the rest stay the bench's, so the bench's answers
-// keep their cells.
-var concessionTurn atomic.Int64
+// concessionTurn and authorAcceptTurn rotate the raiser's concession and the author's across the sweep's
+// runs in one process: one docketing in three that a drive may concede it concedes, and the rest stay the
+// bench's, so the bench's answers keep their cells. EACH PARTY HAS ITS OWN: the author reaches a docketing
+// it may take far less often than the raiser reaches one it may close, so on one rotation between them the
+// raiser's draws took the turns, and a sweep whose author met none of its own turns drove no `edit --accept`
+// on a docketed gap. The first the author reaches in a process is its turn.
+var concessionTurn, authorAcceptTurn atomic.Int64
 
 // docketsAreTheBenchs reports whether this run leaves every proposal and docketing to the bench, so no
 // party takes or concedes one: a run forced to a verdict, whose bound a concession would move, and
@@ -125,11 +128,34 @@ func (r *runner) docketsAreTheBenchs() bool {
 	return r.forcedVerdict() || r.forceAuthorProposal || r.forceBenchOrders
 }
 
-// concedes reports whether a party's drive concedes a docketing on gapID now: never where the dockets
+// rotationAt sets a party's rotation for one test and returns it to its start after: the sweep runs in the
+// process the tests ran in, and its runs draw few gaps a rotation may take — a rotation a test left past
+// its start refused the one or two a quarter of the sweep reaches, and the sweep took none.
+func rotationAt(t *testing.T, turn *atomic.Int64, n int64) {
+	t.Helper()
+	turn.Store(n)
+	t.Cleanup(func() { turn.Store(0) })
+}
+
+func TestATestsRotationIsNotTheSweeps(t *testing.T) {
+	for _, turn := range []*atomic.Int64{&concessionTurn, &authorAcceptTurn, &raiserTakesTurn} {
+		t.Run("sets it", func(t *testing.T) {
+			if rotationAt(t, turn, 1); turn.Load() != 1 {
+				t.Errorf("the rotation is %d, want 1", turn.Load())
+			}
+			turn.Add(1)
+		})
+		if got := turn.Load(); got != 0 {
+			t.Errorf("the rotation a test left is %d, want its start", got)
+		}
+	}
+}
+
+// concedes reports whether a party's drive concedes a docketing on gapID now, on the party's rotation: never where the dockets
 // are the bench's (docketsAreTheBenchs); never on a dispute scenario's gap, whose proposal is the
 // bench's to rule, or a computation scenario's, which closes only behind a reproduction (the COMPUTE
 // oracle); and on the rotation's turn.
-func (r *runner) concedes(gapID string) bool {
+func (r *runner) concedes(gapID string, turn *atomic.Int64) bool {
 	if r.docketsAreTheBenchs() {
 		return false
 	}
@@ -137,7 +163,7 @@ func (r *runner) concedes(gapID string) bool {
 	case dirDisputeWon, dirDisputeLost, dirCompute, dirComputeDrifts:
 		return false
 	}
-	return (concessionTurn.Add(1)-1)%3 == 0
+	return (turn.Add(1)-1)%3 == 0
 }
 
 // raiserTakesTurn rotates the raiser's answer to the proposals it meets across the sweep's runs in one
@@ -270,8 +296,9 @@ func (r *runner) concedeByAccept(seatID string) {
 			}
 			fn = pairNew
 		}
-		if !r.concedes(d.GapID) {
-			return
+		// A GAP THAT IS NOT THE ROTATION'S TO TAKE, a dispute's or a computation's, hides none after it.
+		if !r.concedes(d.GapID, &authorAcceptTurn) {
+			continue
 		}
 		if _, ok := r.do(verb, seatID).set("--accept", d.GapID).
 			set("--reason", "fuzz: blue takes the raiser's statement on "+d.GapID+", conceding its docketing").admit(); !ok {
@@ -306,7 +333,7 @@ func TestTheAuthorsRegradeIsLeftToTheBenchWhichSidesWithTheRaiser(t *testing.T) 
 		t.Fatalf("proposals standing on %s after blue's filing = %v, want one", gapID, ms)
 	}
 	// THE FORCED RUN'S RAISER TAKES NOTHING: the proposal is the bench's.
-	raiserTakesTurn.Store(0)
+	rotationAt(t, &raiserTakesTurn, 0)
 	r.dispatchSits("lens", lens)
 	r.takeProposals(lens)
 	r.dispatchReturns(lens, false)
@@ -361,7 +388,7 @@ func TestTheRaiserTakesTheAuthorsProposal(t *testing.T) {
 				}
 				r.partiesFileClosings(t, lens)
 			}
-			raiserTakesTurn.Store(0)
+			rotationAt(t, &raiserTakesTurn, 0)
 			r.dispatchSits("lens", lens)
 			r.docketedOffTheList("lens", lens)
 			r.takeProposals(lens)
@@ -561,7 +588,7 @@ func TestTheRaisersCloseIsRefusedUnderAProposalAndConcedesItsDocketing(t *testin
 		t.Errorf("%s, docketed and open, reads as closed by a party", gapID)
 	}
 	r.partiesFileClosings(t, lens)
-	concessionTurn.Store(0)
+	rotationAt(t, &concessionTurn, 0)
 	r.dispatchSits("lens", lens)
 	r.docketedOffTheList("lens", lens)
 	r.closeBeforeTheBench(lens, gapID)
@@ -586,7 +613,9 @@ func TestTheAuthorsAcceptConcedesItsDocketing(t *testing.T) {
 	r, lens, gapID := proposalRun(t, dirApply, "--new", "A § fuzz sentence, repaired.")
 	d := r.docketProposal(t, lens, "close", gapID)
 	r.partiesFileClosings(t, lens)
-	concessionTurn.Store(0)
+	// THE RAISER'S ROTATION IS ITS OWN: where it stands decides nothing of the author's.
+	rotationAt(t, &concessionTurn, 1)
+	rotationAt(t, &authorAcceptTurn, 0)
 	r.dispatchSits("blue", "blue-respond")
 	r.docketedOffTheList("blue", "blue-respond")
 	r.concedeByAccept("blue-respond")
@@ -604,6 +633,34 @@ func TestTheAuthorsAcceptConcedesItsDocketing(t *testing.T) {
 	}
 	if left := r.standingProposals(gapID); len(left) > 0 {
 		t.Errorf("proposal(s) %v still stand on %s after blue's concession", left, gapID)
+	}
+	// THE CONCESSION IS BLUE'S ANSWER, SO THE NEXT PLAN ENGAGES THE RAISER on the gap (seed 15): the gap it left
+	// before the bench when it last sat is its own again, and a plan readying nobody on it fails the run.
+	r.presented.add(gapID)
+	r.evaluated.add(gapID)
+	r.heldOpen.add(gapID)
+	r.dispatchSits("chair", "red-chair")
+	plan := r.dispatchNext("red-chair")
+	r.dispatchReturns("red-chair", false)
+	if !engages(plan, lens, gapID) {
+		t.Errorf("the plan after blue's concession does not engage %s on %s", lens, gapID)
+	}
+	if r.tallyLensTurns(plan); r.actErr != "" {
+		t.Fatalf("the oracle over that plan: %s", r.actErr)
+	}
+	for _, final := range []bool{false, true} {
+		r.tallyLensTurns(map[string]any{"parties": []any{}, "final_sitting": final})
+		if (r.actErr == "") != final {
+			t.Errorf("a plan (final %t) engaging nobody on %s: %q", final, gapID, r.actErr)
+		}
+		r.actErr = ""
+	}
+	r.planEpoch, r.planLimit = 11, 12
+	r.dispatchSits("lens", lens)
+	mootPending.Store(false)
+	r.closeGap(lens, gapID)
+	if r.actErr != "" || r.openOnRecord(gapID) || r.heldOpen.has(gapID) {
+		t.Errorf("the raiser's close of %s after blue's concession: open %t, held %t: %s", gapID, r.openOnRecord(gapID), r.heldOpen.has(gapID), r.actErr)
 	}
 }
 
