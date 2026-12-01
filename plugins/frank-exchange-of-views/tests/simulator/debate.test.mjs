@@ -327,7 +327,7 @@ test('UNVERIFIED: nobody ready, neither PASS nor CEILING — the plan\'s reasons
   assert.deepEqual(out.termination, { pass_permitted: false, ceiling: false, epoch_limit_reached: false, no_progress: null, seat_stop: null, read_stop: null })
   const asm = firstPrompt(world, 'judge · assemble')
   assert.ok(/ended UNVERIFIED/.test(asm) && /the bench has sat since it was filed/.test(asm), 'the reason reaches the stamp')
-  assert.ok(/The terminal sitting ruled after that plan, so the board is what stands now/.test(asm), 'a reason the terminal sitting overtook says so')
+  assert.ok(/The terminal sitting sat after that plan, so the board is what stands now/.test(asm), 'a reason the terminal sitting overtook says so')
 })
 
 test('UNVERIFIED with no terminal sitting: the plan\'s reasons stand unqualified', async () => {
@@ -335,7 +335,7 @@ test('UNVERIFIED with no terminal sitting: the plan\'s reasons stand unqualified
   await world.run(script, ARGS)
   const asm = firstPrompt(world, 'judge · assemble')
   assert.ok(/ended UNVERIFIED/.test(asm) && /G-00000001: open, material — stalled/.test(asm), asm.slice(0, 600))
-  assert.ok(!/The terminal sitting ruled/.test(asm), 'no terminal sitting sat, so nothing overtook the plan')
+  assert.ok(!/The terminal sitting sat/.test(asm), 'no terminal sitting sat, so nothing overtook the plan')
 })
 
 // THE RETURN CARRIES NO REASON: the last plan's `why` said a motion stood unruled after the terminal
@@ -532,7 +532,7 @@ test('the terminal bench sitting fires only when the last plan holds a blocker t
   const asm = labelsOf(world, 'judge · assemble')[0]
   assert.ok(terminal, 'the terminal sitting fired')
   assert.ok(terminal.n < asm.n, 'disposition precedes assembly')
-  assert.ok(/3 docketing\(s\) and motion\(s\) stand unruled on the record: G-00000004, M-00000001, M-00000003 — your register dockets every proposal standing/.test(terminal.prompt) && /NOTHING CAN BE REMANDED AT A TERMINAL EXIT/.test(terminal.prompt), terminal.prompt.slice(0, 600))
+  assert.ok(/3 docketing\(s\) and motion\(s\) are what the last plan found unruled: G-00000004, M-00000001, M-00000003\. Your register dockets every proposal standing, and your work list names it by its gap\. YOUR WORK LIST HOLDS WHAT STILL STANDS TO RULE: a subject named here with nothing on it has been ruled, or a party's act has ended it\./.test(terminal.prompt) && !/on the record: G-00000004/.test(terminal.prompt) && /NOTHING CAN BE REMANDED AT A TERMINAL EXIT/.test(terminal.prompt), terminal.prompt.slice(0, 600))
   for (const [kind, subject, owner] of [['docketed', 'G-00000004', 'judge'], ['unruled_motion', 'M-00000003', 'red-lens-evidence']]) {
     const alone = makeWorld(makeResponder({ chair: [chairEnv({ plan: ceilingPlan({ blockers: [blocker(subject, owner, kind)] }) })] }))
     await alone.run(script, ARGS)

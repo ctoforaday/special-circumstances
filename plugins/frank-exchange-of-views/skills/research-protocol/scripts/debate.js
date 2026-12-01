@@ -1122,16 +1122,16 @@ const terminationWhyOf = (verdict) => halted ? 'judicial halt'
   : seatStop ? `seat failure: ${seatStop.seat} failed ${seatStop.failures} sittings in a row (NO_PROGRESS_EPOCHS = ${NO_PROGRESS_EPOCHS}), each ending without its envelope — the engine stopped the debate rather than dispatch it again`
   : noProgress ? `no progress: the dispatch plan was the same for ${noProgress.epochs} consecutive epochs (NO_PROGRESS_EPOCHS = ${NO_PROGRESS_EPOCHS}) at head ${noProgress.head}, its parties, docket, exchange counts and standing blockers unchanged — ${partyList(noProgress.parties)} readied again each time with nothing on the board moving`
   : verdict === 'CEILING' ? `epoch limit ${lastPlan.max_epochs} reached — the run's term on chair sittings; the parties the board still readied were not dispatched beyond the closings they owed` + anchorsStanding(lastPlan)
-  : (lastPlan ? `nobody was ready and neither PASS nor CEILING held at the chair's last plan: ${lastPlan.why.join('; ')}${anchorsStanding(lastPlan)}${terminalSat ? '. The terminal sitting ruled after that plan, so the board is what stands now' : ''}` : 'the run ended before any dispatch')
+  : (lastPlan ? `nobody was ready and neither PASS nor CEILING held at the chair's last plan: ${lastPlan.why.join('; ')}${anchorsStanding(lastPlan)}${terminalSat ? '. The terminal sitting sat after that plan, so the board is what stands now' : ''}` : 'the run ended before any dispatch')
 let terminalSat = false
 let verdict = verdictNow()
 let terminationWhy = terminationWhyOf(verdict)
 log(`debate ended: ${verdict} after ${epoch} chair sitting(s)${halted ? ' (JUDICIAL HALT)' : ''} — ${terminationWhy}`)
 
-// THE TERMINAL BENCH SITTING FIRES ON THE RECORD'S LIST, NOT ON A COUNT A SEAT REPORTS. Every exit
-// from the loop above follows a chair's plan with nobody dispatched after it, so the last plan's
-// blockers are the board at the exit: a blocker the bench owns — a docketing, or a motion whose
-// gavel is the bench's — is what this sitting rules. The plan the workflow receives is the one the chair asked for LAST
+// THE TERMINAL BENCH SITTING FIRES ON THE RECORD'S LIST, NOT ON A COUNT A SEAT REPORTS: the last
+// plan's blockers the bench owns — a docketing, or a motion whose gavel is the bench's. A seat can sit
+// after that plan (the stop epoch's bench sits on the docket the plan convened it for), so the list is
+// what the plan found, and the sitting rules what its work list still holds. The plan the workflow receives is the one the chair asked for LAST
 // in its sitting, and capture compares each with the one the record stored; `bench outcome` refuses
 // while a bench-owned motion stands, so one filed after it is ruled at assembly.
 //
@@ -1145,7 +1145,7 @@ log(`debate ended: ${verdict} after ${epoch} chair sitting(s)${halted ? ' (JUDIC
 const benchBlockers = lastPlan ? lastPlan.blockers.filter((b) => b.kind === 'docketed' || (b.kind === 'unruled_motion' && (roleOfSeat(b.owner) === 'bench' || roleOfSeat(b.owner) === 'lens'))) : []
 if (!stopped() && benchBlockers.length) {
   const terminalJudge = await sit((o) => agent(
-    `Terminal disposition for topic "${topic}" (debate ended ${verdict} after ${epoch} chair sitting(s); this sitting fires at the exit boundary). ${benchBlockers.length} docketing(s) and motion(s) stand unruled on the record: ${benchBlockers.map((b) => b.subject).join(', ')} — your register dockets every proposal standing, and each is on your work list. Read the transcript in full and the board back, and rule each with a reason: a docketing for one side of its pair, whose statement the record applies — a side that stated nothing cannot win. NOTHING CAN BE REMANDED AT A TERMINAL EXIT — there is no next sitting to remand it to. A PETITION among them is ruled granted | denied, a grant with its relief and whom it binds. A POSITION among them — the chair held back a PASS its plan permitted at its final sitting — is ruled upheld | overruled with your opinion: upheld names the work — a lens to audit its area, any lens of the cast, or open gaps — and the direction it owes, overruled names nothing and is refused on a position whose class is always material, and the run ends at its ceiling however you rule it. ${haltClause('stamps the run HALTED')}${lawClause}${declareClause}${inspectionClause}${speedClause}${recordClause('judge', OCCASION.terminal)} Return your envelope.`, o),
+    `Terminal disposition for topic "${topic}" (debate ended ${verdict} after ${epoch} chair sitting(s); this sitting fires at the exit boundary). ${benchBlockers.length} docketing(s) and motion(s) are what the last plan found unruled: ${benchBlockers.map((b) => b.subject).join(', ')}. Your register dockets every proposal standing, and your work list names it by its gap. YOUR WORK LIST HOLDS WHAT STILL STANDS TO RULE: a subject named here with nothing on it has been ruled, or a party's act has ended it. Read the transcript in full and the board back, and rule each one on your work list with a reason: a docketing for one side of its pair, whose statement the record applies — a side that stated nothing cannot win. NOTHING CAN BE REMANDED AT A TERMINAL EXIT — there is no next sitting to remand it to. A PETITION among them is ruled granted | denied, a grant with its relief and whom it binds. A POSITION among them — the chair held back a PASS its plan permitted at its final sitting — is ruled upheld | overruled with your opinion: upheld names the work — a lens to audit its area, any lens of the cast, or open gaps — and the direction it owes, overruled names nothing and is refused on a position whose class is always material, and the run ends at its ceiling however you rule it. ${haltClause('stamps the run HALTED')}${lawClause}${declareClause}${inspectionClause}${speedClause}${recordClause('judge', OCCASION.terminal)} Return your envelope.`, o),
     { ...dispatchAs('judge'), label: `judge · ${OCCASION.terminal} · ${slug}`, phase: 'Assemble', schema: EMPTY_ENVELOPE })
   if (terminalJudge) {
     terminalSat = true
