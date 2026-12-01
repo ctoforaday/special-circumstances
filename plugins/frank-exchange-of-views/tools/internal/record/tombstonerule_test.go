@@ -435,6 +435,8 @@ func TestEveryDocketingIsRaiserAgainstAuthor(t *testing.T) {
 		err := write(c.seat, c.body)
 		if err == nil {
 			t.Errorf("%s landed", c.name)
+		} else if c.seat != benchSeat && !strings.Contains(err.Error(), "a docket ruling is the bench's") {
+			t.Errorf("%s is refused for another reason than its seat: %v", c.name, err)
 		} else if strings.Contains(err.Error(), " 's ") || strings.Contains(err.Error(), "motion  ") {
 			// A ruling names its docketing, not a motion: the refusal names no empty id.
 			t.Errorf("%s: the refusal names an empty id: %v", c.name, err)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -369,6 +370,15 @@ func TestEveryDocketRulingReaderResolvesItsGapThroughTheDocketing(t *testing.T) 
 			}
 			if got := DocketRulingGap(evs)(rule); got != "G" {
 				t.Errorf("DocketRulingGap = %q, want G", got)
+			}
+			var led []string
+			for _, ep := range DebateJSONOf([]int{win.Of(evs[len(evs)-1]).Epoch}, evs, win, Archive{}).Epochs {
+				for _, o := range ep.Lead {
+					led = append(led, o.GapID)
+				}
+			}
+			if !slices.Equal(led, []string{"G"}) {
+				t.Errorf("the debate view's bench rulings name %v, want G", led)
 			}
 			ds := docketingsAt(evs, win.IDs(evs))
 			if len(ds) != 1 || !ds[0].Ruled() || ds[0].GapID != "G" || ds[0].Word() != c.word {

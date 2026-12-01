@@ -30,6 +30,7 @@ var partyMust = map[int64][]string{
 		"concession:author:edit", "conceded:author:impasse", "raiser_act_refused_while_standing", "estoppel_other_lens_admitted", "tombstone_ended:estoppel"},
 	partyProposalSeed: {"conceded:raiser:accept_close", "conceded:raiser:accept_regrade", "bench:close:raiser", "one_gap_redirects_ruled",
 		"accept:proposal:concession", "conceded:author:proposal", "unstated_side_refused:proposal:raiser"},
+	blueFailsSeed:     {"bench_sitting:assemble"},
 	partyMovementSeed: {"grade_movement_ended_by_close"},
 	gogGradesSeed:     {"author_accept:regrade:gap", "gap_on_gap_grades", "conceded:author:impasse"},
 	gogBenchSeed:      {"gap_lock_refused", "amend:bench", "bench_gog:raiser", "docketings_ended_by_amend:bench"},
@@ -292,6 +293,10 @@ func (r *runner) partyLens(seatID string) {
 			r.partyRefused("one_gap_redirects_ruled", r.partyID("P3"), "the bench ruled gap", "mint", "--seat-id", seatID, "--quote", r.partyLine("P3"),
 				"--class", "spec_underspecification", "--problem", "The text claims more than its source shows.", "--fix", dirParty, "--check-kind", "document",
 				"--check", "the text claims what its source shows", "--severity", "low", "--likelihood", "low", "--impact", "low", "--reason", "fuzz: the ruled defect again")
+		}
+	case blueFailsSeed:
+		if a {
+			r.partyMint(seatID, "V", "high", "--quote", partyLines[0])
 		}
 	case partyMovementSeed:
 		if a {
@@ -629,6 +634,8 @@ func (r *runner) partyBlue(seatID string) {
 		if id := open("F"); id != "" && slices.Contains(engaged, id) && !r.beforeTheBench(id) && r.partyOnce("answered F") {
 			r.partyEdit(seatID, id, "The first party line states a plain", "The first party line states a bare")
 		}
+	case blueFailsSeed:
+		r.lastFailProposes(seatID)
 	case partyMovementSeed:
 		id := open("N")
 		if id == "" || !slices.Contains(engaged, id) || r.beforeTheBench(id) {
@@ -694,7 +701,7 @@ func (r *runner) partyBench(seatID, gapID string) bool {
 		}
 		common := []string{"motion", "docket", "rule", "--seat-id", seatID, "--id", d.ID, "--principle", "correctness", "--tension", "cost",
 			"--review-flag", "none: the play settles it", "--settled", settledByFuzzBench, "--reason", "fuzz: the play's ruling on " + key}
-		if r.party == partyBrokenSeed && r.partyOnce("off first") {
+		if r.party == partyBrokenSeed && !r.partyDid("off first") {
 			r.rulesOffFirst(seatID)
 		}
 		if _, parties := r.sitsAfterRuling(); want == "remand" && parties {
@@ -725,11 +732,14 @@ func (r *runner) partyBench(seatID, gapID string) bool {
 	return len(ds) > 0
 }
 
-// rulesOffFirst is the bench reaching for the docket's last docketing while an earlier one stands: the
-// record refuses it naming the first.
+// rulesOffFirst is the bench reaching for the last docketing before its sitting while an earlier one
+// stands: the record refuses it naming the docket's first.
 func (r *runner) rulesOffFirst(seatID string) {
-	ds := r.standingDocketings("")
-	if len(ds) < 2 {
+	ds, engaged := r.standingDocketings(""), r.engaged(seatID)
+	for len(ds) > 1 && !slices.Contains(engaged, ds[len(ds)-1].GapID) {
+		ds = ds[:len(ds)-1]
+	}
+	if len(ds) < 2 || !r.partyOnce("off first") {
 		return
 	}
 	last := ds[len(ds)-1]

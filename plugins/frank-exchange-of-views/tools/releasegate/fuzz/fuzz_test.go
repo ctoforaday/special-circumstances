@@ -6734,7 +6734,6 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 			}
 		}
 		r.partyBlue(seatID)
-		r.lastFailProposes(seatID)
 		if !r.forcedVerdict() {
 			r.escalateTrifle(seatID)
 			r.reconsider(seatID)
@@ -6816,6 +6815,11 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		if debatejs.OccasionOf(prompt) == "terminal" {
 			r.rulePending(seatID, "terminal")
 			r.rulePositions(seatID, "terminal")
+			if r.forceBlueFails {
+				// THE TERMINAL SITTING THAT FAILS LEAVES ITS DOCKET TO THE ASSEMBLY, whose register dockets
+				// what stands and whose bench rules it: blueFailsSeed's, whether or not its last plan convened one.
+				return nil
+			}
 			r.ruleStandingDockets(seatID)
 		}
 		// THE BENCH RULES ON WHAT HAPPENED, not on a coin. A gap reaches the docket because
@@ -6921,6 +6925,9 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		if stamped == "" {
 			if !r.forceHalt {
 				r.rulePending(seatID, "assemble")
+				if r.forceBlueFails {
+					r.ruleStandingDockets(seatID)
+				}
 				for _, id := range r.docketingsHolding(r.docketsSinceTheLastPlan()) {
 					r.ruleDocketAtExit(seatID, id)
 				}
@@ -8979,9 +8986,6 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 		if n := res.proposalGates[o.key]; n > 0 && res.err == "" {
 			res.err = fmt.Sprintf("the record holds %d of %s (%s)", n, o.what, o.key)
 		}
-	}
-	if r.forceBlueFails && res.proposalGates["bench_sitting:assemble"] == 0 && res.err == "" {
-		res.err = fmt.Sprintf("forced blue failures: seed %d's assembly ruled no docketing: blue's last failing sitting filed no proposal", blueFailsSeed)
 	}
 	if msg := r.partyForcedErr(res.proposalGates); msg != "" && res.err == "" {
 		res.err = msg

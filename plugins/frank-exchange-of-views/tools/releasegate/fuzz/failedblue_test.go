@@ -140,18 +140,22 @@ func chairPlan(t *testing.T, r *runner) record.Plan {
 func (r *runner) blueFails() bool { return r.forceBlueFails || r.forceUnverified }
 
 // lastFailProposes is blue, in the last of blueFailsSeed's failing sittings, proposing the close of the
-// first gap whose author it is and whose exchange has been had: the stop lands behind it, so no plan holds
-// the proposal and the assembly's register dockets it and the assembly's bench rules it.
+// play's gap: the stop lands behind it, so no plan holds the proposal, the assembly's register dockets it
+// and the assembly's bench rules it. Its first failing sitting answers the gap, which its lens audits: the
+// sittings fail, and what they recorded stands.
 func (r *runner) lastFailProposes(seatID string) {
-	r.mu.Lock()
-	last := r.forceBlueFails && r.blueSittings == noProgressEpochs
-	r.mu.Unlock()
-	if !last {
+	id := r.partyID("V")
+	if id == "" || !r.openOnRecord(id) || r.beforeTheBench(id) {
 		return
 	}
-	for _, id := range r.authorProposalGaps(seatID) {
+	r.mu.Lock()
+	last := r.blueSittings == noProgressEpochs
+	r.mu.Unlock()
+	switch {
+	case !r.exchanged(id) && slices.Contains(r.engaged(seatID), id) && r.partyOnce("answered V"):
+		r.partyEdit(seatID, id, "The first party line states a plain", "The first party line states a bare")
+	case last && r.exchanged(id) && r.partyOnce("proposed V"):
 		r.authorProposal(seatID, "close", id)
-		return
 	}
 }
 
