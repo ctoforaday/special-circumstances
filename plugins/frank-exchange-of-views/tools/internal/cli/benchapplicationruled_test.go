@@ -64,3 +64,31 @@ func TestNoBenchActOnAGapLandsOutsideItsRulingsTransaction(t *testing.T) {
 		})
 	}
 }
+
+// BESIDE ANOTHER DOCKETING'S RULING IT LANDS NO MORE: the transaction rules D2, for the author, and its
+// bench amend answers a third gap — one nothing dockets, or one docketed and left unruled.
+func TestNoBenchAmendLandsBesideAnotherDocketingsRuling(t *testing.T) {
+	for _, docketed := range []bool{false, true} {
+		runDir := seatRun(t)
+		g := mintGap(t, runDir, "under", "spec_underspecification")
+		g2 := aboutGapBy(t, runDir, otherLens, "g2", "spec_underspecification", g)
+		g3 := aboutGapBy(t, runDir, "red-lens-dark-side", "g3", "unsourced_claim", g)
+		docketNow(t, runDir, g2, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		if docketed {
+			docketNow(t, runDir, g3, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		}
+		conveneBench(t, runDir, g2)
+		before := openGap(t, runDir, g).Problem
+		_, err := record.AppendActs(record.Identity{Run: runtest.Open(t, runDir), SeatID: "judge"},
+			record.Act{Body: &recordpb.Amend{GapId: proto.String(g), Problem: proto.String("the bench's wording"), Basis: proto.String("ruled"), Answers: proto.String(g3)}},
+			record.Act{Body: benchRuling(lastDocketing(t, runDir, g2), forAuthor, recordpb.Disposition_DISPOSITION_NOT_A_DEFECT)})
+		want := "answers no gap a docketing stands on unruled"
+		if docketed {
+			want = "stands in no ruling's transaction"
+		}
+		heldRefusal(t, "a bench amend beside another docketing's ruling", "", err, want, "Nothing was recorded")
+		if after := openGap(t, runDir, g).Problem; after != before {
+			t.Errorf("docketed=%v: the problem moved to %q", docketed, after)
+		}
+	}
+}

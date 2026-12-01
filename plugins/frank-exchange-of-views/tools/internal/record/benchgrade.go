@@ -363,33 +363,34 @@ func requireBenchAmendRuled(q recordsql.Querier, a *recordpb.Amend) error {
 	return requireWordingUndecided(q, a)
 }
 
-// requireRulingBeside refuses a transaction holding the bench's amend of a gap, or its regrade answering a
-// gap about one, with no ruling of a docketing after it: the bench acts on a gap only as a ruling's
-// application.
-func requireRulingBeside(seatID string, acts []Act) error {
+// requireRulingBeside refuses a transaction in which the bench's amend of a gap, or its regrade, answers a
+// gap about it whose docketing the transaction leaves unruled: the bench acts on a gap only as a ruling's
+// application. Each such act found its docketing standing at its own write (requireBenchAmendRuled,
+// requireRegradeWithinBenchLock), so one standing once every act is on the record has no ruling beside it.
+func requireRulingBeside(q recordsql.Querier, seatID string, acts []Act) error {
 	if seatclass.RoleOfSeat(seatID) != "bench" {
 		return nil
 	}
-	applying := ""
 	for _, a := range acts {
-		switch b := a.Body.(type) {
-		case *recordpb.Amend:
-			applying = b.GetGapId()
-		case *recordpb.Regrade:
-			if b.GetAnswers() != "" {
-				applying = b.GetGapId()
-			}
-		case *recordpb.MotionRule:
-			if b.GetDocket() != nil {
-				applying = ""
-			}
+		switch a.Body.(type) {
+		case *recordpb.Amend, *recordpb.Regrade:
+		default:
+			continue
+		}
+		g := gapAnswers(a.Body)
+		if g == "" {
+			continue
+		}
+		docketing, _, err := standingOnGap(q, g)
+		if err != nil {
+			return err
+		}
+		if docketing != "" {
+			return feov.Errorf(feov.Conflict,
+				"the bench's act answering gap %s stands in no ruling's transaction: the bench writes a gap's wording or grades only as the statement its ruling applies, and docketing %s is unruled. Nothing was recorded", g, docketing)
 		}
 	}
-	if applying == "" {
-		return nil
-	}
-	return feov.Errorf(feov.Conflict,
-		"the bench's act on gap %s stands in no ruling's transaction: the bench writes a gap's wording or grades only as the statement its ruling applies. Nothing was recorded", applying)
+	return nil
 }
 
 // requireNoRegradeResult refuses a regrade that arrives with result grades. The insert stamps them

@@ -222,7 +222,7 @@ func (r *runner) authorTakesGapOnGap(seatID string) {
 		if subject == "" || author != seatID || !r.openOnRecord(subject) {
 			continue
 		}
-		if !r.raiserStates(d.GapID) {
+		if !r.raiserStates(seatID, d.GapID) {
 			continue
 		}
 		if _, ok := r.admitFresh(subject, "amend", "--seat-id", seatID, "--accept", d.GapID,
@@ -244,9 +244,11 @@ const raiserWait = 90 * time.Second
 
 // raiserStates reports whether the raiser's statement stands on g2, a gap about a gap, waiting for it
 // while the raiser's own sitting is open beside the author's.
-func (r *runner) raiserStates(g2 string) bool {
+func (r *runner) raiserStates(author, g2 string) bool {
 	raiser := r.minterOf(g2)
 	for deadline := time.Now().Add(raiserWait); ; time.Sleep(20 * time.Millisecond) {
+		// What a lens beside it asks of it is served meanwhile (askSubjectAct): that raiser may be waiting on it.
+		r.serveSubjectActs(author)
 		// READ BEFORE THE STATEMENT: a raiser that states and returns between the two reads has stated.
 		r.mu.Lock()
 		sitting := r.unreturned[raiser] > 0

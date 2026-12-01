@@ -845,6 +845,8 @@ type runner struct {
 	staleOnSubject bool
 	// staleOnSubjectMints is how many tries staleOnASubject has taken.
 	staleOnSubjectMints int
+	// subjectActs is the acts asked of a minter sitting now and not yet taken up (askSubjectAct).
+	subjectActs []*subjectAct
 	// forceVerified drives the VERIFIED terminal verdict on one seed instead of leaving it to the
 	// draw. VERIFIED needs a board with no gap left at its limit, and every gap the sweep mints has
 	// about a one-in-four chance of ending there (see directives), so the chance a run reaches
@@ -3617,7 +3619,8 @@ func (r *runner) forcedChainComputation(anchor string) bool {
 
 // forcedChainCitation is whether anchor is a citation a forced chain placed and still acts on by its id
 // at a later sitting: the reading-debt chain's (chainCitation), and readingRemovalSeed's five until its
-// lens's driven sitting (driveRemovalMints). The drawn drives leave such a citation alone — no drawn
+// lens's driven sitting (driveRemovalMints), and sourceDemandSeed's until its arm is driven
+// (sourceDemandCitation). The drawn drives leave such a citation alone — no drawn
 // reading or `--cites` takes it (someCitation, citationToVerify), no drawn gap names it (aboutAnchor),
 // no drawn retire names it (drawnRetireAnchor), and its owed check reads it `supports`, never
 // `unreachable` — since each of those can end with blue retiring it or a gap standing about it, and
@@ -3627,7 +3630,7 @@ func (r *runner) forcedChainCitation(anchor string) bool {
 	if anchor == "" {
 		return false
 	}
-	if anchor == r.chainCitation() {
+	if anchor == r.chainCitation() || r.sourceDemandCitation(anchor) {
 		return true
 	}
 	r.mu.Lock()
@@ -7299,6 +7302,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		// too.
 		if strings.HasPrefix(seatID, "red-lens") {
 			r.takeProposals(seatID)
+			r.serveSubjectActs(seatID)
 		}
 		r.dischargeOwed(seatID)
 		// A COMPUTATION JUDGED UNSOUND AFTER answerFailed RAN — a reopened computation re-run, one the owner was

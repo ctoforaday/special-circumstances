@@ -2,6 +2,7 @@ package fuzz
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -105,6 +106,22 @@ func (r *runner) driveSourceDemand(seatID string) string {
 	return sourceDemandDriven
 }
 
+// sourceDemandCitation is whether anchor is a citation sitting in sourceDemandClaim while the arm is
+// being driven: from blue's cite to the owner's reading-mint about it, another lens sitting alongside
+// leaves it alone, since its claim_contradicts_source gap there is the one gap of its class and the
+// owner's mint is refused naming it (CI run 46652615376, seed 18: red-lens-logic's cross-arm drive). Read
+// off the sentence the report holds the anchor in, which stands from the moment the cite does.
+func (r *runner) sourceDemandCitation(anchor string) bool {
+	r.mu.Lock()
+	driving := r.forceSourceDemand && r.sourceDemandStage == "begun"
+	r.mu.Unlock()
+	if !driving {
+		return false
+	}
+	cur, err := record.RenderRun(r.run())
+	return err == nil && strings.Contains(citedSentence(cur, anchor), sourceDemandClaim)
+}
+
 // demandRefused is whether closer's close of gap id, driven by demandCloseRefused, was counted as
 // refused by the live-answer demand.
 func (r *runner) demandRefused(closer, id string) bool {
@@ -183,4 +200,55 @@ func TestTheSourceDemandSeedDrivesBothRefusals(t *testing.T) {
 			t.Errorf("a run not forced drove the arm (stage %q, %d closes refused) or owes it", r.sourceDemandStage, r.sourceClosesRefused)
 		}
 	})
+}
+
+// THE ARM'S CITATION IS NO DRAWN DRIVE'S WHILE THE ARM IS DRIVEN (CI run 46652615376, seed 18): the lenses
+// sit concurrently, and one whose cross-arm drive took it raised the one gap of its class there first. A
+// lens sitting between blue's cite and the owner's mint draws no citation but another, its own gap is
+// never about it, and once the arm is driven the citation is drawn like any other. A lens that mints about
+// it anyway leaves the owner's refuting reading owing nothing: the gap standing on the citation holds it.
+func TestTheSourceDemandCitationIsNoDrawnDrives(t *testing.T) {
+	r := stagedRunner(t)
+	if err := r.stagePart(lanePartText("blue-lane-1") + "\n" + lanePartText("blue-lane-2") + "\n" + lanePartText("blue-lane-3")); err != nil {
+		t.Fatal(err)
+	}
+	r.synthesize("blue-synthesize")
+	const blue, other = "blue-respond", "red-lens-logic"
+	r.register("blue", blue)
+	r.register("lens", citationOwner)
+	r.register("lens", other)
+	r.do("edit", blue).set("--quote", sourceDemandOpen).set("--new", sourceDemandOpen+". "+sourceDemandClaim).set("--reason", "fuzz: the claim").admit()
+	cite := r.lifecycleCite(blue, sourceDemandClaim, "/blue-shared", "")
+	if cite == "" || r.actErr != "" {
+		t.Fatalf("the arm's citation: %s", r.actErr)
+	}
+	drawn := func() bool {
+		b, ok := r.board()
+		if !ok {
+			t.Fatal("the board could not be read")
+		}
+		return slices.Contains(r.liveCitations(b), cite)
+	}
+	r.forceSourceDemand = true
+	for _, c := range []struct {
+		stage string
+		want  bool
+	}{{"", true}, {"begun", false}, {sourceDemandDriven, true}} {
+		if r.sourceDemandStage = c.stage; drawn() != c.want || r.forcedChainCitation(cite) == c.want {
+			t.Errorf("at stage %q the citation is drawn %t, want %t", c.stage, !c.want, c.want)
+		}
+	}
+	// WITH IT NOT RESERVED, THE RED'S SHAPE: the other lens's gap lands first, the owner's mint is refused
+	// naming it, and the owner's refuting reading owes nothing.
+	if why := r.crossArmChain(other, cite, 0); why != "" || r.actErr != "" {
+		t.Fatalf("the other lens's gap about the citation: %s (%s)", why, r.actErr)
+	}
+	r.firstThisSitting(citationOwner, cite)
+	r.mustExec(t, "--json", "--seat-id", citationOwner, "verify", "--anchor", cite, "--as", "refutes", "--confidence", "high", "--reason", "fuzz: read")
+	if out, err := r.exec(append(readingMintArgs(citationOwner, classContradicts), aboutArgs(cite)...)...); err == nil || !strings.Contains(out, oneGapWords) {
+		t.Errorf("the owner's mint over the other lens's gap is not refused by the one-gap rule: %s", firstLine(out))
+	}
+	if debts, stands := r.debtOf(citationOwner, cite); stands {
+		t.Errorf("the owner's refuting reading owes %q, want nothing: a gap of its class stands on the citation", debts.WorkItem())
+	}
 }

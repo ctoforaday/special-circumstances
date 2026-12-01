@@ -701,13 +701,13 @@ func appendBodies(id Identity, acts []Act) ([]*Event, error) {
 			return out, err
 		}
 	}
-	if err := requireRulingBeside(id.SeatID, acts); err != nil {
-		return out, err
-	}
 	// WHAT THE ACTS LEAVE, asked of the record with every act of the transaction on it — a mint with
 	// the anchor that places it, an edit with the report it leaves: each verb's landed guards
 	// (CheckLanded), the freeze's road arm among them. A refusal rolls the whole transaction back.
 	w := writeView{q: tx, files: filesOf(id.Run)}
+	if err := requireRulingBeside(w.q, id.SeatID, acts); err != nil {
+		return out, err
+	}
 	for i, a := range acts {
 		if err := landedAt(w, a.Guards); err != nil {
 			return out[:i+1], err
