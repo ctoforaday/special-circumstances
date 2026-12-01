@@ -168,9 +168,13 @@ func TestNoProposalOutlivesARulingOfItsGap(t *testing.T) {
 		"--principle", "correctness", "--tension", "t", "--review-flag", "none", "--settled", "s", "--reason", "remanded"); err != nil {
 		t.Fatalf("the remand: %v\n%s", err, out)
 	}
-	out, err := runAt(t, append([]string{"motion", "docket", "file", "close", "--run", runDir, "--seat-id", "blue-respond", "--id", boardGap, "--reason", "after the remand"}, closeFlags("not_a_defect")...)...)
-	if err != nil && strings.Contains(err.Error()+out, "docketing "+d) {
-		t.Errorf("a proposal after the remand is refused naming the remanded docketing: %v\n%s", err, out)
+	filing := append([]string{"motion", "docket", "file", "close", "--run", runDir, "--seat-id", "blue-respond", "--id", boardGap, "--reason", "after the remand"}, closeFlags("not_a_defect")...)
+	out, err := runAt(t, filing...)
+	if err != nil && strings.Contains(err.Error()+out, "changed after your sitting opened") {
+		out, err = runAt(t, filing...)
+	}
+	if err != nil {
+		t.Errorf("a proposal after the remand is refused: %v\n%s", err, out)
 	}
 }
 

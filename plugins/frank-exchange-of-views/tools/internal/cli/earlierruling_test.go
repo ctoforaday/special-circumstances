@@ -2,8 +2,11 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+
+	"google.golang.org/protobuf/proto"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
@@ -243,7 +246,9 @@ func TestAFreshImpasseAfterAnAmendReadsItsOwnClosings(t *testing.T) {
 	}
 }
 
-func freshImpasseAfter(t *testing.T, act func(t *testing.T, runDir, g2, d2 string, convened ...string)) {
+// amendEndsImpasse is gap g brought to its limits by one exchange, docketed, and that docketing ended by
+// act's amend of g.
+func amendEndsImpasse(t *testing.T, act func(t *testing.T, runDir, g2, d2 string, convened ...string)) (runDir, g string) {
 	t.Helper()
 	runDir, g, g2, d2 := gapOnGapDocketed(t)
 	writeTerms(t, runDir, 1, 0)
@@ -261,6 +266,82 @@ func freshImpasseAfter(t *testing.T, act func(t *testing.T, runDir, g2, d2 strin
 		t.Fatalf("the statement on %s: %v\n%s", d2, err, out)
 	}
 	act(t, runDir, g2, d2, g)
+	return runDir, g
+}
+
+// A REMAND AFTER THE AMEND IS JUDGED BY THE COUNT THE AMEND BEGAN (§III.B4, "Amend ends it"): with no
+// exchange had since, it is no remand at impasse, and the plan owes it no exchange of its own.
+func TestARemandAfterAnAmendIsCountedOffTheAmendsOwnExchanges(t *testing.T) {
+	for _, c := range amendingActs {
+		t.Run(c.name, func(t *testing.T) {
+			runDir, g := amendEndsImpasse(t, c.act)
+			registerBlue(t, runDir)
+			out, err := propose(t, runDir, blueSeat, "regrade", g, "--severity", "high")
+			if err != nil && strings.Contains(err.Error()+out, "changed after your sitting opened") {
+				out, err = propose(t, runDir, blueSeat, "regrade", g, "--severity", "high")
+			}
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			d := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL, filedMotionID(t, out))
+			conveneBench(t, runDir, g)
+			if out, err := answerDocketing(t, runDir, d, "remand", "--direction", "one more exchange"); err != nil {
+				t.Fatalf("the remand: %v\n%s", err, out)
+			}
+			plan, err := record.PlanDispatch(runtest.Open(t, runDir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, o := range plan.RemandOwed {
+				if o.GapID == g {
+					t.Errorf("the plan owes %s the exchange of a remand at impasse, counting the exchange before the amend", g)
+				}
+			}
+		})
+	}
+}
+
+// THE ROUND AFTER THE AMEND BEGINS AT IT, so the author's first answer, unaudited, is the exchange that
+// brings the gap back to its limits: the lens audits it before the author sits again.
+func TestTheAnswerAfterAnAmendIsTheLenssFirst(t *testing.T) {
+	for _, engaged := range []bool{true, false} {
+		for _, c := range amendingActs {
+			t.Run(fmt.Sprintf("%s, engaged on it %t", c.name, engaged), func(t *testing.T) {
+				runDir, g := amendEndsImpasse(t, c.act)
+				gaps := []string{g}
+				if !engaged {
+					gaps = nil
+				}
+				if _, err := record.Append(record.Identity{Run: runtest.Open(t, runDir), SeatID: "red-chair"},
+					&recordpb.Dispatch{Pin: proto.Int64(1), SeatId: proto.String(blueSeat), GapIds: gaps}); err != nil {
+					t.Fatal(err)
+				}
+				registerBlue(t, runDir)
+				if out, err := run(t, "edit", "--run", runDir, "--seat-id", blueSeat, "--answers", g,
+					"--quote", "The findings this run reports stand in this section.", "--new", "The findings this run reports stand in this section. They are measured.", "--reason", "measured"); err != nil {
+					t.Fatalf("blue's answer: %v\n%s", err, out)
+				}
+				plan, err := record.PlanDispatch(runtest.Open(t, runDir))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var on []string
+				for _, p := range plan.Parties {
+					if slices.Contains(p.GapIDs, g) {
+						on = append(on, p.SeatID)
+					}
+				}
+				if !slices.Equal(on, []string{lensSeat}) {
+					t.Errorf("the plan engages %v on %s, want its lens alone: %q", on, g, plan.Why)
+				}
+			})
+		}
+	}
+}
+
+func freshImpasseAfter(t *testing.T, act func(t *testing.T, runDir, g2, d2 string, convened ...string)) {
+	t.Helper()
+	runDir, g := amendEndsImpasse(t, act)
 	for i := range 2 {
 		asSeat(t, runDir, "red-chair", "register")
 		asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")

@@ -139,6 +139,22 @@ func chairPlan(t *testing.T, r *runner) record.Plan {
 // runs cannot drift onto different failure shapes.
 func (r *runner) blueFails() bool { return r.forceBlueFails || r.forceUnverified }
 
+// lastFailProposes is blue, in the last of blueFailsSeed's failing sittings, proposing the close of the
+// first gap whose author it is and whose exchange has been had: the stop lands behind it, so no plan holds
+// the proposal and the assembly's register dockets it and the assembly's bench rules it.
+func (r *runner) lastFailProposes(seatID string) {
+	r.mu.Lock()
+	last := r.forceBlueFails && r.blueSittings == noProgressEpochs
+	r.mu.Unlock()
+	if !last {
+		return
+	}
+	for _, id := range r.authorProposalGaps(seatID) {
+		r.authorProposal(seatID, "close", id)
+		return
+	}
+}
+
 // blueFailsForcedErr is the run's error where a blueFails run did not end on blue's failed-sitting
 // bound: every blue sitting in it ends without its envelope, so the engine stops the debate UNVERIFIED
 // at the third, naming blue (debate.js seatStop), and nothing else may end the run first. result is the

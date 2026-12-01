@@ -27,8 +27,9 @@ import (
 // partyMust is the gates each party seed's run counts.
 var partyMust = map[int64][]string{
 	partyTextSeed: {"author_accept:blue_edit:sentence", "author_accept:blue_edit:section", "author_accept:retire:anchor",
-		"conceded:author:impasse", "raiser_act_refused_while_standing", "estoppel_other_lens_admitted", "tombstone_ended:estoppel"},
-	partyProposalSeed: {"conceded:raiser:accept_close", "conceded:raiser:accept_regrade", "bench:close:raiser", "one_gap_redirects_ruled"},
+		"concession:author:edit", "conceded:author:impasse", "raiser_act_refused_while_standing", "estoppel_other_lens_admitted", "tombstone_ended:estoppel"},
+	partyProposalSeed: {"conceded:raiser:accept_close", "conceded:raiser:accept_regrade", "bench:close:raiser", "one_gap_redirects_ruled",
+		"accept:proposal:concession", "conceded:author:proposal", "unstated_side_refused:proposal:raiser"},
 	partyMovementSeed: {"grade_movement_ended_by_close"},
 	gogGradesSeed:     {"author_accept:regrade:gap", "gap_on_gap_grades", "conceded:author:impasse"},
 	gogBenchSeed:      {"gap_lock_refused", "amend:bench", "bench_gog:raiser", "docketings_ended_by_amend:bench"},
@@ -51,6 +52,7 @@ var partyLines = []string{
 	"The second party line states a plain share drawn from the sampled corpus.",
 	"The third party line states a plain range drawn from the sampled corpus.",
 	"The fourth party line states a plain rank drawn from the sampled corpus.",
+	"The fifth party line states a plain mean drawn from the sampled corpus.",
 }
 
 const (
@@ -266,13 +268,23 @@ func (r *runner) partyLens(seatID string) {
 		}
 	case partyProposalSeed:
 		if a {
-			for i, k := range []string{"P1", "P2", "P3"} {
+			for i, k := range []string{"P1", "P2", "P3", "P4"} {
 				r.partyMint(seatID, k, "high", "--quote", partyLines[i])
+			}
+			r.partyMint(seatID, "P5", "high", "--about-kind", "section", "--about", partyHeading)
+			if r.partyDid("took P4") {
+				if id := r.partyID("P4"); r.openOnRecord(id) {
+					r.admitFresh(id, "close", "--seat-id", seatID, "--id", id, "--as", "repaired", "--reason", "fuzz: blue took the text stated on P4",
+						"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec")
+				}
 			}
 			// LEFT IN ITS WINDOW, TAKEN ONCE DOCKETED: the raiser's concession.
 			for k, verb := range map[string]string{"P1": "close", "P2": "regrade"} {
 				if d := r.partyDocket(k); d != nil && d.MotionID != "" {
-					r.admitFresh(d.GapID, verb, "--seat-id", seatID, "--accept", d.MotionID, "--reason", "fuzz: the raiser takes the docketed proposal on "+k)
+					if _, ok := r.admitFresh(d.GapID, verb, "--seat-id", seatID, "--accept", d.MotionID, "--reason", "fuzz: the raiser takes the docketed proposal on "+k); ok {
+						r.countGate("accept:proposal:" + verb)
+						r.countGate("accept:proposal:concession")
+					}
 				}
 			}
 		}
@@ -366,6 +378,10 @@ func (r *runner) partyLens(seatID string) {
 		// next.
 		if id := r.partyID("G"); b && id != "" && r.partyDid("answered G") && !r.beforeTheBench(id) {
 			r.partyMint(seatID, "G2", "high", onA("G")...)
+		}
+		// WHAT THE AUTHOR TOOK IS REPAIRED.
+		if b && r.partyDid("took G2") {
+			r.partyClose(seatID, "G2", "repaired")
 		}
 	}
 }
@@ -474,11 +490,14 @@ func (r *runner) partyClosing(seatID, gapID string) (states []string, ok bool) {
 		case r.party == gogTwiceSeed:
 			return []string{"--problem", "The gap's problem, as " + key + "'s raiser states it."}, true
 		}
-		return gogStatements[0], true
+		// THE WORDING ALONE: a grade taken on the subject would be its own movement, and its docketing.
+		return gogStatements[1], true
 	}
 	switch {
 	case key == "C" && r.party == partyTextSeed && seatID == partyA:
 		return []string{"--retire"}, true
+	case key == "P5" && seatID == partyA:
+		return []string{"--no-text"}, true
 	case key == "X" && r.party == partyTextSeed && seatID == partyA:
 		return []string{"--quote", partyBlock, "--new", "The sampled years run without any gap between them."}, true
 	}
@@ -536,6 +555,7 @@ func (r *runner) partyBlue(seatID string) {
 			}
 			if _, ok := r.do(verb, seatID).set("--accept", d.GapID).set("--reason", "fuzz: blue takes the raiser's statement on "+k).admit(); ok {
 				r.partyOnce("took " + k)
+				r.countGate("concession:author:" + verb)
 				r.endedUnruled([]*record.Docketing{d}, "blue's accept of "+d.GapID)
 			}
 		}
@@ -544,12 +564,31 @@ func (r *runner) partyBlue(seatID string) {
 			r.partyOnce("reworded S")
 		}
 	case partyProposalSeed:
-		for i, k := range []string{"P1", "P2", "P3"} {
+		// A LINE NO GAP IS ABOUT MOVES THE HEAD, so the raiser, its closings in, sits again with its gaps
+		// docketed.
+		if !r.partyEdit(seatID, "", "The fifth party line states a plain", "The fifth party line states a bare") {
+			r.partyEdit(seatID, "", "The fifth party line states a bare", "The fifth party line states a plain")
+		}
+		for i, k := range []string{"P1", "P2", "P3", "P4", "P5"} {
 			id := open(k)
 			switch {
+			case k == "P4" && r.partyDocket(k) != nil:
+				// THE AUTHOR TAKES THE TEXT STATED IN ITS OWN PROPOSAL'S WINDOW: its concession.
+				d := r.partyDocket(k)
+				st, found, err := record.StatementOf(r.run(), d.GapID)
+				if err != nil || !found || st.Withdrawn {
+					continue
+				}
+				if _, ok := r.do("edit", seatID).set("--accept", d.GapID).set("--reason", "fuzz: blue takes the raiser's statement on "+k).admit(); ok {
+					r.partyOnce("took " + k)
+					r.countGate("concession:author:edit")
+					r.endedUnruled([]*record.Docketing{d}, "blue's accept of "+d.GapID)
+				}
 			case id == "" || r.beforeTheBench(id):
 			case !r.exchanged(id):
-				if slices.Contains(engaged, id) {
+				if slices.Contains(engaged, id) && k == "P5" {
+					r.partyEdit(seatID, id, "The sampled years run without a gap", "The sampled years run without one gap")
+				} else if slices.Contains(engaged, id) {
 					w := strings.Fields(partyLines[i])
 					r.partyEdit(seatID, id, strings.Join(w[:5], " ")+" a plain", strings.Join(w[:5], " ")+" a bare")
 				}
@@ -621,6 +660,12 @@ func (r *runner) partyBlue(seatID string) {
 					r.partyOnce("answered G")
 				}
 			}
+		case !ready && r.partyDid("answered G"):
+			// AN ANSWER IN THE EPOCH BETWEEN, so the subject meets no limit before its proposal is filed: an
+			// exchange blue leaves unanswered is a stall.
+			if slices.Contains(engaged, id) && r.partyOnce("answered G again") {
+				r.partyEdit(seatID, id, "The first party line states a bare", "The first party line states a plain")
+			}
 		case ready && r.partyOnce("proposed G"):
 			r.admitFresh(id, "motion", "docket", "file", "regrade", "--seat-id", seatID, "--id", id, "--impact", "low", "--reason", "fuzz: the author contests the grade")
 		}
@@ -664,7 +709,11 @@ func (r *runner) partyBench(seatID, gapID string) bool {
 			continue
 		}
 		side := recordpb.SidedWith_SIDED_WITH_AUTHOR
-		if want == "raiser" && p.Stated(recordpb.SidedWith_SIDED_WITH_RAISER) {
+		subject, _ := r.subjectOfGapOnGap(gapID)
+		if key == "P5" && r.partyOnce("unstated P5") && !p.Stated(recordpb.SidedWith_SIDED_WITH_RAISER) {
+			r.refuseUnstated(d.ID, recordpb.SidedWith_SIDED_WITH_RAISER, common)
+		}
+		if want == "raiser" && p.Stated(recordpb.SidedWith_SIDED_WITH_RAISER) && (subject == "" || r.openOnRecord(subject)) {
 			side = recordpb.SidedWith_SIDED_WITH_RAISER
 		}
 		args := append(slices.Clone(common), "--for-"+recordpb.Word(side))

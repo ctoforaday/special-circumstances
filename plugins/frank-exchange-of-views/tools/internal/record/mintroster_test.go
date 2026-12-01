@@ -30,7 +30,7 @@ func sectionMint(id string) *recordpb.Mint {
 // A seat id the engine never dispatches is refused a mint by name: it has no role and no area. The
 // refusal names the SEAT, not an area cut off it — `banana` is not an area the engine has ever heard
 // of. Driven through Append, as every writer is: skipping the roster guard in the Mint arm turns this
-// red. Every seat on the roster, a lane among them, mints past it.
+// red. Every seat on the roster but the bench, a lane among them, mints past it.
 func TestAMintFromASeatOffTheRosterIsRefused(t *testing.T) {
 	runDir := newRun(t)
 	run := mustRun(t, runDir)
@@ -45,7 +45,18 @@ func TestAMintFromASeatOffTheRosterIsRefused(t *testing.T) {
 	if _, err := Append(lens, sectionMint("G2")); err != nil {
 		t.Errorf("a mint from a lens on the roster was refused: %v", err)
 	}
+	// THE BENCH MINTS NOTHING, at the live write and at a replay's, which holds an event's seat alone.
+	if _, err := Append(Identity{Run: run, SeatID: benchSeat}, sectionMint("G3")); err == nil || !strings.Contains(err.Error(), "is the bench, which mints nothing") {
+		t.Errorf("a mint by the bench is not refused at the live write: %v", err)
+	}
+	b := mustBegin(t, mustRun(t, newRun(t)))
+	if _, _, err := b.Write(Identity{Run: b.run, SeatID: benchSeat}, sectionMint("G1"), replayAt); err == nil || !strings.Contains(err.Error(), "is the bench, which mints nothing") {
+		t.Errorf("a mint by the bench is not refused on a replay: %v", err)
+	}
 	for _, seat := range append(seatclass.SeatIDs(), seatclass.LaneSeatPrefix+"1") {
+		if seatclass.RoleOfSeat(seat) == "bench" {
+			continue
+		}
 		if err := requireMinterOnRoster(seat); err != nil {
 			t.Errorf("%s is on the roster and was refused: %v", seat, err)
 		}

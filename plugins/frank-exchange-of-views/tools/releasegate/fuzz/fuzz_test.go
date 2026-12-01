@@ -2853,7 +2853,8 @@ func (r *runner) unreturnedDispatches() string {
 
 // endsWithoutEnvelope reports whether seatID's dispatch, whose envelope the record and the schema
 // would accept, ends without it (endedWithoutEnvelopePct): drawn only for a sitting whose opening
-// carried an agent, whose close the record can read as failed, and never in a forced run.
+// carried an agent, whose close the record can read as failed, and never in a run forced to a verdict or
+// a party seed's, whose plays wait on the sitting.
 func (r *runner) endsWithoutEnvelope(seatID string) bool {
 	r.mu.Lock()
 	agent := r.sittingAgent[seatID]
@@ -2869,7 +2870,7 @@ func (r *runner) endsWithoutEnvelope(seatID string) bool {
 	if agent == "" {
 		return false
 	}
-	return arranged || !r.forcedVerdict() && r.coin(endedWithoutEnvelopePct)
+	return arranged || !r.forcedVerdict() && r.party == 0 && r.coin(endedWithoutEnvelopePct)
 }
 
 // envelopeOutcome is how a dispatch carrying a schema ends: admitted, when the record and the schema
@@ -2932,8 +2933,8 @@ func (r *runner) dispatchReturns(seatID string, admitted bool) {
 	if agent == "" {
 		return
 	}
-	drawn := !r.forcedVerdict()
-	if drawn && r.party == 0 && r.coin(neverClosedPct) {
+	drawn := !r.forcedVerdict() && r.party == 0
+	if drawn && r.coin(neverClosedPct) {
 		sittingsLeftOpen.Add(1)
 		return
 	}
@@ -6733,6 +6734,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 			}
 		}
 		r.partyBlue(seatID)
+		r.lastFailProposes(seatID)
 		if !r.forcedVerdict() {
 			r.escalateTrifle(seatID)
 			r.reconsider(seatID)
@@ -8977,6 +8979,9 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 		if n := res.proposalGates[o.key]; n > 0 && res.err == "" {
 			res.err = fmt.Sprintf("the record holds %d of %s (%s)", n, o.what, o.key)
 		}
+	}
+	if r.forceBlueFails && res.proposalGates["bench_sitting:assemble"] == 0 && res.err == "" {
+		res.err = fmt.Sprintf("forced blue failures: seed %d's assembly ruled no docketing: blue's last failing sitting filed no proposal", blueFailsSeed)
 	}
 	if msg := r.partyForcedErr(res.proposalGates); msg != "" && res.err == "" {
 		res.err = msg
