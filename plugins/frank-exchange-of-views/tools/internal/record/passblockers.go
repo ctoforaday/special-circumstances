@@ -375,10 +375,10 @@ var blockerKinds = []blockerKind{
 		subject: SubjectGap,
 		gloss:   "a gap that is not material, remanded by the bench, whose one more exchange has not been had",
 		item: func(b Blocker) string {
-			return fmt.Sprintf("gap %s is not material and the BENCH REMANDED it — PASS is refused until the one more exchange the remand grants, between %s and blue, has been had — an exchange that begins when blue records an act on the gap; the dispatch readies them on the ruling's direction", b.Subject, ownerOr(b, "its minter"))
+			return fmt.Sprintf("gap %s is not material and the BENCH REMANDED it — PASS is refused until the one more exchange the remand grants, between %s and its author, has been had — an exchange that begins when the author records an act on the gap; the dispatch readies them on the ruling's direction", b.Subject, ownerOr(b, "its raiser"))
 		},
 		refusal: func(bs []Blocker) string {
-			return fmt.Sprintf("%d gap(s) the bench REMANDED are owed the one more exchange each remand grants: %s. The bench's remand outranks materiality, so a gap that is not material holds the PASS until its minter and blue have had that exchange — one that begins when blue records an act on the gap — on the ruling's direction; the dispatch readies blue for it. PASS waits for it",
+			return fmt.Sprintf("%d gap(s) the bench REMANDED are owed the one more exchange each remand grants: %s. The bench's remand outranks materiality, so a gap that is not material holds the PASS until its raiser and its author have had that exchange — one that begins when the author records an act on the gap — on the ruling's direction; the dispatch readies the author for it. PASS waits for it",
 				len(bs), strings.Join(subjects(bs), ", "))
 		},
 	},
@@ -507,7 +507,7 @@ var blockerKinds = []blockerKind{
 		subject: SubjectGap,
 		gloss:   "grade movement the bench has not ruled on past its threshold in total",
 		item: func(b Blocker) string {
-			return gradeMovementFact(b) + " — PASS is refused until the bench rules on it; the dispatch dockets the gap for the bench"
+			return gradeMovementFact(b) + " — PASS is refused until the bench rules on it or its raiser closes it; the dispatch dockets the gap for the bench"
 		},
 		refusal: func(bs []Blocker) string {
 			var named []string
@@ -521,7 +521,7 @@ var blockerKinds = []blockerKind{
 		},
 	},
 	// A DOCKETED GAP IS RULED ON ITS PARTIES' CLOSINGS (closingowed.go). The owner is the party — the
-	// gap's minter, or blue-respond — and the docketing holds the PASS as a docketed gap as well,
+	// gap's raiser, or its author — and the docketing holds the PASS as a docketed gap as well,
 	// so every wording says the bench rules once the closings are in. The gap's own reason in
 	// the plan states who is readied and whether the bench sits, so the kind has no plan line of its own.
 	{
@@ -533,20 +533,20 @@ var blockerKinds = []blockerKind{
 			if !b.awaited {
 				state = "is not on the record, and " + ownerOr(b, "the party") + " has sat since the docketing without filing it — the bench rules on the record as it stands"
 			}
-			return fmt.Sprintf("gap %s is before the bench (%s) and the closing argument of %s on it %s; PASS is refused until the bench rules", b.Subject, b.Detail, ownerOr(b, "a party"), state)
+			return fmt.Sprintf("gap %s is before the bench (%s) and the closing argument of %s on it %s; PASS is refused until the bench rules it or a party concedes it", b.Subject, b.Detail, ownerOr(b, "a party"), state)
 		},
 		refusal: func(bs []Blocker) string {
 			var named []string
 			for _, b := range bs {
 				named = append(named, fmt.Sprintf("%s (%s, %s)", b.Subject, ownerOr(b, "a party"), b.Detail))
 			}
-			return fmt.Sprintf("%d closing argument(s) on docketed gaps are not filed: %s. Each party to a docketed gap — its minter and blue-respond — files its closing, and the bench rules the gap on them, the transcript and the artifacts. PASS waits for that ruling",
+			return fmt.Sprintf("%d closing argument(s) on docketed gaps are not filed: %s. Each party to a docketed gap — its raiser and its subject's author — files its closing, and the bench rules the gap on them, the transcript and the artifacts, unless a party concedes first. PASS waits for that",
 				len(bs), strings.Join(named, ", "))
 		},
 	},
-	// A DOCKETING IS THE BENCH'S UNTIL IT RULES IT (§III.B13). The tool wrote it — at impasse, for the
+	// A DOCKETING IS THE BENCH'S UNTIL IT RULES IT OR A PARTY CONCEDES (§III.B13). The tool wrote it — at impasse, for the
 	// board's grade movement, or for a proposal its minter did not accept — and the bench answers it,
-	// once; a Close of the gap after it ends it unruled, so a docketing stands only on an open gap, and
+	// once; a party's concession ends it unruled, so a docketing stands only on an open gap, and
 	// the plan states its readiness on the gap's own route.
 	{
 		kind:    BlockerDocketed,
@@ -560,8 +560,8 @@ var blockerKinds = []blockerKind{
 			for _, b := range bs {
 				named = append(named, fmt.Sprintf("%s (docketing %s, %s)", b.Subject, b.Detail, b.cause))
 			}
-			return fmt.Sprintf("%d gap(s) are docketed for the bench and unruled: %s. The bench rules each docketing once, on the parties' closings, the transcript and the artifacts, by naming the side whose position stands or remanding it. "+
-				"PASS waits for those rulings, and `--as FAIL` does not",
+			return fmt.Sprintf("%d gap(s) are docketed for the bench and unruled: %s. The bench rules each docketing once, on the parties' closings, the transcript and the artifacts, by naming the side whose position stands or remanding it, the docket's first before the next; a party's concession ends one unruled. "+
+				"PASS waits for them",
 				len(bs), strings.Join(named, ", "))
 		},
 		why: func(b Blocker) string {
@@ -582,7 +582,7 @@ var blockerKinds = []blockerKind{
 			}
 			return fmt.Sprintf("%d motion(s) filed and never ruled: %s. "+
 				"Read what each one asks with `inquest motions` (its `basis` is the filer's argument, which your ruling answers), "+
-				"then answer it — IF THE GAVEL NAMED ABOVE IS YOURS: a proposal is its gap's minter's to accept in its window, else the dispatch dockets it for the bench; a petition or a position the bench rules with `motion <subject> rule --id <id> --as <verdict> --reason \"...\"`. "+
+				"then answer it — IF THE GAVEL NAMED ABOVE IS YOURS: a proposal is its gap's raiser's to accept in its window, else the dispatch dockets it for the bench; a petition or a position the bench rules with `motion <subject> rule --id <id> --as <verdict> --reason \"...\"`. "+
 				"Where it is not, the answer is not yours to give: record no verdict this sitting, and the plan readies the seat whose gavel it is. "+
 				"A motion is answered before the debate moves on, so a PASS over an unanswered ask claims a settlement that did not happen",
 				len(bs), strings.Join(named, ", "))
@@ -971,7 +971,7 @@ func unruledMotionBlockers(evs []*Event, ids []int64, win WindowIndex) []Blocker
 				continue
 			}
 			out = append(out, Blocker{Kind: BlockerUnruledMotion, Subject: m.ID, Owner: minters[m.GapID],
-				Detail: "docket, a proposal its minter " + minters[m.GapID] + " may accept in its window", About: m.GapID,
+				Detail: "docket, a proposal its raiser " + minters[m.GapID] + " may accept in its window", About: m.GapID,
 				motionSubject: m.Subject, since: m.filed, act: m.Act})
 			continue
 		}
@@ -1110,7 +1110,7 @@ func requireBenchMotionsRuled(q recordsql.Querier) error {
 	}
 	return fmt.Errorf("%d docketing(s) and motion(s) the bench answers stand unruled: %s. "+
 		"The outcome is the run's last act, and a run that ends over an ask the bench never answered records a settlement that did not happen. "+
-		"You hold the gavel: read each docketing with `inquest motions` and rule it with `motion docket rule --id <docketing>` and one answer from its pair — `--for-raiser | --for-author`, `--keep | --restore` at grade movement — or `--remand`; rule each petition or position with `motion <subject> rule --id <id> --as <verdict> --reason \"...\"` — then record the outcome",
+		"You hold the gavel: read each docketing with `inquest motions` and, the docket's first before the next, rule it with `motion docket rule --id <docketing>` and one answer from its pair — `--for-raiser | --for-author`, `--keep | --restore` at grade movement — or `--remand`; rule each petition or position with `motion <subject> rule --id <id> --as <verdict> --reason \"...\"` — then record the outcome",
 		len(named), strings.Join(named, ", "))
 }
 
@@ -1186,7 +1186,7 @@ func readingDebtFact(b Blocker) string {
 // quote whose sentence is known, the same url against any sentence where it is not; for a found
 // source read silent on an uncited sentence, any seat's unsourced_claim gap or blue's cite of the
 // sentence as well; and blue's act that ends it — an edit of a cited sentence or a retire of its citation, and of a sentence a
-// found source was read against only an edit that removes it or applies red's text verbatim
+// found source was read against only an edit that removes it or applies the raiser's text verbatim
 // (the estoppel discharge), as the lens's constitution and the help state it.
 func readingDebtClears(b Blocker) string {
 	who := ownerOr(b, failedChecker)
@@ -1195,11 +1195,11 @@ func readingDebtClears(b Blocker) string {
 	case readingDebtCited(b):
 		return fmt.Sprintf("%s clears it by minting that gap about the citation on this reading, graded as it judges, or by reading the work again at its next sitting and finding the sentence backed; blue's edit of the sentence or retire of the citation ends it", who)
 	case b.lost != 0 || b.reworded != "":
-		return fmt.Sprintf("%s clears it by reading a source against the sentence as it now stands, or by minting a %s gap on a reading of it; blue's edit that removes the sentence, or applies red's text verbatim, ends it", who, class)
+		return fmt.Sprintf("%s clears it by reading a source against the sentence as it now stands, or by minting a %s gap on a reading of it; blue's edit that removes the sentence, or applies the raiser's text verbatim, ends it", who, class)
 	case b.unlocated:
 		return fmt.Sprintf("%s clears it by reading %s again against a sentence the report holds; a reading there that finds against owes its %s gap on that sentence", who, b.Detail, class)
 	case readingDebtClass(b) == recordpb.GapClass_GAP_CLASS_UNSOURCED_CLAIM:
 		return fmt.Sprintf("%s clears it by minting that gap quoting the sentence, as any seat may, or by reading another source for the sentence; blue's cite of the sentence, or edit that removes it, ends it", who)
 	}
-	return fmt.Sprintf("%s clears it by minting that gap quoting the sentence on this reading, graded as it judges, or by reading a source for the sentence again; blue's edit that removes the sentence, or applies red's text verbatim, ends it", who)
+	return fmt.Sprintf("%s clears it by minting that gap quoting the sentence on this reading, graded as it judges, or by reading a source for the sentence again; blue's edit that removes the sentence, or applies the raiser's text verbatim, ends it", who)
 }

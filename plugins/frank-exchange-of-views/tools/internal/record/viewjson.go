@@ -155,8 +155,7 @@ type GapJSON struct {
 	// retire or pure cut that left none of them live, while no closing act other than a carry follows it; null
 	// on every other gap, never omitted. The closure stands; its lens is told.
 	AnswersRetiredEvent *int64 `json:"answers_retired_event"`
-	// RulingTombstone is the standing bench ruling this gap is under — the ruled gap's own, or, on the
-	// successor a supersede accept wrote, the ruled gap's (`on`) — and EstoppelTombstone the standing
+	// RulingTombstone is the standing bench ruling this gap is under, and EstoppelTombstone the standing
 	// estoppel on its prescription; each absent where none stands. Read from tombstone_standing.
 	RulingTombstone   *RulingTombstone   `json:"ruling_tombstone,omitempty"`
 	EstoppelTombstone *EstoppelTombstone `json:"estoppel_tombstone,omitempty"`
@@ -320,8 +319,7 @@ func gradeVal(g recordpb.Grade) any {
 func BoardJSONBytes(run Run) ([]byte, error) { return boardView.jsonBytes(run) }
 
 // BoardJSONOfRun is the board projection asked of the RECORD: the gap view answers everything
-// scalar (order, openness, the regrade-overlaid grades, the mint's prose, the evidence debt, the
-// ancestor), and only the acts this projection EMBEDS — closures and
+// scalar (order, openness, the regrade-overlaid grades, the mint's prose, the evidence debt), and only the acts this projection EMBEDS — closures and
 // regrades — come through the typed loader, because their bodies render whole and the
 // schema machinery is the one statement of body shape.
 //
@@ -793,7 +791,7 @@ type WorkGapJSON struct {
 	FixBasis string `json:"fix_basis"`
 	FixOld   string `json:"fix_old,omitempty"`
 	FixNew   string `json:"fix_new,omitempty"`
-	// MintedBy is whose gap this is, AS A SEAT ID — its chain's origin: the seat the rule that only the
+	// MintedBy is whose gap this is, AS A SEAT ID: the seat the rule that only the
 	// minter may close reads, stated where a seat reads its work rather than at the moment of
 	// acting. Measured on universe-m10: every one of the run's 8 refusals was a seat acting on another
 	// seat's gap.
@@ -860,8 +858,8 @@ type WorkGapJSON struct {
 // again before it stops — so it is already the carrier that reaches every board. But it carried
 // id, location and class and nothing else, which says a gap is GONE and cannot say it is BARRED.
 // Measured on the 2026-08-22 sqlite-schema run: R1-1 (defect_owed_elsewhere — still broken,
-// merely not blue's to fix), R1-2 (closed clean) and R1-3 (repaired_with_regression, whose live
-// successor R2-1 was still on the board) rendered as three identical three-field objects.
+// merely not blue's to fix), R1-2 (closed clean) and R1-3 (closed with a new
+// gap standing in its place) rendered as three identical three-field objects.
 //
 // The absent case and the healthy case were the same bytes AGAIN: a gap the bench had ruled and
 // a gap nobody ever raised both arrive as "not in your open set". Both facts were already on the
@@ -911,7 +909,7 @@ type EstoppedJSON struct {
 	ReopensOn string `json:"reopens_on,omitempty"`
 	Final     bool   `json:"final"`
 	// Ruling is the standing ruling tombstone that bars the gap: the docketing, the ruling's event and
-	// word, and on a successor the ruled gap it stands on. Ends is the act that ends it.
+	// word. Ends is the act that ends it.
 	Ruling RulingTombstone `json:"ruling"`
 	Ends   string          `json:"ends"`
 }
@@ -1036,7 +1034,7 @@ type workReads struct {
 	// estoppelsStandingAt).
 	rulings   map[string]RulingTombstone
 	estoppels map[string]int64
-	// roads is every statement of text standing on a gap until its ruling (standingRoadsAt), which the
+	// roads is every statement of text standing on a gap until its ruling or a concession (standingRoadsAt), which the
 	// freeze holds blue's edit and retire to (frozenIn).
 	roads []Road
 }
@@ -1344,7 +1342,7 @@ func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBacki
 			out.Open = append(out.Open, item)
 		}
 		// THE ESTOPPED ROWS ARE THE STANDING RULING TOMBSTONES (#1695 §III.B12): one per gap a ruling's
-		// row protects — the ruled gap, and the successor a supersede accept left standing — open or
+		// row protects, open or
 		// closed. A lens's own closure is no bar, and a ruling whose tombstone ended bars nothing.
 		t := g.rulingTombstone
 		if t == nil {
@@ -1381,20 +1379,20 @@ func WorkJSONOfRun(run Run) (WorkJSON, error) {
 	return workJSONOfGaps(gaps, 0, backingOf(r.evs, r.win), ""), nil
 }
 
-// frozenIn says which standing statement of red's text the freeze holds an evidence anchor's remedy
+// frozenIn says which standing statement of the raiser's text the freeze holds an evidence anchor's remedy
 // under — the anchor's token stands in the span a pair road quotes, so blue's retire of it and its edit
 // of the sentence both change that span (cli/blue's roadsHold) — or "" where none does. A retire road
-// holds nothing: the anchor's retire is red's text itself. nil reads no anchor as held.
+// holds nothing: the anchor's retire is the raiser's text itself. nil reads no anchor as held.
 func frozenIn(r workReads) unverifiableFunc {
-	return frozenSaying(r, "its token stands in the span red's text on gap %s quotes, which %s holds until its ruling, and blue's retire of it and its edit of the sentence are refused while it stands")
+	return frozenSaying(r, "its token stands in the span the raiser's text on gap %s quotes, which %s holds until its ruling or a concession, and blue's retire of it and its edit of the sentence are refused while it stands")
 }
 
-// frozenDemandIn says which standing statement of red's text the freeze holds a gap's owed evidence
+// frozenDemandIn says which standing statement of the raiser's text the freeze holds a gap's owed evidence
 // under — the gap's marker stands in the span a pair road quotes, so a citation or computation placed
 // on its sentence as its answer changes that span (roadsHold holds cite and compute as it holds edit
 // and retire) — or "" where none does. nil reads no gap as held.
 func frozenDemandIn(r workReads) unverifiableFunc {
-	return frozenSaying(r, "its marker stands in the span red's text on gap %s quotes, which %s holds until its ruling, and a citation or computation placed on its sentence is refused while it stands")
+	return frozenSaying(r, "its marker stands in the span the raiser's text on gap %s quotes, which %s holds until its ruling or a concession, and a citation or computation placed on its sentence is refused while it stands")
 }
 
 // frozenSaying is the freeze's read for an anchor or gap id: the first standing pair road whose quoted
@@ -1927,7 +1925,7 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 				continue
 			}
 			d, isDocket := r.GetRuling().(*recordpb.MotionRule_Docket)
-			// THE BENCH'S RULINGS ONLY: a gap's minter accepting a proposed act is its own act.
+			// THE BENCH'S RULINGS ONLY.
 			if !isDocket || seatclass.RoleOfSeat(e.GetSeatId()) != "bench" {
 				continue
 			}

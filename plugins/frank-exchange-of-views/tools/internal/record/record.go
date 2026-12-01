@@ -875,7 +875,7 @@ func writeIn(tx *sql.Tx, ev *Event, seatID string, typ recordpb.EventType, body 
 	return actID, nil
 }
 
-// validate mirrors the oracle's append-time checks: anchors, lineage existence, the gap class's
+// validate mirrors the oracle's append-time checks: anchors, the gap class's
 // enum check, and the requirements no schema can express. Error strings are matched verbatim — seats read
 // them, and the golden suite compares them.
 //
@@ -1065,14 +1065,14 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 			return fmt.Errorf("--id names gap %s, which no mint event created", b.GetGapId())
 		}
 		anchored := b.GetAnchorSeat() != "" && b.GetAnchorTool() != "" && b.GetAnchorTarget() != ""
-		// PRESENCE, NOT EMPTINESS, on carried_from throughout this arm. It is a lineage CLAIM,
+		// PRESENCE, NOT EMPTINESS, on carried_from throughout this arm. It is a CLAIM about an earlier closure,
 		// and `--carried-from ""` is a claim made badly rather than a claim not made — the old
 		// `p.Has` asked exactly that and the check below is what stops it laundering an
 		// unverified closure past the anchor requirement.
 		if !anchored && b.CarriedFrom == nil {
 			return fmt.Errorf("requires the verification triple (--verified-by --verified-with --verified-against) — an unverified closure is unauditable (E0.5a). A closure an earlier sitting already made is restated by the chair's `carry --carried-from <epoch>`, not closed again")
 		}
-		// --carried-from IS A LINEAGE CLAIM, so it is checked like one.
+		// --carried-from CLAIMS AN EARLIER CLOSURE, so it is checked like one.
 		//
 		// It was presence-only: any value at all satisfied it, and satisfying it skips
 		// the anchor. That made it a laundering path — a fresh, unverified closure
@@ -1082,8 +1082,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		// have an easy way out.
 		//
 		// A CARRY RESTATES AN EARLIER CLOSURE. If no earlier closure of this gap exists,
-		// the claim is false. Checked the same way mint already refuses dangling
-		// `supersedes` — the precedent is in this file.
+		// the claim is false. Checked as every reference is.
 		//
 		// The run used it zero times out of nine closures, so this costs nothing today.
 		// It is here for the cheaper tier, where an anchor is exactly the work a seat
@@ -1307,7 +1306,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		// have no reopening to answer for, so the check is on the arm rather than the event.
 		//
 		// A REMAND ANSWERS WITH --direction, ALWAYS, AND WITH NOTHING ELSE. The remand's one more
-		// exchange owes the research the ruling states, and the dispatch hands blue and the minter
+		// exchange owes the research the ruling states, and the dispatch hands the gap's author and raiser
 		// its direction; --reopens-on and --final say what would reopen a gap the remand never
 		// closed. Asked first, so a remand is told what a remand owes rather than offered --final. A
 		// blank direction is no direction. A ruling that closes the gap states no direction: it sends
@@ -1332,7 +1331,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 			closes := d.Docket.Disposition != nil && d.Docket.GetDisposition() != recordpb.Disposition_DISPOSITION_REMANDED
 			if d.Docket.GetDisposition() == recordpb.Disposition_DISPOSITION_REMANDED {
 				if strings.TrimSpace(d.Docket.GetDirection()) == "" || d.Docket.ReopensOn != nil || d.Docket.Final != nil {
-					return fmt.Errorf("a remand requires --direction, and never --reopens-on or --final: --direction is the research the remand's one more exchange owes blue and the minter, and --reopens-on and --final say what would reopen a closed gap — a remand closes nothing")
+					return fmt.Errorf("a remand requires --direction, and never --reopens-on or --final: --direction is the research the remand's one more exchange owes the gap's author and its raiser, and --reopens-on and --final say what would reopen a closed gap — a remand closes nothing")
 				}
 				// A REMAND PAST THE LIMIT IS REFUSED (gblock, 2026-10-25): a second remand at impasse
 				// has no exchange to grant (requireRemandWithinLimit), asked of the gap of the docketing
@@ -1765,7 +1764,7 @@ func isDuplicateKey(err error) bool {
 }
 
 // requireOriginator is "the minter closes" (plans/roundless.md §III.B.3): a gap is its minter's —
-// the lens that minted its chain's first gap, whoever wrote the gap itself — for its whole life, so
+// the lens that minted it — for its whole life, so
 // its regrade and its close are that lens's acts and nobody else's — the chair dispatches the lens when the gap needs acting on, and the bench
 // disposes of a docketed gap through its ruling, not through a close. A carry is exempt at the
 // call site: it restates a closure the archive already holds and is the chair's account.
@@ -1782,7 +1781,7 @@ func requireOriginator(q recordsql.Querier, gapID, seatID, act string) error {
 		return err // an unknown gap is requireGap's refusal, not this one's
 	}
 	return feov.Errorf(feov.Validation,
-		"%s is assigned to %s — the lens that minted its chain's first gap — and only its minter %ss it; %s cannot. "+
+		"%s is %s's — the lens that minted it — and only its minter %ss it; %s cannot. "+
 			"If the gap needs acting on, the chair's `dispatch next` engages its minter; if it needs the bench, it is docketed at impasse",
 		gapID, minter, act, seatID)
 }
@@ -1837,7 +1836,7 @@ func requireNoClosingThisSitting(q recordsql.Querier, seatID, gapID string) erro
 }
 
 // ClosingRefusal is who may file a closing, when, and what it states: a party to the gap's dispute —
-// its minter, or blue-respond — while a docketing or a proposal stands on it (closingowed.go),
+// its raiser, or its author — while a docketing or a proposal stands on it (closingowed.go),
 // stating its side's position (requireClosingStatement). A closing is an argument the bench reads when
 // it rules a docketing, so one with nothing before the bench answers no docketing, one from a seat that
 // is no party argues a dispute it is not in, and one that states no position the bench can side with
@@ -1937,10 +1936,9 @@ func joinInts(ns []int) string {
 	return strings.Join(parts, ", ")
 }
 
-// mintShape is what a gap's statement must hold whoever writes it, and whether it is written now or
-// stored as a proposed supersede for its minter or the bench to accept: its reason where it is
+// mintShape is what a gap's statement must hold whoever writes it: its reason where it is
 // unclassified, one subject, an --about that resolves, a check kind, and the two grades its mass
-// multiplies. The seat-keyed checks (roster, supersession, the act judgements) are the write's.
+// multiplies. The seat-keyed checks (roster, the act judgements) are the write's.
 func mintShape(q recordsql.Querier, b *recordpb.Mint) error {
 	if err := requireUnclassifiedReason(b); err != nil {
 		return err

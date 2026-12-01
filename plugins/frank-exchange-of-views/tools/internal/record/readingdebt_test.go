@@ -54,7 +54,7 @@ func (b *stage) quoteGap(seat, gap, sentence string, class recordpb.GapClass) *s
 	return b.add(seat, &recordpb.Anchor{Id: proto.String(gap), Location: proto.String(sentence)})
 }
 
-// blueEdit is blue's edit of old to new, verbatim where red's text was applied.
+// blueEdit is blue's edit of old to new, verbatim where the raiser's text was applied.
 func (b *stage) blueEdit(old, new string, verbatim bool, answers string) *stage {
 	e := &recordpb.BlueEdit{Old: proto.String(old), New: proto.String(new), Text: proto.String("edited")}
 	if answers != "" {
@@ -538,7 +538,7 @@ func TestALostQuoteDebtStands(t *testing.T) {
 	})
 }
 
-// T23. The estoppel discharge: an edit that applied red's text verbatim over the sentence ends the
+// T23. The estoppel discharge: an edit that applied the raiser's text verbatim over the sentence ends the
 // debt; the lens's re-read that finds against is a fresh debt.
 func TestAnEstoppedEditDischargesTheDebt(t *testing.T) {
 	refutes := recordpb.SourceOutcome_SOURCE_OUTCOME_REFUTES

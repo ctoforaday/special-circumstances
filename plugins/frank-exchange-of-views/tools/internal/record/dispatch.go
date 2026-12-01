@@ -82,7 +82,7 @@ type Plan struct {
 	// acted, and then its minter alone, whose re-audit ends the exchange (partiesOnRoute). The
 	// duty lasts exactly as long as the exchange is owed, and it quotes THIS direction, the record's,
 	// never the bench envelope's account of its own ruling.
-	RemandOwed []RemandOwed `json:"remand_owed" desc:"gaps the bench remanded whose one more exchange this plan readies, each with the research direction the remand states: blue is among the parties for it until it has acted, and then its minter alone, whose re-audit ends the exchange"`
+	RemandOwed []RemandOwed `json:"remand_owed" desc:"gaps the bench remanded whose one more exchange this plan readies, each with the research direction the remand states: its author — blue, or the lens whose gap it is about — is among the parties for it until it has acted, and then its raiser alone, whose re-audit ends the exchange"`
 	// Exchanges is one entry per gap a party is engaged on, in the order the parties first name
 	// them. It is the engine's measure of movement that the head does not carry: a gap marching to
 	// impasse keeps its head and its parties while its count advances, so the engine's no-progress
@@ -171,7 +171,7 @@ func closingsAwaitedWhy(gapID string, due []string) string {
 
 // proposalWindowWhy is the plan's reason for a gap a proposal stands on in its minter's window.
 func proposalWindowWhy(gapID, motion, minter string, awaited []string) string {
-	why := fmt.Sprintf("%s: proposal %s stands in its minter's window — %s is readied to accept it, or to argue its closing", gapID, motion, minter)
+	why := fmt.Sprintf("%s: proposal %s stands in its raiser's window — %s is readied to accept it, or to argue its closing", gapID, motion, minter)
 	for _, p := range awaited {
 		if p != minter {
 			why += fmt.Sprintf(", and %s to file its closing", p)
@@ -184,9 +184,9 @@ func proposalWindowWhy(gapID, motion, minter string, awaited []string) string {
 // its own basis.
 func proposalBasis(m *Motion, gapID, minter string) string {
 	if m == nil {
-		return fmt.Sprintf("a proposal on %s its minter %s did not accept in its window; the bench owes a ruling", gapID, minter)
+		return fmt.Sprintf("a proposal on %s its raiser %s did not accept in its window; the bench owes a ruling", gapID, minter)
 	}
-	return fmt.Sprintf("%s proposes to %s %s, and its minter %s did not accept it in its window; the bench owes a ruling. The proposal's basis: %s", m.Filer, m.Act, gapID, minter, m.Basis)
+	return fmt.Sprintf("%s proposes to %s %s, and its raiser %s did not accept it in its window; the bench owes a ruling. The proposal's basis: %s", m.Filer, m.Act, gapID, minter, m.Basis)
 }
 
 // impasseBasis is the ask of the docket motion filed on a gap at impasse.
@@ -409,10 +409,11 @@ func foldPlan(params Params, r planReads) Plan {
 		if lens || seatclass.RoleOfSeat(g.minter) != "lens" {
 			return ""
 		}
-		if heldOut {
+		author := closings.author(g.id)
+		if heldOut && author == blueRespondSeat {
 			return fmt.Sprintf("; %s, and %s is not ready until blue has acted on it since the lens's last act there", blueHeldOutClause, g.minter)
 		}
-		return fmt.Sprintf("; blue is ready on it, and %s is not until blue has acted on it since the lens's last act there", g.minter)
+		return fmt.Sprintf("; %s is ready on it, and %s is not until %s has acted on it since the lens's last act there", authorName(author), g.minter, authorName(author))
 	}
 	// THE PARTIES ARGUE BEFORE THE BENCH RULES (closingowed.go). Each party owes its closing on a
 	// docketing and is readied for it with no gap engaged — the closing is not an exchange on the gap,
@@ -507,7 +508,7 @@ func foldPlan(params Params, r planReads) Plan {
 			return
 		}
 		docket(docketingEntry{gapID: gapID, cause: recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL, motionID: motion, basis: proposalBasis(m, gapID, minter)},
-			fmt.Sprintf("%s: proposal %s was not accepted by its minter %s in its window — docketed for the bench", gapID, motion, minter))
+			fmt.Sprintf("%s: proposal %s was not accepted by its raiser %s in its window — docketed for the bench", gapID, motion, minter))
 		awaited, missing := closingsOf(rows)
 		awaitClosings(gapID, awaited, missing)
 	}
@@ -532,7 +533,7 @@ func foldPlan(params Params, r planReads) Plan {
 		switch route {
 		case routeBench:
 			// A DOCKETING PUTS THE GAP BEFORE THE BENCH, whatever wrote it: impasse, grade movement or a
-			// proposal its minter did not accept. It stands until the bench rules it, PASS is refused
+			// proposal its minter did not accept. It stands until the bench rules it or a party concedes, PASS is refused
 			// while it stands, and a bench that sat for it and ruled nothing is not re-readied — the run
 			// cannot end in a verdict while it stands.
 			stated[g.docketing] = true
@@ -576,22 +577,23 @@ func foldPlan(params Params, r planReads) Plan {
 		// a gap regraded below medium readies nobody, and that is the movement the bench rules on.
 		case routeGradeMovement:
 			b := movedBlocker[g.id]
-			toBench(g, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, fmt.Sprintf("%s: %s — docketed for the bench, and PASS is not permitted until it rules", g.id, gradeMovementFact(b)), gradeMovementBasis(b))
+			toBench(g, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, fmt.Sprintf("%s: %s — docketed for the bench, and PASS is not permitted until it rules or its raiser closes the gap", g.id, gradeMovementFact(b)), gradeMovementBasis(b))
 		case routeRemandOwed:
 			lens, blue := debate(g, route, x)
+			author, heldOut := authorName(closings.author(g.id)), heldOut && closings.author(g.id) == blueRespondSeat
 			plan.RemandOwed = append(plan.RemandOwed, RemandOwed{GapID: g.id, Direction: g.direction})
-			ready := "blue is ready for the one more exchange the remand grants, and it begins with blue's act"
+			ready := author + " is ready for the one more exchange the remand grants, and it begins with " + author + "'s act"
 			switch {
 			case x.subjectClosed && lens:
 				ready = "the gap it is about is closed, so no act of its author's answers it: its raiser is ready, to close it or keep it"
 			case x.subjectClosed:
 				ready = "the gap it is about is closed, so no act of its author's answers it, and its raiser has had its turn on that: its author is ready"
 			case lens && blue && heldOut:
-				ready = "its minter is ready for the one more exchange the remand grants, and " + blueHeldOutClause
+				ready = "its raiser is ready for the one more exchange the remand grants, and " + blueHeldOutClause
 			case lens && blue:
-				ready = "its minter and blue are ready for the one more exchange the remand grants"
+				ready = "its raiser and " + author + " are ready for the one more exchange the remand grants"
 			case lens:
-				ready = "blue has acted, and its minter is ready to audit that answer, which ends the one more exchange the remand grants"
+				ready = author + " has acted, and its raiser is ready to audit that answer, which ends the one more exchange the remand grants"
 			case heldOut:
 				ready = "the one more exchange the remand grants begins with blue's act, and " + blueHeldOutClause + ", so that exchange cannot be had before the run ends"
 			}
@@ -942,7 +944,7 @@ func HeardInTime(subj recordpb.MotionSubject) Guard {
 			return nil
 		}
 		word := recordpb.Word(subj)
-		return feov.Errorf(feov.Conflict, "a %s motion filed at the run's final sitting is not heard in time: the record is at epoch %d, the last under the run's epoch limit of %d, and after this sitting only the closings owed are filed — no minter window or exchange follows. "+
+		return feov.Errorf(feov.Conflict, "a %s motion filed at the run's final sitting is not heard in time: the record is at epoch %d, the last under the run's epoch limit of %d, and after this sitting only the closings owed are filed — no raiser's window or exchange follows. "+
 			"Recorded, it would hold the PASS until the run ends, and no ruling on it could change how the run ends. Nothing was recorded. "+
 			"At the final sitting the chair records the PASS where the plan permits one, or no verdict, and the run's outcome is derived from the record as it stands. "+
 			"What the motion would have argued goes in a position, which the transcript carries to the bench at the exit; an objection that the run must not go on is a petition, which the bench hears at the exit", word, epoch, params.MaxEpochs)

@@ -8,17 +8,17 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
 )
 
-// EVERY STATEMENT STANDING ON A GAP HOLDS UNTIL ITS RULING (#1695 §III.B14, L45). A docketing is
+// EVERY STATEMENT STANDING ON A GAP HOLDS UNTIL ITS RULING OR A CONCESSION (#1695 §III.B14, L45). A docketing is
 // answered by applying the statement of the side the bench names, so each statement standing on G must
-// still apply when the bench sits: red's (the minter's) closing's road, from the closing until the
+// still apply when the bench sits: the raiser's closing's road, from the closing until the
 // answer of the docketing or proposal it argues. Blue's edit and retire, and the text the bench's answer
-// for red applies, re-plan each standing road on the report they leave (StandingRoads, planned by the
+// for the raiser applies, re-plan each standing road on the report they leave (StandingRoads, planned by the
 // blue verbs with the accept's own planner, asked of the record with the act on it), and an act after
 // which a road no longer plans is refused naming its docketing or proposal.
 //
 // A raw row appended below the verbs is protected as Stale and Plan are, by no verb mounting it.
 
-// Road is a statement of text standing on a gap until its ruling (L45): red's closing's road — its
+// Road is a statement of text standing on a gap until its ruling or a concession (L45): the raiser's closing's road — its
 // pair, or the retire of the anchor the gap is about. By names the docketing or proposal it argues,
 // which a refusal names.
 type Road struct {
@@ -28,7 +28,7 @@ type Road struct {
 	Retire string
 }
 
-// StandingRoads is every road standing on the record the write lands on: red's closing's road on each
+// StandingRoads is every road standing on the record the write lands on: the raiser's closing's road on each
 // gap a docketing or a proposal stands on, from the closing until the answer.
 func (l *Landing) StandingRoads() ([]Road, error) { return standingRoadsAt(l.w.q) }
 
@@ -118,7 +118,7 @@ func roadEstoppel(f Family, evs []*Event, gapID, loc string) error {
 		return nil
 	}
 	return feov.Errorf(feov.Conflict,
-		"red's text on %s quotes text its raiser %s prescribed on %s and blue applied verbatim — %q — and a lens is bound by the fix it prescribed: its mint of that quote is refused, and so is this road. "+
+		"the closing's text on %s quotes text its raiser %s prescribed on %s and blue applied verbatim — %q — and a lens is bound by the fix it prescribed: its mint of that quote is refused, and so is this road. "+
 			"State a road outside that text, or file --no-text where every road you can state is refused. Nothing was recorded",
 		gapID, raiser, est.Gap, est.Text)
 }

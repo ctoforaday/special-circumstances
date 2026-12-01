@@ -272,8 +272,8 @@ func docketStandingProposals(tx *sql.Tx, files runFiles, seatID string) error {
 }
 
 // DocketRulingGap is the gap of a docket ruling: its docketing's gap where it names one (every bench
-// ruling), else the gap its motion's filing names (the minter's accept). ONE FUNCTION for every
-// reader of a docket ruling's gap — the supersession fold, the views, the report, capture — over the
+// ruling), else the gap its motion's filing names. ONE FUNCTION for every
+// reader of a docket ruling's gap — the views, the report, capture — over the
 // stream the caller holds; a stream without the DOCKETING and MOTION events resolves every ruling to
 // "", so every caller's typed read asks for both alongside MOTION_RULE.
 func DocketRulingGap(evs []*Event) func(*recordpb.MotionRule) string {
@@ -349,7 +349,7 @@ func requireDocketingShape(q recordsql.Querier, d *recordpb.Docketing) error {
 	}
 	proposalCause := d.GetCause() == recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL
 	if proposalCause != (d.GetMotionId() != "") {
-		return fmt.Errorf("a docketing holds a proposal exactly when its cause is the proposal its minter did not accept: cause %s with motion %q", recordpb.Word(d.GetCause()), d.GetMotionId())
+		return fmt.Errorf("a docketing holds a proposal exactly when its cause is the proposal its raiser did not accept: cause %s with motion %q", recordpb.Word(d.GetCause()), d.GetMotionId())
 	}
 	_, proposal, err := standingOnGap(q, d.GetGapId())
 	if err != nil {
@@ -359,7 +359,7 @@ func requireDocketingShape(q recordsql.Querier, d *recordpb.Docketing) error {
 	case proposalCause && d.GetMotionId() != proposal:
 		return fmt.Errorf("a proposal docketing on %s holds the proposal standing on it; motion %s is no docket motion standing unanswered on that gap", d.GetGapId(), d.GetMotionId())
 	case !proposalCause && proposal != "":
-		return fmt.Errorf("proposal %s stands on %s in its minter's window, and it outranks the %s: the gap is docketed for the proposal once the window ends, and for nothing else while it stands", proposal, d.GetGapId(), recordpb.Word(d.GetCause()))
+		return fmt.Errorf("proposal %s stands on %s in its raiser's window, and it outranks the %s: the gap is docketed for the proposal once the window ends, and for nothing else while it stands", proposal, d.GetGapId(), recordpb.Word(d.GetCause()))
 	}
 	return nil
 }
@@ -458,7 +458,7 @@ func docketRulingGapAt(q recordsql.Querier, r *recordpb.MotionRule) (string, err
 	return k.GapID, err
 }
 
-// ClosingTakesText is closingTakesText asked of the run's record: whether red's closing on gapID
+// ClosingTakesText is closingTakesText asked of the run's record: whether the raiser's closing on gapID
 // states a road or that it states none.
 func ClosingTakesText(run Run, gapID string) (takes bool, err error) {
 	err = readSnapshot(run, func(q recordsql.Querier) error {
@@ -471,10 +471,10 @@ func ClosingTakesText(run Run, gapID string) (takes bool, err error) {
 	return takes, err
 }
 
-// closingTakesText reports whether red's closing on gapID states text (L37, L49): the gap is open and
-// about a sentence, a citation or a computation, and before the bench at impasse, or for a close or a
-// supersede a party proposed on it — standing in its minter's window, or held by its docketing. On a
-// regrade proposal red's statement is the gap's grades, at grade movement the recorded grades; a gap
+// closingTakesText reports whether the raiser's closing on gapID states text (L37, L49): the gap is open and
+// about a sentence, a citation or a computation, and before the bench at impasse, or for a close
+// its author proposed on it — standing in its raiser's window, or held by its docketing. On a
+// regrade proposal the raiser's statement is the gap's grades, at grade movement the recorded grades; a gap
 // about a section of blue's text takes the pair its heading's token locates (§III.B0 "Sections"), and a
 // gap about an inquiry, the question or a part of it, or a section assembly composes — the inquiry
 // kinds — has no road (§III.B0; F-T2 (a), #1942); a closed gap takes none (L46).
@@ -516,12 +516,12 @@ func closingTakesText(q recordsql.Querier, gapID string) (takes bool, aboutKind 
 	if _, err := queryRowAt(q, []any{&act}, `SELECT "act_case" FROM "motion" WHERE "motion_id" = ?`, motion); err != nil {
 		return false, about.String, err
 	}
-	return act.String == "close" || act.String == "supersede", about.String, nil
+	return act.String == "close", about.String, nil
 }
 
-// requireClosingStatement is validate's arm for what a closing states (§III.B14): red's text, blue's
+// requireClosingStatement is validate's arm for what a closing states (§III.B14): the raiser's text, blue's
 // word, each on its own side's closing and nowhere else. Blue's closing carries no road, and states a
-// word only at an impasse docketing — one of the five words a for-author answer writes. Red's closing
+// word only at an impasse docketing — one of the five words a for-author answer writes. The raiser's closing
 // carries no word; where its docketing's question takes text (closingTakesText) it carries exactly one
 // of a road — the pair, or the anchor's retire on a gap about a citation or computation — and
 // no_text, so an omitted road is never recorded as a statement of none; elsewhere it carries none.
@@ -551,12 +551,12 @@ func requireClosingStatement(q recordsql.Querier, seatID string, c *recordpb.Clo
 			return err
 		}
 		if k.Cause != recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE {
-			return feov.Errorf(feov.Validation, "--as states blue's word on a gap docketed at impasse, and %s is not: on a proposal blue's statement is the proposal, and at grade movement the recorded grades. Nothing was recorded", c.GetGapId())
+			return feov.Errorf(feov.Validation, "--as states the author's word on a gap docketed at impasse, and %s is not: on a proposal the author's statement is the proposal, and at grade movement the recorded grades. Nothing was recorded", c.GetGapId())
 		}
 		return nil
 	}
 	if c.ClosureClass != nil {
-		return feov.Errorf(feov.Validation, "a closing word is blue's statement; red's closing states its text. Nothing was recorded")
+		return feov.Errorf(feov.Validation, "a closing word is the author's statement, and you are %s's raiser: your closing states what the gap's subject should become — its text, or, on a gap about a gap, that gap's wording or grades. Nothing was recorded", c.GetGapId())
 	}
 	if pair && (c.Location == nil || c.FixNew == nil) {
 		return feov.Errorf(feov.Validation, "--quote and --new are one road: the span of the report as it stands, ending at the gap's marker, and what it becomes. Pass both. Nothing was recorded")
@@ -581,9 +581,9 @@ func requireClosingStatement(q recordsql.Querier, seatID string, c *recordpb.Clo
 	}
 	switch {
 	case !takes && n > 0:
-		return feov.Errorf(feov.Validation, "red's closing on %s states no text: the question before the bench there takes none (a regrade, grade movement, a closed gap, or a gap about an inquiry, the question or a part of it, or a section assembly composes). Nothing was recorded", c.GetGapId())
+		return feov.Errorf(feov.Validation, "the raiser's closing on %s states no text: the question before the bench there takes none (a regrade, grade movement, a closed gap, or a gap about an inquiry, the question or a part of it, or a section assembly composes). Nothing was recorded", c.GetGapId())
 	case takes && n != 1:
-		return feov.Errorf(feov.Validation, "red's closing on %s states its text: exactly one of a road — --quote with --new, or --retire on a gap about a citation or a computation — and --no-text, where every road red can state is refused. Nothing was recorded", c.GetGapId())
+		return feov.Errorf(feov.Validation, "the raiser's closing on %s states its text: exactly one of a road — --quote with --new, or --retire on a gap about a citation or a computation — and --no-text, where every road it can state is refused. Nothing was recorded", c.GetGapId())
 	case c.GetRetire() && about != recordpb.Word(recordpb.AboutKind_ABOUT_KIND_ANCHOR):
 		return feov.Errorf(feov.Validation, "--retire retires the citation or computation a gap is about, and %s is about none. Nothing was recorded", c.GetGapId())
 	}
@@ -600,7 +600,7 @@ func requireClosingStatement(q recordsql.Querier, seatID string, c *recordpb.Clo
 			return err
 		}
 		if len(live) > 0 {
-			return feov.Errorf(feov.Conflict, "red's closing on %s states the retire of citation %s, and computation %s, still in the report, applies its method: that retire is refused while it does (L6), so neither the bench's answer for red nor blue's accept could take this road. "+
+			return feov.Errorf(feov.Conflict, "the raiser's closing on %s states the retire of citation %s, and computation %s, still in the report, applies its method: that retire is refused while it does (L6), so neither the bench's answer for the raiser nor the author's accept could take this road. "+
 				"State a pair over the citation's sentence, or file --no-text where every road you can state is refused. Nothing was recorded", c.GetGapId(), ref.String, strings.Join(live, ", "))
 		}
 	}

@@ -971,7 +971,7 @@ func debtBound(sitting, id int64) int64 {
 // debt only on an uncited sentence (F7 (a)), and the class any seat's 29 discharges.
 //
 // A LOST found reading — its claim taken out by blue's edit — stands as a debt (F1), unless the edit
-// removed the sentence (F8 (a), F11) or applied red's text verbatim (estoppel discharge); its gap is
+// removed the sentence (F8 (a), F11) or applied the raiser's text verbatim (estoppel discharge); its gap is
 // joined as of the report before the loss. It clears by the lens's later reading located in the
 // sentence the edit left — named or, for a sub-floor edit, unnamed — or, where no edit is found at
 // all, of the same url.

@@ -472,13 +472,13 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 		// A CLOSED GAP OF ITS OWN WHOSE ANSWERS HAVE ALL LEFT THE REPORT — retired, or cut with their
 		// sentences (ruling Closures are history): news, never a blocker — the closure stands, and the
 		// item says what a mint in answer would be. It reads the undocketed gaps: a docketing or a
-		// proposal standing on the gap holds it off the list until the bench rules, as every other item
+		// proposal standing on the gap holds it off the list while it stands, as every other item
 		// on a docketed gap is held.
 		s.Open = append(s.Open, answersRetiredItems(evs, ids, win, gaps, seatID)...)
 		// THE COMPOSED SOURCES THE VOICE LENS HAS NOT HAD (composedsource.go): not blocking, as the audit
 		// is not — finding nothing in them is a legitimate audit — and listed until it sits through a
-		// sitting opened after each, which is when the debt that readied it ends. A docketed gap is the
-		// bench's until it rules, and composedSourcesOf leaves it out.
+		// sitting opened after each, which is when the debt that readied it ends. A docketed gap is
+		// before the bench, and composedSourcesOf leaves it out.
 		s.Open = append(s.Open, composedItemsOf(evs, ids, win, blockerGapsOfStates(all), seatID)...)
 		for _, b := range passBlockersOf(evs, ids, win, blockerGapsOfStates(all), freshMaterialOfStates(all), reads.found, reads.parts) {
 			// AN UNREAD OR UNSOUND CHECK OF ITS IS ITS DEBT UNTIL ITS GAP IS MINTED; from then the item

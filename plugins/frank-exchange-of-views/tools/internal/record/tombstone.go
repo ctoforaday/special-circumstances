@@ -286,8 +286,7 @@ func tombstoneStands(q recordsql.Querier, kind recordpb.TombstoneKind, gap strin
 }
 
 // rulingPlacement is the gap of the docketing a bench ruling but a remand decides, with that
-// docketing. The minter's accept names no docketing and is no bench ruling; a ruling by the gap's
-// minter places none.
+// docketing. Only the bench's ruling places one.
 func rulingPlacement(q recordsql.Querier, seatID string, body proto.Message) ([]owedTombstone, error) {
 	r, ok := body.(*recordpb.MotionRule)
 	if !ok || r.GetDocket() == nil || r.GetDocket().GetDocketingId() == "" ||
@@ -311,7 +310,7 @@ func rulingPlacement(q recordsql.Querier, seatID string, body proto.Message) ([]
 
 // verbatimPlacement is the gap whose stated pair the author applied verbatim — the mint's
 // prescription or a pair a later closing of the raiser's stated (Statement), which the accept takes
-// alike. The bench's application of red's closing text on a for-raiser answer places none: the bar on
+// alike. The bench's application of the raiser's closing text on a for-raiser answer places none: the bar on
 // what the bench decided is the ruling's own tombstone, for either side (gblock 2026-11-22: "Estoppel
 // applies to the judges ruling for either side").
 func verbatimPlacement(_ recordsql.Querier, seatID string, body proto.Message) ([]owedTombstone, error) {

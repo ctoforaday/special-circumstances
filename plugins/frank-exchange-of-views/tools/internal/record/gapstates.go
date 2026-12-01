@@ -197,7 +197,7 @@ func familyOfReads(r familyReads) (Family, error) {
 	return NewFamily(gaps, r.merged), nil
 }
 
-// NewFamily indexes the family once, so a lineage lookup is a map hit for every consumer. The stream
+// NewFamily indexes the family once, so a gap lookup is a map hit for every consumer. The stream
 // and its window index come from the one read that loaded them (m); a Merged built by hand has no
 // index, and a fold that asks it panics rather than read a zero.
 func NewFamily(gaps []*Gap, m Merged) Family {
@@ -205,7 +205,7 @@ func NewFamily(gaps []*Gap, m Merged) Family {
 }
 
 // gapFamilyActs narrows the whole stream to the acts the gap family reads — the mints and regrades
-// it folds, and the closes, docket rulings and superseding mints the gap view names and it looks up —
+// it folds, and the closes and docket rulings the gap view names and it looks up —
 // in record order.
 func gapFamilyActs(evs []*Event) []*Event {
 	var out []*Event

@@ -10,7 +10,7 @@ import (
 //
 // A seat's contract is `--help`. The help was a flat alphabetical list in which `--check`,
 // `--class` and `--problem` (mandatory) sat indistinguishable from `--comment`
-// and `--supersedes` (optional), so the only way to discover a requirement
+// and `--reason-file` (optional), so the only way to discover a requirement
 // was to omit it and read the error — one round trip per missing flag, and wall clock is
 // the constraint this project is actually fighting.
 //
@@ -26,8 +26,7 @@ import (
 // distinction is deliberate and load-bearing (see flags/names.go): a payload key is the
 // event schema and a flag is a word a seat types, and they move on different schedules.
 //
-// ONLY UNCONDITIONAL REQUIREMENTS BELONG HERE. A rule like "repaired_with_regression
-// requires --successor" or "a declined inquiry requires --reason" depends on another
+// ONLY UNCONDITIONAL REQUIREMENTS BELONG HERE. A rule like "a declined inquiry requires --reason" depends on another
 // field's value, so it cannot be a static annotation and stays as logic in validate. Those
 // are documented in the flag's own description instead, where the condition can be stated.
 // KEYS ARE PAYLOAD KEYS. The prose key differs per verb — a close stores `prose`, a

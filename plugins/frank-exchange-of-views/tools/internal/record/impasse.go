@@ -347,7 +347,7 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 				}
 			}
 		case *recordpb.BlueEdit:
-			// The bench's edit applies red's text in a ruling's transaction: no party's act, so no
+			// The bench's edit applies the raiser's text in a ruling's transaction: no party's act, so no
 			// exchange counts it.
 			if g := b.GetAnswers(); g != "" && b.GetOld() != b.GetNew() && seatclass.RoleOfSeat(e.GetSeatId()) != "bench" {
 				movement[g] = append(movement[g], id)

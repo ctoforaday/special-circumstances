@@ -770,8 +770,7 @@ func EnumTableName(ed protoreflect.EnumDescriptor) string {
 func escape(s string) string { return strings.ReplaceAll(s, "'", "''") }
 
 // listTable keeps a repeated field JOINABLE. Flattening it to a comma string would put a list back
-// inside a value, which is where `supersedes` lived before the schema and is the shape that made a
-// gap's lineage unqueryable.
+// inside a value, which is the shape nothing can query.
 //
 // THE VALUE COLUMN TAKES THE ELEMENT'S OWN TYPE. Every list was a list of strings until Cite's
 // `pages`, and a TEXT column read back into an int32 list panics on the first element: the type

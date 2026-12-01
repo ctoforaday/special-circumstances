@@ -1103,10 +1103,10 @@ message Closing {
     why: "the closing argument for this gap — the report renders it under the gap's docket"
   }, (prose) = true];
 
-  // RED'S TEXT, ITS STATEMENT AT A DOCKETING whose question takes text: one road — the pair, or the
-  // anchor's retire — or none with no_text, where every road red can state is refused. The pair is
+  // THE RAISER'S TEXT, ITS STATEMENT AT A DOCKETING whose question takes text: one road — the pair, or the
+  // anchor's retire — or none with no_text, where every road its raiser can state is refused. The pair is
   // planned as `blue edit --accept` would apply it on the report as it stands, and a for-raiser answer
-  // applies it as the bench's edit. Blue's closing carries no road.
+  // applies it as the bench's edit. The author's closing carries no road.
   //
   // location is the span of the report as it stands, ending at the gap's marker (the mint's sense).
   optional string location = 3 [(prose) = false, (sql) = { flag: "quote" }];
@@ -1115,13 +1115,13 @@ message Closing {
   // retire is, on a gap about a citation or a computation, that anchor's retire.
   optional bool retire = 5 [(sql) = { flag: "retire" }];
 
-  // BLUE'S WORD, ITS STATEMENT AT AN IMPASSE DOCKETING: the closing word a for-author answer writes;
-  // where blue states none, `not_a_defect` — blue's text stands. The word a close records (Close's
-  // own field and flag), admitted on blue's closing on an impasse docketing only.
+  // THE AUTHOR'S WORD, ITS STATEMENT AT AN IMPASSE DOCKETING: the closing word a for-author answer writes;
+  // where it states none, `not_a_defect` — its subject stands as it is. The word a close records (Close's
+  // own field and flag), admitted on the author's closing on an impasse docketing only.
   optional Disposition closure_class = 6 [(sql) = {
     subset: "closes"
     flag: "as"
-    why: "blue's statement at an impasse docketing: the closing word a for-author answer writes"
+    why: "the author's statement at an impasse docketing: the closing word a for-author answer writes"
   }];
 
   // RED STATES NO TEXT ON THIS DOCKETING. Recorded only when TRUE: on a red closing whose docketing's
@@ -1807,7 +1807,7 @@ message BlueEdit {
   // ACCEPTED — blue took red's prescription through `blue edit --accept` rather than typing it.
   //
   // WHY IT IS A SEPARATE FACT FROM applied_verbatim. Both are true on an acceptance, and only
-  // applied_verbatim is true when blue transcribed red's text by hand and the bytes happened to
+  // applied_verbatim is true when blue transcribed the raiser's text by hand and the bytes happened to
   // match. Collapsing them would make the two indistinguishable on the record — and the one
   // measurement that matters here is whether blue is ACCEPTING more and arguing less, which a
   // count that also includes perfect transcription cannot answer.
@@ -2062,10 +2062,10 @@ enum PetitionClass {
   PETITION_CLASS_CONSTITUTIONAL = 6 [(means) = "the instruction itself conflicts with the rules the run is bound by"];
 }
 
-// DocketMotion puts a GAP to its minter and then the bench. The filing is a PROPOSAL — a seat
-// proposing an act on a gap it cannot take itself — and the act it proposes rides the motion's `act`
-// oneof. The answer is a DocketRuling: the minter's accept, or the bench's answer on the gap's
-// docketing (Docketing), which holds the proposal its minter did not accept.
+// DocketMotion puts a GAP to its raiser and then the bench. The filing is a PROPOSAL — the gap's author
+// proposing an act on it that is the raiser's to take — and the act it proposes rides the motion's `act`
+// oneof. The answer is the raiser's own regrade or close naming it (`accepts`), or the bench's DocketRuling on
+// the gap's docketing (Docketing), which holds the proposal its raiser did not accept.
 //
 // THE GAP RIDES THE FILING AND NOT THE RULING, which is the whole join. `bench opinion` carried a
 // gap_id on the DISPOSITION and no motion id, so a bench ruling joined to nothing and nothing could
@@ -2085,10 +2085,9 @@ message DocketMotion {
   reserved "grounds", "grounds_quote";
 }
 
-// DocketRuling answers a docketing or a proposal: the bench's answer on a docketing (Docketing) —
+// DocketRuling answers a docketing: the bench's answer (Docketing) —
 // the side whose statement it applied, what became of the window's moved grades, or a remand — and
-// the reasoning that has to travel with it; or the gap's minter accepting a proposal standing on its
-// gap, which names the motion and no docketing. The bench writes no word or grade of its own: the
+// the reasoning that has to travel with it. The bench writes no word or grade of its own: the
 // tool applies the chosen side's statement in the ruling's transaction and sets the closing word the
 // side stated.
 //
@@ -2119,14 +2118,14 @@ message DocketRuling {
   };
 
   // A REMAND STATES ITS DIRECTION AND NOTHING THAT REOPENS. A remand sends the gap back to the
-  // debate for one more exchange, and the dispatch hands that exchange's two seats — blue and the
-  // minter — the ruling's `direction` as the research they owe. A remand closes nothing, so
+  // debate for one more exchange, and the dispatch hands that exchange's two seats — the author and the
+  // raiser — the ruling's `direction` as the research they owe. A remand closes nothing, so
   // neither `reopens_on` nor `final` answers anything on it. A blank is no direction: the check
   // trims what the write path's strings.TrimSpace trims in ASCII (space, tab, newline, carriage
   // return), and a NULL direction fails it, where a bare `trim(NULL) <> ''` would be NULL and pass.
   option (check) = {
     expr: "coalesce(\"disposition\", '') <> 'remanded' OR (coalesce(trim(\"direction\", ' ' || char(9, 10, 13)), '') <> '' AND \"reopens_on\" IS NULL AND \"final\" IS NULL)"
-    why: "a remand sends the gap back for one more exchange, and --direction is the research that exchange owes blue and the minter; a blank one is no direction, and --reopens-on and --final answer what would reopen a closed gap — a remand closes nothing"
+    why: "a remand sends the gap back for one more exchange, and --direction is the research that exchange owes the gap's author and its raiser; a blank one is no direction, and --reopens-on and --final answer what would reopen a closed gap — a remand closes nothing"
   };
 
   // A DIRECTION IS A REMAND'S. A ruling that closes the gap sends no exchange anywhere, so a
@@ -2160,10 +2159,10 @@ message DocketRuling {
   //
   // NO FLAG: THE TOOL SETS IT. No flag of the bench's chooses a word. `remanded` on a remand; on an
   // answer that closes the gap, the statement of the side the bench sided with — `repaired` after the
-  // bench's edit of red's (the minter's) text, blue's closing's word or `not_a_defect` where it states
+  // bench's edit of the raiser's text, the author's closing's word or `not_a_defect` where it states
   // none, a close proposal's stored word; none on a grade answer.
   optional Disposition disposition = 1 [(sql) = {
-    why: "the closing word the tool writes from the side the ruling sided with, or `remanded` — which sends the gap back to the debate for one more exchange between its minter and blue; every other word ends it"
+    why: "the closing word the tool writes from the side the ruling sided with, or `remanded` — which sends the gap back to the debate for one more exchange between its raiser and its author; every other word ends it"
   }];
 
   optional string principle = 2 [(sql) = {
@@ -2171,7 +2170,7 @@ message DocketRuling {
   }, (prose) = true];
 
   // THE BENCH'S OPINION: principle, tension, review_flag and settled. Required of a ruling the bench
-  // writes and refused on the minter's accept (record.requireBenchOpinion): a column cannot see
+  // writes (record.requireBenchOpinion): a column cannot see
   // the writer. STATED, NEVER BLANK: an empty tension or review flag cannot be told from a bench that
   // skipped the question, so each `why` names what is true to write when the bench has no conflict,
   // or nothing for a human, to report; `settled` alone may be empty.
@@ -2198,11 +2197,11 @@ message DocketRuling {
   // checks above are what make "neither" and "both" unrepresentable.
   optional bool final = 7;
 
-  // THE RESEARCH A REMAND'S ONE MORE EXCHANGE OWES blue and the minter. Every reader of a
+  // THE RESEARCH A REMAND'S ONE MORE EXCHANGE OWES the gap's author and its raiser. Every reader of a
   // remand reads this (the "remand" view, the dispatch plan's remand_owed, the work lists).
   optional string direction = 8 [(sql) = {
     flag: "direction"
-    why: "on a remand: the research direction its one more exchange owes blue and the minter"
+    why: "on a remand: the research direction its one more exchange owes the gap's author and its raiser"
   }, (prose) = true];
 
   // 9 held `accepted`, an answer to a proposed act as true or false. A stored side replaces it
@@ -2210,8 +2209,7 @@ message DocketRuling {
   reserved 9;
   reserved "accepted";
 
-  // THE DOCKETING THIS RULING ANSWERS: set on every bench docket ruling and on nothing else — the
-  // minter's accept answers a proposal, not a docketing. One ruling per docketing, refused at the
+  // THE DOCKETING THIS RULING ANSWERS: set on every docket ruling. One ruling per docketing, refused at the
   // column as well as at the write.
   optional string docketing_id = 10 [(sql) = {
     references: "docketing.docketing_id"
@@ -2287,7 +2285,7 @@ message PositionHearing {
   // THE WORK'S DIRECTION. The dispatch hands it to the readied seats, as a remand's.
   optional string direction = 4 [(sql) = {
     flag: "direction"
-    why: "on an upheld ruling: the research the named work owes — what the lens audits for, or what each gap's one more exchange owes blue and its minter"
+    why: "on an upheld ruling: the research the named work owes — what the lens audits for, or what each gap's one more exchange owes its author and its raiser"
   }, (prose) = true];
 }
 
@@ -2301,7 +2299,7 @@ message MotionRule {
   // is simply unwritable.
   //
   // NOT REQUIRED BY THE COLUMN, AND THE REASON IS THE THIRD CASE. A petition or position ruling names
-  // its motion, the minter's accept names the proposal it accepts, and a bench ruling answering a
+  // its motion, and a bench ruling answering a
   // docketing that holds a proposal names it; a bench ruling of a docketing with no proposal standing
   // (at impasse, at grade movement) answers the docketing (DocketRuling.docketing_id) and names no
   // motion. Which case a ruling is, the column cannot see: requireSubjectMatches asks it per subject,
@@ -2326,7 +2324,7 @@ message MotionRule {
     //
     // A constraint that is wrong for a third of the cases is worse than none: it refuses correct
     // work, and it reads as a guarantee.
-    why: "the motion this answers: a petition's, a position's, the proposal the minter accepts, or the proposal a docketing holds — a bench ruling of a docketing with no proposal answers the docketing and names none"
+    why: "the motion this answers: a petition's, a position's, or the proposal a docketing holds — a bench ruling of a docketing with no proposal answers the docketing and names none"
   }];
   // 2 held the subject, which the ruling's arm states (MotionRule.Subject). Reserved: a stored
   // ruling carries the bytes.

@@ -39,7 +39,7 @@ import (
 // mis-quote never lands a phantom op), then the write is applied; a crash between leaves the
 // event durable and the write reconciled idempotently on retry — no wedge, no phantom op.
 //
-// --accept still requires --reason because accepting red's text is a decision, not a transcription:
+// --accept still requires --reason because accepting the raiser's text is a decision, not a transcription:
 // the argument for the change is blue's own.
 func newEdit() *cobra.Command {
 	c := seat.Prose(seat.New("edit", editResult{}, func(s seat.Context, cmd *cobra.Command) (seat.Result, error) {
@@ -170,7 +170,7 @@ func newEdit() *cobra.Command {
 				// text has no word-for-word sentence to put back on.
 				if err != nil {
 					return fmt.Errorf("--accept: the fix recorded on %s no longer applies to the report as it now stands — %w. "+
-						"The prescription is stale rather than wrong: write the edit yourself with --quote and --new, carrying red's text and whatever has changed around it", gapID, err)
+						"The prescription is stale rather than wrong: write the edit yourself with --quote and --new, carrying the raiser's text and whatever has changed around it", gapID, err)
 				}
 			} else if cut, removed, isCut, err := planCut(peek, oldStr, newStr); isCut {
 				// A PURE CUT (ruling 2): the tool decides it and stamps the anchors it takes, so judgeAct's
@@ -226,7 +226,7 @@ func newEdit() *cobra.Command {
 			if accepting {
 				// BY CONSTRUCTION, NOT BY COMPARISON. The bytes came from the mint a few lines above,
 				// so there is nothing to compare and nothing a transcription slip could cost. Both
-				// facts are recorded: `accepted` says blue took red's text through the accept path,
+				// facts are recorded: `accepted` says blue took the raiser's text through the accept path,
 				// `applied_verbatim` says the text is red's — the second is what estoppel reads, and
 				// it must be true here for the same reason it is true after a perfect transcription.
 				body.Accepted = proto.Bool(true)
@@ -402,7 +402,7 @@ func typedPair(old, new string) error {
 		return feov.Errorf(feov.MissingField, "requires --quote: the EXACT current span to replace (matched across the invisible anchors, like the Edit tool)")
 	}
 	if old == new {
-		return feov.Errorf(feov.Validation, "--old and --new are identical — no change to make")
+		return feov.Errorf(feov.Validation, "--quote and --new are identical — no change to make")
 	}
 	return nil
 }
@@ -447,7 +447,7 @@ func PlanAccept(report, gapID, loc, fix string) (Accepted, error) {
 // AcceptPair is the edit `--accept` makes of a gap's pair loc/fix, planned with PlanAccept over the
 // report l lands on, written into body: the span, the replacement with the anchors the tool put back,
 // the anchors it reopened, the literal span where it took one, and that the text is red's, applied
-// verbatim. The bench's answer for red (or for the minter) applies red's closing's road through it,
+// verbatim. The bench's answer for red (or for the minter) applies the raiser's closing's road through it,
 // in the ruling's transaction.
 func AcceptPair(l *record.Landing, body *recordpb.BlueEdit, gapID, loc, fix string) error {
 	report, err := l.Report()

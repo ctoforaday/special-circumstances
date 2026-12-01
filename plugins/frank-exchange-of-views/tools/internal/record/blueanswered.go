@@ -307,7 +307,7 @@ func blueAnswersOf(evs []*Event, win WindowIndex, open map[string]bool, motions 
 			}
 			// old != new is the same substantive-movement test exchangesOf applies: an edit that
 			// replaced a span with itself is an act and not an answer.
-			// The bench's edit is red's text applied by a ruling, not blue's answer.
+			// The bench's edit is the raiser's text applied by a ruling, not blue's answer.
 			if g := be.GetAnswers(); g != "" && open[g] && be.GetOld() != be.GetNew() && after(g, e) && seatclass.RoleOfSeat(e.GetSeatId()) != "bench" {
 				a := out[g]
 				a.editedAt, a.inquiry = win.Of(e).ID, inquiryOf[g]

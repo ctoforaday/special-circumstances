@@ -210,7 +210,7 @@ func stringsOf(old OldEvent) []string {
 // aside, and no docket's grounds named a finding, so nothing of a docket leaves with the findings. The
 // 48 archived dockets and their 47 rulings are counted (bundle-store/'s m37 and m38 among them: +8
 // dockets, +8 rulings, m37's 5 ended rulings written as no event), and so are those Translations 3 and 4 and
-// actOnSupersededGap write as no event, which the fold does not touch, and the finding tokens the
+// actOnAmendedAncestor write as no event, which the fold does not touch, and the finding tokens the
 // dockets' and rulings' text held.
 func TestAnArchivedDocketIsUnchanged(t *testing.T) {
 	var dockets, rulings, leftOut, tokens int

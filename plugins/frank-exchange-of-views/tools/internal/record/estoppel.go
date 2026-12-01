@@ -70,7 +70,7 @@ func appliedVerbatim(evs []*Event, gaps map[string]*Gap) map[string]string {
 			continue
 		}
 		ed, ok := recordpb.BodyAs[*recordpb.BlueEdit](e)
-		// The bench's application of red's closing text on a for-raiser answer is no offer blue took.
+		// The bench's application of the raiser's closing text on a for-raiser answer is no offer blue took.
 		if !ok || !ed.GetAppliedVerbatim() || seatclass.RoleOfSeat(e.GetSeatId()) == "bench" {
 			continue
 		}
@@ -257,7 +257,7 @@ func prescriptionAt(q recordsql.Querier, gapID string) (loc, fix string, found b
 // or refuse. Otherwise the recorded pair.
 //
 // A GAP'S ANCHOR RIDES WITH THE GAP. A gap's anchor stands on its sentence, and left to the edit,
-// that anchor was dropped by red's text and every such accept refused as stale on a report nothing
+// that anchor was dropped by the raiser's text and every such accept refused as stale on a report nothing
 // had changed (m25 ev512, ev644: 0 of 3 accepts applied). A citation or computation is the sentence's
 // evidence, and carried onto red's rewording it would back text its source was never read against, so
 // it comes along only where AutoPlace finds its sentence word for word. `lens mint` judges its pair
@@ -295,7 +295,7 @@ func ProposalOver(report, gapID, loc, fix string) (string, string) {
 // edit replaced exactly the words the road quotes with exactly the words it states, anchors aside, and
 // the report still holds those words at the gap's place — an occurrence of fix whose span or abutting
 // anchor run holds the gap's token, or, on a section gap, one within its section. The freeze admits such
-// an edit, and the answer for red then applies nothing more (gblock 2026-11-23, as for a retire road).
+// an edit, and the answer for the raiser then applies nothing more (gblock 2026-11-23, as for a retire road).
 // An edit that rewords the span otherwise, or adds words to red's, matches neither half and is held.
 func raiserTextAppliedAt(q recordsql.Querier, report, gapID, loc, fix string) (bool, error) {
 	if strings.TrimSpace(fix) == "" {

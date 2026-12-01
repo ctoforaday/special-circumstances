@@ -136,8 +136,8 @@ func wordsOf(e protoreflect.EnumDescriptor) *enumWords {
 }
 
 // SameWord reports whether two spellings differ only in case or separators — the typo class, and
-// nothing wider. `closed-with-regression` and `Closed_With_Regression` are the same word;
-// `closed` and `repaired_with_regression` are not. Two readers: the enum refusal names a near miss
+// nothing wider. `defect-accepted` and `Defect_Accepted` are the same word;
+// `accepted` and `defect_accepted` are not. Two readers: the enum refusal names a near miss
 // with it (record/enumvalue.go), and migrate resolves an era's respelling with it
 // (migrate/registry.go). A near miss nobody names is a refusal that hides that the word was right.
 func SameWord(a, b string) bool {

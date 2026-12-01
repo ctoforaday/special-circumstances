@@ -14,9 +14,9 @@ import (
 
 // THE BENCH ANSWERS A DOCKETING BY NAMING A SIDE, AND THE TOOL APPLIES THAT SIDE'S STATEMENT (#1695,
 // §III.B14). Each docketing puts two positions before the bench, and each side states its own in the
-// closing it owes there: red's (G's minter's) closing its replacement text, blue's closing its word.
-// A held proposal is its filer's statement; G's grades are the statement against a regrade proposal;
-// G's recorded closure the statement against a supersede of a closed G. The bench writes no word, grade
+// closing it owes there: the raiser's its replacement text (on a gap about a gap, that gap's wording and grades), the author's its
+// word. A held proposal is its filer's statement; G's grades are the statement against a regrade proposal.
+// The bench writes no word, grade
 // or text of its own: its answer names a side — `--for-raiser | --for-author` — or `--keep | --restore` at grade movement, or remands; the tool
 // writes the side's statement in the ruling's transaction, before the ruling, and validate holds the
 // transaction to exactly those bytes (requireBenchAnswerApplied). A side wins only by what it stated:
@@ -38,8 +38,8 @@ type Positions struct {
 	// computation, whose retire the road's retire is; the heading, on a gap about a section; the gap, on a
 	// gap about a gap.
 	AboutRef string
-	// TextSide is the side whose statement is text — red's at impasse and against a close or a
-	// supersede on open G, the minter's against another red seat's — zero where neither side's is.
+	// TextSide is the side whose statement is text — the raiser's at impasse and against a close
+	// proposal on open G — zero where neither side's is.
 	TextSide recordpb.SidedWith
 	// Road is the closing of G's minter filed for this docketing, nil where it filed none: its text,
 	// or its no_text.
@@ -90,12 +90,12 @@ func (p Positions) Stated(side recordpb.SidedWith) bool {
 func (p Positions) missingText() string {
 	switch p.AboutKind {
 	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_INQUIRY):
-		return fmt.Sprintf("gap %s is about an inquiry, where no road of red's text exists", p.GapID)
+		return fmt.Sprintf("gap %s is about an inquiry, on which its raiser states no text", p.GapID)
 	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_QUESTION):
-		return fmt.Sprintf("gap %s is about the question, where no road of red's text exists", p.GapID)
+		return fmt.Sprintf("gap %s is about the question, on which its raiser states no text", p.GapID)
 	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_SECTION):
 		if composedSection(p.AboutRef) {
-			return fmt.Sprintf("gap %s is about the section %q, which assembly composes, where no road of red's text exists", p.GapID, p.AboutRef)
+			return fmt.Sprintf("gap %s is about the section %q, which assembly composes, on which its raiser states no text", p.GapID, p.AboutRef)
 		}
 	case recordpb.Word(recordpb.AboutKind_ABOUT_KIND_GAP):
 		switch {
@@ -110,11 +110,11 @@ func (p Positions) missingText() string {
 	}
 	switch {
 	case p.Road == nil:
-		return fmt.Sprintf("gap %s's minter filed no closing on docketing %s, so it states no text", p.GapID, p.ID)
+		return fmt.Sprintf("gap %s's raiser filed no closing on docketing %s, so it states no text", p.GapID, p.ID)
 	case p.Road.GetNoText():
-		return fmt.Sprintf("gap %s's minter's closing on docketing %s states no text (--no-text)", p.GapID, p.ID)
+		return fmt.Sprintf("gap %s's raiser's closing on docketing %s states no text (--no-text)", p.GapID, p.ID)
 	case p.Road.Location == nil && !p.Road.GetRetire():
-		return fmt.Sprintf("gap %s's minter's closing on docketing %s carries no road", p.GapID, p.ID)
+		return fmt.Sprintf("gap %s's raiser's closing on docketing %s carries no road", p.GapID, p.ID)
 	}
 	return ""
 }
@@ -200,8 +200,7 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 	default:
 		p.Pair = [2]recordpb.SidedWith{recordpb.SidedWith_SIDED_WITH_RAISER, recordpb.SidedWith_SIDED_WITH_AUTHOR}
 	}
-	// THE TEXT SIDE: red's (the minter's, lens against lens) at impasse and against a close or a
-	// supersede on open G. Against a regrade its statement is G's grades; on a closed G, G's closure.
+	// THE TEXT SIDE: the raiser's at impasse and against a close proposal on open G. Against a regrade its statement is G's grades; on a closed G, G's closure.
 	if p.GapOpen && p.Pair[0] != 0 {
 		textual := d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE
 		switch p.Act.(type) {
@@ -276,9 +275,9 @@ func benchActGap(b proto.Message) string {
 }
 
 // AnswerWord is the closing word a ruling for side writes, nil where it writes none: `repaired` for the
-// text side, whose text the tool applies; blue's closing's word at impasse, or `not_a_defect` where it
-// states none — blue's text stands; the stored word of a held close for the filer's side. A side whose
-// statement is a regrade, a successor, or G's grades or closure writes none.
+// text side, whose text the tool applies; the author's closing's word at impasse, or `not_a_defect` where it
+// states none — its text stands; the stored word of a held close for the filer's side. A side whose
+// statement is a regrade, or G's grades or closure writes none.
 func (p Positions) AnswerWord(side recordpb.SidedWith) *recordpb.Disposition {
 	switch {
 	case side == 0:
@@ -301,7 +300,7 @@ func (p Positions) AnswerWord(side recordpb.SidedWith) *recordpb.Disposition {
 // requireBenchAnswerApplied is validate's check of a bench ruling's bytes against its docketing's
 // positions (§III.B14): a side that stated nothing is refused, naming the missing statement; the
 // closing word is the one the side's statement gives (AnswerWord); and the bench's acts on G since the
-// docketing's row are exactly the statement the answer applies — the edit or retire of red's road for
+// docketing's row are exactly the statement the answer applies — the edit or retire of the raiser's road for
 // the text side, re-planned on the report before it; the stored regrade for the filer's side of a
 // regrade proposal; the restoring regrade on --restore; none for every other answer. So a bench
 // regrade, edit or retire written on G with no ruling applying it is refused at the ruling.
@@ -440,22 +439,22 @@ func gapCarriesStatementAt(q recordsql.Querier, g string, c *recordpb.Closing) (
 	return true, nil
 }
 
-// requireRoadApplied is the for-raiser answer's check that the bench's act is red's road:
+// requireRoadApplied is the for-raiser answer's check that the bench's act is the raiser's road:
 // the anchor's retire where the road is a retire, else the edit blue's `edit --accept` makes of the
 // pair, its span the one record.ProposalOver plans on the report as it stood before the edit. Where
-// red's text already stands — the anchor retired, or the report holding the pair's replacement at the
+// the raiser's text already stands — the anchor retired, or the report holding the pair's replacement at the
 // gap's place — the answer applies no act.
 func requireRoadApplied(q recordsql.Querier, p Positions, texts []benchAct) error {
 	// A RETIRE ROAD ALREADY DONE: the anchor is out of the report — retired, or cut with its sentence —
-	// which matches red's text, and the freeze admits it, so the answer for red applies nothing more.
+	// which matches the raiser's text, and the freeze admits it, so the answer for the raiser applies nothing more.
 	if len(texts) == 0 && p.Road.GetRetire() {
 		_, removed, err := anchorRemovedAt(q, p.AboutRef)
 		if err != nil || removed {
 			return err
 		}
 	}
-	// A PAIR ROAD ALREADY DONE: the report holds red's text at the gap's place, as an edit of blue's that
-	// matched it left it, so the answer for red applies nothing more.
+	// A PAIR ROAD ALREADY DONE: the report holds the raiser's text at the gap's place, as an edit of blue's that
+	// matched it left it, so the answer for the raiser applies nothing more.
 	if len(texts) == 0 && !p.Road.GetRetire() && p.Road.GetFixNew() != "" {
 		report, err := RenderAt(q)
 		if err != nil {
@@ -466,22 +465,22 @@ func requireRoadApplied(q recordsql.Querier, p Positions, texts []benchAct) erro
 		}
 	}
 	if len(texts) != 1 {
-		return feov.Errorf(feov.Validation, "--for-%s applies red's text on %s as one bench act before the ruling — the edit or the retire its closing states — and the record holds %d. Nothing was recorded", recordpb.Word(p.TextSide), p.GapID, len(texts))
+		return feov.Errorf(feov.Validation, "--for-%s applies the raiser's text on %s as one bench act before the ruling — the edit or the retire its closing states — and the record holds %d. Nothing was recorded", recordpb.Word(p.TextSide), p.GapID, len(texts))
 	}
 	a := texts[0]
 	if p.Road.GetRetire() {
 		rt, ok := a.body.(*recordpb.Retire)
 		if !ok || len(rt.GetAnchors()) != 1 {
-			return feov.Errorf(feov.Validation, "red's closing on %s states the anchor's retire, and the bench's act at event %d is not that retire. Nothing was recorded", p.GapID, a.at)
+			return feov.Errorf(feov.Validation, "the raiser's closing on %s states the anchor's retire, and the bench's act at event %d is not that retire. Nothing was recorded", p.GapID, a.at)
 		}
 		if rt.GetAnchors()[0] != p.AboutRef {
-			return feov.Errorf(feov.Validation, "red's closing on %s retires %s, the anchor the gap is about; the bench's retire at event %d takes %s. Nothing was recorded", p.GapID, p.AboutRef, a.at, rt.GetAnchors()[0])
+			return feov.Errorf(feov.Validation, "the raiser's closing on %s retires %s, the anchor the gap is about; the bench's retire at event %d takes %s. Nothing was recorded", p.GapID, p.AboutRef, a.at, rt.GetAnchors()[0])
 		}
 		return nil
 	}
 	ed, ok := a.body.(*recordpb.BlueEdit)
 	if !ok {
-		return feov.Errorf(feov.Validation, "red's closing on %s states a replacement, and the bench's act at event %d is no edit. Nothing was recorded", p.GapID, a.at)
+		return feov.Errorf(feov.Validation, "the raiser's closing on %s states a replacement, and the bench's act at event %d is no edit. Nothing was recorded", p.GapID, a.at)
 	}
 	// THE ROAD IS RE-CHECKED AGAINST THE ESTOPPELS STANDING AT THE RULING (L43), on the stream before the
 	// bench's own edit, which applies the road verbatim.
@@ -509,7 +508,7 @@ func requireRoadApplied(q recordsql.Querier, p Positions, texts []benchAct) erro
 	}
 	old, _ := ProposalOver(before, p.GapID, p.Road.GetLocation(), p.Road.GetFixNew())
 	if ed.GetOld() != old || !ed.GetAppliedVerbatim() {
-		return feov.Errorf(feov.Validation, "the bench's edit at event %d is not red's text on %s as blue's `edit --accept` applies it: the span red's closing quotes, replaced by its text. Nothing was recorded", a.at, p.GapID)
+		return feov.Errorf(feov.Validation, "the bench's edit at event %d is not the raiser's text on %s as blue's `edit --accept` applies it: the span its closing quotes, replaced by its text. Nothing was recorded", a.at, p.GapID)
 	}
 	return nil
 }
@@ -543,7 +542,7 @@ func regradeWords(r *recordpb.Regrade) string {
 // wordRefusal is the refusal of a ruling whose closing word is not the one its side's statement gives.
 func (p Positions) wordRefusal(side recordpb.SidedWith, want, got *recordpb.Disposition) string {
 	if want == nil {
-		return fmt.Sprintf("--for-%s on docketing %s writes no closing word: that side's statement is a grade, a successor, or %s as it stands, and the ruling carries %s", recordpb.Word(side), p.ID, p.GapID, wordOr(got))
+		return fmt.Sprintf("--for-%s on docketing %s writes no closing word: that side's statement is a grade, or %s as it stands, and the ruling carries %s", recordpb.Word(side), p.ID, p.GapID, wordOr(got))
 	}
 	return fmt.Sprintf("--for-%s on docketing %s writes %s, the word that side stated; the ruling carries %q", recordpb.Word(side), p.ID, wordOr(want), wordOr(got))
 }

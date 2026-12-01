@@ -176,11 +176,11 @@ var layout = []Section{
 		compose: func(a *assembly, _ Section) string { return boardSection(a.run, a.fam) }},
 	{File: FileDebate, Heading: "The debate", Composer: Tool,
 		From:    "the positions, closings, verdicts, spot-checks and rulings on the record, sitting by sitting",
-		Path:    "The chair's `position`, `verdict` and `spot-check`, the lens's and blue's `closing` on a docketed gap, a lens's `regrade` that keeps a gap's grade, and the bench's rulings and `certify`.",
+		Path:    "The chair's `position`, `verdict` and `spot-check`, each party's `closing` on a docketed gap, a lens's `regrade` that keeps a gap's grade, and the bench's rulings and `certify`.",
 		compose: func(a *assembly, _ Section) string { return debate(a.fam, a.partsAt) }},
 	{File: FileJudgments, Heading: "Motions", Composer: Tool, SubjectHeading: true,
 		From:    "the docketings and motions on the record, each with its ruling",
-		Path:    "The dispatch writes a docketing at impasse, at grade movement, or for a proposal its minter did not accept, and the bench answers it with `motion docket rule`. A seat files a motion with `motion docket file regrade|close` or `motion petition file`, and the bench answers it with `motion docket rule` or `motion petition rule`.",
+		Path:    "The dispatch writes a docketing at impasse, at grade movement, or for a proposal its raiser did not accept, and the bench answers it with `motion docket rule`. A gap's author files a proposal with `motion docket file regrade|close`, a party a petition with `motion petition file`, and the bench answers it with `motion docket rule` or `motion petition rule`.",
 		compose: func(a *assembly, _ Section) string { return motions(a.fam) }},
 	// inquiries.md is not a section of this table: it is the rendering `show inquiries` prints
 	// (view.InquiryBody), whole, under headings that carry each fate's count.

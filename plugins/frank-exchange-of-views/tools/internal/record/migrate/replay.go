@@ -267,7 +267,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 	// event written, which is what a read at that act saw less the act. A dispatch's pin, a stale
 	// refusal's read point, a report read's head and a stored plan's ids that named such an act each
 	// translate to it, so the act's absence moves no read point past an act the seat had not seen.
-	// The acts left out this way are an act on a superseded gap (actOnSupersededGap), a finding
+	// The acts left out this way are an act on an amended ancestor (actOnAmendedAncestor), a finding
 	// (EventSchema 80) and a quoteless reading; a settled edit is headBefore's. An act the write REFUSED is not one of
 	// them, nor is a dropped Anchor, which no archived pin names: a pin naming either is refused,
 	// below, since the record never held what it read.

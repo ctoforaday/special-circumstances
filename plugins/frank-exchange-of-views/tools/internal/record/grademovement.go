@@ -40,7 +40,7 @@ const GradeMovementThreshold = 2.0
 // GradeMovementRule is the rule as every page that needs it states it — the regrade a lens files,
 // the dispatch that dockets, the docket ruling that rules on it.
 var GradeMovementRule = fmt.Sprintf("GRADE MOVEMENT IN TOTAL GOES BEFORE THE BENCH. Each axis a lens's regrade moves — severity, likelihood or impact — counts the difference in mass between its two grades, up or down. "+
-	"Once the open gaps' movement that no bench ruling on its grades has followed totals more than %.1f, the dispatch dockets every open gap carrying such movement for the bench, whatever its grade, and PASS is refused until the bench rules each docketing: that ruling keeps the moved grades or restores the prior ones", GradeMovementThreshold)
+	"Once the open gaps' movement that no bench ruling on its grades has followed totals more than %.1f, the dispatch dockets every open gap carrying such movement for the bench, whatever its grade, and PASS is refused until the bench rules each docketing or the gap's raiser closes it: a ruling keeps the moved grades or restores the prior ones", GradeMovementThreshold)
 
 // gradeMove is one axis one regrade moved.
 type gradeMove struct {

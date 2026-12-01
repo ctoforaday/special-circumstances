@@ -203,7 +203,7 @@ func requireRemandWithinLimit(w writeView, seatID, gapID, what string) error {
 
 // RemandLimitRule is why a second remand at impasse is refused, in the words the refusal, the
 // bench's work list and `motion docket rule --help` share.
-const RemandLimitRule = "one remand at impasse is a gap's limit: it grants one more exchange between the gap's minter and blue, and a gap that exchange leaves at impasse is docketed again to be closed — a second remand would store a direction no dispatch hands any seat"
+const RemandLimitRule = "one remand at impasse is a gap's limit: it grants one more exchange between the gap's raiser and its author, and a gap that exchange leaves at impasse is docketed again to be closed — a second remand would store a direction no dispatch hands any seat"
 
 // remandPastLimit reports whether a remand of the gap now, ruled in sitting, would be its second at
 // impasse, and the place of the remand it already has: the gap is at impasse, the bench has
@@ -336,7 +336,7 @@ func routeOf(material, docketed, proposal, moved bool, x *GapExchanges) gapRoute
 	return routeDocket
 }
 
-// partiesOnRoute is whether a route engages the gap's minter and blue on it: what the plan
+// partiesOnRoute is whether a route engages the gap's raiser and its author on it: what the plan
 // engages (foldPlan), what each row says of its reader's turn (WorkGapJSON.YourTurn), and what the
 // lens's re-audit items read (blueAnswers), so no list offers a turn the dispatch does not give.
 //

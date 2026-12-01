@@ -80,8 +80,7 @@ func TestChairWorkListOverOpenNeverClassGap(t *testing.T) {
 	}
 }
 
-// `complete` IS THE GATE'S ANSWER. For each class default either side of the floor, and for a
-// superseded ancestor, the sitting is complete exactly when the PASS appends, and each open row's
+// `complete` IS THE GATE'S ANSWER. For each class default either side of the floor, the sitting is complete exactly when the PASS appends, and each open row's
 // `material` is the view's.
 func TestChairWorkListAgreesWithPassGate(t *testing.T) {
 	for _, c := range []struct {

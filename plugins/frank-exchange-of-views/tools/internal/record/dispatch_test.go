@@ -481,7 +481,7 @@ func TestOnlyTheMintingLensMayRegradeOrCloseItsGap(t *testing.T) {
 	}
 	regrade := &recordpb.Regrade{GapId: proto.String("G1"), Severity: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Basis: proto.String("b")}
 	for _, other := range []string{"red-chair", "red-lens-logic"} {
-		if _, err := Append(Identity{Run: run, SeatID: other}, regrade); err == nil || !strings.Contains(err.Error(), "assigned to "+evLens) {
+		if _, err := Append(Identity{Run: run, SeatID: other}, regrade); err == nil || !strings.Contains(err.Error(), evLens+"'s — the lens that minted it") {
 			t.Errorf("%s regraded another lens's gap: %v", other, err)
 		}
 		if _, err := Append(Identity{Run: run, SeatID: other}, closeG1()); err == nil || !strings.Contains(err.Error(), "only its minter closes it") {

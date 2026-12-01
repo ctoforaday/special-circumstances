@@ -182,7 +182,6 @@ func TestNoConditionallyRequiredFieldIsMarkedUnconditional(t *testing.T) {
 	// required that appears here is the contradiction this test exists to catch.
 	conditional := map[string]string{
 		"feov.record.v1.Inquiry.question":   "a recorded fate names an existing inquiry and carries only its new status and reason",
-		"feov.record.v1.Close.successor":    "only CLOSED_WITH_REGRESSION names one; the message-level check says so",
 		"feov.record.v1.Close.carried_from": "a carry restates an earlier closure; an ordinary close has none",
 		"feov.record.v1.SpotCheck.ids":      "a spot-check naming no closure samples nothing and says why",
 	}

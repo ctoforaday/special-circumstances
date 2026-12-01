@@ -217,9 +217,7 @@ const demandAfterClear = "The check clearing admits the close only under the gap
 // requireFailedCheckAnswered refuses the close of a gap that carries a failed check still standing
 // (failedChecksOf): the gap is the failure's carrier to blue, and a closure — repaired, accepted, not
 // a defect — while the record still holds the anchor unread or unsound would say the defect left the
-// report when it did not. b6's G3 closed repaired over two dead anchors the report still cited. A
-// successor minted superseding the gap moves the defect rather
-// than ending it, and closes the gap in that act (supersession.go).
+// report when it did not. b6's G3 closed repaired over two dead anchors the report still cited.
 func requireFailedCheckAnswered(q recordsql.Querier, b *recordpb.Close) error {
 	if b.CarriedFrom != nil {
 		return nil

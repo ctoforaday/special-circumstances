@@ -15,7 +15,7 @@ import (
 // EVERY TABLE-LEVEL RULE ANYONE DECLARES REACHES THE DATABASE, wherever the message sits.
 //
 // A message-level `option (check)` is how this schema states a rule spanning two fields —
-// "repaired_with_regression requires a successor" — which no annotation on either field can say.
+// "a docket ruling names a side or a remand" — which no annotation on either field can say.
 // It reached the DDL through tableFor, which runs on the Event body messages. It did NOT reach it
 // through armTable, which builds the table for a oneof's MESSAGE arm: that path emitted columns,
 // field checks and foreign keys and never asked for the message's own rules.
@@ -98,8 +98,8 @@ func armMessages(md protoreflect.MessageDescriptor) []protoreflect.MessageDescri
 // The test above walks what the schema declares today. When both tests were written no oneof arm
 // declared a message-level rule, so that one would have passed with armTable still dropping them
 // — this one closes the gap by driving armTable DIRECTLY with a message that does declare them:
-// `Close`, an arm of Event's `body` oneof, carrying the regression-successor rule and the
-// closure-argument rule.
+// `Close`, an arm of Event's `body` oneof, carrying the closure-argument
+// rule.
 //
 // `DocketRuling` has since given the walk a real arm to find, so the two now overlap. They are
 // still not the same test: this one holds when the schema happens to have no such arm, which is

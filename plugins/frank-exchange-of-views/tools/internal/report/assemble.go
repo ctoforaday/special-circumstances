@@ -1509,7 +1509,7 @@ func collapseBlanks(s string) string {
 //
 // WHY HERE, AND NOT ONLY IN A VERB. `verify` is the operator's instrument and the fuzzer's
 // oracle; both are real, and neither is read by the person the report is for. Meanwhile the
-// engine declined to fail a lineage gap on the stated grounds that "the record is authoritative
+// engine declined to fail a gap on the stated grounds that "the record is authoritative
 // and already checked there" (#415, #417) — a claim that was not true of any surface a human
 // sees. Rendering the result here makes it true in the register the sentence meant: the record
 // IS checked, and the check is visible to the reader deciding how much to trust it.

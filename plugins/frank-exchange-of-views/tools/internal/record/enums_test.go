@@ -419,9 +419,6 @@ func TestArtifactStateSeparatesTheDisputeFromTheDefect(t *testing.T) {
 	// EVERY class in the live vocabulary is covered, so adding one without deciding its artifact
 	// meaning fails here rather than defaulting to unknown in a projection nobody re-reads.
 	for _, name := range Names(ClosureClasses) {
-		if name == "amends_prior" {
-			continue
-		}
 		if got, _ := ArtifactStateOf(name); got == ArtifactUnknown {
 			t.Errorf("closure class %q has no artifact meaning — decide it here, not at the read", name)
 		}

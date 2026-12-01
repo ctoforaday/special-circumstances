@@ -138,6 +138,6 @@ func DemandRefusal(gapID string, d EvidenceDemand) error {
 	ways = append(ways, again...)
 	return feov.Errorf(feov.Conflict, "gap %s was minted --check-kind %s, and nothing meets its live-answer demand while its subject stands in the report, so this close is refused under every disposition — `moot` and `not_a_defect` included. Nothing is recorded. "+
 		"The demand: %s. What meets it on this gap: %s; another seat's check meets nothing. "+
-		"A demand you no longer hold is not yours to end: another seat proposes ending the gap in a docket motion, or the dispatch puts it before the bench at impasse, and the bench's closing ruling, which is not held to the demand, disposes of it; a regrade keeps it open",
+		"A demand you no longer hold is not yours to end: the gap's author proposes ending the gap in a docket motion, or the dispatch puts it before the bench at impasse, and the bench's closing ruling, which is not held to the demand, disposes of it; a regrade keeps it open",
 		gapID, d.CheckKind, recordpb.DemandClause, strings.Join(ways, "; or "))
 }

@@ -161,7 +161,7 @@ func TestAClosingIsNotOwedOnAClosedGapOrByAMinterTheCastDoesNotSeat(t *testing.T
 	})
 }
 
-// EACH PARTY'S WORK LIST BLOCKS ON ITS OWN CLOSING AND ON NO OTHER: the minter and blue-respond
+// EACH PARTY'S WORK LIST BLOCKS ON ITS OWN CLOSING AND ON NO OTHER: the raiser and its author
 // are blocked; another lens, a lane and the chair are not owed it (the chair's list carries it as
 // another seat's). Filing clears it.
 func TestTheWorkListBlocksEachPartyOnItsOwnClosing(t *testing.T) {
@@ -192,7 +192,7 @@ func TestTheWorkListBlocksEachPartyOnItsOwnClosing(t *testing.T) {
 // unruled docket motion stands on.
 func TestTheWritePathAdmitsAClosingOnlyFromAPartyOnADocketedGap(t *testing.T) {
 	run := docketed(t).mint(evLens, "G2", "medium").seed()
-	// The board's gaps are about a section, where red's closing states its road or --no-text.
+	// The board's gaps are about a section, where the raiser's closing states its road or --no-text.
 	closingOn := func(gap string) *recordpb.Closing {
 		return &recordpb.Closing{GapId: proto.String(gap), Text: proto.String("the case")}
 	}

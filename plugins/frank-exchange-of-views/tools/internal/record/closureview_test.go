@@ -100,7 +100,7 @@ func (s *closureStage) docketed() string {
 }
 
 // docketedArchived is a docket motion on G1 that an archived record holds where the live write
-// refuses it: on G1 once it is closed, where no act but a successor moves it (F8). The readers still
+// refuses it: on G1 once it is closed, where no act moves it (F8). The readers still
 // read such a record, so the stage seeds it through the replay writer.
 func (s *closureStage) docketedArchived() string {
 	s.t.Helper()

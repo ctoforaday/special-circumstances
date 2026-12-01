@@ -116,7 +116,7 @@ func TestEstoppelSurvivesTheAnchorOnItsOwnPrescription(t *testing.T) {
 		Old:             proto.String(plainSentence),
 		New:             proto.String(prescribed),
 		AppliedVerbatim: proto.Bool(true),
-		Text:            proto.String("applied red's text as given"),
+		Text:            proto.String("applied the raiser's text as given"),
 		Reopened:        []string{"G1"}, // the edit's stamp: it rewrote G1's sentence
 	})
 

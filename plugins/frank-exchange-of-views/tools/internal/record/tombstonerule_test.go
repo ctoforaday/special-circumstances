@@ -141,14 +141,14 @@ func tombstoneDrive() []struct {
 		cut("C-00000008"),
 		edit("P3", true, "P3"),
 		cut("P3"),
-		// the bench's verbatim application of red's closing text on B1, whose mint prescribes the same
+		// the bench's verbatim application of the raiser's closing text on B1, whose mint prescribes the same
 		// text, places no estoppel: the bar on what the bench decided is its ruling's tombstone
-		{benchSeat, &recordpb.BlueEdit{Old: proto.String("o"), New: proto.String("n"), Text: proto.String("red's text"),
+		{benchSeat, &recordpb.BlueEdit{Old: proto.String("o"), New: proto.String("n"), Text: proto.String("the raiser's text"),
 			Answers: proto.String("B1"), AppliedVerbatim: proto.Bool(true), Reopened: []string{"B1"}}},
 		// THE BENCH'S APPLICATION ENDS NONE (T-B51): its edit reopening G8's sentence leaves G8's ruling
 		// tombstone standing, and blue's next reword of that sentence ends it
 		docket("K9", "G8"), forAuthor("K9"),
-		{benchSeat, &recordpb.BlueEdit{Old: proto.String("o"), New: proto.String("n"), Text: proto.String("red's text"), Reopened: []string{"G8"}}},
+		{benchSeat, &recordpb.BlueEdit{Old: proto.String("o"), New: proto.String("n"), Text: proto.String("the raiser's text"), Reopened: []string{"G8"}}},
 		edit("", false, "G8"),
 		// a gap on a gap: blue's edit of G9's sentence ends nothing on H1, and G9's minter's amend of G9
 		// ends the ruling on H1

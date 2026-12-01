@@ -33,7 +33,7 @@ func TestPlanAcceptPlansAnApplyableTextualFix(t *testing.T) {
 		t.Fatalf("a legal textual prescription was refused: %v", err)
 	}
 	if !strings.Contains(a.Planned, "Five verification approaches agree that 7 is prime"+anchor.Token(planGap)+".") {
-		t.Errorf("the planned report does not carry red's text with the gap's anchor at its end:\n%s", a.Planned)
+		t.Errorf("the planned report does not carry the raiser's text with the gap's anchor at its end:\n%s", a.Planned)
 	}
 }
 

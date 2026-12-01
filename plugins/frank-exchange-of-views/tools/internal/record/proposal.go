@@ -13,10 +13,10 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
-// A DOCKET MOTION IS A PROPOSED ACT (#1695 Part B). A seat that disputes a gap files the act it wants
+// A DOCKET MOTION IS A PROPOSED ACT (#1695 Part B). A gap's author files the act it wants
 // on it — a regrade or a close — in that act's own body on the motion (Motion.act). The
-// gap's minter may accept it at its next sitting: its accept is a DocketRuling siding with the
-// filer, and the stored act through the act verb's own write, in one transaction. Otherwise the tool
+// gap's raiser may take it at its next sitting by its own regrade or close naming the motion (`accepts`),
+// the stored act through the act verb's own write. Otherwise the tool
 // dockets the gap for it (Docketing, docketing.go) and the bench answers it there.
 
 // DocketProposal is a docket motion as its answer reads it: the motion, its event, its filer, and the
@@ -110,7 +110,7 @@ func requireProposedAct(q recordsql.Querier, m *recordpb.Motion) error {
 			return fmt.Errorf("a proposed close is a close, not a carry: it states what was verified, by whom, with what and against what")
 		}
 		if c.GetAnchorSeat() == "" || c.GetAnchorTool() == "" || c.GetAnchorTarget() == "" {
-			return fmt.Errorf("requires the verification triple (--verified-by --verified-with --verified-against) — an unverified closure is unauditable (E0.5a), and the minter or the bench accepts the close as it is stated")
+			return fmt.Errorf("requires the verification triple (--verified-by --verified-with --verified-against) — an unverified closure is unauditable (E0.5a), and the raiser or the bench applies the close as it is stated")
 		}
 		return requireClosureAnchors(q, g, c.GetAnchors(), "--anchor")
 	}
@@ -203,7 +203,7 @@ func requireExchangedOn(q recordsql.Querier, g string) error {
 		return nil
 	}
 	return feov.Errorf(feov.Conflict,
-		"gap %s stands at %s, and a proposal on a gap is admitted once it has had one exchange: its minter and blue argue it first, and your dispute reaches them through the debate. Nothing was recorded",
+		"gap %s stands at %s, and a proposal on a gap is admitted once it has had one exchange: you and its raiser argue it first, in your acts on it. Nothing was recorded",
 		g, x.Counted())
 }
 
@@ -285,7 +285,7 @@ func requireNotEstoppedOn(q recordsql.Querier, g string) error {
 	}
 	return feov.Errorf(feov.Conflict,
 		"the bench ruled gap %s %s on docketing %s (event %d); its tombstone stands, and a ruling is final for the ruled gap's text while it does: a proposal on %s relitigates it. "+
-			"%s ends it; blue's evidence belongs in the exchange before the bench rules. Nothing was recorded",
+			"%s ends it; evidence belongs in the exchange before the bench rules. Nothing was recorded",
 		t.Gap, t.Word, t.Docketing, t.Event, g, capitalized(tombstoneEnds(aboutKind, aboutRef)))
 }
 

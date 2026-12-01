@@ -271,7 +271,7 @@ func latestDispatchOf(evs []*Event, win WindowIndex, seatID string) int64 {
 	return at
 }
 
-// remandItem is the remand's sentence for blue or for the gap's minter: the direction, the act
+// remandItem is the remand's sentence for the gap's author or its raiser: the direction, the act
 // that discharges it, and where the gap goes next.
 func remandItem(g WorkGapState, author, blue bool) string {
 	const next = ". If this exchange leaves the gap at impasse, it goes back to the bench, to be closed"
@@ -289,10 +289,10 @@ func remandItem(g WorkGapState, author, blue bool) string {
 	}
 	if author {
 		return "gap " + g.ID + " was REMANDED by the bench and is back in the debate for ONE more exchange, which begins with your act — what you owe is the research direction the ruling states: " + g.DocketDirection +
-			". Your sitting cannot end until you record an act that names " + g.ID + " as its answer: an edit, a retire of an evidence anchor, a citation or computation placed as its answer, or a fate or question part record — a change that names no gap does not answer it. Its minter audits your answer after you have acted" + next
+			". Your sitting cannot end until you record an act that names " + g.ID + " as its answer: an edit, a retire of an evidence anchor, a citation or computation placed as its answer, or a fate or question part record — a change that names no gap does not answer it, and neither does an edit at another site. Its raiser audits your answer after you have acted" + next
 	}
-	return "gap " + g.ID + ", which you minted, was REMANDED by the bench and is back in the debate for ONE more exchange — it begins when blue records an act on " + g.ID + " against the research direction the ruling states: " + g.DocketDirection +
-		". The dispatch readies you on " + g.ID + " once blue has acted or a change to what it is about has landed, and you audit it against that direction then: your audit is what ends this exchange" + next
+	return "gap " + g.ID + ", which you minted, was REMANDED by the bench and is back in the debate for ONE more exchange — it begins when its author records an act on " + g.ID + " against the research direction the ruling states: " + g.DocketDirection +
+		". The dispatch readies you on " + g.ID + " once its author has acted or a change to what it is about has landed, and you audit it against that direction then: your audit is what ends this exchange" + next
 }
 
 // proposalOnClosed is what the author of a remanded gap whose subject is closed may do on it: a proposal,
@@ -311,13 +311,16 @@ func proposalOnClosed(g WorkGapState, dispatched int64) string {
 // waiting on blue's act cannot be had before the run ends, and the plan lists it as owed work nowhere.
 func remandedGapForChair(g WorkGapState, blueOut bool) string {
 	const head = "gap "
+	// A GAP ON A GAP HAS A LENS FOR ITS AUTHOR, which no epoch holds out.
+	author := authorName(g.author)
+	blueOut = blueOut && g.author == blueRespondSeat
 	switch {
 	case g.route == routeRemandOwed && g.subjectClosed && g.lensDue:
 		return head + g.ID + " is open because the BENCH REMANDED it, and the gap it is about, " + g.AboutRef + ", is closed — the dispatch readies its raiser to close it or keep it: " + g.DocketDirection
 	case g.route == routeRemandOwed && g.subjectClosed:
 		return head + g.ID + " is open because the BENCH REMANDED it, and the gap it is about, " + g.AboutRef + ", is closed — its raiser has had its turn on that, and the dispatch readies its author: " + g.DocketDirection
 	case g.route == routeRemandOwed && blueOut && g.lensDue:
-		return head + g.ID + " is open because the BENCH REMANDED it — blue has acted on it, and the dispatch readies its minter to audit that answer, which ends the one more exchange; " + blueHeldOutClause + ": " + g.DocketDirection
+		return head + g.ID + " is open because the BENCH REMANDED it — blue has acted on it, and the dispatch readies its raiser to audit that answer, which ends the one more exchange; " + blueHeldOutClause + ": " + g.DocketDirection
 	case g.route == routeRemandOwed && blueOut:
 		return head + g.ID + " is open because the BENCH REMANDED it — its one more exchange begins with blue's act, and " + blueHeldOutClause + ", so that exchange cannot be had before the run ends; the gap stays open and holds the PASS: " + g.DocketDirection
 	}
@@ -325,9 +328,9 @@ func remandedGapForChair(g WorkGapState, blueOut bool) string {
 	case routeBench:
 		return head + g.ID + " is open because the BENCH REMANDED it, and it is docketed again — the dispatch readies its parties for their closings, then the bench"
 	case routeProposal:
-		return head + g.ID + " is open because the BENCH REMANDED it, and a proposal stands on it — the dispatch readies its minter for its window, and dockets the proposal for the bench if the minter does not accept it there"
+		return head + g.ID + " is open because the BENCH REMANDED it, and a proposal stands on it — the dispatch readies its raiser for its window, and dockets the proposal for the bench if the raiser does not accept it there"
 	case routeRemandOwed:
-		return head + g.ID + " is open because the BENCH REMANDED it — the dispatch readies blue for one more exchange on the research direction the ruling states, and its minter once blue has acted: " + g.DocketDirection
+		return head + g.ID + " is open because the BENCH REMANDED it — the dispatch readies " + author + " for one more exchange on the research direction the ruling states, and its raiser once " + author + " has acted: " + g.DocketDirection
 	case routeRedocket:
 		return head + g.ID + " is open because the BENCH REMANDED it, and the exchange the remand granted left it at impasse — the dispatch dockets it for the bench again, to be closed"
 	case routeDocket:
@@ -337,7 +340,7 @@ func remandedGapForChair(g WorkGapState, blueOut bool) string {
 	case routeGradeMovement:
 		return head + g.ID + " is open because the BENCH REMANDED it, and its grades have moved since, with the open gaps' grade movement the bench has not ruled on past its threshold — the dispatch dockets it for the bench"
 	case routeLensFirst:
-		return head + g.ID + " is open because the BENCH REMANDED it, and it is at its limits — the dispatch readies its minter alone on it, and dockets it for the bench if it stands after that audit"
+		return head + g.ID + " is open because the BENCH REMANDED it, and it is at its limits — the dispatch readies its raiser alone on it, and dockets it for the bench if it stands after that audit"
 	}
-	return head + g.ID + " is open because the BENCH REMANDED it, and it is below its limits — the dispatch readies blue on it, and its minter once blue has acted on it since the lens last did"
+	return head + g.ID + " is open because the BENCH REMANDED it, and it is below its limits — the dispatch readies " + author + " on it, and its raiser once " + author + " has acted on it since the raiser last did"
 }

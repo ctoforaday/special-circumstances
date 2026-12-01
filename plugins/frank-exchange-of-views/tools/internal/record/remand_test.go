@@ -36,7 +36,7 @@ func (b *stage) sitClosed(seat string) *stage {
 	return b.stop(agent)
 }
 
-// exchangeOn is one exchange on gap: the chair engages the minter and blue, and each sits
+// exchangeOn is one exchange on gap: the chair engages the raiser and its author, and each sits
 // once and returns, recording nothing on the gap — a stalled exchange.
 func (b *stage) exchangeOn(gap string) *stage {
 	return b.register("red-chair").dispatch(2, evLens, gap).dispatch(2, "blue-respond", gap).
@@ -66,7 +66,7 @@ func (b *stage) lensOnlyExchangeOn(gap string) *stage {
 	return b.lensActs(gap).sitClosed("blue-respond")
 }
 
-// lensActs is the chair dispatching the minter and blue on gap, and the lens sitting first and
+// lensActs is the chair dispatching the raiser and its author on gap, and the lens sitting first and
 // keeping the grade.
 func (b *stage) lensActs(gap string) *stage {
 	b.register("red-chair").dispatch(2, evLens, gap).dispatch(2, "blue-respond", gap)
@@ -213,7 +213,7 @@ func TestARemandLineCarriesItsDirectionAsWritten(t *testing.T) {
 	}
 }
 
-// ONE EXCHANGE, NOT A LOOP. The minter and blue sit once on the remanded gap, both act on it,
+// ONE EXCHANGE, NOT A LOOP. The raiser and its author sit once on the remanded gap, both act on it,
 // and nothing moves: the gap is at impasse again, and the plan dockets it for the bench afresh
 // rather than readying the parties a second time. The work lists stop carrying the direction once its
 // exchange is spent.
@@ -263,7 +263,7 @@ func TestARemandExchangeThatMovesTheGapLeavesItBelowItsLimits(t *testing.T) {
 	}
 }
 
-// A SITTING THAT DOES NOT TOUCH THE GAP SPENDS NOTHING (gblock, 2026-10-25). The minter and blue
+// A SITTING THAT DOES NOT TOUCH THE GAP SPENDS NOTHING (gblock, 2026-10-25). The raiser and its author
 // sit once after the ruling and neither records an act on G1: the remand's exchange is still owed, so
 // the plan readies blue on it again with the direction — and not the lens, whose turn comes with
 // blue's act — nothing goes back to the bench, the stage stays owed and the PASS is held. The next

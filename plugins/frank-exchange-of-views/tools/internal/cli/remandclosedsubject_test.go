@@ -71,6 +71,9 @@ func newClosedSubject(t *testing.T, by string, before, audited, unexchanged bool
 		}
 	}
 	closeSubject := func() {
+		if by == "" {
+			return // the subject stays open
+		}
 		if by == "minter" {
 			c.sit(lensSeat, c.g)
 			asSeat(t, c.runDir, lensSeat, append([]string{"close", "--id", c.g, "--as", "not_a_defect"}, c.closeArgs...)...)
@@ -464,4 +467,24 @@ func TestARaisersTurnOnAnAmendedSubjectNamesTheSubject(t *testing.T) {
 	if len(items) != 1 || !strings.Contains(items[0].What, "the gap it is about, "+c.g+", was amended or regraded") || strings.Contains(items[0].What, "edit changed") {
 		t.Errorf("the raiser's items on %s after an amend of %s naming nothing: %+v", c.g2, c.g, items)
 	}
+}
+
+// THE PLAN AND THE CHAIR'S ROW NAME THE GAP'S OWN AUTHOR: the remand of a gap about another lens's open
+// gap readies that lens, and no line of it says blue.
+func TestARemandOnAGapOnAGapNamesTheLensThatAuthorsIt(t *testing.T) {
+	c := newClosedSubject(t, "", false, false, false)
+	if row := c.chairRow(); !strings.Contains(row, "the dispatch readies "+lensSeat+" for one more exchange") || strings.Contains(row, "blue") {
+		t.Errorf("the chair's row for %s = %q, want its author %s readied and blue unnamed", c.g2, row, lensSeat)
+	}
+	on, plan := c.epoch(nil)
+	if !slices.Equal(on, []string{lensSeat}) {
+		t.Errorf("the plan engages %v on %s, want its author alone", on, c.g2)
+	}
+	want := lensSeat + " is ready for the one more exchange the remand grants"
+	for _, why := range plan.Why {
+		if strings.HasPrefix(why, c.g2+":") && strings.Contains(why, want) && !strings.Contains(why, "blue") {
+			return
+		}
+	}
+	t.Errorf("the plan's why = %q, want %s's line to say %q", plan.Why, c.g2, want)
 }

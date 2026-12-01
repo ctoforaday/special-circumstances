@@ -146,7 +146,7 @@ type Gap struct {
 	// Closure and BenchClosure are the CLOSING EVENT'S BODY, and they are two fields because a
 	// closure arrives as one of two different messages.
 	//
-	// `lens close` writes a Close (a closure_class, an anchor triple, a successor, a
+	// `lens close` writes a Close (a closure_class, an anchor triple, a
 	// carried-from); the bench writes a DocketRuling on a motion (a disposition, a principle, what
 	// it settles) and closes the gap when that disposition is not `remanded`. The old map-shaped payload let
 	// one field hold either, which is why every reader downstream spells the same question twice —
@@ -362,8 +362,7 @@ func allGapIDs(q recordsql.Querier) (map[string]bool, error) {
 // priorClosureRounds returns the epochs in which this gap was already closed.
 //
 // A `--carried-from` closure claims to restate an earlier one, and a claim about the
-// record is checked against the record — the same rule mint applies to `supersedes`,
-// which refuses an ancestor no mint event created.
+// record is checked against the record.
 func priorClosureEpochs(q recordsql.Querier, gapID string) ([]int, error) {
 	if noRecord(q) {
 		return nil, nil

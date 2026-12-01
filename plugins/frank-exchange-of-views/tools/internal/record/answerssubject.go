@@ -359,7 +359,7 @@ func ReasonNamedAnswer(q recordsql.Querier, b *recordpb.BlueEdit) (string, error
 	return "", nil
 }
 
-// ClosingPairRefusal is the subject check asked of ed, the edit red's closing's pair on ed's gap is
+// ClosingPairRefusal is the subject check asked of ed, the edit the raiser's closing's pair on ed's gap is
 // when applied, on the record the closing lands on (§III.B2, each statement is checked when stated as
 // its application would be). Where the question before the bench takes no text it is nil: the write
 // refuses the pair in its own words (requireClosingStatement).

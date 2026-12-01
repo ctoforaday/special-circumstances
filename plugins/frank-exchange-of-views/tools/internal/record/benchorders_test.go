@@ -191,7 +191,7 @@ func TestTheBenchsRegradeIsARulingsStatement(t *testing.T) {
 	})
 }
 
-// AN AXIS A RULING DECIDED IS NOT MOVED BACK: the lens may not move it, a successor carries it, and
+// AN AXIS A RULING DECIDED IS NOT MOVED BACK: the lens may not move it, and
 // another axis stays the lens's.
 func TestAnAxisARulingDecidedStaysDecided(t *testing.T) {
 	t.Run("a lens regrade moving it is refused", func(t *testing.T) {

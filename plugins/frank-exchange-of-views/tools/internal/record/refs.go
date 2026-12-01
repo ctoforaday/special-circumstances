@@ -14,7 +14,7 @@ import (
 // EVERY REFERENCE IS CHECKED AGAINST THE THING IT REFERENCES.
 //
 // This file exists because an audit of the whole surface found TWELVE OF TWELVE
-// cross-references unvalidated. Only `close --id` and `mint --supersedes` were checked;
+// cross-references unvalidated. Only `close --id` was checked;
 // every other field naming another entity — a gap, a seat —
 // was accepted on the seat's say-so.
 //
@@ -27,8 +27,7 @@ import (
 // written, while the seat is still there to fix it — an event accepted into the log and
 // discarded on the way out is the worst of both: it looks recorded and it does nothing.
 //
-// COST, MEASURED BEFORE ENFORCING: every reference in the run resolves — 6 successors,
-// 20 fold-into targets, all minted; and zero forward references within a shard, so no
+// COST, MEASURED BEFORE ENFORCING: every reference in the run resolves; and zero forward references within a shard, so no
 // seat named something it had not yet created. This would have refused nothing.
 
 // requireGap refuses a reference to a gap no mint created.
@@ -364,18 +363,13 @@ func requireInquiry(q recordsql.Querier, id, flag string) error {
 // A reference can resolve and still be wrong: the thing exists, but it is not in a state
 // where the act makes sense. Regrading a closed gap moves a number nobody will read;
 // answering a dispute nobody filed records half an argument; re-closing a closed gap
-// double-counts closure history and, per replay.go, corrupts the repair_regression
-// denominator that the whole repair metric divides by.
+// double-counts closure history.
 //
-// EVERY RULE BELOW WAS MEASURED AGAINST THE 2026-07-18 RUN FIRST, and one candidate was
-// DROPPED because of it: "supersedes must name a closed gap" sounded right and would have
-// refused NINE OF NINE real mints — superseding a still-open predecessor is the normal
-// pattern, not an error. The rules that survived had zero violations in the run, so they
-// cost nothing today and exist for the cheaper tier.
+// EVERY RULE BELOW WAS MEASURED AGAINST THE 2026-07-18 RUN FIRST: each had zero violations
+// in the run, so they cost nothing today and exist for the cheaper tier.
 
 // gapState answers what a gap IS, not merely whether it exists. The gap view's "open" means no
-// closing act of either arm is on the record (a red close, a docket ruling whose disposition closes,
-// or the mint that superseded it) — an unknown gap answers not-closed: requireGap owns existence.
+// closing act of either arm is on the record (a red close, or a docket ruling whose disposition closes) — an unknown gap answers not-closed: requireGap owns existence.
 func gapState(q recordsql.Querier, id string) (closed bool, err error) {
 	var open bool
 	found, err := queryRowAt(q, []any{&open}, `SELECT "open" FROM "gap" WHERE "gap_id" = ?`, id)

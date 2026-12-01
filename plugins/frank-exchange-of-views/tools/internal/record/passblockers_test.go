@@ -309,7 +309,7 @@ func TestAProposalInItsWindowIsItsMintersAndADocketingTheBenchs(t *testing.T) {
 		}
 	}
 	if proposal == nil || proposal.Subject != "M1" || proposal.Owner != evLens ||
-		proposal.Detail != "docket, a proposal its minter "+evLens+" may accept in its window" {
+		proposal.Detail != "docket, a proposal its raiser "+evLens+" may accept in its window" {
 		t.Errorf("the proposal in its window = %+v, want M1 owned by its minter %s", proposal, evLens)
 	}
 	if docketed == nil || docketed.Subject != "G2" || docketed.Owner != benchSeat || docketed.Detail != "D2" {

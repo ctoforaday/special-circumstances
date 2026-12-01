@@ -128,7 +128,7 @@ type questionGap struct {
 func (g questionGap) note() string { return g.id + " (" + g.seat + ")" }
 
 // questionGapsSQL reads every gap minted about the question, in record order, with its minter: the
-// seat whose gap it is, which a bench-written successor's writer is not.
+// seat whose gap it is.
 const questionGapsSQL = `SELECT m."gap_id", st."minted_by", COALESCE(m."about_ref", ''), m."event_id"
   FROM "mint" m JOIN "gap_state" st ON st."gap_id" = m."gap_id"
  WHERE m."about_kind" = 'question' ORDER BY m."event_id"`
@@ -418,7 +418,7 @@ func requireQuestionPartCheck(w writeView, seatID string, b *recordpb.QuestionPa
 	sitting := win.LatestSittingOf(seatID)
 	switch {
 	case p.wanting > 0:
-		return feov.Errorf(feov.Conflict, "question part %s is wanting: an open material gap is about it, and its check waits for the gap's route — its minter closes it once blue's answer holds, or the bench rules it. Nothing is recorded", id)
+		return feov.Errorf(feov.Conflict, "question part %s is wanting: an open material gap is about it, and its check waits for the gap's route — its raiser closes it once blue's answer holds, or the bench rules it. Nothing is recorded", id)
 	case p.Coverage == "":
 		return feov.Errorf(feov.Conflict, "question part %s has no coverage recorded, so there is nothing to judge yet: blue owes it one. Nothing is recorded", id)
 	case sitting < p.covered:

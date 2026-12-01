@@ -134,7 +134,7 @@ func inquiryJudgementsOf(evs []*Event, ids []int64, win WindowIndex, gaps []bloc
 			moved(t.GetGapId(), ids[k])
 		}
 	}
-	// THE MINTER'S ACCEPT APPLIES THE ACT IT ACCEPTS; A BENCH RULING MOVES ITS GAP BY WHAT ITS
+	// A BENCH RULING MOVES ITS GAP BY WHAT ITS
 	// TRANSACTION WROTE (Docketing.movesGap): a ruling for the gap as it stands, and grades kept, move
 	// nothing the inquiry's owner reads again.
 	for _, m := range motionsAt(evs, ids, win) {
@@ -290,7 +290,7 @@ func requireInquiryCheck(w writeView, seatID string, b *recordpb.InquiryCheck) e
 	}
 	j := js[i]
 	if len(j.Wanting) > 0 {
-		return feov.Errorf(feov.Conflict, "inquiry %s is wanting: gap(s) %s about it are open and material, and its check waits for the gap's route — its minter closes it once blue's answer holds, or the bench rules it. Nothing is recorded. Check it once no material gap about it is open", id, strings.Join(j.Wanting, ", "))
+		return feov.Errorf(feov.Conflict, "inquiry %s is wanting: gap(s) %s about it are open and material, and its check waits for the gap's route — its raiser closes it once blue's answer holds, or the bench rules it. Nothing is recorded. Check it once no material gap about it is open", id, strings.Join(j.Wanting, ", "))
 	}
 	if j.Open() {
 		return feov.Errorf(feov.Conflict, "inquiry %s is %s — a fate that settles nothing, so there is nothing to judge yet: blue owes it a fate first. Nothing is recorded. Where it should not be this run's research at all, mint a gap about it of class out_of_scope", id, j.Status)

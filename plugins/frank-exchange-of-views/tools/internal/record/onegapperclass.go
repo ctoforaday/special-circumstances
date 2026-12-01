@@ -292,7 +292,7 @@ func oneGapRefusal(w writeView, seatID string, m *recordpb.Mint, g heldGap, subj
 	if t := g.ruling; t != nil {
 		return feov.Errorf(feov.Conflict,
 			"the bench ruled gap %s %s on docketing %s (event %d); its tombstone stands on %s, so a gap of class %s there relitigates it. "+
-				"%s ends it; blue's evidence belongs in the exchange before the bench rules. Nothing was written",
+				"%s ends it; evidence belongs in the exchange before the bench rules. Nothing was written",
 			t.Gap, t.Word, t.Docketing, t.Event, subject, recordpb.Word(m.GetClass()), capitalized(tombstoneEnds(g.aboutKind, g.aboutRef)))
 	}
 	if g.minter == seatID {

@@ -184,7 +184,7 @@ type Motion struct {
 	// the broken one the same. Typed, the fold that fills it is the only thing that can be wrong,
 	// and the compiler names the arm that was forgotten.
 	GapID string
-	// Act is the act a docket motion proposes — regrade, close or supersede — and "" for none: the
+	// Act is the act a docket motion proposes — regrade or close — and "" for none: the
 	// dispatch's impasse filing, its no-net grade-movement filing, an archived docket, another subject.
 	Act string
 

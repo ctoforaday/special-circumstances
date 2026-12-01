@@ -86,16 +86,16 @@ func requireRoadsHold(l *record.Landing, planned map[string]bool, remedy string)
 		if err := roadPlans(l, report, r); err != nil {
 			if r.Retire != "" {
 				return feov.Wrap(feov.Conflict, err,
-					"%s stands on gap %s and holds red's retire of %s, stated in the closing argued on it: this act makes a computation in the report apply %s's method, and a retire of a citation a computation applies is refused (L6), so the statement no longer applies to the report it leaves. "+
-						"Every statement standing on %s holds until its ruling, so nothing was recorded; %s",
+					"%s stands on gap %s and holds the raiser's retire of %s, stated in the closing argued on it: this act makes a computation in the report apply %s's method, and a retire of a citation a computation applies is refused (L6), so the statement no longer applies to the report it leaves. "+
+						"Every statement standing on %s holds until its ruling or a party's concession, so nothing was recorded; %s",
 					r.By, r.GapID, r.Retire, r.Retire, r.GapID, fmt.Sprintf(remedy, r.GapID, r.By))
 			}
-			what := "red's text in the closing argued on it"
+			what := "the raiser's text in the closing argued on it"
 			// THE PLANNER'S OWN REFUSAL IS WORDED FOR A SEAT TYPING A PAIR, which the refused seat is not:
 			// the refusal names the span the statement quotes and what this act did to it.
 			return feov.Wrap(feov.Conflict, err,
 				"%s stands on gap %s and holds %s, which quotes %q: this act changes that span, or makes it ambiguous, so the statement no longer applies to the report it leaves. "+
-					"Every statement standing on %s holds until its ruling, so nothing was recorded; %s",
+					"Every statement standing on %s holds until its ruling or a party's concession, so nothing was recorded; %s",
 				r.By, r.GapID, what, r.Location, r.GapID, fmt.Sprintf(remedy, r.GapID, r.By))
 		}
 	}
@@ -104,9 +104,9 @@ func requireRoadsHold(l *record.Landing, planned map[string]bool, remedy string)
 
 // roadPlans is nil where road r still plans on report: a pair as the accept applies it, or a retire no
 // computation in the report applies the method of (L6, as the retire itself is held). AN ACT THAT DOES
-// WHAT RED'S TEXT DOES LEAVES THE ROAD STANDING: a pair road stands where an edit replaced exactly its
+// WHAT THE RAISER'S TEXT DOES LEAVES THE ROAD STANDING: a pair road stands where an edit replaced exactly its
 // quoted words with exactly its own and the report still holds them at the gap's place
-// (record.RaiserTextApplied); the answer for red then applies nothing more (record.requireRoadApplied).
+// (record.RaiserTextApplied); the answer for the raiser then applies nothing more (record.requireRoadApplied).
 func roadPlans(l *record.Landing, report string, r record.Road) error {
 	if r.Retire != "" {
 		live, err := l.ComputationsApplying(r.Retire)

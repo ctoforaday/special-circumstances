@@ -43,7 +43,7 @@ import (
 // sat through no sitting opened after the docketing's span opened is awaited: the plan readies it, and the
 // bench waits. One that sat through such a sitting and filed none is missing: the plan readies it no
 // more for this docketing (once per cause, as for every blocker another seat owes), the bench sits
-// on the record as it stands, the item stays on the party's work list until the bench rules, and
+// on the record as it stands, the item stays on the party's work list while the docketing stands, and
 // capture fails it.
 
 // ClosingState is what the record says of one party's closing on one docketing.

@@ -51,7 +51,7 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 			AnchorSeat: proto.String("blue-respond"), AnchorTool: proto.String("the report read"), AnchorTarget: proto.String("the report's sentence")}}}); err != nil {
 		t.Fatal(err)
 	}
-	// Red's closing on the open gap a proposed close stands on states its text: here none, with
+	// The raiser's closing on the open gap a proposed close stands on states its text: here none, with
 	// --no-text. Its refusal or landing is not this test's; it is issued so its statements are planned.
 	_, _ = Append(Identity{Run: run, SeatID: evLens}, &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("the gap stands"),
 		NoText: proto.Bool(true)})
@@ -120,7 +120,7 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 		_, _ = editSpansAt(db)
 	}
 
-	// Whether red's closing takes text where a proposal stands on an open gap about no inquiry or
+	// Whether the raiser's closing takes text where a proposal stands on an open gap about no inquiry or
 	// section reads the proposal's act.
 	sentence := retBoard(t).sit(2, evLens).add(evLens, &recordpb.Mint{GapId: proto.String("G9"), Class: recordpb.GapClass_GAP_CLASS_SPEC_UNDERSPECIFICATION.Enum(),
 		Problem: proto.String("p"), AcceptanceCheck: proto.String("c"), CheckKind: recordtest.P(recordpb.CheckKind_CHECK_KIND_DOCUMENT),
@@ -135,7 +135,7 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 			Severity: recordtest.P(recordpb.Grade_GRADE_HIGH), Likelihood: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Impact: recordtest.P(recordpb.Grade_GRADE_MEDIUM)}).seed()
 	if db, err := openRunForRead(sentence); err == nil && db != nil {
 		if takes, _, err := closingTakesText(db, "G9"); err != nil || !takes {
-			t.Errorf("red's closing on G9, a proposed close standing on it, takes text: %v (%v)", takes, err)
+			t.Errorf("the raiser's closing on G9, a proposed close standing on it, takes text: %v (%v)", takes, err)
 		}
 		// A fate answering a gap about a section reads the inquiry's prior status.
 		_ = requireInquiryAnswers(db, "blue-respond", &recordpb.Inquiry{InquiryId: proto.String("Q-1"), Answers: proto.String("G10"),

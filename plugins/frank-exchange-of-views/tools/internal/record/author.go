@@ -89,6 +89,15 @@ func authorsOn(evs []*Event) func(gap string) string {
 // evs's mints, so a closing renders on its party's side (the author's, or the raiser's).
 func AuthorsOn(evs []*Event) func(gap string) string { return authorsOn(evs) }
 
+// authorName is how a sentence names a gap's author: blue's responding seat is blue, and a lens, the
+// author of a gap about its gap, its seat id.
+func authorName(seat string) string {
+	if seat == blueRespondSeat {
+		return "blue"
+	}
+	return seat
+}
+
 // ClosingByAuthor reports whether e is a closing its gap's subject's author filed (authorOf), read
 // through author; the other party's closing is the raiser's.
 func ClosingByAuthor(e *Event, author func(gap string) string) bool {
