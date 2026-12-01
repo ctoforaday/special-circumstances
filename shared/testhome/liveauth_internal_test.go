@@ -14,7 +14,7 @@ import (
 )
 
 // TestStageAgyAccessTokenWiresRenewHostAgyToken pins the production StageAgyAccessToken wiring
-// through renewHostAgyTokenFn so passing a nil renewer fails in CI (closes X4b).
+// through renewHostAgyTokenFn so passing a nil renewer fails in CI.
 func TestStageAgyAccessTokenWiresRenewHostAgyToken(t *testing.T) {
 	host := t.TempDir()
 	cache := t.TempDir()
@@ -117,9 +117,9 @@ func TestStageAgyAccessTokenWaitThenRenew(t *testing.T) {
 		t.Fatalf("staged token invalid after wait-then-renew: %s", string(staged))
 	}
 
-	// M4: if another writer (e.g. host agy or universe.sh) refreshes the token during sleep,
-	// post-sleep re-check stages the refreshed token and skips renewHostAgyTokenFn (0 calls).
-	t.Run("skips renew when external writer refreshes token during sleep (M4)", func(t *testing.T) {
+	// If another writer refreshes the token during sleep, the post-sleep re-check stages the
+	// refreshed token and skips renewHostAgyTokenFn (0 calls).
+	t.Run("skips renew when external writer refreshes token during sleep", func(t *testing.T) {
 		inBand2 := fakeNow.Add(5*time.Minute + 15*time.Second).UTC().Format(time.RFC3339)
 		if err := os.WriteFile(tokPath, []byte(fmt.Sprintf(`{"token":{"access_token":"ya29.beforewait","refresh_token":"1//r","expiry":%q}}`, inBand2)), 0o600); err != nil {
 			t.Fatal(err)
@@ -173,7 +173,7 @@ func TestStageAgyAccessTokenWaitThenRenew(t *testing.T) {
 		}
 	})
 
-	t.Run("refuses renewal if post-sleep token is still in wait or fail band (S3)", func(t *testing.T) {
+	t.Run("refuses renewal if post-sleep token is still in wait or fail band", func(t *testing.T) {
 		for _, tc := range []struct {
 			name     string
 			postLeft time.Duration
@@ -233,12 +233,23 @@ func TestStageAgyAccessTokenWaitThenRenew(t *testing.T) {
 
 func TestRenewHostAgyEnvAndLockPath(t *testing.T) {
 	host := t.TempDir()
+	// Put a trap `go` binary on PATH to prove renewHostAgyEnv never runs `go env` inside the lock.
+	trapBin := t.TempDir()
+	trapMarker := filepath.Join(trapBin, "go_ran")
+	if err := os.WriteFile(filepath.Join(trapBin, "go"), []byte("#!/usr/bin/env sh\n: > "+trapMarker+"\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", trapBin)
+
 	base := []string{
 		"PATH=/usr/bin",
 		"SC_RELEASE_BASE_URL=file:///universe.release",
 		"ANTIGRAVITY_FOO=1",
+		"ANTHROPIC_API_KEY=sk-ant-test",
 		"CLAUDE_CONFIG_DIR=/universe/config",
 		"FEOV_RUN=/some/run",
+		"PLUGIN_ROOT=/universe/plugin",
+		"PLUGIN_DATA=/universe/data",
 		"XDG_CONFIG_HOME=/custom/cfg",
 		"XDG_CACHE_HOME=/custom/cache",
 		"XDG_DATA_HOME=/custom/data",
@@ -246,18 +257,31 @@ func TestRenewHostAgyEnvAndLockPath(t *testing.T) {
 		"XDG_STATE_HOME=/custom/state",
 	}
 	env := renewHostAgyEnv(base, host)
+	if _, err := os.Stat(trapMarker); err == nil {
+		t.Fatalf("renewHostAgyEnv invoked `go` (must not run hostGoCaches inside renewal path)")
+	}
 	got := map[string]string{}
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
 		got[k] = v
 	}
-	for _, forbidden := range []string{"SC_RELEASE_BASE_URL", "ANTIGRAVITY_FOO", "CLAUDE_CONFIG_DIR", "FEOV_RUN"} {
+	for _, forbidden := range []string{
+		"SC_RELEASE_BASE_URL",
+		"ANTIGRAVITY_FOO",
+		"ANTHROPIC_API_KEY",
+		"CLAUDE_CONFIG_DIR",
+		"FEOV_RUN",
+		"PLUGIN_ROOT",
+		"PLUGIN_DATA",
+		"GOFLAGS",
+	} {
 		if _, ok := got[forbidden]; ok {
 			t.Errorf("renewHostAgyEnv leaked %s=%q", forbidden, got[forbidden])
 		}
 	}
 	want := map[string]string{
 		"HOME":            host,
+		"USERPROFILE":     host,
 		"XDG_CONFIG_HOME": "/custom/cfg",
 		"XDG_CACHE_HOME":  "/custom/cache",
 		"XDG_DATA_HOME":   "/custom/data",
@@ -443,54 +467,56 @@ func TestStageAgyAccessTokenContextCancellation(t *testing.T) {
 		origNow := nowAgyRenewFn
 		t.Cleanup(func() { nowAgyRenewFn = origNow })
 		fakeNow := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
-		nowAgyRenewFn = func() time.Time { return fakeNow }
 
 		host := t.TempDir()
 		tokPath := filepath.Join(host, ".gemini", "antigravity-cli", "antigravity-oauth-token")
 		if err := os.MkdirAll(filepath.Dir(tokPath), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		exp := fakeNow.Add(5*time.Minute + 10*time.Second).UTC().Format(time.RFC3339Nano)
+		// 4m left => AgyTokenRenewNow immediately (no sleep branch). Cancel ctx inside the 3rd
+		// nowAgyRenewFn call (right when computing left for PlanAgyTokenRenewal inside runLocked),
+		// so ONLY the single pre-turn `if err := ctx.Err()` guard sits between that cancel and renew.
+		exp := fakeNow.Add(4 * time.Minute).UTC().Format(time.RFC3339Nano)
 		if err := os.WriteFile(tokPath, []byte(fmt.Sprintf(`{"token":{"access_token":"ya29.preturn","refresh_token":"1//r","expiry":%q}}`, exp)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
 		ctx, cancel := context.WithCancel(context.Background())
-		// Advance clock past cutoff in sleep, then cancel ctx right as sleep returns nil so the
-		// pre-turn ctx.Err() guard is what stops renew from running.
-		sleepFn := func(_ context.Context, d time.Duration) error {
-			fakeNow = fakeNow.Add(d)
-			cancel()
-			return nil
+		nowCalls := 0
+		nowAgyRenewFn = func() time.Time {
+			nowCalls++
+			if nowCalls == 3 {
+				cancel()
+			}
+			return fakeNow
 		}
 		renewCalls := 0
-		fake := t.TempDir()
 		lockPath := filepath.Join(t.TempDir(), "preturn.lock")
-		err := stageAgyAccessTokenWithRenewContext(ctx, host, fake, DefaultAgyMinTokenLifetime, lockPath,
-			func(context.Context, string) error { renewCalls++; return nil }, sleepFn, nil)
+		_, _, err := resolveAgyAccessTokenContext(ctx, host, DefaultAgyMinTokenLifetime, lockPath,
+			func(context.Context, string) error { renewCalls++; return nil }, sleepAgyRenewCtx, nil)
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("err = %v, want context.Canceled", err)
 		}
 		if renewCalls != 0 {
-			t.Fatalf("renew called %d times after ctx cancelled before turn, want 0", renewCalls)
-		}
-		if _, serr := os.Stat(filepath.Join(fake, ".gemini", "antigravity-cli", "antigravity-oauth-token")); !errors.Is(serr, os.ErrNotExist) {
-			t.Fatalf("left staged token behind on pre-turn cancel (err=%v)", serr)
+			t.Fatalf("renew called %d times after ctx cancelled right before turn, want 0", renewCalls)
 		}
 	})
 
-	t.Run("StageAgyAccessTokenContext stages fresh token and rejects cancelled ctx", func(t *testing.T) {
+	t.Run("LendAgyAccessTokenContext returns stripped JSON without writing files and rejects cancelled ctx", func(t *testing.T) {
 		host, _ := writeShort(t, 45*time.Minute)
 		cache := t.TempDir()
 		t.Setenv("XDG_CACHE_HOME", cache)
 		t.Setenv("LocalAppData", cache)
 
-		fake := t.TempDir()
 		var logged []string
-		if err := StageAgyAccessTokenContext(context.Background(), host, fake, DefaultAgyMinTokenLifetime, "", func(f string, a ...any) {
+		tokJSON, err := LendAgyAccessTokenContext(context.Background(), host, DefaultAgyMinTokenLifetime, "", func(f string, a ...any) {
 			logged = append(logged, fmt.Sprintf(f, a...))
-		}); err != nil {
-			t.Fatalf("StageAgyAccessTokenContext fresh: %v", err)
+		})
+		if err != nil {
+			t.Fatalf("LendAgyAccessTokenContext fresh: %v", err)
+		}
+		if !strings.Contains(string(tokJSON), "ya29.orig") || strings.Contains(string(tokJSON), "refresh_token") || strings.Contains(string(tokJSON), "\n") {
+			t.Fatalf("unexpected lent token JSON: %q", string(tokJSON))
 		}
 		if len(logged) == 0 || !strings.Contains(logged[0], "antigravity access token lent") {
 			t.Fatalf("expected lent log line, got %v", logged)
@@ -498,12 +524,8 @@ func TestStageAgyAccessTokenContextCancellation(t *testing.T) {
 
 		cctx, ccancel := context.WithCancel(context.Background())
 		ccancel()
-		fake2 := t.TempDir()
-		if err := StageAgyAccessTokenContext(cctx, host, fake2, DefaultAgyMinTokenLifetime, "", nil); !errors.Is(err, context.Canceled) {
-			t.Fatalf("StageAgyAccessTokenContext cancelled = %v, want context.Canceled", err)
-		}
-		if _, serr := os.Stat(filepath.Join(fake2, ".gemini", "antigravity-cli", "antigravity-oauth-token")); !errors.Is(serr, os.ErrNotExist) {
-			t.Fatalf("left staged token behind on cancelled StageAgyAccessTokenContext (err=%v)", serr)
+		if tok2, err := LendAgyAccessTokenContext(cctx, host, DefaultAgyMinTokenLifetime, "", nil); !errors.Is(err, context.Canceled) || len(tok2) != 0 {
+			t.Fatalf("LendAgyAccessTokenContext cancelled = (%q, %v), want (empty, context.Canceled)", string(tok2), err)
 		}
 	})
 }

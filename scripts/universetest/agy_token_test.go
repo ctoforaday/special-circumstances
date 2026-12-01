@@ -24,28 +24,30 @@ import (
 // stubAgy stands in for `agy` on PATH for lend_agy_access_token tests.
 //   - When HOME == $HOST_STUB_HOME, agylend is running the HOST login renewal turn:
 //     traps are installed BEFORE publishing agy_renew_started.pid via builtin redirection (never a
-//     foreground `mv`, avoiding the uutils-timeout / WCE race). Supports STUB_AGY_IGNORE_TERM_ONCE
-//     (ignores the first SIGTERM and keeps sleeping until a second SIGTERM or SIGKILL),
-//     STUB_AGY_SPAWN_DETACHED (spawns a detached setsid child to verify O_CLOEXEC on the lock fd),
-//     and NOOP/SHORT/FAIL modes.
+//     foreground `mv`). Sleep starts with SIGTERM ignored so group SIGTERM tests the stub's own
+//     STUB_AGY_IGNORE_TERM_ONCE handler rather than killing sleep on the first signal.
 //   - Otherwise, universe.sh is running the universe shell/run: it copies the lent universe token
-//     to $STUB_DIR/agy_lent.json and exits 0.
+//     to a per-universe path $STUB_DIR/agy_lent.<workdir-base>.json and exits 0.
 const stubAgy = `#!/usr/bin/env bash
 set -euo pipefail
+if [ "${1:-}" = "plugin" ] && [ "${2:-}" = "install" ]; then
+  exit 0
+fi
 if [ "$HOME" = "$HOST_STUB_HOME" ]; then
   spid=""
   if [ -n "${STUB_AGY_RENEW_SLEEP_SEC:-}" ]; then
     if [ -n "${STUB_AGY_IGNORE_TERM_ONCE:-}" ]; then
       term_seen=0
-      trap 'if [ "$term_seen" -eq 0 ]; then term_seen=1; printf "1\n" > "$STUB_DIR/agy_term_ignored"; else [ -n "$spid" ] && kill "$spid" 2>/dev/null || true; exit 143; fi' TERM
+      trap 'if [ "$term_seen" -eq 0 ]; then term_seen=1; printf "1\n" > "$STUB_DIR/agy_term_ignored"; else [ -n "$spid" ] && kill -KILL "$spid" 2>/dev/null || true; exit 143; fi' TERM
     else
-      trap '[ -n "$spid" ] && kill "$spid" 2>/dev/null || true; exit 143' TERM
+      trap '[ -n "$spid" ] && kill -KILL "$spid" 2>/dev/null || true; exit 143' TERM
     fi
-    trap '[ -n "$spid" ] && kill "$spid" 2>/dev/null || true; exit 130' INT
-    trap '[ -n "$spid" ] && kill "$spid" 2>/dev/null || true; exit 129' HUP
+    trap '[ -n "$spid" ] && kill -KILL "$spid" 2>/dev/null || true; exit 130' INT
+    trap '[ -n "$spid" ] && kill -KILL "$spid" 2>/dev/null || true; exit 129' HUP
     printf '%s\n' "$$" > "$STUB_DIR/agy_renew_started.pid"
-    sleep "$STUB_AGY_RENEW_SLEEP_SEC" &
+    ( trap '' TERM; exec sleep "$STUB_AGY_RENEW_SLEEP_SEC" ) &
     spid=$!
+    printf '%s\n' "$spid" > "$STUB_DIR/agy_sleep.pid"
     while kill -0 "$spid" 2>/dev/null; do
       wait "$spid" 2>/dev/null || true
     done
@@ -58,6 +60,7 @@ if [ "$HOME" = "$HOST_STUB_HOME" ]; then
   : > "$STUB_DIR/agy_renew.$idx"
   env > "$STUB_DIR/agy_renew_env.$idx"
   pwd > "$STUB_DIR/agy_renew_pwd.$idx"
+  ps -o pgid= -p $$ | tr -d ' ' > "$STUB_DIR/agy_renew_pgid.$idx"
   readlink /proc/$$/fd/0 > "$STUB_DIR/agy_renew_stdin.$idx" 2>/dev/null || true
   if [ -n "${STUB_AGY_SPAWN_DETACHED:-}" ]; then
     setsid sleep 30 </dev/null >/dev/null 2>&1 &
@@ -85,7 +88,8 @@ PY
   : > "$STUB_DIR/agy_renew_done.$idx"
   exit 0
 fi
-cp "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" "$STUB_DIR/agy_lent.json"
+wd_tag="$(basename "$(dirname "$HOME")")"
+cp "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" "$STUB_DIR/agy_lent.${wd_tag}.json"
 exit 0
 `
 
@@ -94,6 +98,10 @@ var (
 	hostGoCache     string
 	hostGoModCache  string
 	hostGoCacheErr  error
+
+	builtAgylendOnce sync.Once
+	builtAgylendPath string
+	builtAgylendErr  error
 )
 
 func resolveHostGoCaches(t *testing.T) (string, string) {
@@ -118,22 +126,71 @@ func resolveHostGoCaches(t *testing.T) (string, string) {
 	return hostGoCache, hostGoModCache
 }
 
+// ensureBuiltAgylend compiles scripts/agylend once per test binary so shell-side tests can stage
+// $WORKDIR/bin/agylend without paying a link step on every subtest.
+func ensureBuiltAgylend(t *testing.T) string {
+	t.Helper()
+	builtAgylendOnce.Do(func() {
+		scriptsDir, err := filepath.Abs("..")
+		if err != nil {
+			builtAgylendErr = err
+			return
+		}
+		dir, err := os.MkdirTemp("", "universetest-agylend-*")
+		if err != nil {
+			builtAgylendErr = err
+			return
+		}
+		out := filepath.Join(dir, "agylend")
+		cmd := exec.Command("go", "-C", scriptsDir, "build", "-buildvcs=false", "-o", out, "./agylend")
+		if b, err := cmd.CombinedOutput(); err != nil {
+			builtAgylendErr = fmt.Errorf("build scripts/agylend: %v\n%s", err, b)
+			return
+		}
+		builtAgylendPath = out
+	})
+	if builtAgylendErr != nil {
+		t.Fatalf("%v", builtAgylendErr)
+	}
+	return builtAgylendPath
+}
+
+func stageBuiltAgylend(t *testing.T, workdir string) {
+	t.Helper()
+	src := ensureBuiltAgylend(t)
+	dst := filepath.Join(workdir, "bin", "agylend")
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(src, dst); err != nil {
+		data, rerr := os.ReadFile(src)
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		if werr := os.WriteFile(dst, data, 0o755); werr != nil {
+			t.Fatal(werr)
+		}
+	}
+}
+
 func newAgyUniverse(t *testing.T) *universe {
 	t.Helper()
 	goCache, goModCache := resolveHostGoCaches(t)
 	u := newUniverse(t)
+	stageBuiltAgylend(t, u.workdir)
 	bin := filepath.Join(u.scratch, "bin")
 	if err := os.WriteFile(filepath.Join(bin, "agy"), []byte(stubAgy), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Strip ambient AGY_* and XDG_* (and SC_RELEASE_BASE_URL / ANTIGRAVITY_*) so host settings
-	// never leak into or mutate the developer's real cache directory.
 	filtered := make([]string, 0, len(u.baseEnv))
 	for _, kv := range u.baseEnv {
 		name, _, _ := strings.Cut(kv, "=")
 		if strings.HasPrefix(name, "AGY_") ||
 			strings.HasPrefix(name, "XDG_") ||
 			strings.HasPrefix(name, "ANTIGRAVITY_") ||
+			strings.HasPrefix(name, "ANTHROPIC_") ||
+			name == "PLUGIN_ROOT" ||
+			name == "PLUGIN_DATA" ||
 			name == "SC_RELEASE_BASE_URL" ||
 			name == "GOCACHE" ||
 			name == "GOMODCACHE" {
@@ -162,7 +219,7 @@ func newAgyUniverse(t *testing.T) *universe {
 		"GOMODCACHE="+goModCache,
 	)
 	t.Cleanup(func() {
-		for _, pidFile := range []string{"agy_detached.pid", "agy_renew_started.pid"} {
+		for _, pidFile := range []string{"agy_detached.pid", "agy_renew_started.pid", "agy_sleep.pid"} {
 			if b, err := os.ReadFile(filepath.Join(u.stubDir, pidFile)); err == nil {
 				var pid int
 				if _, err := fmt.Sscanf(strings.TrimSpace(string(b)), "%d", &pid); err == nil && pid > 0 {
@@ -176,6 +233,10 @@ func newAgyUniverse(t *testing.T) *universe {
 
 func agyLockPath(u *universe) string {
 	return filepath.Join(u.scratch, "host-xdg-cache", "special-circumstances", "agy-renew.lock")
+}
+
+func agyLentPath(u *universe, workdir string) string {
+	return filepath.Join(u.stubDir, fmt.Sprintf("agy_lent.%s.json", filepath.Base(workdir)))
 }
 
 // findChildByComm returns the PID of a direct child of ppid whose /proc/<pid>/stat comm equals name,
@@ -227,7 +288,20 @@ func waitPidDead(pid int, limit time.Duration) bool {
 	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 }
 
-// writeHostAgyTokenAtomic writes the host Antigravity token via temp+rename (safe for concurrent goroutines).
+// waitLockFree retries `flock -n` briefly so a freshly SIGKILLed child not yet reaped by the
+// kernel does not produce a spurious transient EWOULDBLOCK.
+func waitLockFree(lockPath string, limit time.Duration) error {
+	deadline := time.Now().Add(limit)
+	var lastErr error
+	for {
+		lastErr = exec.Command("flock", "-n", lockPath, "true").Run()
+		if lastErr == nil || time.Now().After(deadline) {
+			return lastErr
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+}
+
 func writeHostAgyTokenAtomic(home string, left time.Duration, accessToken string) (string, error) {
 	dir := filepath.Join(home, ".gemini", "antigravity-cli")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -265,30 +339,93 @@ func writeHostAgyToken(t *testing.T, home string, left time.Duration, accessToke
 	return p
 }
 
-// TestAgyTokenBuildUsesHostGoEnvAndFailsLoudly pins Req 3: universe.sh builds scripts/agylend
-// using host HOME, XDG_CACHE_HOME, GOCACHE, and GOMODCACHE (not the replaced universe HOME) and
-// dies naming the build if `go build` fails.
-func TestAgyTokenBuildUsesHostGoEnvAndFailsLoudly(t *testing.T) {
-	t.Run("go build receives host HOME, GOCACHE, and GOMODCACHE", func(t *testing.T) {
+// TestAgyTokenBuildCompilesAgylendAndMissingBinaryRefuses verifies that `universe.sh build`
+// compiles scripts/agylend with -buildvcs=false using host HOME/GOCACHE/GOMODCACHE (immune to
+// caller GOOS/GOFLAGS/GOWORK), and that `shell`/`run` refuse naming `universe.sh ... build` when
+// $WORKDIR/bin/agylend is missing.
+func TestAgyTokenBuildCompilesAgylendAndMissingBinaryRefuses(t *testing.T) {
+	t.Run("missing built agylend refuses shell and run naming universe.sh build", func(t *testing.T) {
 		u := newAgyUniverse(t)
+		writeHostAgyToken(t, u.scratch, 45*time.Minute, "ya29.fresh")
+		if err := os.Remove(filepath.Join(u.workdir, "bin", "agylend")); err != nil {
+			t.Fatal(err)
+		}
+
+		for _, args := range [][]string{
+			{"--harness", "agy", "shell"},
+			{"--harness", "agy", "run", "--no-follow", topic},
+		} {
+			out, rc := u.verb(args...)
+			if rc == 0 || !strings.Contains(out, "universe.sh") || !strings.Contains(out, "build") {
+				t.Fatalf("args %v: expected missing-agylend refusal naming universe.sh build (rc=%d):\n%s", args, rc, out)
+			}
+		}
+	})
+
+	t.Run("build verb compiles scripts/agylend with -buildvcs=false and host caches", func(t *testing.T) {
+		u := newAgyUniverse(t)
+		writeHostAgyToken(t, u.scratch, 45*time.Minute, "ya29.fresh")
 		goCache, goModCache := resolveHostGoCaches(t)
-		writeHostAgyToken(t, u.scratch, 45*time.Minute, "ya29.fresh-host")
+		realRepo, err := filepath.Abs("../..")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Minimal fixture repo with no plugins (so `build` compiles only scripts/agylend in <0.5s).
+		fakeRepo := filepath.Join(u.scratch, "repo")
+		if err := os.MkdirAll(filepath.Join(fakeRepo, ".claude-plugin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(fakeRepo, "scripts"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(fakeRepo, "plugins"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(fakeRepo, ".claude-plugin", "marketplace.json"), []byte(`{"name":"special-circumstances","plugins":[]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []string{"universe.sh", "universe-manifest.py", "go.mod", "go.sum", "agylend"} {
+			if err := os.Symlink(filepath.Join(realRepo, "scripts", f), filepath.Join(fakeRepo, "scripts", f)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink(filepath.Join(realRepo, "shared"), filepath.Join(fakeRepo, "shared")); err != nil {
+			t.Fatal(err)
+		}
+		// Remove pre-staged binary so `build` must compile it fresh.
+		if err := os.Remove(filepath.Join(u.workdir, "bin", "agylend")); err != nil {
+			t.Fatal(err)
+		}
 		realGo, err := exec.LookPath("go")
 		if err != nil {
 			t.Fatal(err)
 		}
-		wrapper := fmt.Sprintf("#!/usr/bin/env bash\nenv > \"$STUB_DIR/gobuild.env\"\nexec %q \"$@\"\n", realGo)
+		wrapper := fmt.Sprintf("#!/usr/bin/env bash\nif [ \"${1:-}\" = \"-C\" ] && [ \"${3:-}\" = \"build\" ]; then\n  printf '%%s\\n' \"$*\" > \"$STUB_DIR/gobuild.args\"\n  env > \"$STUB_DIR/gobuild.env\"\nfi\nexec %q \"$@\"\n", realGo)
 		if err := os.WriteFile(filepath.Join(u.scratch, "bin", "go"), []byte(wrapper), 0o755); err != nil {
 			t.Fatal(err)
 		}
 
-		out, rc := u.verb("--harness", "agy", "shell")
-		if rc != 0 {
-			t.Fatalf("exit %d:\n%s", rc, out)
+		// Poison caller GOOS/GOFLAGS/GOWORK to prove build isolates the agylend build from them.
+		cmd := exec.Command(filepath.Join(fakeRepo, "scripts", "universe.sh"), "--dir", u.workdir, "--harness", "agy", "build")
+		cmd.Env = append(append([]string{}, u.baseEnv...),
+			"GOOS=windows",
+			"GOFLAGS=-invalid-flag",
+			"GOWORK=/nonexistent/go.work",
+		)
+		outBytes, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("universe.sh --harness agy build failed: %v\n%s", err, outBytes)
+		}
+		argsRaw, err := os.ReadFile(filepath.Join(u.stubDir, "gobuild.args"))
+		if err != nil {
+			t.Fatalf("go build was not invoked for scripts/agylend: %v", err)
+		}
+		if !strings.Contains(string(argsRaw), "-buildvcs=false") || !strings.Contains(string(argsRaw), "./agylend") {
+			t.Errorf("go build args = %q, want -buildvcs=false and ./agylend", strings.TrimSpace(string(argsRaw)))
 		}
 		envRaw, err := os.ReadFile(filepath.Join(u.stubDir, "gobuild.env"))
 		if err != nil {
-			t.Fatalf("go build wrapper was not invoked: %v", err)
+			t.Fatal(err)
 		}
 		envMap := map[string]string{}
 		for _, line := range strings.Split(string(envRaw), "\n") {
@@ -296,38 +433,43 @@ func TestAgyTokenBuildUsesHostGoEnvAndFailsLoudly(t *testing.T) {
 				envMap[k] = v
 			}
 		}
-		want := map[string]string{
+		for k, want := range map[string]string{
 			"HOME":           u.scratch,
 			"XDG_CACHE_HOME": filepath.Join(u.scratch, "host-xdg-cache"),
 			"GOCACHE":        goCache,
 			"GOMODCACHE":     goModCache,
-		}
-		for k, w := range want {
-			if envMap[k] != w {
-				t.Errorf("go build %s = %q, want %q", k, envMap[k], w)
+		} {
+			if envMap[k] != want {
+				t.Errorf("go build %s = %q, want %q", k, envMap[k], want)
 			}
 		}
-	})
-
-	t.Run("failing go build dies naming the build without running agy", func(t *testing.T) {
-		u := newAgyUniverse(t)
-		writeHostAgyToken(t, u.scratch, 3*time.Minute, "ya29.buildfail")
-		if err := os.WriteFile(filepath.Join(u.scratch, "bin", "go"), []byte("#!/usr/bin/env bash\necho 'simulated go build failure' >&2\nexit 1\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		out, rc := u.verb("--harness", "agy", "shell")
-		if rc == 0 || !strings.Contains(out, "failed to build scripts/agylend") {
-			t.Fatalf("expected build failure refusal (rc=%d):\n%s", rc, out)
-		}
-		if n := len(globStub(t, u, "agy_renew.*")); n != 0 {
-			t.Errorf("renewed %d time(s) despite build failure, want 0", n)
+		if _, err := os.Stat(filepath.Join(u.workdir, "bin", "agylend")); err != nil {
+			t.Fatalf("expected built $WORKDIR/bin/agylend: %v", err)
 		}
 	})
 }
 
-func TestAgyTokenStagesWhenFreshAndStripsRefreshToken(t *testing.T) {
+func TestAgyTokenStagesWhenFreshStripsRefreshAndPreservesCompanions(t *testing.T) {
 	u := newAgyUniverse(t)
 	writeHostAgyToken(t, u.scratch, 45*time.Minute, "ya29.fresh-host")
+	// Write host companion files and pre-existing universe companion files (as `build` installs).
+	hostDir := filepath.Join(u.scratch, ".gemini", "antigravity-cli")
+	if err := os.WriteFile(filepath.Join(hostDir, "antigravity_state.pbtxt"), []byte("host-state\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hostDir, "installation_id"), []byte("host-install"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	univDir := filepath.Join(u.workdir, "home", ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(univDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(univDir, "antigravity_state.pbtxt"), []byte("universe-state\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(univDir, "installation_id"), []byte("universe-install"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	out, rc := u.verb("--harness", "agy", "shell")
 	if rc != 0 {
@@ -336,7 +478,7 @@ func TestAgyTokenStagesWhenFreshAndStripsRefreshToken(t *testing.T) {
 	if n := len(globStub(t, u, "agy_renew.*")); n != 0 {
 		t.Fatalf("renewed %d time(s) for fresh 45m token, want 0", n)
 	}
-	lent, err := os.ReadFile(filepath.Join(u.stubDir, "agy_lent.json"))
+	lent, err := os.ReadFile(agyLentPath(u, u.workdir))
 	if err != nil {
 		t.Fatalf("read lent token: %v", err)
 	}
@@ -346,24 +488,33 @@ func TestAgyTokenStagesWhenFreshAndStripsRefreshToken(t *testing.T) {
 	if strings.Contains(string(lent), "refresh_token") || strings.Contains(string(lent), "secret-host-refresh") {
 		t.Errorf("lent token leaked refresh_token: %s", lent)
 	}
-	universeTok := filepath.Join(u.workdir, "home", ".gemini", "antigravity-cli", "antigravity-oauth-token")
+	universeTok := filepath.Join(univDir, "antigravity-oauth-token")
 	if _, err := os.Stat(universeTok); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("lent universe token survived shell exit (err=%v)", err)
+	}
+	// lend_agy_access_token writes ONLY the token file; companion files stay untouched.
+	if b, err := os.ReadFile(filepath.Join(univDir, "antigravity_state.pbtxt")); err != nil || string(b) != "universe-state\n" {
+		t.Errorf("lend_agy_access_token overwrote antigravity_state.pbtxt: err=%v body=%q", err, string(b))
+	}
+	if b, err := os.ReadFile(filepath.Join(univDir, "installation_id")); err != nil || string(b) != "universe-install" {
+		t.Errorf("lend_agy_access_token overwrote installation_id: err=%v body=%q", err, string(b))
 	}
 }
 
 // TestAgyTokenRenewsImmediatelyAtOrBelowCutoff pins immediate renewal through universe.sh ->
-// scripts/agylend, detached-child O_CLOEXEC lock fd non-inheritance (M1), env stripping across
-// ANTIGRAVITY_*/CLAUDE_*/FEOV_* + SC_RELEASE_BASE_URL, host XDG_* preservation, cwd=HOST_HOME,
-// and stdin=/dev/null even when universe.sh receives a live pipe on stdin.
+// $WORKDIR/bin/agylend, detached-child O_CLOEXEC lock fd non-inheritance, env stripping across
+// ANTIGRAVITY_*/ANTHROPIC_*/CLAUDE_*/FEOV_*/PLUGIN_ROOT/SC_RELEASE_BASE_URL, host XDG_*
+// preservation, process-group membership, cwd=HOST_HOME, and stdin=/dev/null with a live pipe.
 func TestAgyTokenRenewsImmediatelyAtOrBelowCutoff(t *testing.T) {
 	u := newAgyUniverse(t)
 	writeHostAgyToken(t, u.scratch, 4*time.Minute, "ya29.short-host")
 	u.extraEnv = []string{
 		"STUB_AGY_SPAWN_DETACHED=1",
 		"ANTIGRAVITY_LEAK_TEST=should-be-stripped",
+		"ANTHROPIC_LEAK_TEST=should-be-stripped",
 		"CLAUDE_LEAK_TEST=should-be-stripped",
 		"FEOV_LEAK_TEST=should-be-stripped",
+		"PLUGIN_ROOT=/universe/plugin",
 	}
 
 	pr, pw, err := os.Pipe()
@@ -377,6 +528,7 @@ func TestAgyTokenRenewsImmediatelyAtOrBelowCutoff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
 	defer cancel()
 	cmd := u.command(ctx, "--harness", "agy", "shell")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdin = pr
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
@@ -385,6 +537,7 @@ func TestAgyTokenRenewsImmediatelyAtOrBelowCutoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = pr.Close()
+	universePid := cmd.Process.Pid
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("universe.sh failed: %v\n%s", err, buf.String())
 	}
@@ -392,7 +545,7 @@ func TestAgyTokenRenewsImmediatelyAtOrBelowCutoff(t *testing.T) {
 	if n := len(globStub(t, u, "agy_renew.*")); n != 1 {
 		t.Fatalf("renewed %d time(s), want 1", n)
 	}
-	lent, err := os.ReadFile(filepath.Join(u.stubDir, "agy_lent.json"))
+	lent, err := os.ReadFile(agyLentPath(u, u.workdir))
 	if err != nil {
 		t.Fatalf("read lent token: %v", err)
 	}
@@ -400,9 +553,18 @@ func TestAgyTokenRenewsImmediatelyAtOrBelowCutoff(t *testing.T) {
 		t.Errorf("unexpected lent token after renew: %s", lent)
 	}
 
-	// M1: detached setsid child is still alive, yet agy-renew.lock MUST be free immediately.
+	// Detached setsid child is still alive, yet agy-renew.lock MUST be free immediately.
 	if err := exec.Command("flock", "-n", agyLockPath(u), "true").Run(); err != nil {
-		t.Fatalf("M1 violated: agy-renew.lock still held after lender exited: %v", err)
+		t.Fatalf("agy-renew.lock still held after lender exited: %v", err)
+	}
+
+	// Host turn must stay in the universe/agylend process group.
+	pgidRaw, err := os.ReadFile(filepath.Join(u.stubDir, "agy_renew_pgid.1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(pgidRaw)); got != strconv.Itoa(universePid) {
+		t.Errorf("host agy renewal pgid = %s, want universe pgid %d", got, universePid)
 	}
 
 	envRaw, err := os.ReadFile(filepath.Join(u.stubDir, "agy_renew_env.1"))
@@ -418,10 +580,12 @@ func TestAgyTokenRenewsImmediatelyAtOrBelowCutoff(t *testing.T) {
 	for _, forbidden := range []string{
 		"SC_RELEASE_BASE_URL",
 		"ANTIGRAVITY_LEAK_TEST",
+		"ANTHROPIC_LEAK_TEST",
 		"CLAUDE_LEAK_TEST",
 		"FEOV_LEAK_TEST",
 		"CLAUDE_CONFIG_DIR",
 		"FEOV_RUN",
+		"PLUGIN_ROOT",
 	} {
 		if v, ok := envMap[forbidden]; ok {
 			t.Errorf("host agy renewal inherited %s=%q", forbidden, v)
@@ -452,7 +616,7 @@ func TestAgyTokenRenewsImmediatelyAtOrBelowCutoff(t *testing.T) {
 
 func TestAgyTokenWaitThenRenewInDeadZoneMargin(t *testing.T) {
 	u := newAgyUniverse(t)
-	writeHostAgyToken(t, u.scratch, 298*time.Second, "ya29.margin-host")
+	writeHostAgyToken(t, u.scratch, 297*time.Second, "ya29.margin-host")
 
 	out, rc := u.verb("--harness", "agy", "shell")
 	if rc != 0 {
@@ -464,7 +628,7 @@ func TestAgyTokenWaitThenRenewInDeadZoneMargin(t *testing.T) {
 	if n := len(globStub(t, u, "agy_renew.*")); n != 1 {
 		t.Fatalf("renewed %d time(s), want 1", n)
 	}
-	lent, err := os.ReadFile(filepath.Join(u.stubDir, "agy_lent.json"))
+	lent, err := os.ReadFile(agyLentPath(u, u.workdir))
 	if err != nil {
 		t.Fatalf("read lent token: %v", err)
 	}
@@ -475,7 +639,7 @@ func TestAgyTokenWaitThenRenewInDeadZoneMargin(t *testing.T) {
 
 func TestAgyTokenWaitSkipsRenewWhenExternalWriterRefreshesDuringSleep(t *testing.T) {
 	u := newAgyUniverse(t)
-	writeHostAgyToken(t, u.scratch, 299*time.Second, "ya29.before-sleep")
+	writeHostAgyToken(t, u.scratch, 298*time.Second, "ya29.before-sleep")
 
 	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
 	defer cancel()
@@ -510,7 +674,7 @@ func TestAgyTokenWaitSkipsRenewWhenExternalWriterRefreshesDuringSleep(t *testing
 	if n := len(globStub(t, u, "agy_renew.*")); n != 0 {
 		t.Fatalf("renewed %d time(s) after external writer refreshed during sleep, want 0", n)
 	}
-	lent, err := os.ReadFile(filepath.Join(u.stubDir, "agy_lent.json"))
+	lent, err := os.ReadFile(agyLentPath(u, u.workdir))
 	if err != nil {
 		t.Fatalf("read lent token: %v", err)
 	}
@@ -529,7 +693,7 @@ func TestAgyTokenPostSleepStillInWaitOrFailBandRefusesRenew(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			u := newAgyUniverse(t)
-			writeHostAgyToken(t, u.scratch, 299*time.Second, "ya29.before")
+			writeHostAgyToken(t, u.scratch, 298*time.Second, "ya29.before")
 
 			ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
 			defer cancel()
@@ -568,12 +732,11 @@ func TestAgyTokenPostSleepStillInWaitOrFailBandRefusesRenew(t *testing.T) {
 }
 
 // TestAgyTokenNohupIgnoresSighupAndCompletes verifies that when universe.sh is launched with
-// SIGHUP ignored (as under nohup), agylend honours signal.Ignored(SIGHUP) and does not die on
-// SIGHUP.
+// SIGHUP ignored (as under nohup), agylend honours signal.Ignored(SIGHUP) and completes.
 func TestAgyTokenNohupIgnoresSighupAndCompletes(t *testing.T) {
 	u := newAgyUniverse(t)
 	writeHostAgyToken(t, u.scratch, 3*time.Minute, "ya29.nohup")
-	u.extraEnv = []string{"STUB_AGY_RENEW_SLEEP_SEC=0.4"}
+	u.extraEnv = []string{"STUB_AGY_RENEW_SLEEP_SEC=0.3"}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -606,17 +769,18 @@ func TestAgyTokenNohupIgnoresSighupAndCompletes(t *testing.T) {
 		logRaw, _ := os.ReadFile(logPath)
 		t.Fatalf("nohup'd universe.sh failed on SIGHUP: %v\n%s", err, logRaw)
 	}
-	lent, err := os.ReadFile(filepath.Join(u.stubDir, "agy_lent.json"))
+	lent, err := os.ReadFile(agyLentPath(u, u.workdir))
 	if err != nil || !strings.Contains(string(lent), "ya29.renewed-host") {
 		t.Fatalf("expected renewed token after nohup SIGHUP, got err=%v body=%s", err, lent)
 	}
 }
 
-// TestAgyTokenCancelMatrix pins cancellation through the real universe.sh + built scripts/agylend
-// across all three phases (lock_wait, sleep_wait, host_turn):
-//   - SIGTERM, SIGHUP, SIGKILL to universe.sh pid and to pgid (SIGKILL/pid relies on Linux PDEATHSIG)
-//   - SIGINT to pgid (Ctrl-C) and SIGINT pid-only directly to agylend
-//   - host_turn with a stub that ignores SIGTERM once (verifying TERM->KILL escalation & lock-until-reap)
+// TestAgyTokenCancelMatrix pins cancellation through the real universe.sh + built $WORKDIR/bin/agylend
+// over the process-substitution pipe across all three phases (lock_wait, sleep_wait, host_turn):
+//   - SIGTERM, SIGINT, SIGHUP, SIGKILL to universe.sh pid and to pgid
+//   - SIGINT pid-only directly to agylend
+//   - SIGKILL pid-only directly to agylend (verifying Pdeathsig: SIGKILL on the agy child)
+//   - host_turn with a stub that ignores SIGTERM once (verifying TERM->KILL escalation)
 func TestAgyTokenCancelMatrix(t *testing.T) {
 	type cancelCase struct {
 		name           string
@@ -627,11 +791,12 @@ func TestAgyTokenCancelMatrix(t *testing.T) {
 	baseCases := []cancelCase{
 		{"SIGTERM/pid", syscall.SIGTERM, "pid", false},
 		{"SIGTERM/pgid", syscall.SIGTERM, "pgid", false},
+		{"SIGINT/pid", syscall.SIGINT, "pid", false},
+		{"SIGINT/pgid", syscall.SIGINT, "pgid", false},
 		{"SIGHUP/pid", syscall.SIGHUP, "pid", false},
 		{"SIGHUP/pgid", syscall.SIGHUP, "pgid", false},
 		{"SIGKILL/pid", syscall.SIGKILL, "pid", false},
 		{"SIGKILL/pgid", syscall.SIGKILL, "pgid", false},
-		{"SIGINT/pgid", syscall.SIGINT, "pgid", false},
 		{"SIGINT/agylend_pid", syscall.SIGINT, "agylend", false},
 	}
 	for _, phase := range []string{"lock_wait", "sleep_wait", "host_turn"} {
@@ -644,14 +809,13 @@ func TestAgyTokenCancelMatrix(t *testing.T) {
 			})
 		}
 	}
-	// Stub ignores first SIGTERM: pid-only TERM/HUP triggers agylend's single TERM then SIGKILL
-	// escalation after WaitDelay (~2s); pgid TERM delivers two TERMs; pgid INT cancels via TERM->KILL.
 	for _, cc := range []cancelCase{
 		{"SIGKILL/agylend_pid", syscall.SIGKILL, "agylend", false},
 		{"ignore_term_once/SIGTERM/pid", syscall.SIGTERM, "pid", true},
 		{"ignore_term_once/SIGTERM/pgid", syscall.SIGTERM, "pgid", true},
-		{"ignore_term_once/SIGHUP/pid", syscall.SIGHUP, "pid", true},
+		{"ignore_term_once/SIGINT/pid", syscall.SIGINT, "pid", true},
 		{"ignore_term_once/SIGINT/pgid", syscall.SIGINT, "pgid", true},
+		{"ignore_term_once/SIGHUP/pid", syscall.SIGHUP, "pid", true},
 	} {
 		t.Run("host_turn/"+cc.name, func(t *testing.T) {
 			if cc.sig == syscall.SIGKILL && cc.target == "agylend" && runtime.GOOS != "linux" {
@@ -704,8 +868,6 @@ func runCancelCase(t *testing.T, phase string, sig syscall.Signal, target string
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	// Reset TERM/INT/HUP to SIG_DFL before exec'ing universe.sh so daemon-inherited SIGHUP=SIG_IGN
-	// does not mask HUP cancellation in tests.
 	cmd := exec.CommandContext(ctx, "python3", "-c",
 		"import os, signal, sys; [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)]; os.execv(sys.argv[1], sys.argv[1:])",
 		u.script, "--harness", "agy", "shell")
@@ -778,7 +940,6 @@ func runCancelCase(t *testing.T, phase string, sig syscall.Signal, target string
 
 	bound := 2 * time.Second
 	if ignoreTermOnce {
-		// WaitDelay is 2s before SIGKILL escalation.
 		bound = 4 * time.Second
 	}
 	sendAt := time.Now()
@@ -804,7 +965,6 @@ func runCancelCase(t *testing.T, phase string, sig syscall.Signal, target string
 		t.Fatalf("universe.sh exited 0 after %v (%s) during %s\nlog:\n%s", sig, target, phase, logRaw)
 	}
 
-	// Wait for agylend itself to finish cleanup and exit within the same bounded window.
 	if !waitPidDead(agylendPid, bound) {
 		t.Fatalf("agylend pid %d still alive after %s (%v to %s during %s)", agylendPid, bound, sig, target, phase)
 	}
@@ -812,20 +972,17 @@ func runCancelCase(t *testing.T, phase string, sig syscall.Signal, target string
 		t.Errorf("cancel took %s, want <= %s", elapsed, bound)
 	}
 
-	// Stub agy must also be dead (including under group SIGKILL via Pdeathsig).
 	if stubPid > 0 && !waitPidDead(stubPid, 1*time.Second) {
 		t.Fatalf("host agy stub pid %d still alive after %v (%s) during %s", stubPid, sig, target, phase)
 	}
 
-	// Release test's pre-held lock for lock_wait so we can assert nothing remains locked.
 	if heldLock != nil {
 		_ = syscall.Flock(int(heldLock.Fd()), syscall.LOCK_UN)
 		_ = heldLock.Close()
 		heldLock = nil
 	}
 
-	// Lock MUST be free once agylend is gone.
-	if err := exec.Command("flock", "-n", lockPath, "true").Run(); err != nil {
+	if err := waitLockFree(lockPath, 500*time.Millisecond); err != nil {
 		t.Fatalf("agy-renew.lock still held after %v (%s) during %s: %v", sig, target, phase, err)
 	}
 
@@ -848,9 +1005,9 @@ func runCancelCase(t *testing.T, phase string, sig syscall.Signal, target string
 }
 
 // TestAgyTokenCancelJitterStress sends signals with randomised 0-20 ms delays right after the
-// "renewing through the host login" log line across 210 iterations through the real universe.sh
-// (30 iterations each across TERM/HUP/KILL pid+pgid and INT pgid), asserting bounded exit,
-// non-zero status, no leftover agylend/agy, lock free, host token unchanged, and no staged token.
+// "renewing through the host login" log line across 240 iterations through the real universe.sh
+// (30 iterations each across TERM/INT/HUP/KILL pid+pgid), asserting bounded exit, non-zero status,
+// no leftover agylend/agy, lock free, host token unchanged, and no staged token.
 func TestAgyTokenCancelJitterStress(t *testing.T) {
 	type arm struct {
 		name   string
@@ -860,14 +1017,15 @@ func TestAgyTokenCancelJitterStress(t *testing.T) {
 	arms := []arm{
 		{"SIGTERM/pid", syscall.SIGTERM, "pid"},
 		{"SIGTERM/pgid", syscall.SIGTERM, "pgid"},
+		{"SIGINT/pid", syscall.SIGINT, "pid"},
+		{"SIGINT/pgid", syscall.SIGINT, "pgid"},
 		{"SIGHUP/pid", syscall.SIGHUP, "pid"},
 		{"SIGHUP/pgid", syscall.SIGHUP, "pgid"},
-		{"SIGINT/pgid", syscall.SIGINT, "pgid"},
 		{"SIGKILL/pid", syscall.SIGKILL, "pid"},
 		{"SIGKILL/pgid", syscall.SIGKILL, "pgid"},
 	}
 
-	const totalIters = 210
+	const totalIters = 240
 	const workers = 6
 	rng := rand.New(rand.NewSource(1947))
 	type job struct {
@@ -885,8 +1043,7 @@ func TestAgyTokenCancelJitterStress(t *testing.T) {
 	}
 	close(jobs)
 
-	// Pre-resolve Go caches before fanning out goroutines.
-	resolveHostGoCaches(t)
+	ensureBuiltAgylend(t)
 
 	errCh := make(chan error, totalIters)
 	var wg sync.WaitGroup
@@ -935,9 +1092,6 @@ func runJitterIteration(t *testing.T, sig syscall.Signal, target string, delay t
 	_ = logFile.Close()
 	universePid := cmd.Process.Pid
 
-	// Wait for BOTH agylendPid and "renewing through the host login" so we always track agylend's
-	// exit (especially under pid-only SIGKILL of universe.sh where universe.sh exits before
-	// agylend finishes PR_SET_PDEATHSIG cleanup) while bracketing the host turn start.
 	var agylendPid int
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -978,7 +1132,7 @@ func runJitterIteration(t *testing.T, sig syscall.Signal, target string, delay t
 	if waitErr == nil {
 		return fmt.Errorf("universe.sh exited 0 after cancel")
 	}
-	if agylendPid > 0 && !waitPidDead(agylendPid, 3*time.Second) {
+	if !waitPidDead(agylendPid, 3*time.Second) {
 		_ = syscall.Kill(agylendPid, syscall.SIGKILL)
 		return fmt.Errorf("agylend pid %d still alive >3s", agylendPid)
 	}
@@ -990,7 +1144,7 @@ func runJitterIteration(t *testing.T, sig syscall.Signal, target string, delay t
 			}
 		}
 	}
-	if err := exec.Command("flock", "-n", agyLockPath(u), "true").Run(); err != nil {
+	if err := waitLockFree(agyLockPath(u), 500*time.Millisecond); err != nil {
 		return fmt.Errorf("lock still held: %w", err)
 	}
 	if dones, _ := filepath.Glob(filepath.Join(u.stubDir, "agy_renew_done.*")); len(dones) != 0 {
@@ -1023,14 +1177,13 @@ func TestAgyTokenFailsFastAboveMaxWaitWithoutCallingAgy(t *testing.T) {
 	if n := len(globStub(t, u, "agy_renew.*")); n != 0 {
 		t.Errorf("called host agy %d time(s) on fail-fast path, want 0", n)
 	}
-	if _, err := os.Stat(filepath.Join(u.stubDir, "agy_lent.json")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(agyLentPath(u, u.workdir)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("universe agy launched despite fail-fast refusal (err=%v)", err)
 	}
 	if elapsed > 5*time.Second {
 		t.Errorf("fail-fast took %s, want immediate refusal", elapsed)
 	}
 
-	// Also confirm `run` verb exercises lend_agy_access_token and fails fast without launching.
 	outRun, rcRun := u.verb("--harness", "agy", "run", "--no-follow", topic)
 	if rcRun == 0 || !strings.Contains(outRun, "antigravity token wait exceeds max") {
 		t.Fatalf("run verb did not fail fast on dead-zone token (rc=%d):\n%s", rcRun, outRun)
@@ -1053,7 +1206,7 @@ func TestAgyTokenPostRenewFailureModes(t *testing.T) {
 		if n := len(globStub(t, u, "agy_renew.*")); n != 1 {
 			t.Errorf("renewed %d time(s), want 1", n)
 		}
-		if _, err := os.Stat(filepath.Join(u.stubDir, "agy_lent.json")); !errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(agyLentPath(u, u.workdir)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("universe agy launched despite no-op renewal (err=%v)", err)
 		}
 	})
@@ -1088,7 +1241,8 @@ func TestAgyTokenPostRenewFailureModes(t *testing.T) {
 }
 
 // TestAgyTokenConcurrentLendersSerializeOnSharedLock verifies that two racing lenders perform
-// exactly one host renewal, and a pre-held lock blocks the lender until released.
+// exactly one host renewal and each receives its own lent token, and that a pre-held lock blocks
+// the lender until released.
 func TestAgyTokenConcurrentLendersSerializeOnSharedLock(t *testing.T) {
 	t.Run("two concurrent lenders run exactly one host renewal", func(t *testing.T) {
 		u := newAgyUniverse(t)
@@ -1099,13 +1253,15 @@ func TestAgyTokenConcurrentLendersSerializeOnSharedLock(t *testing.T) {
 		if err := os.MkdirAll(wd2, 0o755); err != nil {
 			t.Fatal(err)
 		}
+		stageBuiltAgylend(t, wd2)
 		var wg sync.WaitGroup
 		type res struct {
 			out string
 			rc  int
 		}
-		results := make([]res, 2)
-		for i, wd := range []string{u.workdir, wd2} {
+		wds := []string{u.workdir, wd2}
+		results := make([]res, len(wds))
+		for i, wd := range wds {
 			wg.Add(1)
 			go func(idx int, dir string) {
 				defer wg.Done()
@@ -1121,6 +1277,12 @@ func TestAgyTokenConcurrentLendersSerializeOnSharedLock(t *testing.T) {
 		}
 		if n := len(globStub(t, u, "agy_renew.*")); n != 1 {
 			t.Fatalf("two concurrent lenders ran %d host renewals, want 1", n)
+		}
+		for _, wd := range wds {
+			lent, err := os.ReadFile(agyLentPath(u, wd))
+			if err != nil || !strings.Contains(string(lent), "ya29.renewed-host") || strings.Contains(string(lent), "refresh_token") {
+				t.Errorf("workdir %s lent invalid token (err=%v): %s", wd, err, lent)
+			}
 		}
 	})
 
@@ -1169,7 +1331,7 @@ func TestAgyTokenConcurrentLendersSerializeOnSharedLock(t *testing.T) {
 		if n := len(globStub(t, u, "agy_renew.*")); n != 0 {
 			t.Fatalf("lender ran %d host renewals after lock holder refreshed, want 0", n)
 		}
-		lent, err := os.ReadFile(filepath.Join(u.stubDir, "agy_lent.json"))
+		lent, err := os.ReadFile(agyLentPath(u, u.workdir))
 		if err != nil || !strings.Contains(string(lent), "ya29.holder-refreshed") {
 			t.Fatalf("expected lock-holder refreshed token, got err=%v body=%s", err, lent)
 		}

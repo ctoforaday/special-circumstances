@@ -67,9 +67,6 @@ HOST_XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}"
 HOST_XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOST_HOME/.config}"
 HOST_XDG_DATA_HOME="${XDG_DATA_HOME:-$HOST_HOME/.local/share}"
 HOST_XDG_STATE_HOME="${XDG_STATE_HOME:-}"
-HOST_GOCACHE="${GOCACHE:-}"
-HOST_GOMODCACHE="${GOMODCACHE:-}"
-HOST_GOPATH="${GOPATH:-}"
 WORKDIR="${WORKDIR:-$HOST_HOME/.claude/scratch/universe}"
 MARKETPLACE_NAME=special-circumstances
 PLUGINS=(prosthetic-conscience frank-exchange-of-views sleeper-service gray-area)
@@ -379,34 +376,18 @@ lend_access_token() {
 
 # ANTIGRAVITY EQUIVALENT OF lend_access_token (#1890, #1947): never copy refresh_token into a
 # universe. Delegates planning, cross-process locking, bounded wait/renewal, refresh_token
-# stripping, and cancellation cleanup to scripts/agylend (over shared/testhome).
-# Runs the built agylend binary in the foreground with no shell traps: TERM/HUP/KILL (pid or
-# group) and group INT (Ctrl-C) cancel agylend and any in-flight host agy turn via Go signal
-# handling and Linux PR_SET_PDEATHSIG. Note: bash defers a pid-only SIGINT to universe.sh until a
-# foreground child returns, so a pid-only SIGINT to universe.sh may let an in-flight turn finish
-# and renew.
+# stripping, and cancellation cleanup to the built $WORKDIR/bin/agylend (compiled by `build` from
+# scripts/agylend over shared/testhome). Reads one compact JSON line from agylend over a process
+# substitution pipe (`exec env` keeps getppid()==$$ for Linux PR_SET_PDEATHSIG, and `read` is a
+# builtin so TERM/INT/HUP/KILL to pid or group all interrupt immediately without leaving a token).
 AGY_TOKEN_MIN_MINUTES="${AGY_TOKEN_MIN_MINUTES:-15}"
 lend_agy_access_token() {
   local host_tok="$HOST_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+  local dst_tok="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
   [ -f "$host_tok" ] || die "no $host_tok — sign in with \`agy\` first"
 
-  local bin_dir="$WORKDIR/bin"
-  local bin="$bin_dir/agylend"
-  local tmp_bin="$bin.tmp.$$"
-  mkdir -p "$bin_dir" || die "could not create $bin_dir for agylend build"
-
-  local build_env=(
-    HOME="$HOST_HOME"
-    XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME"
-  )
-  [ -n "$HOST_GOCACHE" ] && build_env+=(GOCACHE="$HOST_GOCACHE")
-  [ -n "$HOST_GOMODCACHE" ] && build_env+=(GOMODCACHE="$HOST_GOMODCACHE")
-  [ -n "$HOST_GOPATH" ] && build_env+=(GOPATH="$HOST_GOPATH")
-  if ! env "${build_env[@]}" go -C "$REPO/scripts" build -o "$tmp_bin" ./agylend; then
-    rm -f "$tmp_bin"
-    die "failed to build scripts/agylend"
-  fi
-  mv -f "$tmp_bin" "$bin" || { rm -f "$tmp_bin"; die "failed to install built scripts/agylend"; }
+  local bin="$WORKDIR/bin/agylend"
+  [ -x "$bin" ] || die "missing $bin — run \`scripts/universe.sh --dir $WORKDIR --harness agy build\` first"
 
   local tool_env=()
   [ -z "$HOST_XDG_RUNTIME_DIR" ] && tool_env+=(-u XDG_RUNTIME_DIR)
@@ -419,13 +400,16 @@ lend_agy_access_token() {
   )
   [ -n "$HOST_XDG_RUNTIME_DIR" ] && tool_env+=(XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR")
   [ -n "$HOST_XDG_STATE_HOME" ] && tool_env+=(XDG_STATE_HOME="$HOST_XDG_STATE_HOME")
-  env "${tool_env[@]}" "$bin" \
+
+  local tok=""
+  IFS= read -r tok < <(exec env "${tool_env[@]}" "$bin" \
     --host-home "$HOST_HOME" \
-    --fake-home "$HOME" \
     --min-minutes "$AGY_TOKEN_MIN_MINUTES" \
     --model "$AGY_MODEL" \
-    --parent-pid "$$" \
-    || die "failed to lend antigravity access token"
+    --parent-pid "$$") || die "failed to lend antigravity access token"
+  [ -n "$tok" ] || die "agylend returned empty antigravity access token"
+  mkdir -p "$(dirname "$dst_tok")" || die "could not create $(dirname "$dst_tok")"
+  ( umask 077; printf '%s\n' "$tok" > "$dst_tok" ) || die "could not write $dst_tok"
 }
 
 # A SEAT'S IDENTITY AND RUN MUST NOT LEAK IN FROM THE PARENT. A shell that has FEOV_RUN set —
@@ -564,6 +548,21 @@ PY
   # Keep Go build/module cache and native helper cache under HOST_HOME so isolated HOME=agy builds reuse them.
   export GOCACHE="${GOCACHE:-$HOST_HOME/.cache/go-build}"
   export GOMODCACHE="${GOMODCACHE:-$HOST_HOME/go/pkg/mod}"
+
+  if [ "$HARNESS" = "agy" ] || [ -d "$REPO/scripts/agylend" ]; then
+    local agylend_dir="$WORKDIR/bin"
+    local agylend_bin="$agylend_dir/agylend"
+    local agylend_tmp="$agylend_bin.tmp.$$"
+    mkdir -p "$agylend_dir" || die "could not create $agylend_dir for agylend build"
+    if ! env -u GOOS -u GOARCH -u GOFLAGS -u GOWORK \
+         HOME="$HOST_HOME" XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME" \
+         GOCACHE="$GOCACHE" GOMODCACHE="$GOMODCACHE" \
+         go -C "$REPO/scripts" build -buildvcs=false -o "$agylend_tmp" ./agylend; then
+      rm -f "$agylend_tmp"
+      die "failed to build scripts/agylend"
+    fi
+    mv -f "$agylend_tmp" "$agylend_bin" || { rm -f "$agylend_tmp"; die "failed to install built scripts/agylend"; }
+  fi
 
   local first_tools
   first_tools="$(find "$REPO/plugins" -maxdepth 2 -type d -name tools -print -quit 2>/dev/null)"

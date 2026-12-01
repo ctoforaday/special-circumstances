@@ -17,11 +17,11 @@ import (
 	"time"
 )
 
-// TestStageAgyAccessTokenContextLinuxHostTurn pins the Linux-specific host-turn contract directly
-// on StageAgyAccessTokenContext: O_CLOEXEC lock fd (M1), env stripping + SC_RELEASE_BASE_URL,
-// concurrent-lender serialization, and TERM->KILL escalation while holding the lock until the
-// stub agy process is dead and reaped.
-func TestStageAgyAccessTokenContextLinuxHostTurn(t *testing.T) {
+// TestLendAgyAccessTokenContextLinuxHostTurn pins the Linux host-turn contract directly on
+// LendAgyAccessTokenContext: O_CLOEXEC lock fd, env stripping (including ANTHROPIC_*, PLUGIN_ROOT,
+// and SC_RELEASE_BASE_URL), host turn staying in the caller's process group, concurrent-caller
+// serialization, TERM->KILL escalation holding the lock until reaped, and the bounded turn timeout.
+func TestLendAgyAccessTokenContextLinuxHostTurn(t *testing.T) {
 	writeHostTok := func(t *testing.T, host string, left time.Duration, tok string) string {
 		t.Helper()
 		dir := filepath.Join(host, ".gemini", "antigravity-cli")
@@ -46,7 +46,7 @@ func TestStageAgyAccessTokenContextLinuxHostTurn(t *testing.T) {
 		return p
 	}
 
-	t.Run("strips env, closes lock fd for detached child (M1), and serializes concurrent callers", func(t *testing.T) {
+	t.Run("strips env, keeps turn in caller pgrp, closes lock fd for detached child, and serializes concurrent callers", func(t *testing.T) {
 		host := t.TempDir()
 		cache := t.TempDir()
 		stubDir := t.TempDir()
@@ -59,6 +59,7 @@ n=$(find "$STUB_DIR" -maxdepth 1 -name 'renew.*' | wc -l)
 idx=$((n + 1))
 : > "$STUB_DIR/renew.$idx"
 env > "$STUB_DIR/env.$idx"
+ps -o pgid= -p $$ | tr -d ' ' > "$STUB_DIR/pgid.$idx"
 setsid sleep 30 </dev/null >/dev/null 2>&1 &
 printf '%s\n' "$!" > "$STUB_DIR/detached.pid"
 sleep 0.25
@@ -87,17 +88,19 @@ PY
 		t.Setenv("STUB_DIR", stubDir)
 		t.Setenv("SC_RELEASE_BASE_URL", "file:///universe.release")
 		t.Setenv("ANTIGRAVITY_GO_LEAK", "strip-me")
+		t.Setenv("ANTHROPIC_API_KEY", "strip-me")
 		t.Setenv("CLAUDE_GO_LEAK", "strip-me")
 		t.Setenv("FEOV_GO_LEAK", "strip-me")
+		t.Setenv("PLUGIN_ROOT", "/universe/plugin")
 
 		var wg sync.WaitGroup
 		errs := make([]error, 2)
-		fakes := []string{t.TempDir(), t.TempDir()}
-		for i := range fakes {
+		toks := make([][]byte, 2)
+		for i := range toks {
 			wg.Add(1)
 			go func(idx int) {
 				defer wg.Done()
-				errs[idx] = StageAgyAccessTokenContext(context.Background(), host, fakes[idx], DefaultAgyMinTokenLifetime, "", nil)
+				toks[idx], errs[idx] = LendAgyAccessTokenContext(context.Background(), host, DefaultAgyMinTokenLifetime, "", nil)
 			}(i)
 		}
 		wg.Wait()
@@ -111,24 +114,36 @@ PY
 		if len(renews) != 1 {
 			t.Fatalf("two concurrent callers ran %d host renewals, want 1", len(renews))
 		}
-		// M1: detached setsid child is still alive, yet agy-renew.lock MUST be free immediately.
 		lockPath := filepath.Join(cache, "special-circumstances", "agy-renew.lock")
 		if err := exec.Command("flock", "-n", lockPath, "true").Run(); err != nil {
-			t.Fatalf("M1 violated: lock still held by detached child: %v", err)
+			t.Fatalf("lock still held by detached child: %v", err)
+		}
+		pgidRaw, err := os.ReadFile(filepath.Join(stubDir, "pgid.1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gotPgid, wantPgid := strings.TrimSpace(string(pgidRaw)), strconv.Itoa(syscall.Getpgrp()); gotPgid != wantPgid {
+			t.Errorf("host agy turn pgid = %s, want caller pgid %s", gotPgid, wantPgid)
 		}
 		envRaw, err := os.ReadFile(filepath.Join(stubDir, "env.1"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, forbidden := range []string{"SC_RELEASE_BASE_URL=", "ANTIGRAVITY_GO_LEAK=", "CLAUDE_GO_LEAK=", "FEOV_GO_LEAK="} {
+		for _, forbidden := range []string{
+			"SC_RELEASE_BASE_URL=",
+			"ANTIGRAVITY_GO_LEAK=",
+			"ANTHROPIC_API_KEY=",
+			"CLAUDE_GO_LEAK=",
+			"FEOV_GO_LEAK=",
+			"PLUGIN_ROOT=",
+		} {
 			if strings.Contains(string(envRaw), forbidden) {
 				t.Errorf("host agy turn inherited %s", forbidden)
 			}
 		}
-		for i, fake := range fakes {
-			b, err := os.ReadFile(filepath.Join(fake, ".gemini", "antigravity-cli", "antigravity-oauth-token"))
-			if err != nil || !strings.Contains(string(b), "ya29.go-renewed") || strings.Contains(string(b), "refresh_token") {
-				t.Errorf("caller %d staged invalid token (err=%v): %s", i, err, b)
+		for i, b := range toks {
+			if !strings.Contains(string(b), "ya29.go-renewed") || strings.Contains(string(b), "refresh_token") {
+				t.Errorf("caller %d got invalid token: %s", i, b)
 			}
 		}
 	})
@@ -144,12 +159,11 @@ PY
 		binDir := t.TempDir()
 		hostTok := writeHostTok(t, host, 3*time.Minute, "ya29.untouched")
 
-		// Stub ignores TERM completely, setting trap before publishing pid via builtin redirection.
 		stubScript := `#!/usr/bin/env bash
 set -euo pipefail
 trap 'printf "1\n" > "$STUB_DIR/got_term"' TERM
 printf '%s\n' "$$" > "$STUB_DIR/started.pid"
-sleep 15 &
+( trap '' TERM; exec sleep 15 ) &
 spid=$!
 while kill -0 "$spid" 2>/dev/null; do
   wait "$spid" 2>/dev/null || true
@@ -164,10 +178,10 @@ done
 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		fake := t.TempDir()
 		done := make(chan error, 1)
 		go func() {
-			done <- StageAgyAccessTokenContext(ctx, host, fake, DefaultAgyMinTokenLifetime, "", nil)
+			_, err := LendAgyAccessTokenContext(ctx, host, DefaultAgyMinTokenLifetime, "", nil)
+			done <- err
 		}()
 
 		var stubPid int
@@ -189,7 +203,7 @@ done
 		lockPath := filepath.Join(cache, "special-circumstances", "agy-renew.lock")
 		cancel()
 
-		// While the stub is ignoring TERM during the 300ms grace window, the lock MUST still be held.
+		// While the stub ignores TERM during the 300ms grace window, the lock MUST still be held.
 		time.Sleep(100 * time.Millisecond)
 		if err := exec.Command("flock", "-n", lockPath, "true").Run(); err == nil {
 			t.Fatal("lock was released before TERM-ignoring stub was killed and reaped")
@@ -201,24 +215,81 @@ done
 				t.Fatalf("err = %v, want context.Canceled", err)
 			}
 		case <-time.After(3 * time.Second):
-			t.Fatal("StageAgyAccessTokenContext did not escalate to SIGKILL within 3s")
+			t.Fatal("LendAgyAccessTokenContext did not escalate to SIGKILL within 3s")
 		}
 
 		if _, err := os.Stat(filepath.Join(stubDir, "got_term")); err != nil {
 			t.Fatalf("stub did not receive SIGTERM before SIGKILL escalation: %v", err)
 		}
 		if err := syscall.Kill(stubPid, 0); !errors.Is(err, syscall.ESRCH) {
-			t.Fatalf("stub pid %d still alive after StageAgyAccessTokenContext returned (err=%v)", stubPid, err)
+			t.Fatalf("stub pid %d still alive after LendAgyAccessTokenContext returned (err=%v)", stubPid, err)
 		}
 		if err := exec.Command("flock", "-n", lockPath, "true").Run(); err != nil {
 			t.Fatalf("lock still held after stub reaped and call returned: %v", err)
 		}
-		if _, err := os.Stat(filepath.Join(fake, ".gemini", "antigravity-cli", "antigravity-oauth-token")); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("left staged token behind after cancel (err=%v)", err)
-		}
 		raw, err := os.ReadFile(hostTok)
 		if err != nil || !strings.Contains(string(raw), "ya29.untouched") {
 			t.Fatalf("host token changed after cancel: err=%v body=%s", err, raw)
+		}
+	})
+
+	t.Run("bounded host turn timeout kills hung agy and releases lock", func(t *testing.T) {
+		if agyRenewTimeout != 45*time.Second {
+			t.Fatalf("default agyRenewTimeout = %s, want 45s", agyRenewTimeout)
+		}
+		origTimeout := agyRenewTimeout
+		origGrace := agyRenewKillGrace
+		agyRenewTimeout = 250 * time.Millisecond
+		agyRenewKillGrace = 200 * time.Millisecond
+		t.Cleanup(func() {
+			agyRenewTimeout = origTimeout
+			agyRenewKillGrace = origGrace
+		})
+
+		host := t.TempDir()
+		cache := t.TempDir()
+		stubDir := t.TempDir()
+		binDir := t.TempDir()
+		writeHostTok(t, host, 3*time.Minute, "ya29.hung")
+
+		stubScript := `#!/usr/bin/env bash
+set -euo pipefail
+spid=""
+trap '[ -n "$spid" ] && kill -KILL "$spid" 2>/dev/null || true; exit 143' TERM
+printf '%s\n' "$$" > "$STUB_DIR/hung.pid"
+( trap '' TERM; exec sleep 15 ) &
+spid=$!
+while kill -0 "$spid" 2>/dev/null; do
+  wait "$spid" 2>/dev/null || true
+done
+`
+		if err := os.WriteFile(filepath.Join(binDir, "agy"), []byte(stubScript), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		t.Setenv("XDG_CACHE_HOME", cache)
+		t.Setenv("STUB_DIR", stubDir)
+
+		start := time.Now()
+		_, err := LendAgyAccessTokenContext(context.Background(), host, DefaultAgyMinTokenLifetime, "", nil)
+		elapsed := time.Since(start)
+		if err == nil {
+			t.Fatal("expected timeout error on hung host agy turn")
+		}
+		if elapsed > 3*time.Second {
+			t.Fatalf("timeout took %s, want bounded", elapsed)
+		}
+		if b, rerr := os.ReadFile(filepath.Join(stubDir, "hung.pid")); rerr == nil {
+			if pid, perr := strconv.Atoi(strings.TrimSpace(string(b))); perr == nil && pid > 0 {
+				t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+				if kerr := syscall.Kill(pid, 0); !errors.Is(kerr, syscall.ESRCH) {
+					t.Fatalf("hung stub pid %d still alive after timeout (err=%v)", pid, kerr)
+				}
+			}
+		}
+		lockPath := filepath.Join(cache, "special-circumstances", "agy-renew.lock")
+		if err := exec.Command("flock", "-n", lockPath, "true").Run(); err != nil {
+			t.Fatalf("lock still held after host turn timeout: %v", err)
 		}
 	})
 }
