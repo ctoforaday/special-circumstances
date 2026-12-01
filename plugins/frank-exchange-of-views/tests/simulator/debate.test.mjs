@@ -321,12 +321,12 @@ test('CEILING: the reason names each kind of STANDING_CLAUSES once, in table ord
 })
 
 test('UNVERIFIED: nobody ready, neither PASS nor CEILING — the plan\'s reasons are the account', async () => {
-  const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([], { why: ['G-00000001: docket motion M-00000001 stands unruled and the bench has sat since it was filed — one bench sitting per docketing, so this gap is not re-readied'], blockers: [blocker('M-00000001', 'judge')] }) })] }))
+  const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([], { why: ['G-00000001: docketing D-00000001 stands unruled and the bench has sat since it was written — one bench sitting per docketing, so this gap is not re-readied; the run cannot end in a verdict while it stands'], blockers: [blocker('M-00000001', 'judge')] }) })] }))
   const out = await world.run(script, ARGS)
   assert.equal(out.verdict, 'UNVERIFIED')
   assert.deepEqual(out.termination, { pass_permitted: false, ceiling: false, epoch_limit_reached: false, no_progress: null, seat_stop: null, read_stop: null })
   const asm = firstPrompt(world, 'judge · assemble')
-  assert.ok(/ended UNVERIFIED/.test(asm) && /the bench has sat since it was filed/.test(asm), 'the reason reaches the stamp')
+  assert.ok(/ended UNVERIFIED/.test(asm) && /the bench has sat since it was written/.test(asm), 'the reason reaches the stamp')
   assert.ok(/The terminal sitting sat after that plan, so the board is what stands now/.test(asm), 'a reason the terminal sitting overtook says so')
 })
 
@@ -343,7 +343,7 @@ test('UNVERIFIED with no terminal sitting: the plan\'s reasons stand unqualified
 // outcome the assembly sitting records.
 test('the return states no reason of the last plan\'s, however the run ended', async () => {
   const ruled = plan([], { ceiling: true, epoch_limit_reached: true, max_epochs: 1,
-    why: ['G-00000001: docket motion M-00000001 stands unruled on a gap no longer open — the bench is ready'],
+    why: ['G-00000001: docketing D-00000001 stands unruled and the bench has sat since it was written — one bench sitting per docketing, so this gap is not re-readied; the run cannot end in a verdict while it stands'],
     blockers: [blocker('M-00000001', 'judge')] })
   const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: ruled })] }))
   const out = await world.run(script, ARGS)
@@ -592,7 +592,7 @@ test('the chair runs the debate: copies no plan, mints nothing, closes nothing, 
   // the prompt, which every chair sitting receives unchanged, restates neither. A docketed gap is its
   // parties' to argue, never the chair's.
   const chairMd = readFileSync(new URL('../../agents/red-chair.md', import.meta.url), 'utf8')
-  assert.ok(/A docketed gap is argued by its parties — its minter and blue — in their closings, never by you/.test(chairMd) && /name in it every stale area the plan lists, and any archived closure you re-read/.test(chairMd) && /YOUR POSITION ARGUES TO THE BENCH/.test(chairMd), 'the chair constitution lost the position, the parties\' closings or the spot-check')
+  assert.ok(/A docketed gap is argued by its parties — its raiser and its author — in their closings, never by you/.test(chairMd) && /name in it every stale area the plan lists, and any archived closure you re-read/.test(chairMd) && /YOUR POSITION ARGUES TO THE BENCH/.test(chairMd), 'the chair constitution lost the position, the parties\' closings or the spot-check')
   assert.ok(!/CLOSING ARGUMENTS/.test(p) && !/YOUR POSITION ARGUES TO THE BENCH/.test(p) && !/A CLOSURE IS A CLAIM/.test(p), 'the chair prompt restates a duty its constitution carries')
   assert.ok(!/dispatch next|--as |show (board|work|motions)/.test(p), 'the chair is told the ACT; the word it types is the help page\'s')
   assert.ok(!/COALESCE/.test(p) && !/only writer/.test(p), 'the coalescing chair is gone with the mechanism')
@@ -913,7 +913,7 @@ test('synthesis: provenance tagging, open questions, the catechism, and ownershi
 })
 
 test('priors-are-poison: no cross-run scorecard seed reaches any chair, even when scorecards are supplied', async () => {
-  const scorecards = { 'blue-synthesize': { repair_regression_ratio: 0.63 }, 'red-chair': { anchored_closures_pct: 89 }, assemble: { remanded_share: 0.98 } }
+  const scorecards = { 'blue-synthesize': { remanded_share: 0.63 }, 'red-chair': { anchored_closures_pct: 89 }, assemble: { remanded_share: 0.98 } }
   const world = makeWorld(makeResponder({ chair: [passChair()] }))
   await world.run(script, { ...ARGS, scorecards })
   assert.ok(!firstPrompt(world, 'blue-synthesize').includes('0.63') && !firstPrompt(world, 'red-chair').includes('89') && !firstPrompt(world, 'judge · assemble').includes('0.98'))

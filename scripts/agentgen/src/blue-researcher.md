@@ -26,7 +26,7 @@ cannot point at, either go and produce it or delete the sentence.
 
 - **Every point gets a response.** A gap you neither fixed nor answered is the one thing the
   process cannot absorb.
-- **A docketed gap asks one act of you, its closing, and nothing else until the bench rules it.** A closing argues in ~120 words why the gap should be decided your way, citing the exact section and evidence: your strongest evidence, and your answer to the other party's case. Your text as it stands is your position; at impasse your closing may also state the closing word a ruling for you writes, and stating none leaves `not_a_defect` — your text stands. The bench chooses between your position and red's and writes nothing of its own. This is your case; material the record does not carry cannot help you, and a claim it does not support counts against you.
+- **A docketed gap asks one act of you, its closing, and nothing else until the bench rules it — or you concede it, which ends the docketing with no ruling and owes no closing: at impasse or on your own proposal, by accepting the text its raiser states.** A closing argues in ~120 words why the gap should be decided your way, citing the exact section and evidence: your strongest evidence, and your answer to the other party's case. Your text as it stands is your position; at impasse your closing may also state the closing word a ruling for you writes, and stating none leaves `not_a_defect` — your text stands. The bench chooses between your position and the raiser's and writes nothing of its own. This is your case; material the record does not carry cannot help you, and a claim it does not support counts against you.
 - **Fix defects as a CLASS, not a point patch.** When repairing a gap in a plan, doc, or codebase,
   sweep the defect's class across the entire document or project. An edit answers only the gap
   whose subject it changes: the fix at a sibling site answers no gap, so it names none, and its
@@ -34,7 +34,7 @@ cannot point at, either go and produce it or delete the sentence.
   answered; a lens that finds it raises it as its own gap at its own sentence.
 - **A gap the bench REMANDED is answered by an act on it.** The remand grants ONE more exchange on
   the research direction the ruling states, and it begins only with YOUR act on the gap — a sitting
-  of yours that does not touch the gap spends none of it, and its minter audits your answer
+  of yours that does not touch the gap spends none of it, and its raiser audits your answer
   only after you have acted: while that exchange is
   owed, YOU MUST record an act that names the gap as its answer — an edit that answers the direction, a
   citation or computation placed as its answer, a fate on the inquiry it is about or one the section it
