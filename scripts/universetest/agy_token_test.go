@@ -34,22 +34,24 @@ if [ "${1:-}" = "plugin" ] && [ "${2:-}" = "install" ]; then
   exit 0
 fi
 if [ "$HOME" = "$HOST_STUB_HOME" ]; then
-  spid=""
   if [ -n "${STUB_AGY_RENEW_SLEEP_SEC:-}" ]; then
+    # Wait in the shell itself, with no child: a child in the signalled group would die of the
+    # signal and end the wait early. The never-ready fd is opened before the pid is published.
+    us="$(awk -v s="$STUB_AGY_RENEW_SLEEP_SEC" 'BEGIN{printf "%d", s*1000000}')"
+    mkfifo "$STUB_DIR/agy_wait.$$"
+    exec 8<>"$STUB_DIR/agy_wait.$$"
     if [ -n "${STUB_AGY_IGNORE_TERM_ONCE:-}" ]; then
       term_seen=0
-      trap 'if [ "$term_seen" -eq 0 ]; then term_seen=1; printf "1\n" > "$STUB_DIR/agy_term_ignored"; else [ -n "$spid" ] && kill -KILL "$spid" 2>/dev/null || true; exit 143; fi' TERM
+      trap 'if [ "$term_seen" -eq 0 ]; then term_seen=1; printf "1\n" > "$STUB_DIR/agy_term_ignored"; else exit 143; fi' TERM
     else
-      trap '[ -n "$spid" ] && kill -KILL "$spid" 2>/dev/null || true; exit 143' TERM
+      trap 'exit 143' TERM
     fi
-    trap '[ -n "$spid" ] && kill -KILL "$spid" 2>/dev/null || true; exit 130' INT
-    trap '[ -n "$spid" ] && kill -KILL "$spid" 2>/dev/null || true; exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 129' HUP
+    end=$(( ${EPOCHREALTIME/[.,]/} + us ))
     printf '%s\n' "$$" > "$STUB_DIR/agy_renew_started.pid"
-    ( trap '' TERM; exec sleep "$STUB_AGY_RENEW_SLEEP_SEC" ) &
-    spid=$!
-    printf '%s\n' "$spid" > "$STUB_DIR/agy_sleep.pid"
-    while kill -0 "$spid" 2>/dev/null; do
-      wait "$spid" 2>/dev/null || true
+    while [ "${EPOCHREALTIME/[.,]/}" -lt "$end" ]; do
+      read -r -t 0.02 -u 8 _ || true
     done
     trap - TERM INT HUP
   else
@@ -219,7 +221,7 @@ func newAgyUniverse(t *testing.T) *universe {
 		"GOMODCACHE="+goModCache,
 	)
 	t.Cleanup(func() {
-		for _, pidFile := range []string{"agy_detached.pid", "agy_renew_started.pid", "agy_sleep.pid"} {
+		for _, pidFile := range []string{"agy_detached.pid", "agy_renew_started.pid"} {
 			if b, err := os.ReadFile(filepath.Join(u.stubDir, pidFile)); err == nil {
 				var pid int
 				if _, err := fmt.Sscanf(strings.TrimSpace(string(b)), "%d", &pid); err == nil && pid > 0 {
