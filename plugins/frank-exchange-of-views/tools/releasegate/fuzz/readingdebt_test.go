@@ -693,11 +693,7 @@ func (r *runner) mintOnCitationReading(seatID, anchorID string, v *recordpb.Veri
 	case v.GetOutcome() == recordpb.SourceOutcome_SOURCE_OUTCOME_ABSENT || ntw:
 		class = classMisattribution
 	}
-	if r.coin(50) {
-		wrong := classMisattribution
-		if class != classContradicts {
-			wrong = classContradicts
-		}
+	if wrong := r.classNotAdmitted(seatID, anchorID, class); r.coin(50) && wrong != "" {
 		r.readingMintRefused(seatID, wrong, aboutArgs(anchorID), fmt.Sprintf("your latest, event %d, is `%s`", at, recordpb.Word(v.GetOutcome())))
 	}
 	if class == "" {
@@ -713,6 +709,35 @@ func (r *runner) mintOnCitationReading(seatID, anchorID string, v *recordpb.Veri
 		return
 	}
 	r.maybeLeaveDebt(seatID)
+}
+
+// classNotAdmitted is the class seatID's readings of citation anchorID do not admit, its latest
+// obliging class, "" where they admit both: a reading that reads nothing replaces none, so the
+// lens's earlier `refutes` still admits claim_contradicts_source after it.
+func (r *runner) classNotAdmitted(seatID, anchorID, class string) string {
+	if class == classContradicts {
+		return classMisattribution
+	}
+	m, err := record.MergedEvents(r.run())
+	if err != nil {
+		r.noteActErr("the record could not be read for the readings that stand: " + err.Error())
+		return ""
+	}
+	for _, c := range record.StandingChecks(m.Events, m.At) {
+		if c.Seat != seatID || c.Anchor != anchorID || c.Holds {
+			continue
+		}
+		for i, id := range m.At.IDs(m.Events) {
+			v, ok := recordpb.BodyAs[*recordpb.Verify](m.Events[i])
+			if id == c.Event && ok && v.GetOutcome() == recordpb.SourceOutcome_SOURCE_OUTCOME_REFUTES {
+				if class == "" {
+					return classMisattribution
+				}
+				return ""
+			}
+		}
+	}
+	return classContradicts
 }
 
 // mintOnFoundReading is what follows seatID's admitted reading of a source it found, read against the

@@ -1193,7 +1193,7 @@ func readingDebtClears(b Blocker) string {
 	class := recordpb.Word(readingDebtClass(b))
 	switch {
 	case readingDebtCited(b):
-		return fmt.Sprintf("%s clears it by minting that gap about the citation on this reading, graded as it judges, or by reading the citation again at its next sitting; blue's edit of the sentence or retire of the citation ends it", who)
+		return fmt.Sprintf("%s clears it by minting that gap about the citation on this reading, graded as it judges, or by reading the work again at its next sitting and finding the sentence backed; blue's edit of the sentence or retire of the citation ends it", who)
 	case b.lost != 0 || b.reworded != "":
 		return fmt.Sprintf("%s clears it by reading a source against the sentence as it now stands, or by minting a %s gap on a reading of it; blue's edit that removes the sentence, or applies red's text verbatim, ends it", who, class)
 	case b.unlocated:
