@@ -85,7 +85,7 @@ func TestRedsTextIsAppliedWhenTheBenchSidesWithRed(t *testing.T) {
 		}
 	})
 
-	t.Run("the freeze in the assignee's window: red's closing for blue's close proposal holds its span, naming the proposal", func(t *testing.T) {
+	t.Run("the freeze in the minter's window: red's closing for blue's close proposal holds its span, naming the proposal", func(t *testing.T) {
 		runDir := acceptRun(t)
 		gap, err := mintQuote(t, runDir, "G", acceptS+".")
 		if err != nil {

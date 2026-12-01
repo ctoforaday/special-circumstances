@@ -566,7 +566,7 @@ func TestMarkdownDebateAndInquiry(t *testing.T) {
 			Likelihood:      recordtest.P(recordpb.Grade_GRADE_MEDIUM),
 			Impact:          recordtest.P(recordpb.Grade_GRADE_MEDIUM),
 		}),
-		// RED'S CLOSING IS THE ASSIGNEE'S: the party to the gap's dispute.
+		// RED'S CLOSING IS THE MINTER'S: the party to the gap's dispute.
 		recordtest.At(t, lens, lens+":closing:G1", &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("red closes")}),
 	})
 	writeShard(t, runDir, []*record.Event{
@@ -634,8 +634,8 @@ func TestMarkdownDebateAndInquiry(t *testing.T) {
 	})
 
 	debate := md(t, runDir, "debate")
-	for _, want := range []string{"## Epoch 1", "### RED\nred says so", "### BLUE CLOSING (epoch 1) — G1\nblue says otherwise",
-		"### RED CLOSING (epoch 1) — G1", "### LEAD", "repaired — principle: correctness first",
+	for _, want := range []string{"## Epoch 1", "### RED\nred says so", "### AUTHOR CLOSING (epoch 1) — G1\nblue says otherwise",
+		"### RAISER CLOSING (epoch 1) — G1", "### LEAD", "repaired — principle: correctness first",
 		"- **POSITION A-0000000d UPHELD** — work: lens red-lens-r1-logic — direction: check the inference in §2\nthe objection holds"} {
 		if !strings.Contains(debate, want) {
 			t.Errorf("debate is missing %q:\n%s", want, debate)

@@ -127,7 +127,7 @@ func TestEveryPrintedEpochAndSittingIsTheStoredOne(t *testing.T) {
 		unmarshal(t, must(t)(record.DebateJSONBytes(run)), &dj)
 		var at []int
 		for _, ep := range dj.Epochs {
-			if len(ep.BlueClosings) > 0 {
+			if len(ep.AuthorClosings) > 0 {
 				at = append(at, ep.Epoch)
 			}
 		}

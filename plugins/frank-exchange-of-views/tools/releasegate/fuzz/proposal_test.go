@@ -101,7 +101,7 @@ func (r *runner) docketingWords(gapID string) string {
 }
 
 // standingOn is the ids of what holds gapID for the bench: each docketing standing on it, and each
-// proposal on it that awaits its assignee's window or its docketing.
+// proposal on it that awaits its minter's window or its docketing.
 func (r *runner) standingOn(gapID string) []string {
 	var ids []string
 	for _, d := range r.standingDocketings(gapID) {

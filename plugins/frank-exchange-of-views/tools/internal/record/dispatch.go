@@ -79,17 +79,17 @@ type Plan struct {
 	Docket []string `json:"docket" desc:"gaps the verb docketed for the bench at this sitting"`
 	// RemandOwed names the gaps whose remand's one more exchange this plan readies (routeRemandOwed),
 	// each with the research direction the remand states: blue is among Parties for it until it has
-	// acted, and then its assignee alone, whose re-audit ends the exchange (partiesOnRoute). The
+	// acted, and then its minter alone, whose re-audit ends the exchange (partiesOnRoute). The
 	// duty lasts exactly as long as the exchange is owed, and it quotes THIS direction, the record's,
 	// never the bench envelope's account of its own ruling.
-	RemandOwed []RemandOwed `json:"remand_owed" desc:"gaps the bench remanded whose one more exchange this plan readies, each with the research direction the remand states: blue is among the parties for it until it has acted, and then its assignee alone, whose re-audit ends the exchange"`
+	RemandOwed []RemandOwed `json:"remand_owed" desc:"gaps the bench remanded whose one more exchange this plan readies, each with the research direction the remand states: blue is among the parties for it until it has acted, and then its minter alone, whose re-audit ends the exchange"`
 	// Exchanges is one entry per gap a party is engaged on, in the order the parties first name
 	// them. It is the engine's measure of movement that the head does not carry: a gap marching to
 	// impasse keeps its head and its parties while its count advances, so the engine's no-progress
 	// valve keys on these and capture holds each to the record.
 	Exchanges []ExchangeCount `json:"exchanges" desc:"one entry per gap a party is engaged on: the exchanges had on it, and the engaged sittings the record cannot close — not counted, and not zero"`
 	// ToDocket is the docketings this plan writes: one per gap it puts before the bench, with the
-	// cause, the basis the bench rules on, and for a proposal its assignee did not accept, the
+	// cause, the basis the bench rules on, and for a proposal its minter did not accept, the
 	// proposal. `dispatch next` writes each as a Docketing row. Never relayed.
 	ToDocket []docketingEntry `json:"-"`
 	// PassPermitted: a report is ingested, nobody is dispatched, and every blocker left on the gate's
@@ -111,7 +111,7 @@ type Plan struct {
 	Epoch int `json:"epoch" key:"-" min:"0" desc:"the epoch the record has reached: the chair sittings opened so far, this one included"`
 	// FinalSitting: this chair sitting opens the run's last epoch (isFinalEpoch), whoever the board
 	// readies. Only the closings owed on docketed gaps are filed after it, by the parties that owe them
-	// and nothing else (L44′), and no assignee window or exchange follows, so of the motions filed in it
+	// and nothing else (L44′), and no minter window or exchange follows, so of the motions filed in it
 	// only a petition is heard in time to change how the run ends — by the bench at the exit — and
 	// `motion … file` refuses the others there (HeardInTime).
 	FinalSitting bool `json:"final_sitting" key:"-" desc:"this chair sitting opens the run's last epoch: only the closings owed on docketed gaps are filed after it, and of the motions filed now only a petition is heard, by the bench at the exit"`
@@ -169,11 +169,11 @@ func closingsAwaitedWhy(gapID string, due []string) string {
 	return fmt.Sprintf("%s: docketed — the closing of %s is owed on it, and each is readied to file it; the bench sits on the gap once no party's closing is awaited", gapID, strings.Join(due, " and "))
 }
 
-// proposalWindowWhy is the plan's reason for a gap a proposal stands on in its assignee's window.
-func proposalWindowWhy(gapID, motion, assignee string, awaited []string) string {
-	why := fmt.Sprintf("%s: proposal %s stands in its assignee's window — %s is readied to accept it, or to argue its closing", gapID, motion, assignee)
+// proposalWindowWhy is the plan's reason for a gap a proposal stands on in its minter's window.
+func proposalWindowWhy(gapID, motion, minter string, awaited []string) string {
+	why := fmt.Sprintf("%s: proposal %s stands in its minter's window — %s is readied to accept it, or to argue its closing", gapID, motion, minter)
 	for _, p := range awaited {
-		if p != assignee {
+		if p != minter {
 			why += fmt.Sprintf(", and %s to file its closing", p)
 		}
 	}
@@ -182,11 +182,11 @@ func proposalWindowWhy(gapID, motion, assignee string, awaited []string) string 
 
 // proposalBasis is the words the bench rules on at a proposal's docketing: the proposal, its filer and
 // its own basis.
-func proposalBasis(m *Motion, gapID, assignee string) string {
+func proposalBasis(m *Motion, gapID, minter string) string {
 	if m == nil {
-		return fmt.Sprintf("a proposal on %s its assignee %s did not accept in its window; the bench owes a ruling", gapID, assignee)
+		return fmt.Sprintf("a proposal on %s its minter %s did not accept in its window; the bench owes a ruling", gapID, minter)
 	}
-	return fmt.Sprintf("%s proposes to %s %s, and its assignee %s did not accept it in its window; the bench owes a ruling. The proposal's basis: %s", m.Filer, m.Act, gapID, assignee, m.Basis)
+	return fmt.Sprintf("%s proposes to %s %s, and its minter %s did not accept it in its window; the bench owes a ruling. The proposal's basis: %s", m.Filer, m.Act, gapID, minter, m.Basis)
 }
 
 // impasseBasis is the ask of the docket motion filed on a gap at impasse.
@@ -202,7 +202,7 @@ type docketingEntry struct {
 }
 
 type openGap struct {
-	id, assignee, severity string
+	id, minter, severity string
 	// material is the gap view's column — the one definition — and classMaterial the class's
 	// default, which the reason names when the class alone makes the gap not material.
 	material      bool
@@ -395,24 +395,24 @@ func foldPlan(params Params, r planReads) Plan {
 	// in an epoch, so readied sooner it audits an answer that does not exist yet. It reports which.
 	debate := func(g openGap, route gapRoute, x *GapExchanges) (lens, blue bool) {
 		lens, blue = partiesOnRoute(route, x)
-		if lens && g.assignee != "" {
-			engage(g.assignee, g.id)
+		if lens && g.minter != "" {
+			engage(g.minter, g.id)
 		}
 		if blue {
 			engage(closings.author(g.id), g.id)
 		}
 		return lens, blue
 	}
-	// waiting is the reason's clause for a gap whose assignee debate did not ready. A gap whose
+	// waiting is the reason's clause for a gap whose minter debate did not ready. A gap whose
 	// minter is no lens has no re-audit to wait on.
 	waiting := func(g openGap, lens bool) string {
-		if lens || seatclass.RoleOfSeat(g.assignee) != "lens" {
+		if lens || seatclass.RoleOfSeat(g.minter) != "lens" {
 			return ""
 		}
 		if heldOut {
-			return fmt.Sprintf("; %s, and %s is not ready until blue has acted on it since the lens's last act there", blueHeldOutClause, g.assignee)
+			return fmt.Sprintf("; %s, and %s is not ready until blue has acted on it since the lens's last act there", blueHeldOutClause, g.minter)
 		}
-		return fmt.Sprintf("; blue is ready on it, and %s is not until blue has acted on it since the lens's last act there", g.assignee)
+		return fmt.Sprintf("; blue is ready on it, and %s is not until blue has acted on it since the lens's last act there", g.minter)
 	}
 	// THE PARTIES ARGUE BEFORE THE BENCH RULES (closingowed.go). Each party owes its closing on a
 	// docketing and is readied for it with no gap engaged — the closing is not an exchange on the gap,
@@ -470,7 +470,7 @@ func foldPlan(params Params, r planReads) Plan {
 		// GRADE MOVEMENT OWES NO CLOSING (closingDutiesOf): the bench is ready on it at once.
 		var awaited []string
 		if cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
-			if lens, ok := closingPartiesOf(r.cast, g.assignee); ok {
+			if lens, ok := closingPartiesOf(r.cast, g.minter); ok {
 				awaited = append(awaited, lens)
 			}
 			awaited = append(awaited, closings.author(g.id))
@@ -484,30 +484,30 @@ func foldPlan(params Params, r planReads) Plan {
 		}
 	}
 	// onProposal is the route of a proposal standing on gapID with no docketing (routeProposal): its
-	// assignee's window, then its docketing. The window is the assignee's next sitting — the one it sits
-	// through after the filing — and the assignee may accept the proposal there; it is its closing
+	// minter's window, then its docketing. The window is the minter's next sitting — the one it sits
+	// through after the filing — and the minter may accept the proposal there; it is its closing
 	// sitting too, since a PROPOSAL docketing's span opens at the filing (L30), so blue is readied for its
-	// closing alongside. Once the assignee has sat through it, the proposal unaccepted, or where the
-	// assignee is no lens the cast seats and owes no closing (F6), the plan dockets it. A proposal stands
+	// closing alongside. Once the minter has sat through it, the proposal unaccepted, or where the
+	// minter is no lens the cast seats and owes no closing (F6), the plan dockets it. A proposal stands
 	// only on an open gap: none is filed on a closed one, and the gap's close ends it (concessions).
-	onProposal := func(gapID, assignee, motion string, filed int64) {
+	onProposal := func(gapID, minter, motion string, filed int64) {
 		m := proposals[motion]
-		_, party := closingPartiesOf(r.cast, assignee)
-		_, sat := firstAfter(ends.through[assignee], filed)
+		_, party := closingPartiesOf(r.cast, minter)
+		_, sat := firstAfter(ends.through[minter], filed)
 		rows := closings.dutiesOn(gapID, "", filed, 0, false)
 		if party && !sat {
 			awaited, _ := closingsOf(rows)
-			engageClosing(assignee)
+			engageClosing(minter)
 			for _, p := range awaited {
-				if p != assignee {
+				if p != minter {
 					engageClosing(p)
 				}
 			}
-			plan.Why = append(plan.Why, proposalWindowWhy(gapID, motion, assignee, awaited))
+			plan.Why = append(plan.Why, proposalWindowWhy(gapID, motion, minter, awaited))
 			return
 		}
-		docket(docketingEntry{gapID: gapID, cause: recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL, motionID: motion, basis: proposalBasis(m, gapID, assignee)},
-			fmt.Sprintf("%s: proposal %s was not accepted by its assignee %s in its window — docketed for the bench", gapID, motion, assignee))
+		docket(docketingEntry{gapID: gapID, cause: recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL, motionID: motion, basis: proposalBasis(m, gapID, minter)},
+			fmt.Sprintf("%s: proposal %s was not accepted by its minter %s in its window — docketed for the bench", gapID, motion, minter))
 		awaited, missing := closingsOf(rows)
 		awaitClosings(gapID, awaited, missing)
 	}
@@ -532,7 +532,7 @@ func foldPlan(params Params, r planReads) Plan {
 		switch route {
 		case routeBench:
 			// A DOCKETING PUTS THE GAP BEFORE THE BENCH, whatever wrote it: impasse, grade movement or a
-			// proposal its assignee did not accept. It stands until the bench rules it, PASS is refused
+			// proposal its minter did not accept. It stands until the bench rules it, PASS is refused
 			// while it stands, and a bench that sat for it and ruled nothing is not re-readied — the run
 			// cannot end in a verdict while it stands.
 			stated[g.docketing] = true
@@ -545,10 +545,10 @@ func foldPlan(params Params, r planReads) Plan {
 			}
 			awaited, missing := closingsOf(duties[g.id])
 			awaitClosings(g.id, awaited, missing)
-		// A PROPOSAL IN ITS ASSIGNEE'S WINDOW OUTRANKS IMPASSE AND GRADE MOVEMENT (L28).
+		// A PROPOSAL IN ITS MINTER'S WINDOW OUTRANKS IMPASSE AND GRADE MOVEMENT (L28).
 		case routeProposal:
 			stated[g.unruledMotion] = true
-			onProposal(g.id, g.assignee, g.unruledMotion, g.unruledFiled)
+			onProposal(g.id, g.minter, g.unruledMotion, g.unruledFiled)
 		case routeNobody:
 			plan.Why = append(plan.Why, fmt.Sprintf("%s: open and not material (%s) — readies nobody", g.id, notMaterialBecause(g.classMaterial, g.severity)))
 		case routeDebate:
@@ -562,7 +562,7 @@ func foldPlan(params Params, r planReads) Plan {
 		// sits after the lens, and its answer would be one nobody read before the bench was asked.
 		case routeLensFirst:
 			debate(g, route, x)
-			plan.Why = append(plan.Why, fmt.Sprintf("%s: %s — this audit by %s comes before any docket, so it alone is ready on it; if the gap stands after it, the gap is docketed for the bench", g.id, x.Counted(), g.assignee))
+			plan.Why = append(plan.Why, fmt.Sprintf("%s: %s — this audit by %s comes before any docket, so it alone is ready on it; if the gap stands after it, the gap is docketed for the bench", g.id, x.Counted(), g.minter))
 		// AT IMPASSE, A GAP IS DOCKETED, OR OWED ITS REMAND'S EXCHANGE. A gap the bench has not
 		// remanded at impasse goes to the bench; one it remanded goes back to the debate for one
 		// exchange that begins with blue's act, carrying the ruling's direction, and back to the
@@ -587,11 +587,11 @@ func foldPlan(params Params, r planReads) Plan {
 			case x.subjectClosed:
 				ready = "the gap it is about is closed, so no act of its author's answers it, and its raiser has had its turn on that: its author is ready"
 			case lens && blue && heldOut:
-				ready = "its assignee is ready for the one more exchange the remand grants, and " + blueHeldOutClause
+				ready = "its minter is ready for the one more exchange the remand grants, and " + blueHeldOutClause
 			case lens && blue:
-				ready = "its assignee and blue are ready for the one more exchange the remand grants"
+				ready = "its minter and blue are ready for the one more exchange the remand grants"
 			case lens:
-				ready = "blue has acted, and its assignee is ready to audit that answer, which ends the one more exchange the remand grants"
+				ready = "blue has acted, and its minter is ready to audit that answer, which ends the one more exchange the remand grants"
 			case heldOut:
 				ready = "the one more exchange the remand grants begins with blue's act, and " + blueHeldOutClause + ", so that exchange cannot be had before the run ends"
 			}
@@ -942,7 +942,7 @@ func HeardInTime(subj recordpb.MotionSubject) Guard {
 			return nil
 		}
 		word := recordpb.Word(subj)
-		return feov.Errorf(feov.Conflict, "a %s motion filed at the run's final sitting is not heard in time: the record is at epoch %d, the last under the run's epoch limit of %d, and after this sitting only the closings owed are filed — no assignee window or exchange follows. "+
+		return feov.Errorf(feov.Conflict, "a %s motion filed at the run's final sitting is not heard in time: the record is at epoch %d, the last under the run's epoch limit of %d, and after this sitting only the closings owed are filed — no minter window or exchange follows. "+
 			"Recorded, it would hold the PASS until the run ends, and no ruling on it could change how the run ends. Nothing was recorded. "+
 			"At the final sitting the chair records the PASS where the plan permits one, or no verdict, and the run's outcome is derived from the record as it stands. "+
 			"What the motion would have argued goes in a position, which the transcript carries to the bench at the exit; an objection that the run must not go on is a petition, which the bench hears at the exit", word, epoch, params.MaxEpochs)
@@ -1674,7 +1674,7 @@ func openGaps(db recordsql.Querier) ([]openGap, error) {
 	for rows.Next() {
 		var g openGap
 		var aboutKind, aboutRef string
-		if err := rows.Scan(&g.id, &g.assignee, &g.severity, &g.material, &g.classMaterial, &g.docketing, &g.docketedAt, &g.unruledFiled, &g.unruledMotion,
+		if err := rows.Scan(&g.id, &g.minter, &g.severity, &g.material, &g.classMaterial, &g.docketing, &g.docketedAt, &g.unruledFiled, &g.unruledMotion,
 			&g.direction, &aboutKind, &aboutRef); err != nil {
 			return nil, err
 		}

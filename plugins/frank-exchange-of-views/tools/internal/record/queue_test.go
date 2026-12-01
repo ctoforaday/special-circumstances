@@ -11,7 +11,7 @@ import (
 // each folded in. Nothing else is queued.
 func TestTheQueueOrdersTheListByItsFields(t *testing.T) {
 	gap := func(id string, material, turn bool, l, i string) WorkGapJSON {
-		return WorkGapJSON{ID: id, Material: material, YourTurn: turn, Likelihood: l, Impact: i, Assignee: "red-lens-logic"}
+		return WorkGapJSON{ID: id, Material: material, YourTurn: turn, Likelihood: l, Impact: i, MintedBy: "red-lens-logic"}
 	}
 	w := WorkJSON{
 		Open: []WorkGapJSON{

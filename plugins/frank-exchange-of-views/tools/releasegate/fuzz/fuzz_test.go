@@ -648,19 +648,19 @@ type runner struct {
 	blueSatSincePlan            bool
 	// lensTurns counts the lens engagements the relayed plans made on a gap blue had acted on since
 	// the lens's last act there, and lensWaits the gaps a plan engaged blue on and not their
-	// assignee, whose turn had not come (lensturn_test.go). The sweep gates each at zero.
+	// minter, whose turn had not come (lensturn_test.go). The sweep gates each at zero.
 	lensTurns, lensWaits int
 	// fateTurns counts the lens engagements on a gap about a report section whose turn a fate blue
 	// changed helped bring (ruled by gblock 2026-11-05): those of lensTurns, and those that engage the
 	// lens alone. The sweep gates it at zero.
 	fateTurns int
-	// lensAlone counts the gaps a plan engaged their assignee on and not blue (the last audit before
+	// lensAlone counts the gaps a plan engaged their minter on and not blue (the last audit before
 	// the limits); docketsAfterAudit the plan's dockets on a gap whose lens had sat on it since its
 	// floor; docketedClosesRefused the raiser's closes refused naming the author's undocketed proposal;
 	// docketedOffList the docketed gaps a party's list was read and held off (remandroute_test.go,
 	// lensturn_test.go). The sweep gates each at zero.
 	lensAlone, docketsAfterAudit, docketedClosesRefused, docketedOffList int
-	// lockRefused counts the assignee's moves of an axis a ruling on a grade locked, which the tool
+	// lockRefused counts the minter's moves of an axis a ruling on a grade locked, which the tool
 	// refused (benchorders_test.go); the rulings that locked an axis are read off the record at the
 	// run's end (lockedAxes). forceBenchOrders is benchOrdersSeed's run, which takes every arm. The
 	// sweep gates each count at zero.
@@ -721,7 +721,7 @@ type runner struct {
 	// would drive the refusal and never the success.
 	inquiryIDs []string
 	// disputeFiled records the gaps blue's proposed regrade was admitted on: a dispute is filed once
-	// per gap, and its assignee or the bench answers it.
+	// per gap, and its minter or the bench answers it.
 	disputeFiled gapSet
 	// presented records the gaps a responder was actually shown: a gap minted in the terminal
 	// round never reaches blue, so its scenario was never dispatched and cannot be asserted.
@@ -1478,11 +1478,11 @@ func (r *runner) fileClosing(seatID, id string) bool {
 		// then had no text of red's to side with.
 		if words := wordsBefore(cur, id); words != "" {
 			run := abuttingRun(cur, words)
-			roads = append(roads, []string{"--quote", words + run, "--new", redRoadText(id, words) + run})
+			roads = append(roads, []string{"--quote", words + run, "--new", raiserRoadText(id, words) + run})
 		}
 	}
 	if sentence := r.markedSentence(id); sentence != "" {
-		roads = append(roads, []string{"--quote", sentence, "--new", redRoadText(id, sentence) + "."})
+		roads = append(roads, []string{"--quote", sentence, "--new", raiserRoadText(id, sentence) + "."})
 	}
 	for _, road := range roads {
 		if _, err := r.exec(withJSON(append(slices.Clone(args), road...))...); err == nil {
@@ -1501,12 +1501,12 @@ func (r *runner) fileClosing(seatID, id string) bool {
 // unpassed on an honest sweep.
 var amendFixTurn atomic.Int64
 
-// redRoadText is the replacement red's closing on gap id states for words: its own text, keeping the
+// raiserRoadText is the replacement red's closing on gap id states for words: its own text, keeping the
 // phrasing of the cost sentence the edit drives swap where words hold one. A ruling for red applies the
 // text over the sentence, and a sentence that lost both phrasings leaves every later gap's proposal and
 // counter-edit nothing to quote for the rest of the run: an APPLY gap minted with no proposal then has no
 // edit of blue's answering it (seed 21, after the bench applied red's text on a disputed gap).
-func redRoadText(id, words string) string {
+func raiserRoadText(id, words string) string {
 	text := "fuzz: red's text for " + id
 	shown := plainText(words)
 	for _, phrase := range []string{"rising over time", "climbing sharply"} {
@@ -1517,11 +1517,11 @@ func redRoadText(id, words string) string {
 	return text
 }
 
-// blueClosingWords is each closing word blue's closing may state at an impasse docketing; blueRefusedWords
+// authorClosingWords is each closing word blue's closing may state at an impasse docketing; blueRefusedWords
 // the one it may not, a word that closes nothing, driven to its refusal.
 var (
-	blueClosingWords = []string{"repaired", "not_a_defect", "defect_accepted", "defect_owed_elsewhere", "moot"}
-	blueRefusedWords = []string{"remanded"}
+	authorClosingWords = []string{"repaired", "not_a_defect", "defect_accepted", "defect_owed_elsewhere", "moot"}
+	blueRefusedWords   = []string{"remanded"}
 )
 
 // blueClosingWord is the --as blue's closing on gap id states, by a draw: at a gap docketed at impasse, a
@@ -1536,7 +1536,7 @@ func (r *runner) blueClosingWord(seatID, id string) []string {
 	if r.coin(20) {
 		word := pick(r.rng, blueRefusedWords)
 		if !impasse {
-			word = pick(r.rng, blueClosingWords)
+			word = pick(r.rng, authorClosingWords)
 		}
 		out, err := r.exec("--json", "closing", "--seat-id", seatID, "--id", id, "--as", word,
 			"--reason", "fuzz: blue's closing stating a word the record refuses here")
@@ -1547,7 +1547,7 @@ func (r *runner) blueClosingWord(seatID, id string) []string {
 		r.countGate("blue_closing_word_refused")
 	}
 	if impasse && r.coin(50) {
-		return []string{"--as", pick(r.rng, blueClosingWords)}
+		return []string{"--as", pick(r.rng, authorClosingWords)}
 	}
 	return nil
 }
@@ -1634,7 +1634,7 @@ func (r *runner) dischargeOwed(seatID string) {
 			}
 		}
 	}
-	// A REMAND'S ITEM HOLDS BLUE AND THE ASSIGNEE UNTIL EACH ACTS ON THE GAP (answerRemands).
+	// A REMAND'S ITEM HOLDS BLUE AND THE MINTER UNTIL EACH ACTS ON THE GAP (answerRemands).
 	if seatID == "blue-respond" || strings.HasPrefix(seatID, "red-lens-") {
 		r.answerRemands(seatID)
 	}
@@ -3273,7 +3273,7 @@ func (r *runner) g() string { return grades[r.rng.Intn(len(grades))] }
 var materialGrades = grades[slices.Index(grades, "medium"):]
 
 // A FORCED-UNVERIFIED RUN'S GAPS HOLD THE PASS BY CONSTRUCTION. Its exit is blue's proposed regrades on
-// gaps it disputes, which their assignee leaves for the bench, and blue is engaged only on a material gap: a run
+// gaps it disputes, which their minter leaves for the bench, and blue is engaged only on a material gap: a run
 // whose gaps all drew a grade below material permitted a PASS at its third epoch and ended VERIFIED.
 // So every severity a drive types in that run — at a mint, and at any regrade — is a material one,
 // and every other run draws exactly as before.
@@ -4851,7 +4851,7 @@ func (r *runner) anchorOffersAgree(run record.Run) (msg string, computations, ci
 
 // mint records a gap as LENS seatID and returns the tool-assigned id. The first mint of a
 // run introduces the class; the rest reuse it. seatID is the lens that is sitting: the chair
-// has no mint verb (roundless §III.B.3), and the record remembers the minter — the gap's assignee where it succeeds
+// has no mint verb (roundless §III.B.3), and the record remembers the minter — the gap's minter where it succeeds
 // no other lens's gap — as the one seat that may later close or regrade it, which is why every landed mint is noted on r.minter.
 func (r *runner) mint(seatID string) string { return r.mintWith(seatID, "") }
 
@@ -10306,7 +10306,7 @@ func (r *runner) checkRefused(class, seatID, id, reason string) {
 	}
 }
 
-// recomputeOpenComputations audits the computation answering each open COMPUTE gap, and the gap's assignee
+// recomputeOpenComputations audits the computation answering each open COMPUTE gap, and the gap's minter
 // closes on that computation's own comparison rather than on its own say-so. The computation's OWNER
 // reproduces it — executing the bundle where nobody has, else comparing against its standing re-run —
 // and judges its sentence: the one audit that does not end in believing bytes somebody else chose.

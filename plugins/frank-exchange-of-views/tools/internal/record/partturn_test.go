@@ -55,7 +55,7 @@ func TestACoverageAnswersOnlyTheGapItNames(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			owes := lensOwesOf(fam.Events, fam.At.IDs(fam.Events), fam.At, []blockerGap{{id: "G1", assignee: evLens}}, nil)
+			owes := lensOwesOf(fam.Events, fam.At.IDs(fam.Events), fam.At, []blockerGap{{id: "G1", minter: evLens}}, nil)
 			if !slices.ContainsFunc(owes[evLens], func(s string) bool { return strings.Contains(s, "G1") }) {
 				t.Errorf("the lens owes nothing on G1 after blue's coverage: %q", owes[evLens])
 			}
@@ -83,7 +83,7 @@ func TestAnUnnamedFateIsNewsTheLensOwes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owes := lensOwesOf(fam.Events, fam.At.IDs(fam.Events), fam.At, []blockerGap{{id: "G1", assignee: evLens}}, nil)
+	owes := lensOwesOf(fam.Events, fam.At.IDs(fam.Events), fam.At, []blockerGap{{id: "G1", minter: evLens}}, nil)
 	if !slices.Contains(owes[evLens], "blue's fate `confirmed` on Q-1, which changed what G1 is about") {
 		t.Errorf("the lens does not owe the unnamed fate's change: %q", owes[evLens])
 	}

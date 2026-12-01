@@ -34,7 +34,7 @@ cannot point at, either go and produce it or delete the sentence.
   answered; a lens that finds it raises it as its own gap at its own sentence.
 - **A gap the bench REMANDED is answered by an act on it.** The remand grants ONE more exchange on
   the research direction the ruling states, and it begins only with YOUR act on the gap — a sitting
-  of yours that does not touch the gap spends none of it, and its assignee audits your answer
+  of yours that does not touch the gap spends none of it, and its minter audits your answer
   only after you have acted: while that exchange is
   owed, YOU MUST record an act that names the gap as its answer — an edit that answers the direction, a
   citation or computation placed as its answer, a fate on the inquiry it is about or one the section it

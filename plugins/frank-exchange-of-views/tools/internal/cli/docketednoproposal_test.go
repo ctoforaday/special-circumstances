@@ -37,7 +37,7 @@ func actRefusedNaming(t *testing.T, runDir, what, seat string, want []string, ar
 
 // T-B22: A DOCKETED GAP TAKES NO PROPOSAL AT EVERY K-MAX (L38). G1 reaches impasse; `dispatch next`
 // writes Docketing{IMPASSE} and no motion; in the closing sitting it readies, blue's proposal and a
-// non-assignee lens's are refused naming the docketing; the parties' closings land; the bench's docket
+// non-minter lens's are refused naming the docketing; the parties' closings land; the bench's docket
 // sitting holds the docketing and rules it, naming it and no motion. At k-max 1 no proposal lands
 // between the mint and the ruling; at k-max 2 a proposal filed after one exchange defers the impasse
 // docketing (L28), its window ends in Docketing{PROPOSAL, M}, and the bench's ruling names M and D.
@@ -69,7 +69,7 @@ func TestADocketedGapTakesNoProposalAtEveryKMax(t *testing.T) {
 			}
 			id := d.GetDocketingId()
 
-			// THE CLOSING SITTING: blue and a lens that is not the gap's assignee sit, and neither may
+			// THE CLOSING SITTING: blue and a lens that is not the gap's minter sit, and neither may
 			// propose on the docketed gap.
 			for _, seat := range []string{"blue-respond", otherLens, "red-lens-evidence"} {
 				asSeat(t, runDir, seat, "register")

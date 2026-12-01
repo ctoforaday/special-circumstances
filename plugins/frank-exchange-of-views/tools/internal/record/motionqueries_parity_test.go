@@ -66,9 +66,9 @@ func TestMotionQueriesAgreeWithTheFoldsTheyReplaced(t *testing.T) {
 		t.Errorf("RequireUnruledMotion before any ruling = %v", err)
 	}
 
-	// The assignee lets its window pass, the dispatch dockets the proposal, and the bench rules for red.
+	// The minter lets its window pass, the dispatch dockets the proposal, and the bench rules for red.
 	d := docketProposal(t, run, "G1", "M1")
-	if _, err := Append(convene(t, run, "G1"), forRed(heldBy(actRule("M1", false, "judge"), d))); err != nil {
+	if _, err := Append(convene(t, run, "G1"), sidedWithRaiser(heldBy(actRule("M1", false, "judge"), d))); err != nil {
 		t.Fatal(err)
 	}
 	// Ruled: the second-ruling refusal quotes the FIRST ruling's word and ruler.

@@ -85,9 +85,9 @@ func TestEveryPassBlockerKindAgreesOnEverySurface(t *testing.T) {
 		{"docketing on a closed gap", BlockerDocketed, true, true, func(b *stage) {
 			b.mint(evLens, "G1", "low").closeGap(evLens, "G1").docketMotion("blue-respond", "D1", "G1")
 		}, false},
-		// A PROPOSAL IN ITS ASSIGNEE'S WINDOW is its assignee's to accept; both parties' closings are
+		// A PROPOSAL IN ITS MINTER'S WINDOW is its minter's to accept; both parties' closings are
 		// filed, so nothing else holds.
-		{"a proposal in its assignee's window", BlockerUnruledMotion, true, true, func(b *stage) {
+		{"a proposal in its minter's window", BlockerUnruledMotion, true, true, func(b *stage) {
 			b.mint(evLens, "G1", "low").add("red-chair", docketMotion("M1", "G1"))
 			b.add(evLens, &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("the lens's case")})
 			b.add("blue-respond", &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("the case")})
@@ -289,9 +289,9 @@ func TestEveryPassBlockerKindAgreesOnEverySurface(t *testing.T) {
 	}
 }
 
-// A PROPOSAL IN ITS ASSIGNEE'S WINDOW IS ITS ASSIGNEE'S TO CLEAR, a docketing the bench's: each holds
+// A PROPOSAL IN ITS MINTER'S WINDOW IS ITS MINTER'S TO CLEAR, a docketing the bench's: each holds
 // the PASS on its own arm, owned by the seat whose act clears it.
-func TestAProposalInItsWindowIsItsAssigneesAndADocketingTheBenchs(t *testing.T) {
+func TestAProposalInItsWindowIsItsMintersAndADocketingTheBenchs(t *testing.T) {
 	run := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingest().register("red-chair").
 		sit(2, evLens).mint(evLens, "G1", "low").mint(evLens, "G2", "low").
 		add("red-chair", docketMotion("M1", "G1")).docketMotion("red-chair", "D2", "G2").seed()
@@ -309,8 +309,8 @@ func TestAProposalInItsWindowIsItsAssigneesAndADocketingTheBenchs(t *testing.T) 
 		}
 	}
 	if proposal == nil || proposal.Subject != "M1" || proposal.Owner != evLens ||
-		proposal.Detail != "docket, a proposal its assignee "+evLens+" may accept in its window" {
-		t.Errorf("the proposal in its window = %+v, want M1 owned by its assignee %s", proposal, evLens)
+		proposal.Detail != "docket, a proposal its minter "+evLens+" may accept in its window" {
+		t.Errorf("the proposal in its window = %+v, want M1 owned by its minter %s", proposal, evLens)
 	}
 	if docketed == nil || docketed.Subject != "G2" || docketed.Owner != benchSeat || docketed.Detail != "D2" {
 		t.Errorf("the docketing = %+v, want G2's docketing D2 owned by the bench", docketed)

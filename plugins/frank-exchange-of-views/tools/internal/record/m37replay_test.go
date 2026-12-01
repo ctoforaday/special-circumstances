@@ -19,7 +19,7 @@ const m37Archive = "bundle-store/2026-10-31_is-91-prime-m37.tar.gz"
 
 // UNIVERSE-M37, REPLAYED (ruled by gblock 2026-10-31). Each of the run's docketings is folded again on
 // the record as it stood before the plan that wrote it. On every one the plan now files nothing and
-// readies the gap's assignee alone. What that lens did next is the run's own record: on five it
+// readies the gap's minter alone. What that lens did next is the run's own record: on five it
 // closed the gap, each within minutes, so no docket exists and the bench has nothing to rule. On
 // G-deced912's first docket it kept its grade, and that docket and its remand stand a sitting later:
 // the one ruling that decided anything.
@@ -41,7 +41,7 @@ func TestM37DocketsComeAfterTheLensHasRead(t *testing.T) {
 		gap     string
 		remains bool
 	}{{"G-8405d5e1", false}, {"G-584d152f", false}, {"G-c3f84f98", false}, {"G-deced912", true}, {"G-deced912", false}, {"G-37347c3c", false}}
-	minted := assigneeOf(whole)
+	minted := mintersOf(whole)
 	k, remain := 0, 0
 	for i, e := range whole {
 		m, ok := recordpb.BodyAs[*recordpb.Docketing](e)

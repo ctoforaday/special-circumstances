@@ -115,7 +115,7 @@ func TestAGapBlueNeverAnswersReachesTheBenchWithoutTheLens(t *testing.T) {
 // are the dispatch's own (lensTurnActsOf): an edit that changed the gap's sentence is the lens's turn.
 func lensReadiedBeforeBlue(evs []*Event, win WindowIndex, remands map[string][]remandRow, plan Plan) []string {
 	ids := win.IDs(evs)
-	minted := assigneeOf(evs)
+	minted := mintersOf(evs)
 	acts, mintedAt := lensTurnActsOf(evs, ids, win, gapActsOf(evs, ids), gapSittingsOf(evs, ids, win, AfterTheRun, minted), minted, remands), mintPlaces(evs, ids)
 	var out []string
 	for _, p := range plan.Parties {

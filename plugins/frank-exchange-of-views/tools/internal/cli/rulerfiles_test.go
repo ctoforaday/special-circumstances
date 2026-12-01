@@ -136,7 +136,7 @@ func TestARulerFilingItsOwnSubjectIsRefusedAtTheSurface(t *testing.T) {
 				exchangeOn(t, d.run, g)
 				out, err := runAt(t, closeProposalArgs(d.run, filer, g, "not_a_defect", "the bench should decide G1")...)
 				if err == nil || !strings.Contains(err.Error()+out, "you are its raiser") {
-					t.Errorf("the assignee's proposal on its own gap = %v %q, want refused naming its own act", err, out)
+					t.Errorf("the minter's proposal on its own gap = %v %q, want refused naming its own act", err, out)
 				}
 			})
 			continue

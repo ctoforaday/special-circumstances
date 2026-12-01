@@ -121,7 +121,7 @@ func TestAMigratedRecordWritesEachTombstoneOnce(t *testing.T) {
 		{"a ruling for red", func(t *testing.T) string {
 			runDir := newRun(t)
 			quoteImpasseBoard(t, runDir)
-			ruleForRedAtImpasse(t, runDir)
+			ruleForRaiserAtImpasse(t, runDir)
 			afterPlacing(t, runDir)
 			return runDir
 		}},

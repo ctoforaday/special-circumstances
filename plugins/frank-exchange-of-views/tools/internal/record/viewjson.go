@@ -167,9 +167,9 @@ type GapJSON struct {
 	FixBasis string `json:"fix_basis"`
 	FixOld   string `json:"fix_old"`
 	FixNew   string `json:"fix_new"`
-	// Assignee is whose gap it is, as a seat id — the seat that minted it, the one seat that may close
+	// MintedBy is whose gap it is, as a seat id — the seat that minted it, the one seat that may close
 	// or regrade it, and the same column the work list's row reads.
-	Assignee string `json:"assignee"`
+	MintedBy string `json:"minted_by"`
 	// Material, Remanded and DocketDirection are the gap view's columns the work list's row reads,
 	// read off the same columns: universe-m29's chair and bench asked the board for them eight
 	// times and jq returned null. Material is the class's answer (else graded medium or above)
@@ -404,7 +404,7 @@ func boardJSONOfRecord(q recordsql.Querier, evs []*Event, win WindowIndex) (Boar
 		var id string
 		var round int
 		var open, awaiting bool
-		var sev, lik, imp, cx, class, loc, aboutKind, aboutRef, problem, reason, fix, gate, kind, basis, fixNew, assignee sql.NullString
+		var sev, lik, imp, cx, class, loc, aboutKind, aboutRef, problem, reason, fix, gate, kind, basis, fixNew, minter sql.NullString
 		var mintedEvent int64
 		var cl gapClosure
 		var material, remanded bool
@@ -412,14 +412,14 @@ func boardJSONOfRecord(q recordsql.Querier, evs []*Event, win WindowIndex) (Boar
 		var answered bool
 		var answersRetired sql.NullInt64
 		dest := []any{&id, &round, &open, &sev, &lik, &imp, &cx,
-			&class, &loc, &aboutKind, &aboutRef, &problem, &reason, &fix, &gate, &kind, &awaiting, &basis, &fixNew, &assignee, &mintedEvent}
+			&class, &loc, &aboutKind, &aboutRef, &problem, &reason, &fix, &gate, &kind, &awaiting, &basis, &fixNew, &minter, &mintedEvent}
 		dest = append(append(dest, cl.dest()...), &material, &remanded, &direction, &answered, &answersRetired)
 		if err := rows.Scan(dest...); err != nil {
 			return out, err
 		}
 		gj := GapJSON{
 			ID: id, Epoch: round, Open: open,
-			Assignee: assignee.String,
+			MintedBy: minter.String,
 			Material: material, Remanded: remanded, DocketDirection: direction.String,
 			Regrades: []map[string]any{},
 			Severity: nullWord(sev), Likelihood: nullWord(lik), Impact: nullWord(imp), ComplexityCost: nullWord(cx),
@@ -793,11 +793,11 @@ type WorkGapJSON struct {
 	FixBasis string `json:"fix_basis"`
 	FixOld   string `json:"fix_old,omitempty"`
 	FixNew   string `json:"fix_new,omitempty"`
-	// Assignee is whose gap this is, AS A SEAT ID — its chain's origin: the seat the rule that only the
-	// assignee may close reads, stated where a seat reads its work rather than at the moment of
+	// MintedBy is whose gap this is, AS A SEAT ID — its chain's origin: the seat the rule that only the
+	// minter may close reads, stated where a seat reads its work rather than at the moment of
 	// acting. Measured on universe-m10: every one of the run's 8 refusals was a seat acting on another
 	// seat's gap.
-	Assignee string `json:"assignee"`
+	MintedBy string `json:"minted_by"`
 	// YoursToClose is the CONCLUSION rather than the premises: whether THIS reader may close or
 	// regrade this gap. requireOriginator refuses any other seat, so a reader that has to derive
 	// this is deriving a refusal it could have been handed.
@@ -937,9 +937,9 @@ func synopsis(s string) string {
 // availableOf read instead of a folded Board.
 type WorkGapState struct {
 	ID, Class, Location, Problem, CheckKind string
-	// RequiredFix, AcceptanceCheck and Assignee come off the gap view's own columns. The work list
+	// RequiredFix, AcceptanceCheck and MintedBy come off the gap view's own columns. The work list
 	// withheld all three, and in universe-m10 a board read was how a seat went to fetch one.
-	RequiredFix, AcceptanceCheck, Assignee string
+	RequiredFix, AcceptanceCheck, MintedBy string
 	// FixBasis is the mint's own word for what its fix rests on, and FixOld/FixNew the pair it
 	// prescribes as an edit of the report applies it. FixNew comes off the gap view as recorded and
 	// locateGap reads the pair over the render — for the board and the work item alike.
@@ -984,7 +984,7 @@ type WorkGapState struct {
 	route         gapRoute
 	unruledDocket bool
 	docketed      bool
-	// lensDue and blueDue are whether the route engages the gap's assignee and its subject's author
+	// lensDue and blueDue are whether the route engages the gap's minter and its subject's author
 	// (author, authorOf) on it (partiesOnRoute); lensTurn and lensRead are GapExchanges', which the
 	// lens's items read.
 	author                     string
@@ -1131,7 +1131,7 @@ func workReadsAt(q recordsql.Querier) (workReads, error) {
 	for rows.Next() {
 		var g WorkGapState
 		var sev, lik, imp, cx, class, loc, aboutKind, aboutRef, problem, kind, reopensOn, remandSettled, classMaterial sql.NullString
-		var requiredFix, acceptanceCheck, assignee, fixBasis, fixNew sql.NullString
+		var requiredFix, acceptanceCheck, minter, fixBasis, fixNew sql.NullString
 		var mintedEvent int64
 		var cl gapClosure
 		var answersRetired sql.NullInt64
@@ -1143,7 +1143,7 @@ func workReadsAt(q recordsql.Querier) (workReads, error) {
 			&sev, &lik, &imp, &cx,
 			&class, &loc, &aboutKind, &aboutRef, &problem, &kind, &mintedEvent,
 			&g.Material, &classMaterial,
-			&requiredFix, &acceptanceCheck, &assignee, &g.unruledDocket, &g.docketed,
+			&requiredFix, &acceptanceCheck, &minter, &g.unruledDocket, &g.docketed,
 			&fixBasis, &fixNew}
 		if err := rows.Scan(append(append(dest, cl.dest()...), &answersRetired)...); err != nil {
 			return r, err
@@ -1155,7 +1155,7 @@ func workReadsAt(q recordsql.Querier) (workReads, error) {
 		g.Severity, g.Likelihood, g.Impact, g.Cx = nullWord(sev), nullWord(lik), nullWord(imp), nullWord(cx)
 		g.Class, g.Location, g.Problem, g.CheckKind = class.String, loc.String, problem.String, kind.String
 		g.AboutKind, g.AboutRef = aboutKind.String, aboutRef.String
-		g.RequiredFix, g.AcceptanceCheck, g.Assignee = requiredFix.String, acceptanceCheck.String, assignee.String
+		g.RequiredFix, g.AcceptanceCheck, g.MintedBy = requiredFix.String, acceptanceCheck.String, minter.String
 		g.FixBasis, g.FixNew = fixBasis.String, fixNew.String
 		r.gaps = append(r.gaps, workGapRow{WorkGapState: g, mintedEvent: mintedEvent, closure: cl})
 	}
@@ -1324,15 +1324,15 @@ func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBacki
 				RequiredFix:     g.RequiredFix,
 				AcceptanceCheck: g.AcceptanceCheck,
 				FixBasis:        g.FixBasis,
-				Assignee:        g.Assignee,
+				MintedBy:        g.MintedBy,
 				// THE CONCLUSION, NOT THE PREMISES. requireOriginator refuses a close or regrade
-				// from any other seat; a reader deriving this from Assignee is deriving a refusal
+				// from any other seat; a reader deriving this from MintedBy is deriving a refusal
 				// it could have been handed. Empty reader (the oracle) is nobody's list, so false. The
 				// close is refused while the author's proposal stands undocketed, which the raiser
 				// answers by taking it; under a docketing it is the raiser's concession
 				// (requireRaiserActOnGap).
-				YoursToClose: reader != "" && g.Assignee == reader && (g.docketed || !g.unruledDocket),
-				YourTurn:     (reader != "" && g.Assignee == reader && g.lensDue) || (reader != "" && reader == g.author && g.blueDue),
+				YoursToClose: reader != "" && g.MintedBy == reader && (g.docketed || !g.unruledDocket),
+				YourTurn:     (reader != "" && g.MintedBy == reader && g.lensDue) || (reader != "" && reader == g.author && g.blueDue),
 				CheckKind:    g.CheckKind, AwaitingEvidence: g.AwaitingEvidence, AnswerKind: AnswerKindOf(g.CheckKind),
 				Remanded: g.Remanded, DocketDirection: g.DocketDirection, DocketSettled: g.DocketSettled, RemandStage: remandStageWords[g.remand],
 				Material:        g.Material,
@@ -1738,23 +1738,23 @@ type DebateOutcomeJSON struct {
 // DebateEpochJSON mirrors one `## Epoch N` block of render.go. EVERY LIST IS ALWAYS PRESENT, possibly
 // empty: the help documents each as an array, a consumer iterates it, and a null throws. The
 // closings were null or absent on a quiet epoch, and a judge on universe-m13 who
-// believed the help — `.red_closings | map(.gap_id)` — was told it could not iterate over null.
+// believed the help — `.raiser_closings | map(.gap_id)` — was told it could not iterate over null.
 type DebateEpochJSON struct {
 	Epoch int `json:"epoch"`
 	// Passed is the epoch's RECORDED PASS, and it is here because `red` is PROSE. A position may
 	// say "my verdict is PASS" while the record holds none — measured in
 	// research/2026-09-02_quadratic-formula, where a reader of the debate projection alone
 	// concluded the opposite of the record. False means no PASS was recorded for this epoch.
-	Passed       bool                `json:"passed"`
-	Red          []string            `json:"red"`
-	Lead         []DebateOpinionJSON `json:"lead"`
-	RedClosings  []DebateClosingJSON `json:"red_closings"`
-	BlueClosings []DebateClosingJSON `json:"blue_closings"`
+	Passed         bool                `json:"passed"`
+	Red            []string            `json:"red"`
+	Lead           []DebateOpinionJSON `json:"lead"`
+	RaiserClosings []DebateClosingJSON `json:"raiser_closings"`
+	AuthorClosings []DebateClosingJSON `json:"author_closings"`
 	// SpotChecks is each spot-check the chair filed this epoch, as SpotCheck.Describe renders it —
 	// what it names and what it found. A defect the chair finds in a stale area is stated there,
 	// with no verdict recorded.
 	SpotChecks []string `json:"spot_checks"`
-	// RedKeeps is each regrade an assignee made this epoch that kept its gap's grade (KeptGrades):
+	// RedKeeps is each regrade a minter made this epoch that kept its gap's grade (KeptGrades):
 	// the lens saying, after its re-audit, that the gap stands and what its check still finds
 	// failing. The bench reads it with the closings.
 	RedKeeps []DebateKeepJSON `json:"red_keeps"`
@@ -1787,7 +1787,7 @@ func (x WindowIndex) delivery(e *Event) recordsql.DeliveryRow {
 }
 
 // DebateKeepJSON is one regrade that kept the grade: the gap, the seat whose regrade it
-// is — the gap's assignee — and its reason.
+// is — the gap's minter — and its reason.
 type DebateKeepJSON struct {
 	GapID  string `json:"gap_id"`
 	SeatID string `json:"seat_id"`
@@ -1809,7 +1809,7 @@ type DebateOpinionJSON struct {
 }
 
 // DebateJSONOf groups the record's events by epoch exactly as render.go's debate loop does:
-// position(red-chair)→Red, closing(a lens)→RedClosings, closing(blue)→BlueClosings,
+// position(red-chair)→Red, closing(a lens)→RaiserClosings, closing(blue)→AuthorClosings,
 // spot-check→SpotChecks, a lens's regrade that keeps the grade→RedKeeps, a docket motion's ruling→Lead. The grouping is
 // the single source these two renderings share; if it moves, both move together.
 // DebateJSONOf projects the debate prose per epoch. It takes the EPOCH SKELETON separately from
@@ -1858,7 +1858,7 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 			return s
 		}
 		rj := DebateEpochJSON{Epoch: r, Red: []string{}, Lead: []DebateOpinionJSON{},
-			RedClosings: []DebateClosingJSON{}, BlueClosings: []DebateClosingJSON{}, SpotChecks: []string{}, RedKeeps: []DebateKeepJSON{}, Served: []DebateServedJSON{}}
+			RaiserClosings: []DebateClosingJSON{}, AuthorClosings: []DebateClosingJSON{}, SpotChecks: []string{}, RedKeeps: []DebateKeepJSON{}, Served: []DebateServedJSON{}}
 		for _, e := range re {
 			if _, ok := recordpb.BodyAs[*recordpb.Gate](e); ok {
 				rj.Passed = true
@@ -1866,18 +1866,18 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 		}
 		// `reason` WAS THE PAYLOAD KEY on position and closing; `text` is the field on both
 		// messages (Position.text, Closing.text). Neither message has a `reason`.
-		// THE POSITION IS THE CHAIR'S, AND A CLOSING ITS PARTY'S: the gap's assignee (RED) or its
-		// subject's author (BLUE, authorOf) (closingowed.go). The write path admits no other
+		// THE POSITION IS THE CHAIR'S, AND A CLOSING ITS PARTY'S: the gap's raiser or its
+		// subject's author (authorOf) (closingowed.go). The write path admits no other
 		// (PositionRefusal, ClosingRefusal), so each renders as the record holds it.
-		var positions, redClosings, blueClosings []*Event
+		var positions, raiserClosings, authorClosings []*Event
 		for _, e := range re {
 			switch {
 			case e.GetType() == recordpb.EventType_EVENT_TYPE_POSITION:
 				positions = append(positions, e)
 			case ClosingByAuthor(e, author):
-				blueClosings = append(blueClosings, e)
+				authorClosings = append(authorClosings, e)
 			case e.GetType() == recordpb.EventType_EVENT_TYPE_CLOSING:
-				redClosings = append(redClosings, e)
+				raiserClosings = append(raiserClosings, e)
 			}
 		}
 		for _, p := range positions {
@@ -1885,9 +1885,9 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 				rj.Red = append(rj.Red, pos.GetText())
 			}
 		}
-		for _, c := range redClosings {
+		for _, c := range raiserClosings {
 			if cl, ok := recordpb.BodyAs[*recordpb.Closing](c); ok {
-				rj.RedClosings = append(rj.RedClosings, DebateClosingJSON{GapID: cl.GetGapId(), Text: cl.GetText()})
+				rj.RaiserClosings = append(rj.RaiserClosings, DebateClosingJSON{GapID: cl.GetGapId(), Text: cl.GetText()})
 			}
 		}
 		for _, e := range sec(recordpb.EventType_EVENT_TYPE_SPOT_CHECK, "chair") {
@@ -1907,9 +1907,9 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 			row := win.delivery(e)
 			rj.Served = append(rj.Served, DebateServedJSON{SeatID: e.GetSeatId(), Head: row.Head, Whole: row.Whole})
 		}
-		for _, c := range blueClosings {
+		for _, c := range authorClosings {
 			if cl, ok := recordpb.BodyAs[*recordpb.Closing](c); ok {
-				rj.BlueClosings = append(rj.BlueClosings, DebateClosingJSON{GapID: cl.GetGapId(), Text: cl.GetText()})
+				rj.AuthorClosings = append(rj.AuthorClosings, DebateClosingJSON{GapID: cl.GetGapId(), Text: cl.GetText()})
 			}
 		}
 		for _, e := range re {
@@ -1927,7 +1927,7 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 				continue
 			}
 			d, isDocket := r.GetRuling().(*recordpb.MotionRule_Docket)
-			// THE BENCH'S RULINGS ONLY: a gap's assignee accepting a proposed act is its own act.
+			// THE BENCH'S RULINGS ONLY: a gap's minter accepting a proposed act is its own act.
 			if !isDocket || seatclass.RoleOfSeat(e.GetSeatId()) != "bench" {
 				continue
 			}

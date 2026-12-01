@@ -51,7 +51,7 @@ func benchAnswers(t *testing.T, runDir, docketing, answer string, extra ...strin
 }
 
 // partiesState files the closings a docketing on boardGap owes and are not yet in: blue's, and the
-// assignee's stating no text where it filed none.
+// minter's stating no text where it filed none.
 func partiesState(t *testing.T, runDir string) {
 	t.Helper()
 	for _, c := range []struct {
@@ -103,7 +103,7 @@ func standingRuling(t *testing.T, runDir, gap string) string {
 	return ""
 }
 
-// lensMovesSeverity is the assignee's regrade of boardGap's severity to grade, in a sitting of its own.
+// lensMovesSeverity is the minter's regrade of boardGap's severity to grade, in a sitting of its own.
 func lensMovesSeverity(t *testing.T, runDir, grade string) (string, error) {
 	t.Helper()
 	asSeat(t, runDir, "red-lens-evidence", "register")
@@ -116,10 +116,10 @@ func TestNoLaterDocketingOverturnsARuling(t *testing.T) {
 	const r3Reword = "The index rose by nine points in the producers' spring survey, revised."
 
 	// R1 → R2 (amendment 6; the lock span 2026-11-21): R1 for blue on blue's regrade proposal on
-	// severity writes it, locks it and places its tombstone; the assignee's regrade of severity is
+	// severity writes it, locks it and places its tombstone; the minter's regrade of severity is
 	// refused by the lock naming R1; blue's reword ends the tombstone and the lock with it, and the
 	// regrade lands; blue proposes severity again, the window ends, R2 writes the new grade and re-locks
-	// it; the assignee's regrade is refused naming R2 while R2's tombstone stands, no grade-movement
+	// it; the minter's regrade is refused naming R2 while R2's tombstone stands, no grade-movement
 	// docketing follows, and after blue's next reword it lands. Run with R2 for red too.
 	for _, r2 := range []string{"for-author", "for-raiser"} {
 		t.Run("R1 then R2 "+r2, func(t *testing.T) {
@@ -135,13 +135,13 @@ func TestNoLaterDocketingOverturnsARuling(t *testing.T) {
 				t.Fatalf("after R1 the standing ruling tombstone names %q, want %s", got, d1)
 			}
 			out, err := lensMovesSeverity(t, runDir, "certain")
-			heldRefusal(t, "the assignee's regrade of the axis R1 locked", out, err, "ruling at event")
+			heldRefusal(t, "the minter's regrade of the axis R1 locked", out, err, "ruling at event")
 			rewordRuled(t, runDir, "RW1", ruledSentence, r2Reword)
 			if got := standingRuling(t, runDir, boardGap); got != "" {
 				t.Fatalf("after blue's reword the ruling tombstone %s still stands", got)
 			}
 			if out, err := lensMovesSeverity(t, runDir, "medium"); err != nil {
-				t.Fatalf("the assignee's regrade after the reword ended R1's tombstone and lock: %v\n%s", err, out)
+				t.Fatalf("the minter's regrade after the reword ended R1's tombstone and lock: %v\n%s", err, out)
 			}
 			blueProposes(t, runDir, "regrade", "--severity", "low", "--reason", "the harm needs two failures, again")
 			d2 := docketsUnaccepted(t, runDir, "red-lens-evidence", boardGap).GetDocketingId()
@@ -154,7 +154,7 @@ func TestNoLaterDocketingOverturnsARuling(t *testing.T) {
 				t.Fatalf("after R2 the standing ruling tombstone names %q, want %s", got, d2)
 			}
 			out, err = lensMovesSeverity(t, runDir, "certain")
-			heldRefusal(t, "the assignee's regrade of the axis R2 re-locked", out, err, "ruling at event")
+			heldRefusal(t, "the minter's regrade of the axis R2 re-locked", out, err, "ruling at event")
 			asSeat(t, runDir, "red-chair", "register")
 			asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 			for _, d := range func() []*recordpb.Docketing { ds, _ := docketingsOn(t, runDir, boardGap); return ds }() {
@@ -164,7 +164,7 @@ func TestNoLaterDocketingOverturnsARuling(t *testing.T) {
 			}
 			rewordRuled(t, runDir, "RW2", r2Reword, r3Reword)
 			if out, err := lensMovesSeverity(t, runDir, "certain"); err != nil {
-				t.Errorf("the assignee's regrade after blue's next reword: %v\n%s", err, out)
+				t.Errorf("the minter's regrade after blue's next reword: %v\n%s", err, out)
 			}
 		})
 	}
@@ -209,7 +209,7 @@ func TestNoLaterDocketingOverturnsARuling(t *testing.T) {
 		heldRefusal(t, "--for-raiser with red's closing missing", out, err, "filed no closing")
 		asSeat(t, runDir, "red-lens-evidence", "register")
 		asSeat(t, runDir, "red-lens-evidence", "closing", "--id", boardGap, "--reason", "the sentence still misleads",
-			"--quote", ruledSentence, "--new", redRoad)
+			"--quote", ruledSentence, "--new", raiserRoad)
 		benchAnswers(t, runDir, d, "for-raiser", "--final")
 		r := lastRuling(t, runDir)
 		if r.GetSidedWith() != recordpb.SidedWith_SIDED_WITH_RAISER || r.GetDisposition() != recordpb.Disposition_DISPOSITION_REPAIRED || gapOf(t, runDir, boardGap).Open {
@@ -272,11 +272,11 @@ func mintArgs(t *testing.T, args ...string) (string, error) {
 	return out, err
 }
 
-// ruledForBlueAtImpasse takes gap, the lens's, to impasse through the dispatch (k-max 1, one exchange),
+// ruledForAuthorAtImpasse takes gap, the lens's, to impasse through the dispatch (k-max 1, one exchange),
 // files both closings — blue's not_a_defect, the lens's stating no text where noText (a gap about an
 // inquiry takes no flag for it) — and has the bench, convened
 // by the dispatch, rule for blue. It returns the docketing.
-func ruledForBlueAtImpasse(t *testing.T, runDir, gap string, noText bool) string {
+func ruledForAuthorAtImpasse(t *testing.T, runDir, gap string, noText bool) string {
 	t.Helper()
 	writeTerms(t, runDir, 1, 0)
 	exchangeOn(t, runDir, gap)
@@ -336,7 +336,7 @@ func TestARulingTombstoneEndsWithItsAnchor(t *testing.T) {
 			t.Fatalf("the lens's gap about %s: %v\n%s", c, err, out)
 		}
 		gap = gapID(out)
-		return runDir, c, gap, ruledForBlueAtImpasse(t, runDir, gap, true)
+		return runDir, c, gap, ruledForAuthorAtImpasse(t, runDir, gap, true)
 	}
 	t.Run("(8) about a citation: a reword of its sentence ends it", func(t *testing.T) {
 		runDir, c, gap, d := citedRuling(t)
@@ -391,7 +391,7 @@ func TestARulingTombstoneEndsWithItsAnchor(t *testing.T) {
 			t.Fatalf("the lens's gap about %s: %v\n%s", k, err, out)
 		}
 		gap := gapID(out)
-		d := ruledForBlueAtImpasse(t, runDir, gap, true)
+		d := ruledForAuthorAtImpasse(t, runDir, gap, true)
 		names := []string{"the bench ruled gap " + gap, "docketing " + d, "tombstone"}
 		asSeat(t, runDir, lensSeat, "register")
 		out, err = mintArgs(t, aboutMintArgs(runDir, lensSeat, class, "anchor", k)...)
@@ -427,7 +427,7 @@ func TestARulingTombstoneEndsWithItsAnchor(t *testing.T) {
 			t.Fatalf("the lens's gap about %s: %v\n%s", q, err, out)
 		}
 		gap := gapID(out)
-		d := ruledForBlueAtImpasse(t, runDir, gap, false)
+		d := ruledForAuthorAtImpasse(t, runDir, gap, false)
 		w, err := record.WorkJSONOfRun(runtest.Open(t, runDir))
 		if err != nil {
 			t.Fatal(err)

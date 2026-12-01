@@ -13,10 +13,10 @@ import (
 // A DOCKET MOTION IS A PROPOSED ACT, AND ITS ANSWER FITS IT. These tests drive the answers through
 // record.Append — the write every writer shares — on motionGuardRun's record: docketing D1 holds M1,
 // the chair's proposal of G1's regrade, docketing D2 stands on G2 at impasse, and the bench is
-// convened on both. windowRun's record holds M1 in its assignee's window, before any docketing.
+// convened on both. windowRun's record holds M1 in its minter's window, before any docketing.
 
-// windowRun is a record holding the chair's proposal M1 of G1's severity low, in its assignee's
-// window: no docketing holds it, and the assignee may accept it.
+// windowRun is a record holding the chair's proposal M1 of G1's severity low, in its minter's
+// window: no docketing holds it, and the minter may accept it.
 func windowRun(t *testing.T) Run {
 	t.Helper()
 	return proposalRun(t, func(g string) *recordpb.Motion { return regradeMotion("M1", g, "severity is overstated") })
@@ -36,9 +36,9 @@ func benchRemand(docketing, motion string) *recordpb.MotionRule {
 }
 
 const (
-	forFiler    = recordpb.SidedWith_SIDED_WITH_AUTHOR
-	forAssignee = recordpb.SidedWith_SIDED_WITH_RAISER
-	forBlue     = recordpb.SidedWith_SIDED_WITH_AUTHOR
+	forFiler  = recordpb.SidedWith_SIDED_WITH_AUTHOR
+	forRaiser = recordpb.SidedWith_SIDED_WITH_RAISER
+	forAuthor = recordpb.SidedWith_SIDED_WITH_AUTHOR
 )
 
 // gapRow is the gap view's state columns for one gap, as one comparable value.
@@ -82,7 +82,7 @@ func withoutOpinion(r *recordpb.MotionRule, n string) *recordpb.MotionRule {
 // seat writes a docket ruling — the raiser takes a proposal by its own act (T-B48). Each refusal leaves the motion
 // and the docketing standing, and the Go fold and the SQL view agree on it.
 func TestADocketAnswerFitsTheMotionItAnswers(t *testing.T) {
-	assigneeOnD2 := &recordpb.MotionRule{Opinion: proto.String("ruled"), Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{
+	minterOnD2 := &recordpb.MotionRule{Opinion: proto.String("ruled"), Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{
 		DocketingId: proto.String("D2"), SidedWith: recordpb.SidedWith_SIDED_WITH_RAISER.Enum()}}}
 	keepOnD2 := ruling("D2", "", func(d *recordpb.DocketRuling) { d.MovedGrades = recordpb.MovedGrades_MOVED_GRADES_KEPT.Enum() })
 	closingWord := benchFor("D1", "M1", forFiler)
@@ -97,11 +97,11 @@ func TestADocketAnswerFitsTheMotionItAnswers(t *testing.T) {
 		// docketing is the docketing that stands unruled after the refusal, "" for none.
 		docketing string
 	}{
-		{"the raiser's answer to an impasse docketing", motionGuardRun, evLens, assigneeOnD2,
+		{"the raiser's answer to an impasse docketing", motionGuardRun, evLens, minterOnD2,
 			[]string{"a docket ruling is the bench's"}, "", "D2"},
 		{"a grade answer on an impasse docketing", motionGuardRun, "judge", keepOnD2,
 			[]string{"docketing D2 is no grade movement"}, "", "D2"},
-		{"a bench ruling naming a motion its docketing does not hold", motionGuardRun, "judge", benchFor("D2", "M1", forBlue),
+		{"a bench ruling naming a motion its docketing does not hold", motionGuardRun, "judge", benchFor("D2", "M1", forAuthor),
 			[]string{"docketing D2 holds no proposal, so its ruling names no motion; it names M1"}, "M1", "D2"},
 		{"a bench ruling naming no docketing", motionGuardRun, "judge", actRule("M1", true, "judge"),
 			[]string{"a bench docket ruling names the docketing it answers"}, "M1", "D1"},
@@ -133,8 +133,8 @@ func TestADocketAnswerFitsTheMotionItAnswers(t *testing.T) {
 }
 
 // T-B15: ONLY THE BENCH OWES AN OPINION. A bench ruling missing any of its four opinion fields is
-// refused naming it — each answer these records offer: for the filer and for the assignee on D1's
-// proposal, for blue on D2's impasse, and a remand of each; the assignee's accept in its window lands
+// refused naming it — each answer these records offer: for the filer and for the minter on D1's
+// proposal, for blue on D2's impasse, and a remand of each; the minter's accept in its window lands
 // with none and is refused carrying any.
 func TestOnlyTheBenchOwesAnOpinion(t *testing.T) {
 	fields := []struct{ name, flag string }{
@@ -146,7 +146,7 @@ func TestOnlyTheBenchOwesAnOpinion(t *testing.T) {
 	}
 	// d1First rules D1, the docket's first, so D2 is first when its ruling is written.
 	d1First := func(t *testing.T, bench Identity) {
-		mustAppend(t, bench, benchFor("D1", "M1", forAssignee))
+		mustAppend(t, bench, benchFor("D1", "M1", forRaiser))
 	}
 	for _, answer := range []struct {
 		name string
@@ -154,10 +154,10 @@ func TestOnlyTheBenchOwesAnOpinion(t *testing.T) {
 		body *recordpb.MotionRule
 	}{
 		{"for the filer on D1", regradeFirst, benchFor("D1", "M1", forFiler)},
-		{"for the assignee on D1", nil, benchFor("D1", "M1", forAssignee)},
+		{"for the minter on D1", nil, benchFor("D1", "M1", forRaiser)},
 		{"remand of D1", nil, benchRemand("D1", "M1")},
 		{"for blue on D2", d1First, ruling("D2", "", func(d *recordpb.DocketRuling) {
-			d.SidedWith, d.Disposition, d.Final = forBlue.Enum(), recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum(), proto.Bool(true)
+			d.SidedWith, d.Disposition, d.Final = forAuthor.Enum(), recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum(), proto.Bool(true)
 		})},
 		{"remand of D2", d1First, benchRemand("D2", "")},
 	} {
@@ -184,7 +184,7 @@ func TestOnlyTheBenchOwesAnOpinion(t *testing.T) {
 }
 
 // proposalRun is a cast of two lenses, the chair, blue and the bench, with G1 minted by the evidence
-// lens and the chair's proposal act("G1") filed on it, in its assignee's window.
+// lens and the chair's proposal act("G1") filed on it, in its minter's window.
 func proposalRun(t *testing.T, act func(gap string) *recordpb.Motion) Run {
 	t.Helper()
 	run := newStage(t).cast(evLens, outsideLens, "red-chair", "blue-respond", "judge").ingest().
@@ -205,7 +205,7 @@ func closeProposalOn(class recordpb.Disposition) func(string) *recordpb.Motion {
 
 // T-B8: THE BENCH'S ANSWER PER ACT. Siding with the filer applies the proposal as filed: a close with
 // its stored word, a regrade at its grades (the bench's regrade, before the ruling); siding with the
-// assignee leaves G as it stood.
+// minter leaves G as it stood.
 func TestTheBenchAnswersEachActItsOwnWay(t *testing.T) {
 	t.Run("close: the closing word the proposal stores", func(t *testing.T) {
 		run := proposalRun(t, closeProposalOn(recordpb.Disposition_DISPOSITION_MOOT))
@@ -242,12 +242,12 @@ func TestTheBenchAnswersEachActItsOwnWay(t *testing.T) {
 			t.Errorf("M1 reads %+v, want for author by judge", got)
 		}
 	})
-	t.Run("for the assignee on a regrade: the gap as it stood", func(t *testing.T) {
+	t.Run("for the minter on a regrade: the gap as it stood", func(t *testing.T) {
 		run := motionGuardRun(t)
 		before := gapRowOf(t, run, "G1")
-		mustAppend(t, sit(t, run, "judge"), benchFor("D1", "M1", forAssignee))
+		mustAppend(t, sit(t, run, "judge"), benchFor("D1", "M1", forRaiser))
 		if after := gapRowOf(t, run, "G1"); after != before {
-			t.Errorf("the bench's ruling for the assignee moved G1: %+v → %+v", before, after)
+			t.Errorf("the bench's ruling for the minter moved G1: %+v → %+v", before, after)
 		}
 		if got := motionReadersAgree(t, run)["M1"]; got != (motionAnswer{ruling: "for raiser", by: "judge"}) {
 			t.Errorf("M1 reads %+v, want for raiser by judge", got)

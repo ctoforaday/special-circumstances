@@ -54,7 +54,7 @@ func TestTheMotionWriteRefusesWhatReadersCannotAgreeOn(t *testing.T) {
 			name: "a second docket ruling is refused",
 			act: func(t *testing.T, run Run) error {
 				judge := benchSits(t, run)
-				mustAppend(t, judge, benchFor("D1", "M1", forAssignee))
+				mustAppend(t, judge, benchFor("D1", "M1", forRaiser))
 				mustAppend(t, judge, docketRule("D2", "the bench rules"))
 				_, err := Append(judge, finalDocketRule())
 				return err
@@ -117,7 +117,7 @@ func TestTheMotionWriteRefusesWhatReadersCannotAgreeOn(t *testing.T) {
 }
 
 // motionGuardRun is a record with three unruled asks: proposal M1 on G1 proposing a regrade, which
-// its assignee's window passed and docketing D1 holds; docketing D2 on G2 at impasse (both written as
+// its minter's window passed and docketing D1 holds; docketing D2 on G2 at impasse (both written as
 // the dispatch writes them); and petition M3 (filed by the lens). The chair's bench row on G1 and G2
 // then convenes the bench's next docket sitting on both.
 func motionGuardRun(t *testing.T) Run {
@@ -336,14 +336,14 @@ func standingDocketingCol(t *testing.T, run Run, gap string) string {
 }
 
 // heldBy is r naming docketing, the one holding the proposal it answers: the bench's ruling of a
-// proposal its assignee did not accept in its window.
+// proposal its minter did not accept in its window.
 func heldBy(r *recordpb.MotionRule, docketing string) *recordpb.MotionRule {
 	r.GetDocket().DocketingId = proto.String(docketing)
 	return r
 }
 
-// forRed is r siding with red: the bench's answer against blue's proposal.
-func forRed(r *recordpb.MotionRule) *recordpb.MotionRule {
+// sidedWithRaiser is r siding with red: the bench's answer against blue's proposal.
+func sidedWithRaiser(r *recordpb.MotionRule) *recordpb.MotionRule {
 	r.GetDocket().SidedWith = recordpb.SidedWith_SIDED_WITH_RAISER.Enum()
 	return r
 }
@@ -357,7 +357,7 @@ func regradeMotion(id, gap, basis string) *recordpb.Motion {
 }
 
 // actRule answers a docket motion's proposed act, by seat: for the filer (a red seat's proposal), or
-// for the assignee. The bench's answer carries its opinion; another seat's carries none
+// for the minter. The bench's answer carries its opinion; another seat's carries none
 // (requireBenchOpinion). B2's shape: the bench's answer on a docketing names it (DocketRuling.docketing_id),
 // which these callers are re-keyed to with the dispatch's docketings.
 func actRule(id string, accepted bool, seat string) *recordpb.MotionRule {

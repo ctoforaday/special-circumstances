@@ -176,10 +176,10 @@ func TestTheBenchChoosesBetweenThePartiesPositions(t *testing.T) {
 				t.Errorf("%v: %v\n%s", args, err, out)
 			}
 		}
-		for _, gone := range []string{"--as", "--accept", "--reject", "--for-filer", "--for-assignee"} {
-			out, err := runAt(t, "motion", "docket", "rule", "--run", runDir, "--seat-id", "judge", "--id", d, gone, "repaired", "--reason", "r")
+		for _, other := range []string{"--as", "--accept", "--reject"} {
+			out, err := runAt(t, "motion", "docket", "rule", "--run", runDir, "--seat-id", "judge", "--id", d, other, "repaired", "--reason", "r")
 			if err == nil || !strings.Contains(err.Error()+out, "unknown flag") {
-				t.Errorf("%s on the docket ruling: %v\n%s", gone, err, out)
+				t.Errorf("%s on the docket ruling: %v\n%s", other, err, out)
 			}
 		}
 	})
@@ -426,7 +426,7 @@ func TestALensProposalIsRuledForTheRaiserOrAsTheAuthors(t *testing.T) {
 			}
 			m := proposeClose(t, runDir, blueSeat, gap, "moot", "the sentence no longer matters")
 			if _, err := redStates(t, runDir, gap); err != nil {
-				t.Fatalf("the assignee's closing: %v", err)
+				t.Fatalf("the minter's closing: %v", err)
 			}
 			d := docketNow(t, runDir, gap, recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL, m)
 			conveneBench(t, runDir, gap)

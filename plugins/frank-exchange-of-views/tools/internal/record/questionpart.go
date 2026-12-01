@@ -127,7 +127,7 @@ type questionGap struct {
 // note is the gap as an item lists it, with the seat whose gap it is.
 func (g questionGap) note() string { return g.id + " (" + g.seat + ")" }
 
-// questionGapsSQL reads every gap minted about the question, in record order, with its assignee: the
+// questionGapsSQL reads every gap minted about the question, in record order, with its minter: the
 // seat whose gap it is, which a bench-written successor's writer is not.
 const questionGapsSQL = `SELECT m."gap_id", st."minted_by", COALESCE(m."about_ref", ''), m."event_id"
   FROM "mint" m JOIN "gap_state" st ON st."gap_id" = m."gap_id"

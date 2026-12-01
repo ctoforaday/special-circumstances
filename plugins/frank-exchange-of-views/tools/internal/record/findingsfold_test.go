@@ -52,7 +52,7 @@ func TestTheRecordHoldsNoFinding(t *testing.T) {
 }
 
 // NO ITEM KIND IS A FINDING'S (T-A4): another seat's point on a gap is a proposed act on it, which
-// reaches the gap's assignee as its own item, so no work list carries a finding about a gap.
+// reaches the gap's minter as its own item, so no work list carries a finding about a gap.
 func TestNoItemKindIsAFindings(t *testing.T) {
 	for _, k := range ItemKinds() {
 		if strings.Contains(string(k), "finding") {

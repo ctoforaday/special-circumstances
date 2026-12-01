@@ -524,7 +524,7 @@ test('a chair that records PASS ends the debate even if it relayed parties; one 
 })
 
 test('the terminal bench sitting fires only when the last plan holds a blocker the bench owns, and before assembly', async () => {
-  // A DOCKETING (owner the bench), A PETITION (the bench's motion) AND A PROPOSAL IN ITS ASSIGNEE'S
+  // A DOCKETING (owner the bench), A PETITION (the bench's motion) AND A PROPOSAL IN ITS MINTER'S
   // WINDOW (a lens's) each convene it: at the exit the bench's register dockets the proposal (L29).
   const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: ceilingPlan({ blockers: [blocker('G-00000004', 'judge', 'docketed'), blocker('M-00000001', 'judge'), blocker('M-00000003', 'red-lens-evidence'), blocker('M-00000002', 'red-chair')] }) })] }))
   await world.run(script, ARGS)
@@ -592,7 +592,7 @@ test('the chair runs the debate: copies no plan, mints nothing, closes nothing, 
   // the prompt, which every chair sitting receives unchanged, restates neither. A docketed gap is its
   // parties' to argue, never the chair's.
   const chairMd = readFileSync(new URL('../../agents/red-chair.md', import.meta.url), 'utf8')
-  assert.ok(/A docketed gap is argued by its parties — its assignee and blue — in their closings, never by you/.test(chairMd) && /name in it every stale area the plan lists, and any archived closure you re-read/.test(chairMd) && /YOUR POSITION ARGUES TO THE BENCH/.test(chairMd), 'the chair constitution lost the position, the parties\' closings or the spot-check')
+  assert.ok(/A docketed gap is argued by its parties — its minter and blue — in their closings, never by you/.test(chairMd) && /name in it every stale area the plan lists, and any archived closure you re-read/.test(chairMd) && /YOUR POSITION ARGUES TO THE BENCH/.test(chairMd), 'the chair constitution lost the position, the parties\' closings or the spot-check')
   assert.ok(!/CLOSING ARGUMENTS/.test(p) && !/YOUR POSITION ARGUES TO THE BENCH/.test(p) && !/A CLOSURE IS A CLAIM/.test(p), 'the chair prompt restates a duty its constitution carries')
   assert.ok(!/dispatch next|--as |show (board|work|motions)/.test(p), 'the chair is told the ACT; the word it types is the help page\'s')
   assert.ok(!/COALESCE/.test(p) && !/only writer/.test(p), 'the coalescing chair is gone with the mechanism')
@@ -631,7 +631,7 @@ test('the lens mints its own gaps, screens first, and closes as the originator',
   const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('red-lens-evidence'), party('red-lens-logic'), party('red-lens-dark-side')]) }), passChair()] }))
   await world.run(script, ARGS)
   const evidence = firstPrompt(world, 'red-lens-evidence')
-  for (const want of ['YOU MINT YOUR OWN GAPS', 'read the board first', 'then mint', 'or the catch-all with the reason none does', 'a closed gap stays closed', "says so in the check's kind", 'THE ASSIGNEE CLOSES',
+  for (const want of ['YOU MINT YOUR OWN GAPS', 'read the board first', 'then mint', 'or the catch-all with the reason none does', 'a closed gap stays closed', "says so in the check's kind", 'THE MINTER CLOSES',
     'ASK FOR THE ANSWER TO BE PRODUCED, NOT ASSERTED', 'DOCUMENT-PROBE', 'LIVE-PROBE', 'BELIEVE NO BYTES', 'PRESCRIBE TEXT ONLY WHERE THE DEFECT IS TEXTUAL',
     // A FIX BLUE CANNOT MAKE HOLDS THE GATE ON NOTHING.
     'A REQUIRED FIX AND ITS ACCEPTANCE CHECK NAME ONLY WHAT THE ANSWERING SEAT CAN CHANGE', 'close as a defect owed elsewhere, and log',
@@ -683,7 +683,7 @@ test('the lens mints its own gaps, screens first, and closes as the originator',
 
 // THE ORDER IS THE RECORD'S, NOT THE SCRIPT'S (ruled by gblock 2026-10-30): a lens's turn on a gap
 // comes with blue's act, and the plan says when. An epoch whose plan engages blue alone on a fresh gap
-// sits no lens; the next, whose plan engages the assignee on it after blue's answer, sits the lens
+// sits no lens; the next, whose plan engages the minter on it after blue's answer, sits the lens
 // on it with the gap named, and blue after it.
 test('a plan that engages blue alone on a gap sits no lens, and the lens sits on it when the plan engages it', async () => {
   const world = makeWorld(makeResponder({

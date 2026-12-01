@@ -174,8 +174,8 @@ func Build(run record.Run, b Board, exec Exec, hand Hand) error {
 	}
 
 	// LENSES MINT (plans/roundless.md §III.B.3). The staged gaps are minted by lens seats, rotated
-	// over stagingLenses, and each gap is closed by its assignee, the lens that minted it, because the
-	// assignee closes.
+	// over stagingLenses, and each gap is closed by its minter, the lens that minted it, because the
+	// minter closes.
 	for _, lensSeat := range stagingLenses {
 		if _, err := exec("register", "--run", run.Dir(), "--seat-id", lensSeat); err != nil {
 			return fmt.Errorf("register %s: %w", lensSeat, err)
@@ -200,9 +200,9 @@ func Build(run record.Run, b Board, exec Exec, hand Hand) error {
 		}
 		ref := fmt.Sprintf("G%d", i+1)
 		staged[ref] = gapID
-		// THE CLOSINGS ARE THE PARTIES': the red one the assignee's, the blue one blue-respond's,
+		// THE CLOSINGS ARE THE PARTIES': the red one the minter's, the blue one blue-respond's,
 		// filed once the board's docket motion puts the gap before the bench (closingsOf, below).
-		for _, c := range []closingOf{{minter, g.RedClosing, g.Location, g.RedText}, {"blue-respond", g.BlueClosing, "", ""}} {
+		for _, c := range []closingOf{{minter, g.RaiserClosing, g.Location, g.RaiserText}, {"blue-respond", g.AuthorClosing, "", ""}} {
 			if c.text != "" {
 				closingsOf[ref] = append(closingsOf[ref], c)
 			}
@@ -326,7 +326,7 @@ func Build(run record.Run, b Board, exec Exec, hand Hand) error {
 		if m.Ruled == "" {
 			continue
 		}
-		// A DOCKET PROPOSAL IS RULED ON ITS DOCKETING, which the dispatch writes once the assignee's window
+		// A DOCKET PROPOSAL IS RULED ON ITS DOCKETING, which the dispatch writes once the minter's window
 		// ends; a board stages the proposal standing, and rules petitions alone.
 		if m.Subject == "docket" {
 			return fmt.Errorf("motion %d: a board stages a docket proposal standing — its ruling answers the docketing the dispatch writes, for a side", i+1)

@@ -9,7 +9,7 @@ import (
 
 // CLOSURES ARE HISTORY (gblock, 2026-11-01). A removal — a retire or a pure cut — moves no closure: a
 // closed gap whose answers have all left the report stays closed for every reader, and what the
-// removal adds is one hop to its assignee's work list — the gap view's `answers_retired_event`, read
+// removal adds is one hop to its minter's work list — the gap view's `answers_retired_event`, read
 // through the WORK query. The item
 // blocks nothing, so `complete` and PASS are as they were: no BlockerKind, no lensOwesOf row and no
 // gapNewsOf row reads the column (gapNewsOf holds open gaps).
@@ -26,7 +26,7 @@ import (
 func answersRetiredItems(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, seatID string) []Item {
 	var held []WorkGapState
 	for _, g := range gaps {
-		if !g.Open && g.AnswersRetiredEvent != 0 && g.Assignee == seatID {
+		if !g.Open && g.AnswersRetiredEvent != 0 && g.MintedBy == seatID {
 			held = append(held, g)
 		}
 	}

@@ -293,7 +293,7 @@ func gapProbe(t *testing.T) entityProbe {
 			// the point: `carried` defers and leaves the gap OPEN, anything else ends it. A probe
 			// that drove only the closing word would report a lifecycle whose defer state the
 			// record can reach and the graph cannot see.
-			// A PROPOSAL IS THE GAP'S DISPUTE: another seat proposes the act it wants, the assignee
+			// A PROPOSAL IS THE GAP'S DISPUTE: another seat proposes the act it wants, the minter
 			// may accept it, else the bench rules it.
 			{"motion docket file close", append([]string{"motion", "docket", "file", "close", "--id", "G1",
 				"--reason", "contested and not mine to close"}, closeFlags("not_a_defect")...)},

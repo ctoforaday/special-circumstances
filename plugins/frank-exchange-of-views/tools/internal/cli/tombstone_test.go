@@ -145,7 +145,7 @@ func tombstoneMint(t *testing.T, runDir, seat, class, quote string, extra ...str
 // ruled for blue at impasse: (1) the ruling's transaction holds, right after the ruling, one
 // Tombstone{G, RULING, D} row; (12) the report is byte-identical across it; (9) the work list's
 // estopped row and the board's ruling_tombstone name it; (2) another lens's mint of G's class on the
-// sentence and G's assignee's own are refused naming the ruling, its docketing
+// sentence and G's minter's own are refused naming the ruling, its docketing
 // and what ends it; (3) a proposal on G is refused naming the tombstone; (4) a mint of another class on
 // the sentence lands; (6) blue's edit rewording G's sentence writes the end row, and (2) then lands on
 // the reworded sentence; on a second run, an edit that cuts the sentence writes no row and (3) is still
@@ -182,7 +182,7 @@ func TestABenchRulingIsFinalForItsText(t *testing.T) {
 	asSeat(t, runDir, otherLens, "register")
 	mintRefusedNaming(t, runDir, "(2) another lens's mint of the ruled class on the sentence", otherLens, class, ruledSentence, names)
 	asSeat(t, runDir, "red-lens-evidence", "register")
-	mintRefusedNaming(t, runDir, "(2) the assignee's own mint of the ruled class", "red-lens-evidence", class, ruledSentence, names)
+	mintRefusedNaming(t, runDir, "(2) the minter's own mint of the ruled class", "red-lens-evidence", class, ruledSentence, names)
 	asSeat(t, runDir, blueSeat, "register")
 	actRefusedNaming(t, runDir, "(3) the author's proposal on the ruled gap", blueSeat, []string{"the bench ruled gap " + boardGap, "docketing " + d, "tombstone"},
 		"motion", "docket", "file", "regrade", "--id", boardGap, "--severity", "low", "--reason", "the harm needs two failures")
@@ -302,8 +302,8 @@ func TestABenchRulingIsFinalForItsText(t *testing.T) {
 	})
 }
 
-// redRoad is the text red's closing states for ruledSentence on a for-raiser ruling.
-const redRoad = "The index rose by four points in the spring survey of producers, on revised weights."
+// raiserRoad is the text red's closing states for ruledSentence on a for-raiser ruling.
+const raiserRoad = "The index rose by four points in the spring survey of producers, on revised weights."
 
 // quoteImpasseBoardFixing is quoteImpasseBoard with its gap's mint prescribing fix.
 func quoteImpasseBoardFixing(t *testing.T, runDir, fix string) {
@@ -311,10 +311,10 @@ func quoteImpasseBoardFixing(t *testing.T, runDir, fix string) {
 	quoteImpasseBoardWith(t, runDir, func(m *recordpb.Mint) { m.FixNew = proto.String(fix) })
 }
 
-// ruleForRedAtImpasse drives quoteImpasseBoard's gap to the bench's for-raiser ruling through the verbs:
-// the dispatch dockets it at impasse, blue states not_a_defect, the lens states redRoad, the dispatch
-// convenes the bench, and the bench rules for red, which applies redRoad. It returns the docketing.
-func ruleForRedAtImpasse(t *testing.T, runDir string) string {
+// ruleForRaiserAtImpasse drives quoteImpasseBoard's gap to the bench's for-raiser ruling through the verbs:
+// the dispatch dockets it at impasse, blue states not_a_defect, the lens states raiserRoad, the dispatch
+// convenes the bench, and the bench rules for red, which applies raiserRoad. It returns the docketing.
+func ruleForRaiserAtImpasse(t *testing.T, runDir string) string {
 	t.Helper()
 	asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 	d := lastDocketing(t, runDir, boardGap)
@@ -326,14 +326,14 @@ func ruleForRedAtImpasse(t *testing.T, runDir string) string {
 	}
 	asSeat(t, runDir, "blue-respond", "closing", "--id", boardGap, "--as", "not_a_defect", "--reason", "the survey is the source")
 	asSeat(t, runDir, "red-lens-evidence", "closing", "--id", boardGap, "--reason", "the sentence still misleads",
-		"--quote", ruledSentence, "--new", redRoad)
+		"--quote", ruledSentence, "--new", raiserRoad)
 	asSeat(t, runDir, "red-chair", "register")
 	asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 	asSeat(t, runDir, "judge", "register", "--occasion", "docket")
 	if out, err := answerDocketing(t, runDir, d.GetDocketingId(), "for-raiser", "--final"); err != nil {
 		t.Fatalf("--for-raiser: %v\n%s", err, out)
 	}
-	if md := renders(t, runDir); !strings.Contains(md, strings.TrimSuffix(redRoad, ".")) {
+	if md := renders(t, runDir); !strings.Contains(md, strings.TrimSuffix(raiserRoad, ".")) {
 		t.Fatalf("the for-raiser ruling did not apply red's text: %q", md)
 	}
 	return d.GetDocketingId()
@@ -343,7 +343,7 @@ func ruleForRedAtImpasse(t *testing.T, runDir string) string {
 // either side. If it sided with blue, red can't create double jeopardy - it lost and can't reraise that
 // gap there."), driven through the verbs: after a for-author and after a for-raiser ruling at impasse, the
 // ruling's transaction holds G's ruling tombstone and nothing else; red's re-raising of G — a mint of
-// G's class on G's sentence, by another lens and by G's assignee, a proposal on
+// G's class on G's sentence, by another lens and by G's minter, a proposal on
 // G — is refused naming the ruling; a mint of another class on the sentence lands (T-B19 (4)). The
 // bench's application of red's text is no blue accept: on a for-raiser ruling it places no estoppel row,
 // whether G's mint prescribes nothing or prescribes the very text red's closing states.
@@ -356,8 +356,8 @@ func TestARulingBarsItsGapForEitherSide(t *testing.T) {
 		rule     func(t *testing.T, runDir string) string
 	}{
 		{"for blue", ruledSentence, quoteImpasseBoard, func(t *testing.T, runDir string) string { return ruleAtImpasse(t, runDir, false) }},
-		{"for red", redRoad, quoteImpasseBoard, ruleForRedAtImpasse},
-		{"for red, G's mint prescribing red's text", redRoad, func(t *testing.T, runDir string) { quoteImpasseBoardFixing(t, runDir, redRoad) }, ruleForRedAtImpasse},
+		{"for red", raiserRoad, quoteImpasseBoard, ruleForRaiserAtImpasse},
+		{"for red, G's mint prescribing red's text", raiserRoad, func(t *testing.T, runDir string) { quoteImpasseBoardFixing(t, runDir, raiserRoad) }, ruleForRaiserAtImpasse},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			runDir := newRun(t)
@@ -372,7 +372,7 @@ func TestARulingBarsItsGapForEitherSide(t *testing.T) {
 			asSeat(t, runDir, otherLens, "register")
 			mintRefusedNaming(t, runDir, "another lens's mint of G's class on its sentence", otherLens, class, c.sentence, names)
 			asSeat(t, runDir, "red-lens-evidence", "register")
-			mintRefusedNaming(t, runDir, "the assignee's own mint of G's class", "red-lens-evidence", class, c.sentence, names)
+			mintRefusedNaming(t, runDir, "the minter's own mint of G's class", "red-lens-evidence", class, c.sentence, names)
 			asSeat(t, runDir, blueSeat, "register")
 			actRefusedNaming(t, runDir, "the author's proposal on G", blueSeat, names,
 				"motion", "docket", "file", "regrade", "--id", boardGap, "--severity", "low", "--reason", "the harm needs two failures")

@@ -179,7 +179,7 @@ func TestASectionGapsAppliedPairEstopsItsRaiser(t *testing.T) {
 	}
 }
 
-// AN EDIT THAT DOES WHAT THE RAISER'S SECTION PAIR DOES LEAVES IT STANDING (record.RedTextApplied's section
+// AN EDIT THAT DOES WHAT THE RAISER'S SECTION PAIR DOES LEAVES IT STANDING (record.RaiserTextApplied's section
 // arm): blue's own edit of the opening block into the raiser's words lands through the freeze, and the
 // ruling for the raiser then applies nothing more.
 func TestBluesEditDoingTheSectionPairLeavesItApplied(t *testing.T) {

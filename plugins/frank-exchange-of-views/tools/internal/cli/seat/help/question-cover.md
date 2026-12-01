@@ -14,7 +14,7 @@ The reason is required, and it is what the logic lens judges the coverage agains
 
 Recording the coverage again, the same coverage included, leaves the part's check stale: the logic lens is owed a new one.
 
-A COVERAGE NAMING A GAP AS ITS ANSWER IS YOUR ANSWER TO IT: a gap about this part. The gap's assignee audits it next, and where the coverage or its reason changed the exchange counts it as movement. A coverage that changes the part's coverage or reason and names no gap is no answer to any gap: it changes what each gap about the part is about, and that is each gap's assignee's turn to re-audit it — no exchange spent, no stall reset, no remand discharged.
+A COVERAGE NAMING A GAP AS ITS ANSWER IS YOUR ANSWER TO IT: a gap about this part. The gap's minter audits it next, and where the coverage or its reason changed the exchange counts it as movement. A coverage that changes the part's coverage or reason and names no gap is no answer to any gap: it changes what each gap about the part is about, and that is each gap's minter's turn to re-audit it — no exchange spent, no stall reset, no remand discharged.
 
 A COVERAGE ENDS A BENCH RULING'S BAR ON A GAP ABOUT THE PART: the tombstone a ruling for either side left on a gap about this part ends with the next coverage you record for it.
 

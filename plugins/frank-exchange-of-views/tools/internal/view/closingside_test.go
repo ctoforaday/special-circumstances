@@ -13,7 +13,7 @@ import (
 
 // A CLOSING RENDERS ON ITS PARTY'S SIDE, AND THE AUTHOR'S IS THE SUBJECT'S AUTHOR'S (record.ClosingByAuthor,
 // T-B47). On G2, a gap about G1, the author is G1's minter, a lens: its closing renders as the
-// author's (BLUE), the raiser's as RED, and blue's own seat has no closing to render. Keyed on blue's
+// author's, the raiser's as the raiser's, and blue's own seat has no closing to render. Keyed on blue's
 // seat instead, the author's closing would render as the raiser's.
 func TestTheDebateRendersAClosingOnItsAuthorsSide(t *testing.T) {
 	runDir := t.TempDir()
@@ -32,7 +32,7 @@ func TestTheDebateRendersAClosingOnItsAuthorsSide(t *testing.T) {
 		recordtest.At(t, raiser, raiser+":closing:#1", &recordpb.Closing{GapId: proto.String("G2"), Text: proto.String("the raiser's case")}),
 	})
 	debate := md(t, runDir, "debate")
-	for _, want := range []string{"### BLUE CLOSING (epoch 1) — G2\nthe author's case", "### RED CLOSING (epoch 1) — G2\nthe raiser's case"} {
+	for _, want := range []string{"### AUTHOR CLOSING (epoch 1) — G2\nthe author's case", "### RAISER CLOSING (epoch 1) — G2\nthe raiser's case"} {
 		if !strings.Contains(debate, want) {
 			t.Errorf("debate.md does not render %q:\n%s", want, debate)
 		}

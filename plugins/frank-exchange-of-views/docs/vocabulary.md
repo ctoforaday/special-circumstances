@@ -38,7 +38,7 @@ A **GATED** variant fails the gate wherever it appears, unless a mask blanks it 
 | [verdict](#verdict) | lens, chair, blue, lane, bench, operator |
 | [outcome](#outcome) | lens, chair, blue, lane, bench, operator |
 | [gap](#gap) | lens, chair, blue, lane, bench, operator |
-| [assignee](#assignee) | lens, chair, blue, bench, operator |
+| [raiser](#raiser) | lens, chair, blue, bench, operator |
 | [material](#material) | lens, chair, blue, lane, bench, operator |
 | [blocker](#blocker) | lens, chair, bench |
 | [current item](#current-item) | lens, chair, blue, bench, operator |
@@ -172,7 +172,7 @@ A failed sitting is a sitting of a seat whose work arrives as items that closed 
 
 ## exchange
 
-An exchange is blue's sitting on one gap followed by its assignee's audit of the answer, and k-max counts them.
+An exchange is blue's sitting on one gap followed by its minter's audit of the answer, and k-max counts them.
 
 **Delivered to:** lens, chair, blue, lane, bench, operator
 
@@ -409,9 +409,9 @@ A gap is a defect in the report that changes a conclusion or a decision a reader
 
 - **gap** — a parity gap between two numbers is ordinary English; a missing tool is a missing capability
 
-## assignee
+## raiser
 
-An assignee is the seat whose gap it is: the lens that minted the gap — it takes its author's proposal on the gap by its own act or leaves it for the bench, and owes the gap's closing.
+A raiser is the seat whose gap it is: the lens that minted the gap — it takes its author's proposal on the gap by its own act or leaves it for the bench, and owes the gap's closing.
 
 **Delivered to:** lens, chair, blue, bench, operator
 

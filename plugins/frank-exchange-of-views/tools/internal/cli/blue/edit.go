@@ -447,7 +447,7 @@ func PlanAccept(report, gapID, loc, fix string) (Accepted, error) {
 // AcceptPair is the edit `--accept` makes of a gap's pair loc/fix, planned with PlanAccept over the
 // report l lands on, written into body: the span, the replacement with the anchors the tool put back,
 // the anchors it reopened, the literal span where it took one, and that the text is red's, applied
-// verbatim. The bench's answer for red (or for the assignee) applies red's closing's road through it,
+// verbatim. The bench's answer for red (or for the minter) applies red's closing's road through it,
 // in the ruling's transaction.
 func AcceptPair(l *record.Landing, body *recordpb.BlueEdit, gapID, loc, fix string) error {
 	report, err := l.Report()

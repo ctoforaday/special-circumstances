@@ -67,7 +67,7 @@ func TestMotionsViewCarriesTheAskNotJustTheAnswer(t *testing.T) {
 
 	// And once answered, the answer sits beside the ask rather than replacing it.
 	d := docketProposal(t, mustRun(t, runDir), "G1", "M1")
-	if _, err := Append(convene(t, mustRun(t, runDir), "G1"), forRed(heldBy(actRule("M1", false, "judge"), d))); err != nil {
+	if _, err := Append(convene(t, mustRun(t, runDir), "G1"), sidedWithRaiser(heldBy(actRule("M1", false, "judge"), d))); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = FamilyOf(mustRun(t, runDir))

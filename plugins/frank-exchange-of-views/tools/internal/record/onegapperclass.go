@@ -218,9 +218,9 @@ func requireOneGapPerClassAndSubject(w writeView, seatID string, m *recordpb.Min
 // heldGap is an open gap as the one-gap rule names it: its id, who minted it, what it says is wrong,
 // and its subject columns — what it is about, and the quote it was placed by.
 type heldGap struct {
-	id, assignee, problem string
-	aboutKind, aboutRef   string
-	location              string
+	id, minter, problem string
+	aboutKind, aboutRef string
+	location            string
 	// ruling is the standing ruling tombstone on the gap, nil for none: a closed gap of the class is
 	// held by it alone, an open one by its openness and it (#1695 §III.B12, double jeopardy).
 	ruling *RulingTombstone
@@ -247,7 +247,7 @@ func openGapsOfClassAt(q recordsql.Querier, class recordpb.GapClass) ([]heldGap,
 	var out []heldGap
 	for rows.Next() {
 		var g heldGap
-		if err := rows.Scan(&g.id, &g.assignee, &g.problem, &g.aboutKind, &g.aboutRef, &g.location); err != nil {
+		if err := rows.Scan(&g.id, &g.minter, &g.problem, &g.aboutKind, &g.aboutRef, &g.location); err != nil {
 			return nil, err
 		}
 		out = append(out, g)
@@ -295,7 +295,7 @@ func oneGapRefusal(w writeView, seatID string, m *recordpb.Mint, g heldGap, subj
 				"%s ends it; blue's evidence belongs in the exchange before the bench rules. Nothing was written",
 			t.Gap, t.Word, t.Docketing, t.Event, subject, recordpb.Word(m.GetClass()), capitalized(tombstoneEnds(g.aboutKind, g.aboutRef)))
 	}
-	if g.assignee == seatID {
+	if g.minter == seatID {
 		return feov.Errorf(feov.Conflict,
 			"gap %s is yours and is open on %s with class %s: %q. Two defects of one class on one subject are one gap. "+
 				"To restate it, amend it (`amend --id %s`); to reweigh it, regrade it (`regrade --id %s`). Nothing was written",
@@ -306,7 +306,7 @@ func oneGapRefusal(w writeView, seatID string, m *recordpb.Mint, g heldGap, subj
 			"If your point is %s's defect as %s states it, it is on the board: nothing more is recorded. "+
 			"What you see wrong in %s — its problem, fix, check or weight — is a gap of yours about %s, which %s answers. "+
 			"A defect that stands in the report after %s closes is a new gap of yours. Nothing was written",
-		g.id, g.assignee, subject, recordpb.Word(m.GetClass()), g.problem, g.id, g.id, g.id, g.id, g.assignee, g.id)
+		g.id, g.minter, subject, recordpb.Word(m.GetClass()), g.problem, g.id, g.id, g.id, g.id, g.minter, g.id)
 }
 
 // sameSection is whether ruled section gap g is about the section ref keys in report: by g's token,

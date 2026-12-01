@@ -12,7 +12,7 @@ import (
 // AN ACT ON A GAP IS A RECORDED EVENT THAT NAMES IT (gblock, 2026-10-25), and A REMAND'S EXCHANGE
 // BEGINS ONLY WHEN BLUE RECORDS ONE (ruled by gblock 2026-10-27). A sitting that opens and records
 // nothing on the gap is the null turn the exchange fold counts as a turn taken; a remand grants ONE
-// more exchange so the direction it states is worked, and a null turn works nothing. The assignee
+// more exchange so the direction it states is worked, and a null turn works nothing. The minter
 // sits before blue in an epoch, so its act on a remanded gap is an audit of an answer that does
 // not exist yet: on universe-m35 the voice lens's regrade ("Blue has not answered the remand") was
 // counted as the exchange, blue's item went with it, and blue never acted. The lens's act still
@@ -186,19 +186,19 @@ func authorActed(acts []gapAct, author string, after, upto int64) bool {
 // THE LENS'S TURN ON A GAP COMES WITH SOMETHING TO AUDIT (ruled by gblock 2026-10-30: #1603's rule —
 // a remand's exchange begins only on blue's act — applied to every exchange). The lens sits before
 // blue in an epoch, so a lens readied on a gap nothing has touched since its own last turn there
-// audits an answer that does not exist yet: on universe-m36 every fresh gap readied its assignee
+// audits an answer that does not exist yet: on universe-m36 every fresh gap readied its minter
 // and blue in the next epoch, and seven lens sittings recorded a keep-the-grade regrade ("Blue has not
 // edited the sentence since this gap was minted") before blue sat.
 //
-// lensTurnOn reports whether the assignee's turn on a gap has come by upto: its subject's author
+// lensTurnOn reports whether the minter's turn on a gap has come by upto: its subject's author
 // recorded an entry of turns (lensTurnActsOf) after the place the lens last read it (lensReadAt). The
-// plan engages the assignee on the gap only when it holds, and a round whose author's sitting leaves it
+// plan engages the minter on the gap only when it holds, and a round whose author's sitting leaves it
 // false ends there (exchangeFold), so a gap its author never acts on still reaches impasse.
 func lensTurnOn(turns []gapAct, lens, author string, minted, floor, upto int64) bool {
 	return authorActed(turns, author, lensReadAt(turns, lens, minted, floor, upto), upto)
 }
 
-// lensReadAt is the place the assignee last read a gap by upto: its latest turn there (turns),
+// lensReadAt is the place the minter last read a gap by upto: its latest turn there (turns),
 // minted, the place of its mint — the mint is not an act on the gap itself — or floor, the gap's latest
 // remand ruling (0 for none), whose bench heard every answer before it.
 func lensReadAt(turns []gapAct, lens string, minted, floor, upto int64) int64 {
@@ -360,7 +360,7 @@ func gapAnswers(body proto.Message) string {
 	return ""
 }
 
-// mintPlaces is the place of each gap's mint — its first, as assignee reads the minter. ids are
+// mintPlaces is the place of each gap's mint — its first, as minter reads the minter. ids are
 // evs's places.
 func mintPlaces(evs []*Event, ids []int64) map[string]int64 {
 	out := map[string]int64{}

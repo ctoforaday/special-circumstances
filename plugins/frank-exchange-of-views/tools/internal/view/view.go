@@ -565,18 +565,18 @@ func debateMD(in Input) []byte {
 		// Neither message has a `reason`. The twin in record/viewjson.go reads them the same way,
 		// which is the point of the note above.
 		parts := []string{fmt.Sprintf("\n## Epoch %d", r)}
-		// THE POSITION IS THE CHAIR'S, AND A CLOSING ITS PARTY'S: the gap's assignee (RED) or its
-		// subject's author (BLUE, record.ClosingByAuthor) (record/closingowed.go). The write path admits no other
+		// THE POSITION IS THE CHAIR'S, AND A CLOSING ITS PARTY'S: the gap's raiser or its
+		// subject's author (record.ClosingByAuthor) (record/closingowed.go). The write path admits no other
 		// (record.PositionRefusal, record.ClosingRefusal), so each renders as the record holds it.
-		var positions, redClosings, blueClosings []*record.Event
+		var positions, raiserClosings, authorClosings []*record.Event
 		for _, l := range re {
 			switch {
 			case l.GetType() == recordpb.EventType_EVENT_TYPE_POSITION:
 				positions = append(positions, l)
 			case record.ClosingByAuthor(l, author):
-				blueClosings = append(blueClosings, l)
+				authorClosings = append(authorClosings, l)
 			case l.GetType() == recordpb.EventType_EVENT_TYPE_CLOSING:
-				redClosings = append(redClosings, l)
+				raiserClosings = append(raiserClosings, l)
 			}
 		}
 		for _, l := range positions {
@@ -584,9 +584,9 @@ func debateMD(in Input) []byte {
 				parts = append(parts, "### RED\n"+p.GetText())
 			}
 		}
-		for _, l := range redClosings {
+		for _, l := range raiserClosings {
 			if c, ok := recordpb.BodyAs[*recordpb.Closing](l); ok {
-				parts = append(parts, fmt.Sprintf("### RED CLOSING (epoch %d) — %s\n%s", r, c.GetGapId(), c.GetText()))
+				parts = append(parts, fmt.Sprintf("### RAISER CLOSING (epoch %d) — %s\n%s", r, c.GetGapId(), c.GetText()))
 			}
 		}
 		// THE SPOT-CHECK IS PART OF RED'S ARGUMENT: a defect the chair finds in a stale area is
@@ -603,9 +603,9 @@ func debateMD(in Input) []byte {
 				parts = append(parts, record.KeptGradeHeading(l)+"\n"+l.GetRegrade().GetBasis())
 			}
 		}
-		for _, l := range blueClosings {
+		for _, l := range authorClosings {
 			if c, ok := recordpb.BodyAs[*recordpb.Closing](l); ok {
-				parts = append(parts, fmt.Sprintf("### BLUE CLOSING (epoch %d) — %s\n%s", r, c.GetGapId(), c.GetText()))
+				parts = append(parts, fmt.Sprintf("### AUTHOR CLOSING (epoch %d) — %s\n%s", r, c.GetGapId(), c.GetText()))
 			}
 		}
 		// THE BENCH'S WHOLE OUTPUT, not only the part that moves a gap.
@@ -644,7 +644,7 @@ func debateMD(in Input) []byte {
 				// the only thing that can name what was settled. The bench's argument is
 				// `MotionRule.opinion`, the prose channel every subject's ruling carries.
 				if d, isDocket := t.GetRuling().(*recordpb.MotionRule_Docket); isDocket {
-					// THE BENCH'S RULINGS ONLY: a gap's assignee accepting a proposed act is its own act.
+					// THE BENCH'S RULINGS ONLY: a gap's minter accepting a proposed act is its own act.
 					if seatclass.RoleOfSeat(l.GetSeatId()) != "bench" {
 						continue
 					}

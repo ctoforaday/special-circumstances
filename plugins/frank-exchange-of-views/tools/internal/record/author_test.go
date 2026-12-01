@@ -79,7 +79,7 @@ func TestTheAuthorIsTheSubjectsAuthor(t *testing.T) {
 			ex := authorStage(t).register("red-chair").dispatch(2, c.author, c.gap).sitClosed(c.author).
 				register("red-chair").dispatch(2, c.raiser, c.gap).sitClosed(c.raiser).register("red-chair").seed()
 			evs, win := mustEvents(t, ex)
-			sittings := gapSittingsOf(evs, win.IDs(evs), win, AfterTheRun, assigneeOf(evs))[c.gap]
+			sittings := gapSittingsOf(evs, win.IDs(evs), win, AfterTheRun, mintersOf(evs))[c.gap]
 			if !slices.ContainsFunc(sittings, func(s partySitting) bool { return !s.red }) {
 				t.Errorf("%s's sitting on %s is not read as the author's: %+v", c.author, c.gap, sittings)
 			}
@@ -121,8 +121,8 @@ func TestTheAuthorIsTheSubjectsAuthor(t *testing.T) {
 			if err != nil || !found {
 				t.Fatalf("positions of D1: %v (found %v)", err, found)
 			}
-			if pos.BlueWord == nil || *pos.BlueWord != word {
-				t.Errorf("the author's word on %s reads %v, want %s", c.gap, pos.BlueWord, recordpb.Word(word))
+			if pos.AuthorWord == nil || *pos.AuthorWord != word {
+				t.Errorf("the author's word on %s reads %v, want %s", c.gap, pos.AuthorWord, recordpb.Word(word))
 			}
 			b, err := DebateJSONBytes(argued)
 			if err != nil {
@@ -130,8 +130,8 @@ func TestTheAuthorIsTheSubjectsAuthor(t *testing.T) {
 			}
 			var debate struct {
 				Epochs []struct {
-					RedClosings  []DebateClosingJSON `json:"red_closings"`
-					BlueClosings []DebateClosingJSON `json:"blue_closings"`
+					RaiserClosings []DebateClosingJSON `json:"raiser_closings"`
+					AuthorClosings []DebateClosingJSON `json:"author_closings"`
 				} `json:"epochs"`
 			}
 			if err := json.Unmarshal(b, &debate); err != nil {
@@ -139,10 +139,10 @@ func TestTheAuthorIsTheSubjectsAuthor(t *testing.T) {
 			}
 			var blue, red []string
 			for _, e := range debate.Epochs {
-				for _, cl := range e.BlueClosings {
+				for _, cl := range e.AuthorClosings {
 					blue = append(blue, cl.Text)
 				}
-				for _, cl := range e.RedClosings {
+				for _, cl := range e.RaiserClosings {
 					red = append(red, cl.Text)
 				}
 			}

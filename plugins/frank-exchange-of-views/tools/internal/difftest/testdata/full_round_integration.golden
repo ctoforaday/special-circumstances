@@ -53,7 +53,7 @@ TWO CONSEQUENCES:
   REGISTERING AGAIN WILL NOT FIX IT. If a later call says "this agent has not registered", it is THIS, not a lost registration — and a second register cannot supply an agent id the hook never sent. Your work is safe either way; the record is append-only and keeps both sittings.
 NOTHING HERE IS YOURS TO CLEAR (7 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (6) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its assignee, red-lens-logic, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-logic, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
   · lens red-lens-logic is ready — PASS is refused while it is
   · lens red-lens-evidence owes its first whole delivery of the report: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
@@ -75,8 +75,8 @@ stdout:
 position POSITION001 recorded
 NOTHING HERE IS YOURS TO CLEAR (9 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (7) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its assignee, red-lens-logic, closes it
-  · gap GAP002 is open and material — PASS is refused while it is; its assignee, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-logic, closes it
+  · gap GAP002 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
   · lens red-lens-logic is ready — PASS is refused while it is
   · lens red-lens-evidence owes its first whole delivery of the report: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered

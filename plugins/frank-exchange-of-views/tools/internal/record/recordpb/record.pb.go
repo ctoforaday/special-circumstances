@@ -6227,10 +6227,10 @@ func (x *PetitionMotion) GetClass() PetitionClass {
 	return PetitionClass_PETITION_CLASS_UNSPECIFIED
 }
 
-// DocketMotion puts a GAP to its assignee and then the bench. The filing is a PROPOSAL — a seat
+// DocketMotion puts a GAP to its minter and then the bench. The filing is a PROPOSAL — a seat
 // proposing an act on a gap it cannot take itself — and the act it proposes rides the motion's `act`
-// oneof. The answer is a DocketRuling: the assignee's accept, or the bench's answer on the gap's
-// docketing (Docketing), which holds the proposal its assignee did not accept.
+// oneof. The answer is a DocketRuling: the minter's accept, or the bench's answer on the gap's
+// docketing (Docketing), which holds the proposal its minter did not accept.
 //
 // THE GAP RIDES THE FILING AND NOT THE RULING, which is the whole join. `bench opinion` carried a
 // gap_id on the DISPOSITION and no motion id, so a bench ruling joined to nothing and nothing could
@@ -6282,7 +6282,7 @@ func (x *DocketMotion) GetGapId() string {
 
 // DocketRuling answers a docketing or a proposal: the bench's answer on a docketing (Docketing) —
 // the side whose statement it applied, what became of the window's moved grades, or a remand — and
-// the reasoning that has to travel with it; or the gap's assignee accepting a proposal standing on its
+// the reasoning that has to travel with it; or the gap's minter accepting a proposal standing on its
 // gap, which names the motion and no docketing. The bench writes no word or grade of its own: the
 // tool applies the chosen side's statement in the ruling's transaction and sets the closing word the
 // side stated.
@@ -6303,12 +6303,12 @@ type DocketRuling struct {
 	//
 	// NO FLAG: THE TOOL SETS IT. No flag of the bench's chooses a word. `remanded` on a remand; on an
 	// answer that closes the gap, the statement of the side the bench sided with — `repaired` after the
-	// bench's edit of red's (the assignee's) text, blue's closing's word or `not_a_defect` where it states
+	// bench's edit of red's (the minter's) text, blue's closing's word or `not_a_defect` where it states
 	// none, a close proposal's stored word; none on a grade answer.
 	Disposition *Disposition `protobuf:"varint,1,opt,name=disposition,proto3,enum=feov.record.v1.Disposition,oneof" json:"disposition,omitempty"`
 	Principle   *string      `protobuf:"bytes,2,opt,name=principle,proto3,oneof" json:"principle,omitempty"`
 	// THE BENCH'S OPINION: principle, tension, review_flag and settled. Required of a ruling the bench
-	// writes and refused on the assignee's accept (record.requireBenchOpinion): a column cannot see
+	// writes and refused on the minter's accept (record.requireBenchOpinion): a column cannot see
 	// the writer. STATED, NEVER BLANK: an empty tension or review flag cannot be told from a bench that
 	// skipped the question, so each `why` names what is true to write when the bench has no conflict,
 	// or nothing for a human, to report; `settled` alone may be empty.
@@ -6320,11 +6320,11 @@ type DocketRuling struct {
 	// Recorded only when TRUE. Absent means the ruling answered with `reopens_on` instead; the
 	// checks above are what make "neither" and "both" unrepresentable.
 	Final *bool `protobuf:"varint,7,opt,name=final,proto3,oneof" json:"final,omitempty"`
-	// THE RESEARCH A REMAND'S ONE MORE EXCHANGE OWES blue and the assignee. Every reader of a
+	// THE RESEARCH A REMAND'S ONE MORE EXCHANGE OWES blue and the minter. Every reader of a
 	// remand reads this (the "remand" view, the dispatch plan's remand_owed, the work lists).
 	Direction *string `protobuf:"bytes,8,opt,name=direction,proto3,oneof" json:"direction,omitempty"`
 	// THE DOCKETING THIS RULING ANSWERS: set on every bench docket ruling and on nothing else — the
-	// assignee's accept answers a proposal, not a docketing. One ruling per docketing, refused at the
+	// minter's accept answers a proposal, not a docketing. One ruling per docketing, refused at the
 	// column as well as at the write.
 	DocketingId *string `protobuf:"bytes,10,opt,name=docketing_id,json=docketingId,proto3,oneof" json:"docketing_id,omitempty"`
 	// THE PARTY WHOSE STATEMENT THIS RULING APPLIED, as the answer named it: set on every bench ruling
@@ -6578,7 +6578,7 @@ type MotionRule struct {
 	// is simply unwritable.
 	//
 	// NOT REQUIRED BY THE COLUMN, AND THE REASON IS THE THIRD CASE. A petition or position ruling names
-	// its motion, the assignee's accept names the proposal it accepts, and a bench ruling answering a
+	// its motion, the minter's accept names the proposal it accepts, and a bench ruling answering a
 	// docketing that holds a proposal names it; a bench ruling of a docketing with no proposal standing
 	// (at impasse, at grade movement) answers the docketing (DocketRuling.docketing_id) and names no
 	// motion. Which case a ruling is, the column cannot see: requireSubjectMatches asks it per subject,
@@ -7311,7 +7311,7 @@ func (x *Stale) GetThrough() int64 {
 
 // Docketing is the tool putting a gap before the bench, written by the dispatch (and by the bench's
 // register at the exit, for a proposal no docketing holds) and by no verb: at impasse, for the board's
-// grade movement, or for a proposal its assignee did not accept in its window. The bench's ruling
+// grade movement, or for a proposal its minter did not accept in its window. The bench's ruling
 // answers it (DocketRuling.docketing_id), once; a non-carry Close of the gap written after it ends it
 // unanswered. A docketing holds a proposal exactly when its cause is PROPOSAL, and that proposal is
 // the one standing on the gap at its write.
@@ -8734,7 +8734,7 @@ const file_record_proto_rawDesc = "" +
 	"\x06source\x18\x04 \x01(\x0e2\x19.feov.record.v1.LogSourceH\x02R\x06source\x88\x01\x01B\a\n" +
 	"\x05_textB\a\n" +
 	"\x05_typeB\t\n" +
-	"\a_sourceJ\x04\b\x03\x10\x04R\vestopped_by\"\xe4\x06\n" +
+	"\a_sourceJ\x04\b\x03\x10\x04R\vestopped_by\"\xe2\x06\n" +
 	"\x06Motion\x12\x99\x01\n" +
 	"\tmotion_id\x18\x01 \x01(\tBw\x82\xb5\x18s\b\x01\x1amthe id everything else joins on — the tool assigns it, and a motion without one cannot be ruled or rendered(\x01H\x02R\bmotionId\x88\x01\x01\x12\x19\n" +
 	"\x05basis\x18\x03 \x01(\tH\x03R\x05basis\x88\x01\x01\x12\x1b\n" +
@@ -8743,8 +8743,8 @@ const file_record_proto_rawDesc = "" +
 	"\x06docket\x18\r \x01(\v2\x1c.feov.record.v1.DocketMotionH\x00R\x06docket\x12<\n" +
 	"\bposition\x18\x0e \x01(\v2\x1e.feov.record.v1.PositionMotionH\x00R\bposition\x123\n" +
 	"\aregrade\x18\x0f \x01(\v2\x17.feov.record.v1.RegradeH\x01R\aregrade\x12-\n" +
-	"\x05close\x18\x10 \x01(\v2\x15.feov.record.v1.CloseH\x01R\x05close:\xfd\x01\x92\xb5\x18\xf8\x01\n" +
-	"2(\"act_case\" IS NULL) = (\"filing_case\" <> 'docket')\x12\xc1\x01a docket motion is a party's proposed act on a gap, so it carries the act it proposes; a petition or a position asks the bench for something no act of a gap's assignee answers, and carries noneB\b\n" +
+	"\x05close\x18\x10 \x01(\v2\x15.feov.record.v1.CloseH\x01R\x05close:\xfb\x01\x92\xb5\x18\xf6\x01\n" +
+	"2(\"act_case\" IS NULL) = (\"filing_case\" <> 'docket')\x12\xbf\x01a docket motion is a party's proposed act on a gap, so it carries the act it proposes; a petition or a position asks the bench for something no act of a gap's minter answers, and carries noneB\b\n" +
 	"\x06filingB\x05\n" +
 	"\x03actB\f\n" +
 	"\n" +
@@ -8757,9 +8757,9 @@ const file_record_proto_rawDesc = "" +
 	"\x06_class\"\xdf\x01\n" +
 	"\fDocketMotion\x12\x9f\x01\n" +
 	"\x06gap_id\x18\x01 \x01(\tB\x82\x01\x82\xb5\x18~\b\x01\x12\x02id\x1aiwhich gap is being put before the bench — a docket motion that names no gap is an escalation of nothing\"\vmint.gap_idH\x00R\x05gapId\x88\x01\x01B\t\n" +
-	"\a_gap_idJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04R\agroundsR\rgrounds_quote\"\xb3\x1a\n" +
-	"\fDocketRuling\x12\x99\x02\n" +
-	"\vdisposition\x18\x01 \x01(\x0e2\x1b.feov.record.v1.DispositionB\xd4\x01\x82\xb5\x18\xcf\x01\x1a\xcc\x01the closing word the tool writes from the side the ruling sided with, or `remanded` — which sends the gap back to the debate for one more exchange between its assignee and blue; every other word ends itH\x00R\vdisposition\x88\x01\x01\x12y\n" +
+	"\a_gap_idJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04R\agroundsR\rgrounds_quote\"\xab\x1a\n" +
+	"\fDocketRuling\x12\x97\x02\n" +
+	"\vdisposition\x18\x01 \x01(\x0e2\x1b.feov.record.v1.DispositionB\xd2\x01\x82\xb5\x18\xcd\x01\x1a\xca\x01the closing word the tool writes from the side the ruling sided with, or `remanded` — which sends the gap back to the debate for one more exchange between its minter and blue; every other word ends itH\x00R\vdisposition\x88\x01\x01\x12y\n" +
 	"\tprinciple\x18\x02 \x01(\tBV\x82\xb5\x18N\x1aLthe rule the bench applied, stated so a later sitting can apply the same one\xc0\xb5\x18\x01H\x01R\tprinciple\x88\x01\x01\x12\xbf\x01\n" +
 	"\atension\x18\x03 \x01(\tB\x9f\x01\x82\xb5\x18\x96\x01\x1a\x93\x01the values that pulled against each other — or, where none did, the ruling's weakest point: what a party would argue against the rule you applied\xc0\xb5\x18\x01H\x02R\atension\x88\x01\x01\x12\xaa\x01\n" +
 	"\vreview_flag\x18\x04 \x01(\tB\x83\x01\x82\xb5\x18{\x12\vreview-flag\x1alwhat a human should look at again — or, where nothing needs a human, what on the record already settles it\xc0\xb5\x18\x01H\x03R\n" +
@@ -8768,20 +8768,20 @@ const file_record_proto_rawDesc = "" +
 	"\n" +
 	"reopens_on\x18\x06 \x01(\tBw\x82\xb5\x18o\x12\n" +
 	"reopens-on\x1aaon a ruling that closes the gap: the evidence or condition that would make it worth raising again\xc0\xb5\x18\x01H\x05R\treopensOn\x88\x01\x01\x12\x19\n" +
-	"\x05final\x18\a \x01(\bH\x06R\x05final\x88\x01\x01\x12\x8c\x01\n" +
-	"\tdirection\x18\b \x01(\tBi\x82\xb5\x18a\x12\tdirection\x1aTon a remand: the research direction its one more exchange owes blue and the assignee\xc0\xb5\x18\x01H\aR\tdirection\x88\x01\x01\x12\x85\x01\n" +
+	"\x05final\x18\a \x01(\bH\x06R\x05final\x88\x01\x01\x12\x8a\x01\n" +
+	"\tdirection\x18\b \x01(\tBg\x82\xb5\x18_\x12\tdirection\x1aRon a remand: the research direction its one more exchange owes blue and the minter\xc0\xb5\x18\x01H\aR\tdirection\x88\x01\x01\x12\x85\x01\n" +
 	"\fdocketing_id\x18\n" +
 	" \x01(\tB]\x82\xb5\x18Y\x1a=the docketing the bench rules on — one ruling per docketing\"\x16docketing.docketing_id(\x01H\bR\vdocketingId\x88\x01\x01\x12=\n" +
 	"\n" +
 	"sided_with\x18\v \x01(\x0e2\x19.feov.record.v1.SidedWithH\tR\tsidedWith\x88\x01\x01\x12C\n" +
 	"\fmoved_grades\x18\f \x01(\x0e2\x1b.feov.record.v1.MovedGradesH\n" +
-	"R\vmovedGrades\x88\x01\x01:\x87\r\x92\xb5\x18\xbe\x02\n" +
+	"R\vmovedGrades\x88\x01\x01:\x83\r\x92\xb5\x18\xbe\x02\n" +
 	"ccoalesce(\"disposition\", 'remanded') = 'remanded' OR \"reopens_on\" IS NOT NULL OR \"final\" IS NOT NULL\x12\xd6\x01a ruling that closes the gap owes what would change its outcome: --reopens-on names it, or --final says nothing would. Saying neither leaves the losing party unable to tell a settled question from an unanswered one\x92\xb5\x18\xb4\x01\n" +
-	"'\"reopens_on\" IS NULL OR \"final\" IS NULL\x12\x88\x01--final says nothing would reopen this and --reopens-on names what would; they are opposite answers to one question, so pass exactly one\x92\xb5\x18\x97\x03\n" +
-	"\x99\x01coalesce(\"disposition\", '') <> 'remanded' OR (coalesce(trim(\"direction\", ' ' || char(9, 10, 13)), '') <> '' AND \"reopens_on\" IS NULL AND \"final\" IS NULL)\x12\xf8\x01a remand sends the gap back for one more exchange, and --direction is the research that exchange owes blue and the assignee; a blank one is no direction, and --reopens-on and --final answer what would reopen a closed gap — a remand closes nothing\x92\xb5\x18\xdb\x01\n" +
+	"'\"reopens_on\" IS NULL OR \"final\" IS NULL\x12\x88\x01--final says nothing would reopen this and --reopens-on names what would; they are opposite answers to one question, so pass exactly one\x92\xb5\x18\x95\x03\n" +
+	"\x99\x01coalesce(\"disposition\", '') <> 'remanded' OR (coalesce(trim(\"direction\", ' ' || char(9, 10, 13)), '') <> '' AND \"reopens_on\" IS NULL AND \"final\" IS NULL)\x12\xf6\x01a remand sends the gap back for one more exchange, and --direction is the research that exchange owes blue and the minter; a blank one is no direction, and --reopens-on and --final answer what would reopen a closed gap — a remand closes nothing\x92\xb5\x18\xdb\x01\n" +
 	"?coalesce(\"disposition\", '') = 'remanded' OR \"direction\" IS NULL\x12\x97\x01--direction is the research a remand's one more exchange owes; a ruling that closes the gap sends no exchange, and what would reopen it is --reopens-on\x92\xb5\x18\x87\x02\n" +
-	"l((\"sided_with\" IS NOT NULL) + (\"moved_grades\" IS NOT NULL) + (coalesce(\"disposition\", '') = 'remanded')) = 1\x12\x96\x01a ruling answers its docketing with exactly one of a side of the docketing's pair, a grade answer (--keep or --restore) at grade movement, or --remand\x92\xb5\x18\xfe\x01\n" +
-	"_coalesce(\"disposition\", 'remanded') <> 'remanded' OR (\"reopens_on\" IS NULL AND \"final\" IS NULL)\x12\x9a\x01--reopens-on and --final say what would reopen a gap the ruling closed; a grade answer, a remand and the assignee's accept close nothing by their own wordB\x0e\n" +
+	"l((\"sided_with\" IS NOT NULL) + (\"moved_grades\" IS NOT NULL) + (coalesce(\"disposition\", '') = 'remanded')) = 1\x12\x96\x01a ruling answers its docketing with exactly one of a side of the docketing's pair, a grade answer (--keep or --restore) at grade movement, or --remand\x92\xb5\x18\xfc\x01\n" +
+	"_coalesce(\"disposition\", 'remanded') <> 'remanded' OR (\"reopens_on\" IS NULL AND \"final\" IS NULL)\x12\x98\x01--reopens-on and --final say what would reopen a gap the ruling closed; a grade answer, a remand and the minter's accept close nothing by their own wordB\x0e\n" +
 	"\f_dispositionB\f\n" +
 	"\n" +
 	"_principleB\n" +
@@ -8801,21 +8801,21 @@ const file_record_proto_rawDesc = "" +
 	"\x0ePositionMotion\x12$\n" +
 	"\vposition_id\x18\x01 \x01(\tH\x00R\n" +
 	"positionId\x88\x01\x01B\x0e\n" +
-	"\f_position_id\"\xb0\b\n" +
+	"\f_position_id\"\xae\b\n" +
 	"\x0fPositionHearing\x12\xde\x01\n" +
 	"\x06ruling\x18\x01 \x01(\x0e2\x1e.feov.record.v1.PositionRulingB\xa0\x01\x82\xb5\x18\x9b\x01\b\x01\x12\x02as\x1a\x92\x01the bench's word on the withheld PASS — upheld names the work the debate continues on, overruled sends the PASS back to the chair's next sittingH\x00R\x06ruling\x88\x01\x01\x12\x7f\n" +
 	"\x04lens\x18\x02 \x01(\tBf\x82\xb5\x18b\x12\x04lens\x1aZon an upheld ruling: the lens readied to audit its area for the defect the position arguesH\x01R\x04lens\x88\x01\x01\x12*\n" +
-	"\agap_ids\x18\x03 \x03(\tB\x11\x82\xb5\x18\r\"\vmint.gap_idR\x06gapIds\x12\xce\x01\n" +
-	"\tdirection\x18\x04 \x01(\tB\xaa\x01\x82\xb5\x18\xa1\x01\x12\tdirection\x1a\x93\x01on an upheld ruling: the research the named work owes — what the lens audits for, or what each gap's one more exchange owes blue and its assignee\xc0\xb5\x18\x01H\x02R\tdirection\x88\x01\x01:\x9b\x03\x92\xb5\x18\xba\x01\n" +
+	"\agap_ids\x18\x03 \x03(\tB\x11\x82\xb5\x18\r\"\vmint.gap_idR\x06gapIds\x12\xcc\x01\n" +
+	"\tdirection\x18\x04 \x01(\tB\xa8\x01\x82\xb5\x18\x9f\x01\x12\tdirection\x1a\x91\x01on an upheld ruling: the research the named work owes — what the lens audits for, or what each gap's one more exchange owes blue and its minter\xc0\xb5\x18\x01H\x02R\tdirection\x88\x01\x01:\x9b\x03\x92\xb5\x18\xba\x01\n" +
 	"?\"ruling\" = 'upheld' OR (\"lens\" IS NULL AND \"direction\" IS NULL)\x12wan overruled position names no work: --lens and --direction are an upheld ruling's, and the PASS goes back to the chair\x92\xb5\x18\xd7\x01\n" +
 	"U\"ruling\" <> 'upheld' OR coalesce(trim(\"direction\", ' ' || char(9, 10, 13)), '') <> ''\x12~an upheld position names the work the debate continues on, and --direction is what that work owes; a blank one is no directionB\t\n" +
 	"\a_rulingB\a\n" +
 	"\x05_lensB\f\n" +
 	"\n" +
-	"_direction\"\xb0\x06\n" +
+	"_direction\"\xae\x06\n" +
 	"\n" +
-	"MotionRule\x12\x80\x02\n" +
-	"\tmotion_id\x18\x01 \x01(\tB\xdd\x01\x82\xb5\x18\xd8\x01\x12\x02id\x1a\xd1\x01the motion this answers: a petition's, a position's, the proposal the assignee accepts, or the proposal a docketing holds — a bench ruling of a docketing with no proposal answers the docketing and names noneH\x01R\bmotionId\x88\x01\x01\x12\xaa\x01\n" +
+	"MotionRule\x12\xfe\x01\n" +
+	"\tmotion_id\x18\x01 \x01(\tB\xdb\x01\x82\xb5\x18\xd6\x01\x12\x02id\x1a\xcf\x01the motion this answers: a petition's, a position's, the proposal the minter accepts, or the proposal a docketing holds — a bench ruling of a docketing with no proposal answers the docketing and names noneH\x01R\bmotionId\x88\x01\x01\x12\xaa\x01\n" +
 	"\aopinion\x18\x03 \x01(\tB\x8a\x01\x82\xb5\x18\x81\x01\b\x01\x12\x06reason\x1authe ruling's argument in the ruler's words — a ruling with no reasoning is a verdict the losing party cannot answer\xc0\xb5\x18\x01H\x02R\aopinion\x88\x01\x01\x12<\n" +
 	"\bpetition\x18\v \x01(\x0e2\x1e.feov.record.v1.PetitionRulingH\x00R\bpetition\x126\n" +
 	"\x06docket\x18\r \x01(\v2\x1c.feov.record.v1.DocketRulingH\x00R\x06docket\x12=\n" +
@@ -8880,14 +8880,14 @@ const file_record_proto_rawDesc = "" +
 	"\athrough\x18\x02 \x01(\x03B\x0f\x82\xb5\x18\v\"\tevents.idH\x01R\athrough\x88\x01\x01B\t\n" +
 	"\a_gap_idB\n" +
 	"\n" +
-	"\b_through\"\xfa\x05\n" +
+	"\b_through\"\xf6\x05\n" +
 	"\tDocketing\x12\x8d\x01\n" +
 	"\fdocketing_id\x18\x01 \x01(\tBe\x82\xb5\x18a\b\x01\x1a[the id the bench's ruling and every reader of the docketing join on — the tool assigns it(\x01H\x00R\vdocketingId\x88\x01\x01\x12M\n" +
-	"\x06gap_id\x18\x02 \x01(\tB1\x82\xb5\x18-\b\x01\x1a\x1cthe gap put before the bench\"\vmint.gap_idH\x01R\x05gapId\x88\x01\x01\x12\xa6\x01\n" +
-	"\x05cause\x18\x03 \x01(\x0e2\x1e.feov.record.v1.DocketingCauseBk\x82\xb5\x18g\b\x01\x1acwhy the gap is before the bench: impasse, grade movement, or a proposal its assignee did not acceptH\x02R\x05cause\x88\x01\x01\x128\n" +
+	"\x06gap_id\x18\x02 \x01(\tB1\x82\xb5\x18-\b\x01\x1a\x1cthe gap put before the bench\"\vmint.gap_idH\x01R\x05gapId\x88\x01\x01\x12\xa4\x01\n" +
+	"\x05cause\x18\x03 \x01(\x0e2\x1e.feov.record.v1.DocketingCauseBi\x82\xb5\x18e\b\x01\x1aawhy the gap is before the bench: impasse, grade movement, or a proposal its minter did not acceptH\x02R\x05cause\x88\x01\x01\x128\n" +
 	"\tmotion_id\x18\x04 \x01(\tB\x16\x82\xb5\x18\x12\"\x10motion.motion_idH\x03R\bmotionId\x88\x01\x01\x12\x1f\n" +
-	"\x05basis\x18\x05 \x01(\tB\x04\xc0\xb5\x18\x01H\x04R\x05basis\x88\x01\x01:\xcb\x01\x92\xb5\x18\xc6\x01\n" +
-	"2(\"cause\" = 'proposal') = (\"motion_id\" IS NOT NULL)\x12\x8f\x01a docketing holds a proposal exactly when its cause is the proposal its assignee did not accept; at impasse and at grade movement it holds noneB\x0f\n" +
+	"\x05basis\x18\x05 \x01(\tB\x04\xc0\xb5\x18\x01H\x04R\x05basis\x88\x01\x01:\xc9\x01\x92\xb5\x18\xc4\x01\n" +
+	"2(\"cause\" = 'proposal') = (\"motion_id\" IS NOT NULL)\x12\x8d\x01a docketing holds a proposal exactly when its cause is the proposal its minter did not accept; at impasse and at grade movement it holds noneB\x0f\n" +
 	"\r_docketing_idB\t\n" +
 	"\a_gap_idB\b\n" +
 	"\x06_causeB\f\n" +

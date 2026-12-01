@@ -34,7 +34,7 @@ func TestDebateJSONMirrorsRenderSections(t *testing.T) {
 			Likelihood:      recordtest.P(recordpb.Grade_GRADE_MEDIUM),
 			Impact:          recordtest.P(recordpb.Grade_GRADE_MEDIUM),
 		}),
-		// RED'S CLOSING IS THE ASSIGNEE'S: the party to the gap's dispute.
+		// RED'S CLOSING IS THE MINTER'S: the party to the gap's dispute.
 		recordtest.At(t, lens, lens+":closing:G1", &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("red closes r1")}),
 	})
 	writeShard(t, runDir, []*Event{
@@ -84,21 +84,21 @@ func TestDebateJSONMirrorsRenderSections(t *testing.T) {
 	if len(r1.Red) != 1 || r1.Red[0] != "red r1" {
 		t.Errorf("round 1 Red = %v, want [red r1]", r1.Red)
 	}
-	if len(r1.BlueClosings) != 1 || r1.BlueClosings[0].GapID != "G1" || r1.BlueClosings[0].Text != "blue closes r1" {
-		t.Errorf("round 1 BlueClosings = %+v", r1.BlueClosings)
+	if len(r1.AuthorClosings) != 1 || r1.AuthorClosings[0].GapID != "G1" || r1.AuthorClosings[0].Text != "blue closes r1" {
+		t.Errorf("round 1 AuthorClosings = %+v", r1.AuthorClosings)
 	}
 	if len(r1.Lead) != 1 || r1.Lead[0].Disposition != "repaired" || r1.Lead[0].Principle != "correctness first" {
 		t.Errorf("round 1 Lead = %+v, want one closed opinion", r1.Lead)
 	}
-	if len(r1.RedClosings) != 1 || r1.RedClosings[0].GapID != "G1" || r1.RedClosings[0].Text != "red closes r1" {
-		t.Errorf("round 1 RedClosings = %+v", r1.RedClosings)
+	if len(r1.RaiserClosings) != 1 || r1.RaiserClosings[0].GapID != "G1" || r1.RaiserClosings[0].Text != "red closes r1" {
+		t.Errorf("round 1 RaiserClosings = %+v", r1.RaiserClosings)
 	}
 	// The red-only round: Red present, the closings empty (non-nil) arrays.
 	if len(r2.Red) != 1 || r2.Red[0] != "red r2" {
 		t.Errorf("round 2 Red = %v, want [red r2]", r2.Red)
 	}
-	if r2.BlueClosings == nil || len(r2.BlueClosings) != 0 || r2.RedClosings == nil || len(r2.RedClosings) != 0 {
-		t.Errorf("round 2 closings = %v / %v, want empty non-nil arrays", r2.RedClosings, r2.BlueClosings)
+	if r2.AuthorClosings == nil || len(r2.AuthorClosings) != 0 || r2.RaiserClosings == nil || len(r2.RaiserClosings) != 0 {
+		t.Errorf("round 2 closings = %v / %v, want empty non-nil arrays", r2.RaiserClosings, r2.AuthorClosings)
 	}
 
 	// redRounds — the count telemetryAudit derives — is the number of rounds with a red
@@ -224,8 +224,8 @@ func TestWorkIsOpenOnlyLeanAndEstoppedIsBenchRulingsOnly(t *testing.T) {
 	if !strings.HasPrefix(g.Problem, "word word") || len([]rune(g.Problem)) <= synopsisLimit {
 		t.Errorf("the open gap has no UNTRUNCATED problem (%d runes) — the full statement is what the originator answers", len([]rune(g.Problem)))
 	}
-	if g.Assignee != "red-chair" {
-		t.Errorf("the open gap does not name its minter as a seat id, so ownership is not decodable: %q", g.Assignee)
+	if g.MintedBy != "red-chair" {
+		t.Errorf("the open gap does not name its minter as a seat id, so ownership is not decodable: %q", g.MintedBy)
 	}
 	// The lean open gap keeps its grades, class and location.
 	if w.Open[0].Severity != "high" || w.Open[0].Class != "risk_coverage_omission" || w.Open[0].Location != "§open" {

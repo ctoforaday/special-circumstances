@@ -51,7 +51,7 @@ import (
 // ANSWERED clears once the lens has audited that answer. A gap that is not material readies nobody,
 // and its lens hears of blue's answer here all the same when it sits for anything else.
 func blueAnswers(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID string) []Item {
-	minted := assigneeOf(evs)
+	minted := mintersOf(evs)
 	var mine []string
 	open, gone, read, turn := map[string]bool{}, map[string]bool{}, map[string]int64{}, map[string]bool{}
 	about, closed := map[string]string{}, map[string]bool{} // the gap a gap is about, and whether it is closed

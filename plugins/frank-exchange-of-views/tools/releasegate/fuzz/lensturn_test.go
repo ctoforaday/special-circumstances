@@ -22,7 +22,7 @@ import (
 // turn there — its mint, an act, or the opening of a closed sitting it was engaged on, silent or not —
 // where blue's acts include an evidence anchor placed as the gap's answer and a REACHING RETIRE, one
 // taking out the anchor the gap is about or whose reading it carries (gblock, 2026-11-03),
-// and after the bench's latest remand of it; and a gap blue is engaged on whose assignee's turn HAS
+// and after the bench's latest remand of it; and a gap blue is engaged on whose minter's turn HAS
 // come must engage that lens too, so the rule never holds a lens off blue's answer.
 //
 // A plan's docket comes after the lens: on universe-m37 the dispatch docketed six gaps with the lens's
@@ -532,7 +532,7 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 		}
 		switch came := turnCame(lens, gap); {
 		case came && !seats[lens]:
-			r.noteActErr(fmt.Sprintf("lens-turn oracle: the plan engages %s on %s and not its assignee %s, whose turn has come — its author acted on %s since the lens's last act there: %s", authorSeat(gap), gap, lens, gap, witness(gap)))
+			r.noteActErr(fmt.Sprintf("lens-turn oracle: the plan engages %s on %s and not its minter %s, whose turn has come — its author acted on %s since the lens's last act there: %s", authorSeat(gap), gap, lens, gap, witness(gap)))
 			return
 		case came:
 			turns++
@@ -561,7 +561,7 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 	// A DOCKET COMES AFTER THE LENS'S SITTING, read off the record's sittings and not through the fold
 	// that holds it back. Only what this dispatch wrote: the dispatch's docketings — the tool's rows, no
 	// seat's motion — are the tail of the record, written since the chair last opened a sitting. Only at
-	// IMPASSE: a proposal's docketing ends its assignee's window, and one at grade movement reads grades
+	// IMPASSE: a proposal's docketing ends its minter's window, and one at grade movement reads grades
 	// already on the record, so neither waits on the lens reading blue's answer.
 	after := 0
 	for i := len(b.Events) - 1; i >= 0; i-- {

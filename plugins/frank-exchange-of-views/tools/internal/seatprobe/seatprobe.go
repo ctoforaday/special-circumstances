@@ -233,7 +233,7 @@ func Read(sf Surface, run record.Run, seatID string) (*Choices, error) {
 		if subject := motionSubject(e); subject != "" && strings.HasPrefix(verb, "motion ") {
 			verb = "motion " + subject + strings.TrimPrefix(verb, "motion")
 		}
-		// A DOCKET PROPOSAL'S VERB IS ITS ACT, and a docket ruling by the gap's assignee rather than
+		// A DOCKET PROPOSAL'S VERB IS ITS ACT, and a docket ruling by the gap's minter rather than
 		// the gavel is its accept: the record carries both, so the verb is read off them.
 		if m, ok := recordpb.BodyAs[*recordpb.Motion](e); ok && record.ActWord(m) != "" {
 			verb += " " + record.ActWord(m)

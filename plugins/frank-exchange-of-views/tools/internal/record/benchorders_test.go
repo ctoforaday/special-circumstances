@@ -93,7 +93,7 @@ func TestAnEstoppedRowStatesWhatTheRulingSettled(t *testing.T) {
 				r.GetDocket().Final = nil
 				r.GetDocket().ReopensOn = proto.String(c.reopensOn)
 			}
-			bluesWord(t, s.run, "G1", recordpb.Disposition_DISPOSITION_DEFECT_ACCEPTED)
+			authorsWord(t, s.run, "G1", recordpb.Disposition_DISPOSITION_DEFECT_ACCEPTED)
 			mustAppend(t, convene(t, s.run, "G1"), r)
 			w, err := WorkOfSeat(s.run, "blue", "blue-respond")
 			if err != nil {

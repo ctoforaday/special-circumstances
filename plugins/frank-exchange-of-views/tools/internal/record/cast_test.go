@@ -222,10 +222,10 @@ func TestTheWorkListAnswersWhetherAGapIsYoursToClose(t *testing.T) {
 			t.Fatalf("want both gaps on the list (a lens sees the open set): %+v", w.Open)
 		}
 		for _, g := range w.Open {
-			mine := g.Assignee == reader
+			mine := g.MintedBy == reader
 			if g.YoursToClose != mine {
-				t.Errorf("%s reading %s: yours_to_close=%v but assignee=%q — the field must answer for THIS reader",
-					reader, g.ID, g.YoursToClose, g.Assignee)
+				t.Errorf("%s reading %s: yours_to_close=%v but minter=%q — the field must answer for THIS reader",
+					reader, g.ID, g.YoursToClose, g.MintedBy)
 			}
 			// The prose that made a seat leave this list for the board.
 			if g.AcceptanceCheck == "" || g.RequiredFix == "" || g.Problem == "" {

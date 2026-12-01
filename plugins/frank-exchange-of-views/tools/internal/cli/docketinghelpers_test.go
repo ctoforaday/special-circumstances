@@ -11,7 +11,7 @@ import (
 )
 
 // A GAP BEFORE THE BENCH IS A DOCKETING ROW THE TOOL WRITES (§III.B13): `dispatch next` writes it at
-// impasse, at grade movement, and for a proposal its assignee did not accept in its window, and the
+// impasse, at grade movement, and for a proposal its minter did not accept in its window, and the
 // bench's terminal or assemble register writes one for each proposal standing at the exit. These
 // helpers read the rows and write the bench's ruling of one through the record's write, which
 // validates it as `motion docket rule` would.
@@ -68,26 +68,26 @@ func benchRules(t *testing.T, runDir, gap string, side recordpb.SidedWith, closi
 	return err
 }
 
-// windowEnds is assignee's sitting opened after a proposal's filing, and closed by its next opening:
+// windowEnds is minter's sitting opened after a proposal's filing, and closed by its next opening:
 // the window the proposal stands in is over, and the next plan dockets it unaccepted. No dispatch row
 // readies it, so the chair's sitting the plan is asked in stays the one it is.
-func windowEnds(t *testing.T, runDir, assignee string) {
+func windowEnds(t *testing.T, runDir, minter string) {
 	t.Helper()
 	for range 2 {
-		asSeat(t, runDir, assignee, "register")
+		asSeat(t, runDir, minter, "register")
 	}
 }
 
-// docketsUnaccepted ends assignee's window on the proposal standing on gap and asks the chair's plan,
+// docketsUnaccepted ends minter's window on the proposal standing on gap and asks the chair's plan,
 // which writes the PROPOSAL docketing holding it; it returns that docketing.
-func docketsUnaccepted(t *testing.T, runDir, assignee, gap string) *recordpb.Docketing {
+func docketsUnaccepted(t *testing.T, runDir, minter, gap string) *recordpb.Docketing {
 	t.Helper()
-	windowEnds(t, runDir, assignee)
+	windowEnds(t, runDir, minter)
 	asSeat(t, runDir, "red-chair", "register")
 	asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 	d := lastDocketing(t, runDir, gap)
 	if d.GetCause() != recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL {
-		t.Fatalf("the plan after %s's window docketed %s for %s, want its proposal", assignee, gap, recordpb.Word(d.GetCause()))
+		t.Fatalf("the plan after %s's window docketed %s for %s, want its proposal", minter, gap, recordpb.Word(d.GetCause()))
 	}
 	return d
 }

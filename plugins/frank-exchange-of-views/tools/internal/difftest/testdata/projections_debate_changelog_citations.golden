@@ -66,7 +66,7 @@ dispatch against head 3:
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is not permitted until blue splits it
 NOTHING HERE IS YOURS TO CLEAR (6 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (4) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its assignee, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
   · lens red-lens-evidence owes its first whole delivery of the report: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is refused until blue's `question split` splits it
@@ -103,7 +103,7 @@ stdout:
 motion MOTION001 filed (docket, proposing a close)
 2 STILL TO CLEAR before you may end your turn (of 3 item(s) open to you):
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — split it before your sitting ends: one `question split` for each part of the question a reader would ask answered, in the subject's terms. A part not split out is a part nothing holds the report to, and the PASS is refused while the question has none
-  · gap GAP001 is before the bench (proposal MOTION001 in its assignee's window) and the closing argument of blue-respond on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
+  · gap GAP001 is before the bench (proposal MOTION001 in its minter's window) and the closing argument of blue-respond on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
 
 $ closing --run {RUN} --seat-id red-lens-evidence --id GAP001 --reason the lens's closing --no-text
 exit 0
@@ -158,9 +158,9 @@ TWO CONSEQUENCES:
   REGISTERING AGAIN WILL NOT FIX IT. If a later call says "this agent has not registered", it is THIS, not a lost registration — and a second register cannot supply an agent id the hook never sent. Your work is safe either way; the record is append-only and keeps both sittings.
 NOTHING HERE IS YOURS TO CLEAR (6 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (5) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its assignee, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
-  · motion MOTION001 (docket, a proposal its assignee red-lens-evidence may accept in its window) was filed and never ruled — PASS is refused while it stands
+  · motion MOTION001 (docket, a proposal its minter red-lens-evidence may accept in its window) was filed and never ruled — PASS is refused while it stands
   · lens red-lens-evidence owes its first whole delivery of the report: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is refused until blue's `question split` splits it
 
@@ -179,7 +179,7 @@ dispatch against head 3:
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is not permitted until blue splits it
 NOTHING HERE IS YOURS TO CLEAR (7 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (5) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its assignee, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
   · gap GAP001 is docketed for the bench (docketing DOCKETING001, proposal) and the bench has not ruled it — PASS is refused while it stands
   · lens red-lens-evidence owes its first whole delivery of the report: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
@@ -196,7 +196,7 @@ TWO CONSEQUENCES:
   PASS --seat-id ON EVERY CALL. Without it the tool cannot tell which seat is asking and will refuse you.
   REGISTERING AGAIN WILL NOT FIX IT. If a later call says "this agent has not registered", it is THIS, not a lost registration — and a second register cannot supply an agent id the hook never sent. Your work is safe either way; the record is append-only and keeps both sittings.
 1 STILL TO CLEAR before you may end your turn (of 2 item(s) open to you):
-  · docketing DOCKETING001 puts gap GAP001 before the bench (proposal): blue-respond proposes to close GAP001, and its assignee red-lens-evidence did not accept it in its window; the bench owes a ruling. The proposal's basis: the figure stands as stated, and the bench should say so — the gavel is yours and this sitting is convened to rule it; the run cannot end in a verdict while it stands
+  · docketing DOCKETING001 puts gap GAP001 before the bench (proposal): blue-respond proposes to close GAP001, and its minter red-lens-evidence did not accept it in its window; the bench owes a ruling. The proposal's basis: the figure stands as stated, and the bench should say so — the gavel is yours and this sitting is convened to rule it; the run cannot end in a verdict while it stands
 
 $ register --run {RUN} --seat-id red-chair
 exit 0
@@ -210,7 +210,7 @@ TWO CONSEQUENCES:
   REGISTERING AGAIN WILL NOT FIX IT. If a later call says "this agent has not registered", it is THIS, not a lost registration — and a second register cannot supply an agent id the hook never sent. Your work is safe either way; the record is append-only and keeps both sittings.
 NOTHING HERE IS YOURS TO CLEAR (6 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (5) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its assignee, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
   · gap GAP001 is docketed for the bench (docketing DOCKETING001, proposal) and the bench has not ruled it — PASS is refused while it stands
   · lens red-lens-evidence owes its first whole delivery of the report: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
@@ -229,7 +229,7 @@ dispatch against head 3:
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is not permitted until blue splits it
 NOTHING HERE IS YOURS TO CLEAR (7 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (5) — the board's state, not your debt; a PASS is not in view while any of it stands:
-  · gap GAP001 is open and material — PASS is refused while it is; its assignee, red-lens-evidence, closes it
+  · gap GAP001 is open and material — PASS is refused while it is; its minted_by, red-lens-evidence, closes it
   · lens red-lens-evidence is ready — PASS is refused while it is
   · gap GAP001 is docketed for the bench (docketing DOCKETING001, proposal) and the bench has not ruled it — PASS is refused while it stands
   · lens red-lens-evidence owes its first whole delivery of the report: the whole report arrives on its work list at its next sitting — PASS is refused until all of it has been delivered
@@ -279,7 +279,7 @@ ALL CLEAR — nothing blocks you and you may end your turn (3 item(s) stay open 
 {"key":"red-lens-evidence:register:#2","register":{"run_via":"flag","tool_version":"REVISION"},"seat_id":"red-lens-evidence","ts":17,"type":"EVENT_TYPE_REGISTER"}
 {"key":"red-lens-evidence:register:#3","register":{"run_via":"flag","tool_version":"REVISION"},"seat_id":"red-lens-evidence","ts":18,"type":"EVENT_TYPE_REGISTER"}
 {"key":"red-chair:register:#2","register":{"run_via":"flag","tool_version":"REVISION"},"seat_id":"red-chair","ts":19,"type":"EVENT_TYPE_REGISTER"}
-{"docketing":{"basis":"blue-respond proposes to close GAP001, and its assignee red-lens-evidence did not accept it in its window; the bench owes a ruling. The proposal's basis: the figure stands as stated, and the bench should say so","cause":"DOCKETING_CAUSE_PROPOSAL","docketing_id":"DOCKETING001","gap_id":"GAP001","motion_id":"MOTION001"},"key":"red-chair:docketing:#1","seat_id":"red-chair","ts":20,"type":"EVENT_TYPE_DOCKETING"}
+{"docketing":{"basis":"blue-respond proposes to close GAP001, and its minter red-lens-evidence did not accept it in its window; the bench owes a ruling. The proposal's basis: the figure stands as stated, and the bench should say so","cause":"DOCKETING_CAUSE_PROPOSAL","docketing_id":"DOCKETING001","gap_id":"GAP001","motion_id":"MOTION001"},"key":"red-chair:docketing:#1","seat_id":"red-chair","ts":20,"type":"EVENT_TYPE_DOCKETING"}
 {"dispatch":{"pin":"3","seat_id":"red-lens-evidence"},"key":"red-chair:dispatch:#3","seat_id":"red-chair","ts":21,"type":"EVENT_TYPE_DISPATCH"}
 {"dispatch":{"pin":"3","seat_id":"blue-respond"},"key":"red-chair:dispatch:#4","seat_id":"red-chair","ts":22,"type":"EVENT_TYPE_DISPATCH"}
 {"dispatch":{"gap_ids":["GAP001"],"pin":"3","seat_id":"judge"},"key":"red-chair:dispatch:#5","seat_id":"red-chair","ts":23,"type":"EVENT_TYPE_DISPATCH"}

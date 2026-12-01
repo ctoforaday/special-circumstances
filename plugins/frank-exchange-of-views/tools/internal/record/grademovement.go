@@ -13,7 +13,7 @@ import (
 
 // GRADE MOVEMENT IN TOTAL GOES BEFORE THE BENCH (gblock, 2026-10-20).
 //
-// Each regrade is the assignee's own act. Nothing reviewed the movement IN TOTAL, and the total
+// Each regrade is the minter's own act. Nothing reviewed the movement IN TOTAL, and the total
 // is what games the gate: a gap regraded below medium stops holding a PASS, and one regraded to
 // medium or above starts to. The round-loop engine docketed the cumulative magnitude of a round's accepted grade
 // changes past 2 mass units for the judge (debate.js ACCEPTED_DELTA_DOCKET_THRESHOLD, removed with the
@@ -84,7 +84,7 @@ func gradeMovementOf(evs []*Event, ids []int64, win WindowIndex, open map[string
 	// PER AXIS, A RULED GRADE IS NOT RESTORED OVER (L41′): the window on an axis also restarts after the
 	// latest bench Regrade naming it — a for-author answer to a regrade proposal, or a restore — and after
 	// the latest bench ruling of a regrade proposal naming it, either side, since that ruling decided the
-	// axis's grade. Never at another ruling, and never at the assignee's accept: a party regrade the
+	// axis's grade. Never at another ruling, and never at the minter's accept: a party regrade the
 	// accept applies is movement (#1646).
 	ruled := map[string]int64{} // gap -> the place of its latest grade-movement ruling
 	axisRuled := map[string][3]int64{}

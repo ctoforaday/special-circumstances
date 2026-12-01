@@ -114,7 +114,7 @@ func (r *runner) fileGapOnGapClosing(seatID, id, author string, args []string) b
 			impasse = d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE
 		}
 		if impasse {
-			args = append(args, "--as", blueClosingWords[gogWordTurn.Add(1)%int64(len(blueClosingWords))])
+			args = append(args, "--as", authorClosingWords[gogWordTurn.Add(1)%int64(len(authorClosingWords))])
 			r.countGate("gog:author_word")
 		}
 		_, ok := r.admitFresh(id, args...)

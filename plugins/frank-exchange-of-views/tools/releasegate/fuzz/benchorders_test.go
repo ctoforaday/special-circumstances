@@ -13,10 +13,10 @@ import (
 
 // THE LOCK A RULING ON A GRADE HOLDS (amendments 2–4, gblock 2026-11-20): the bench writes no grade of
 // its own; a ruling on a grade — a side of a regrade proposal's pair, or --keep | --restore at grade
-// movement — locks each axis it decided at the grade it leaves, the assignee may not move it back, and
+// movement — locks each axis it decided at the grade it leaves, the minter may not move it back, and
 // the ruling's tombstone ending ends it.
 //
-// The drive reaches each: the assignee of a gap a ruling locked reaches to move a locked axis and is
+// The drive reaches each: the minter of a gap a ruling locked reaches to move a locked axis and is
 // refused; blue proposes a regrade on a gap the bench ruled closed, refused, the gap being closed or
 // its ruling's tombstone standing. benchOrdersSeed's run takes every
 // arm on every gap that reaches it.
@@ -166,7 +166,7 @@ func (r *runner) mintAdmitted(args []string, out string) {
 	}
 }
 
-// lensMovesBenchAxis is the assignee reaching to move an axis the bench set on an open gap of its
+// lensMovesBenchAxis is the minter reaching to move an axis the bench set on an open gap of its
 // own, which the record refuses as a conflict naming the bench's grade and its place.
 func (r *runner) lensMovesBenchAxis(seatID string) {
 	for _, id := range r.openGaps() {

@@ -15,18 +15,18 @@ import (
 
 // A DOCKET MOTION IS A PROPOSED ACT (#1695 Part B). A seat that disputes a gap files the act it wants
 // on it — a regrade or a close — in that act's own body on the motion (Motion.act). The
-// gap's assignee may accept it at its next sitting: its accept is a DocketRuling siding with the
+// gap's minter may accept it at its next sitting: its accept is a DocketRuling siding with the
 // filer, and the stored act through the act verb's own write, in one transaction. Otherwise the tool
 // dockets the gap for it (Docketing, docketing.go) and the bench answers it there.
 
 // DocketProposal is a docket motion as its answer reads it: the motion, its event, its filer, and the
-// gap's assignee.
+// gap's minter.
 type DocketProposal struct {
 	Motion   *recordpb.Motion
 	EventID  int64
 	Filer    string
 	GapID    string
-	Assignee string
+	MintedBy string
 }
 
 // DocketProposalOf is the docket motion id on run's record (ok false where none is filed under that id).
@@ -61,7 +61,7 @@ func docketProposalAt(q recordsql.Querier, motionID string) (DocketProposal, boo
 		return p, false, fmt.Errorf("event %d is no motion", p.EventID)
 	}
 	p.Motion = m
-	if _, err := queryRowAt(q, []any{&p.Assignee}, `SELECT COALESCE("minted_by", '') FROM "gap" WHERE "gap_id" = ?`, p.GapID); err != nil {
+	if _, err := queryRowAt(q, []any{&p.MintedBy}, `SELECT COALESCE("minted_by", '') FROM "gap" WHERE "gap_id" = ?`, p.GapID); err != nil {
 		return p, false, err
 	}
 	return p, true, nil
@@ -83,7 +83,7 @@ var ProposedActs = []string{"regrade", "close"}
 
 // requireProposedAct is the shape of the act a docket motion proposes (validate): the act's own shape,
 // on the motion's gap. Who may take it is asked at the accept, against the seat that takes it — the
-// filer cannot pass a check keyed on the assignee.
+// filer cannot pass a check keyed on the minter.
 func requireProposedAct(q recordsql.Querier, m *recordpb.Motion) error {
 	g := m.GetDocket().GetGapId()
 	switch a := m.GetAct().(type) {
@@ -110,7 +110,7 @@ func requireProposedAct(q recordsql.Querier, m *recordpb.Motion) error {
 			return fmt.Errorf("a proposed close is a close, not a carry: it states what was verified, by whom, with what and against what")
 		}
 		if c.GetAnchorSeat() == "" || c.GetAnchorTool() == "" || c.GetAnchorTarget() == "" {
-			return fmt.Errorf("requires the verification triple (--verified-by --verified-with --verified-against) — an unverified closure is unauditable (E0.5a), and the assignee or the bench accepts the close as it is stated")
+			return fmt.Errorf("requires the verification triple (--verified-by --verified-with --verified-against) — an unverified closure is unauditable (E0.5a), and the minter or the bench accepts the close as it is stated")
 		}
 		return requireClosureAnchors(q, g, c.GetAnchors(), "--anchor")
 	}
@@ -203,14 +203,14 @@ func requireExchangedOn(q recordsql.Querier, g string) error {
 		return nil
 	}
 	return feov.Errorf(feov.Conflict,
-		"gap %s stands at %s, and a proposal on a gap is admitted once it has had one exchange: its assignee and blue argue it first, and your dispute reaches them through the debate. Nothing was recorded",
+		"gap %s stands at %s, and a proposal on a gap is admitted once it has had one exchange: its minter and blue argue it first, and your dispute reaches them through the debate. Nothing was recorded",
 		g, x.Counted())
 }
 
 // requireBenchHeld is the bench's docket ruling admitted exactly when its current sitting is
 // convened to rule the docketing it names (benchHeld): the docket's first (docketFirst), in a docket
 // sitting the dispatch convened on its gap, the terminal sitting, or the assembly. Asked of the bench's docket rulings only; the
-// assignee's accept is its own act at its own sitting.
+// minter's accept is its own act at its own sitting.
 func requireBenchHeld(q recordsql.Querier, seatID string, r *recordpb.MotionRule) error {
 	if r.GetDocket() == nil || seatclass.RoleOfSeat(seatID) != "bench" {
 		return nil

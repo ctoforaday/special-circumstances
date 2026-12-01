@@ -134,7 +134,7 @@ func inquiryJudgementsOf(evs []*Event, ids []int64, win WindowIndex, gaps []bloc
 			moved(t.GetGapId(), ids[k])
 		}
 	}
-	// THE ASSIGNEE'S ACCEPT APPLIES THE ACT IT ACCEPTS; A BENCH RULING MOVES ITS GAP BY WHAT ITS
+	// THE MINTER'S ACCEPT APPLIES THE ACT IT ACCEPTS; A BENCH RULING MOVES ITS GAP BY WHAT ITS
 	// TRANSACTION WROTE (Docketing.movesGap): a ruling for the gap as it stands, and grades kept, move
 	// nothing the inquiry's owner reads again.
 	for _, m := range motionsAt(evs, ids, win) {

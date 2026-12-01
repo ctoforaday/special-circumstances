@@ -370,7 +370,7 @@ func TestSpotCheckIsASingleton(t *testing.T) {
 func TestRegradeMovesOnlyThePassedGrades(t *testing.T) {
 	t.Parallel()
 	runDir := newRun(t)
-	// The gap's assignee is the one that regrades it — the assignee closes.
+	// The gap's minter is the one that regrades it — the minter closes.
 	seatID := lensSeat
 	registerChairOnce(t, runDir)
 	registerLensOnce(t, runDir)

@@ -25,7 +25,7 @@ func closingParties(t *testing.T, plan record.Plan) []string {
 
 // T-B37: RED GETS ITS CLOSING AT THE FINAL SITTING (amendment 5, L44′), and held-out blue its own
 // (amendment 6). A gap docketed at impasse by the FinalSitting plan, and one docketed before it, each
-// ready the gap's assignee and blue for their closings before the terminal bench: the plan's parties
+// ready the gap's minter and blue for their closings before the terminal bench: the plan's parties
 // are exactly those, and the plan says the limit is reached. In that sitting each closing lands and
 // every other act of a party is refused naming the final sitting; the terminal bench rules the
 // docketing. A proposal its raiser left untaken in its window, where the raiser argued its closing, is

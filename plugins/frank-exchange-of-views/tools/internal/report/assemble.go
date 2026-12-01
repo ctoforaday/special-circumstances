@@ -1164,17 +1164,17 @@ func debate(fam record.Family, coverage partsAt) string {
 		// recordpb/required.go ("the closing argument for this gap").
 		for _, l := range re {
 			e := l
-			// THE POSITION IS THE CHAIR'S, AND A CLOSING ITS PARTY'S: the gap's assignee (RED) or its
-			// subject's author (BLUE, record.ClosingByAuthor). The write path admits no other
+			// THE POSITION IS THE CHAIR'S, AND A CLOSING ITS PARTY'S: the gap's raiser or its
+			// subject's author (record.ClosingByAuthor). The write path admits no other
 			// (record.PositionRefusal, record.ClosingRefusal), so each renders as the record holds it.
 			if p, ok := recordpb.BodyAs[*recordpb.Position](e); ok {
 				epoch = append(epoch, redHead+"\n"+ownBlock(p.GetText()))
 				continue
 			}
 			if c, ok := recordpb.BodyAs[*recordpb.Closing](e); ok {
-				side := "RED"
+				side := "RAISER"
 				if record.ClosingByAuthor(e, author) {
-					side = "BLUE"
+					side = "AUTHOR"
 				}
 				epoch = append(epoch, fmt.Sprintf("### %s CLOSING — %s\n%s", side, c.GetGapId(), ownBlock(c.GetText())))
 				continue
@@ -1213,7 +1213,7 @@ func debate(fam record.Family, coverage partsAt) string {
 				continue
 			}
 			d, isDocket := mr.GetRuling().(*recordpb.MotionRule_Docket)
-			// THE BENCH'S RULINGS ONLY: a gap's assignee accepting a proposed act is its own act.
+			// THE BENCH'S RULINGS ONLY: a gap's minter accepting a proposed act is its own act.
 			if !isDocket || seatclass.RoleOfSeat(l.GetSeatId()) != "bench" {
 				continue
 			}

@@ -47,7 +47,7 @@ func tombstoneDrive() []struct {
 		return step{chairSeat, &recordpb.Docketing{DocketingId: proto.String(id), GapId: proto.String(gap),
 			Cause: recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE.Enum(), Basis: proto.String("before the bench")}}
 	}
-	forBlue := func(id string) step {
+	forAuthor := func(id string) step {
 		return step{benchSeat, ruling(id, "", func(d *recordpb.DocketRuling) {
 			d.SidedWith, d.Disposition, d.Final = recordpb.SidedWith_SIDED_WITH_AUTHOR.Enum(), recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum(), proto.Bool(true)
 		})}
@@ -109,19 +109,19 @@ func tombstoneDrive() []struct {
 			return m
 		}()},
 		// a ruling on each, then the act that ends it
-		docket("K1", "G1"), forBlue("K1"),
+		docket("K1", "G1"), forAuthor("K1"),
 		edit("", false, "G5"), // a reword of another sentence ends nothing
 		edit("", false, "G1"),
-		docket("K2", "G2"), forBlue("K2"),
+		docket("K2", "G2"), forAuthor("K2"),
 		edit("", false, "C-00000001"),
-		docket("K3", "G3"), forBlue("K3"),
+		docket("K3", "G3"), forAuthor("K3"),
 		{blueRespondSeat, &recordpb.Retire{Claim: proto.String("the computation"), Reason: proto.String("superseded"), Anchors: []string{"K-00000002"}}},
-		docket("K4", "G4"), forBlue("K4"),
+		docket("K4", "G4"), forAuthor("K4"),
 		{blueRespondSeat, &recordpb.Inquiry{InquiryId: proto.String("Q-1"), Status: recordpb.InquiryStatus_INQUIRY_STATUS_CONFIRMED.Enum(),
 			SupersedesStatus: proto.String("proposed"), Reason: proto.String("it held"), Method: proto.String("read")}},
 		// a remand places nothing; the ruling after it does, and stands for the run
 		docket("K5", "G5"), remand("K5"),
-		docket("K6", "G5"), forBlue("K6"),
+		docket("K6", "G5"), forAuthor("K6"),
 		// estoppel: placed, a reword of P2's sentence by an edit not answering it ends nothing; a verbatim
 		// edit answering P2 whose reopened names P1 ends P1's and places P2's, its own reopened ending
 		// nothing; P1's verbatim re-application places it again
@@ -135,9 +135,9 @@ func tombstoneDrive() []struct {
 		edit("", false, "G1"),
 		// a pure cut ends what its removed_anchors reaches (F16): G6's own token, the citation G7 is
 		// about, and P3's token
-		docket("K7", "G6"), forBlue("K7"),
+		docket("K7", "G6"), forAuthor("K7"),
 		cut("G6"),
-		docket("K8", "G7"), forBlue("K8"),
+		docket("K8", "G7"), forAuthor("K8"),
 		cut("C-00000008"),
 		edit("P3", true, "P3"),
 		cut("P3"),
@@ -147,25 +147,25 @@ func tombstoneDrive() []struct {
 			Answers: proto.String("B1"), AppliedVerbatim: proto.Bool(true), Reopened: []string{"B1"}}},
 		// THE BENCH'S APPLICATION ENDS NONE (T-B51): its edit reopening G8's sentence leaves G8's ruling
 		// tombstone standing, and blue's next reword of that sentence ends it
-		docket("K9", "G8"), forBlue("K9"),
+		docket("K9", "G8"), forAuthor("K9"),
 		{benchSeat, &recordpb.BlueEdit{Old: proto.String("o"), New: proto.String("n"), Text: proto.String("red's text"), Reopened: []string{"G8"}}},
 		edit("", false, "G8"),
 		// a gap on a gap: blue's edit of G9's sentence ends nothing on H1, and G9's minter's amend of G9
 		// ends the ruling on H1
-		docket("K14", "H1"), forBlue("K14"),
+		docket("K14", "H1"), forAuthor("K14"),
 		edit("", false, "G9"),
 		{evLens, &recordpb.Amend{GapId: proto.String("G9"), Problem: proto.String("the sentence overstates the holding"), Basis: proto.String("H1 is right about the wording")}},
 		// a section: an edit reopening the section gap's token ends its ruling; a composed section's
 		// stands for the run, a fate moving an inquiry in or out of it included
-		docket("K10", "S1"), forBlue("K10"),
+		docket("K10", "S1"), forAuthor("K10"),
 		edit("", false, "S1"),
-		docket("K11", "S2"), forBlue("K11"),
+		docket("K11", "S2"), forAuthor("K11"),
 		{blueRespondSeat, &recordpb.Inquiry{InquiryId: proto.String("Q-1"), Status: recordpb.InquiryStatus_INQUIRY_STATUS_DEFERRED.Enum(),
 			SupersedesStatus: proto.String("confirmed"), Reason: proto.String("later"), Method: proto.String("read")}},
 		// a question part: its next coverage ends the ruling on it; a split ends none, and the whole
 		// question's stands for the run
-		docket("K12", "Q1"), forBlue("K12"),
-		docket("K13", "Q0"), forBlue("K13"),
+		docket("K12", "Q1"), forAuthor("K12"),
+		docket("K13", "Q0"), forAuthor("K13"),
 		{blueRespondSeat, &recordpb.QuestionPart{PartId: proto.String("S-00000002"), Text: proto.String("does the bridge carry the wind")}},
 		{blueRespondSeat, &recordpb.QuestionPart{PartId: proto.String("S-00000001"), SupersedesCoverage: proto.String("1"),
 			Coverage: recordpb.PartCoverage_PART_COVERAGE_COVERED.Enum(), Reason: proto.String("section two answers it")}},

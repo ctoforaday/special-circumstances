@@ -87,7 +87,7 @@ func TestADocketMotionStoresTheActItProposes(t *testing.T) {
 	}
 }
 
-// T-B3: A PROPOSAL IS REFUSED where no seat should file it: on the filer's own gap (its assignee
+// T-B3: A PROPOSAL IS REFUSED where no seat should file it: on the filer's own gap (its minter
 // takes the act itself), before the gap's first exchange — NOT MEASURED where its sittings cannot be
 // closed — while another motion stands on it, and on a closed gap.
 func TestAProposalIsRefusedWhereItCannotStand(t *testing.T) {
@@ -113,7 +113,7 @@ func TestAProposalIsRefusedWhereItCannotStand(t *testing.T) {
 	}
 
 	if out, err := propose(t, runDir, lensSeat, "regrade", g, "--severity", "low"); err == nil || !strings.Contains(err.Error()+out, "you are its raiser") {
-		t.Errorf("the assignee's proposal on its own gap = %v %q, want refused naming its own act", err, out)
+		t.Errorf("the minter's proposal on its own gap = %v %q, want refused naming its own act", err, out)
 	}
 	out, err := propose(t, runDir, blueSeat, "regrade", g, "--severity", "low")
 	if err != nil {

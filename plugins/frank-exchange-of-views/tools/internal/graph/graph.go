@@ -86,7 +86,7 @@ func tallyByGap(f record.Family) map[string]*perGap {
 	}
 	// A DOCKETING PUTS THE GAP BEFORE THE BENCH, and counts as filed where it holds no proposal (one
 	// holding a proposal counted above, as that proposal). A DISPOSITION IS THE BENCH'S: its ruling of
-	// the docketing; an assignee's accept answered a proposal and settled nothing before the bench.
+	// the docketing; a minter's accept answered a proposal and settled nothing before the bench.
 	for _, d := range record.DocketingsOf(f.Events) {
 		if d.GapID == "" {
 			continue

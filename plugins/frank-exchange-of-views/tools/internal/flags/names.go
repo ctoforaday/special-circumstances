@@ -109,7 +109,7 @@ const (
 
 	// THE BENCH'S ANSWERS TO A DOCKETING (#1695 §III.B14): a side of the docketing's pair, whose
 	// statement the tool applies — red's or blue's, or lens against lens the filer's or the
-	// assignee's — the grade answer at grade movement, or a remand. No flag of the bench's chooses a
+	// minter's — the grade answer at grade movement, or a remand. No flag of the bench's chooses a
 	// word or a grade.
 	ForRaiser = "for-raiser"
 	ForAuthor = "for-author"

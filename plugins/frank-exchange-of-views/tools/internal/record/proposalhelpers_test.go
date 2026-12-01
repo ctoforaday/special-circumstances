@@ -68,7 +68,7 @@ func fileProposal(t *testing.T, run Run, m *recordpb.Motion) {
 }
 
 // docketProposal writes the PROPOSAL docketing holding proposal motion on gap, as the end of its
-// assignee's window does, and returns its id.
+// minter's window does, and returns its id.
 func docketProposal(t *testing.T, run Run, gap, motion string) string {
 	t.Helper()
 	id, err := docketByDispatch(t, run, gap, recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL, motion)

@@ -358,7 +358,7 @@ func docketRunDir(t *testing.T) string {
 	t.Helper()
 	runDir := newRun(t)
 	run := withReport(t, mustRun(t, runDir))
-	// The cast seats the bench, the evidence lens mints the gap (its assignee), the dispatch writes
+	// The cast seats the bench, the evidence lens mints the gap (its minter), the dispatch writes
 	// docketing D1 on it, and the chair's bench row naming it convenes the bench's next sitting as the
 	// docket sitting that holds D1 (benchHeld) — so a test's `sit(judge)` is the sitting that rules it.
 	mustAppend(t, Identity{Run: run, SeatID: HarnessSeat}, castBody([]string{evLens, "red-chair", "blue-respond", "judge"}, nil))

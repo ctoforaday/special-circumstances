@@ -19,7 +19,7 @@ import (
 // boardGap is the gap impasseBoard mints, by its id.
 const boardGap = "G-000000b1"
 
-// otherLens is a second lens of the cast: a red seat that is not G1's assignee.
+// otherLens is a second lens of the cast: a red seat that is not G1's minter.
 const otherLens = "red-lens-logic"
 
 // writeTerms writes the run's terms where setup records them: k-max, and the epoch limit where limit
@@ -173,7 +173,7 @@ func TestTheDispatchFilesNoMotion(t *testing.T) {
 				t.Errorf("the refusal of a %s docketing over proposal %s does not name it: %v", recordpb.Word(cause), m, err)
 			}
 		}
-		// The board is at impasse (the control above) and the assignee has sat since the filing: the
+		// The board is at impasse (the control above) and the minter has sat since the filing: the
 		// plan writes the proposal's docketing, and no impasse docketing.
 		asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 		ds, _ := docketingsOn(t, runDir, g)
@@ -201,7 +201,7 @@ func TestTheDispatchFilesNoMotion(t *testing.T) {
 			readied = readied || p.SeatID == "red-lens-evidence"
 		}
 		if !readied {
-			t.Errorf("plan = %+v, want the assignee readied for its window", plan)
+			t.Errorf("plan = %+v, want the minter readied for its window", plan)
 		}
 		if d := docketsUnaccepted(t, runDir, "red-lens-evidence", boardGap); d.GetMotionId() != m {
 			t.Errorf("the window's end wrote %+v, want PROPOSAL holding %s", d, m)

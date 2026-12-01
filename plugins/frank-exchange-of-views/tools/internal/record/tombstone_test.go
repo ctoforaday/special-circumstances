@@ -93,7 +93,7 @@ func TestATombstoneHasItsShapeAndTheLatestRowStands(t *testing.T) {
 }
 
 // ONLY THE BENCH OWES AN OPINION (requireBenchOpinion): a bench ruling missing any of its four
-// opinion fields is refused, and the gap's assignee's accept carrying one is refused.
+// opinion fields is refused, and the gap's minter's accept carrying one is refused.
 func TestTheBenchAloneOwesTheOpinionFields(t *testing.T) {
 	for _, field := range []string{"principle", "tension", "review_flag", "settled"} {
 		t.Run("the bench without "+field, func(t *testing.T) {
@@ -115,7 +115,7 @@ func TestTheBenchAloneOwesTheOpinionFields(t *testing.T) {
 		})
 	}
 	t.Run("the raiser with an opinion field", func(t *testing.T) {
-		// M1 stands in its assignee's window: no docketing holds it yet.
+		// M1 stands in its minter's window: no docketing holds it yet.
 		run := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingest().
 			register("red-chair").sit(2, evLens).mint(evLens, "G1", "high").seed()
 		fileProposal(t, run, regradeMotion("M1", "G1", "severity is overstated"))

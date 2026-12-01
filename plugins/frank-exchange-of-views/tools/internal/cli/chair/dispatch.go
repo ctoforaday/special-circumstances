@@ -21,7 +21,7 @@ import (
 //
 // At impasse the verb writes the gap's docketing itself, once the gap's lens has had its audit, so
 // "docketed" and "at impasse" are one fact and no seat's discretion sits between a stalled gap
-// and the bench; it writes one too for the board's grade movement, and for a proposal its assignee
+// and the bench; it writes one too for the board's grade movement, and for a proposal its minter
 // did not accept in its window. An empty party list is the termination signal, not an error.
 func newDispatch() *cobra.Command {
 	c := seat.New("dispatch", dispatchResult{}, func(s seat.Context, cmd *cobra.Command) (seat.Result, error) {

@@ -104,7 +104,7 @@ func (b *stage) seed() Run {
 
 const evLens = "red-lens-evidence"
 
-// One exchange is blue's sitting engaged on G and its assignee's sitting that audits it, both
+// One exchange is blue's sitting engaged on G and its minter's sitting that audits it, both
 // complete — each closed by THAT SEAT's next opening or its agent's stop. Movement in it resets the
 // stall; a null turn — blue sat and recorded nothing on G — leaves the lens nothing to audit, ends
 // the exchange there and stalls it. The sittings of the last epoch are still open: they are not
@@ -324,7 +324,7 @@ func TestAHandFiledDocketReadiesTheBenchWithoutImpasse(t *testing.T) {
 }
 
 // Empty is the termination signal: every cast lens retired and no material gap is open — PASS
-// permitted. With a material gap open and below its limits, blue is ready on it, and its assignee
+// permitted. With a material gap open and below its limits, blue is ready on it, and its minter
 // once blue has acted on it.
 func TestAnEmptyDispatchIsTermination(t *testing.T) {
 	b := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingest(). // head = 2
@@ -470,7 +470,7 @@ func TestABelowMaterialGapDoesNotHoldTheGate(t *testing.T) {
 	}
 }
 
-// A gap is its assignee's: only that lens regrades or closes it. The chair may
+// A gap is its minter's: only that lens regrades or closes it. The chair may
 // still carry a closure the archive holds; the bench disposes through its ruling.
 func TestOnlyTheMintingLensMayRegradeOrCloseItsGap(t *testing.T) {
 	run := newStage(t).cast(evLens, "red-lens-logic", "red-chair", "blue-respond", "judge").ingest().
@@ -484,16 +484,16 @@ func TestOnlyTheMintingLensMayRegradeOrCloseItsGap(t *testing.T) {
 		if _, err := Append(Identity{Run: run, SeatID: other}, regrade); err == nil || !strings.Contains(err.Error(), "assigned to "+evLens) {
 			t.Errorf("%s regraded another lens's gap: %v", other, err)
 		}
-		if _, err := Append(Identity{Run: run, SeatID: other}, closeG1()); err == nil || !strings.Contains(err.Error(), "only its assignee closes it") {
+		if _, err := Append(Identity{Run: run, SeatID: other}, closeG1()); err == nil || !strings.Contains(err.Error(), "only its minter closes it") {
 			t.Errorf("%s closed another lens's gap: %v", other, err)
 		}
 	}
 	if _, err := Append(Identity{Run: run, SeatID: evLens}, regrade); err != nil {
-		t.Fatalf("the assignee's regrade was refused: %v", err)
+		t.Fatalf("the minter's regrade was refused: %v", err)
 	}
 	deliver(t, run, evLens)
 	if _, err := Append(Identity{Run: run, SeatID: evLens}, closeG1()); err != nil {
-		t.Fatalf("the assignee's close was refused: %v", err)
+		t.Fatalf("the minter's close was refused: %v", err)
 	}
 	// The chair may carry the closure the archive now holds.
 	if _, _, err := RegisterSeat(Identity{Run: run, SeatID: "red-chair"}, "", ""); err != nil {

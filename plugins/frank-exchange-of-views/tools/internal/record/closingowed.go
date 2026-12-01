@@ -10,9 +10,9 @@ import (
 // A CLOSING IS A PARTY'S ARGUMENT TO THE BENCH ON ONE DOCKETED GAP, AND THIS FILE IS WHERE WHO OWES
 // ONE IS SAID (gblock, 2026-10-20).
 //
-// A gap's dispute has two parties: its assignee, which holds it from mint to close, and
+// A gap's dispute has two parties: its minter, which holds it from mint to close, and
 // blue's responding seat, which answers it. Once the gap is docketed — the dispatch writes a docketing
-// at impasse, for its grade movement, or for a proposal its assignee did not accept — the bench rules it
+// at impasse, for its grade movement, or for a proposal its minter did not accept — the bench rules it
 // on the two parties' closings, the transcript and the artifacts as they stand, so each party owes one
 // closing for each docketing but grade movement, which states no party's position. The chair is party to no dispute and files none. A lens's regrade that keeps
 // its grade is its move while the dispute runs; the closing is its brief once the gap is before the
@@ -25,7 +25,7 @@ import (
 //
 // A CLOSING ANSWERS ONE DOCKETING: a closing of the party's on the gap filed after the docketing and
 // before its ruling. A PROPOSAL docketing's span opens at the proposal's filing (L30), so the closing
-// its assignee files in its window sitting answers it. The write path refuses a closing on a gap no
+// its minter files in its window sitting answers it. The write path refuses a closing on a gap no
 // docketing and no proposal stands on, so one filed for an earlier docketing, before a remand, answers
 // that docketing and no later one.
 //
@@ -68,7 +68,7 @@ const (
 type ClosingDuty struct {
 	GapID string
 	// Docketing is the docketing's id; Ruled whether the bench has ruled it. Proposal is the proposal
-	// in its assignee's window a row of no docketing yet is owed for ("" on a docketing's row).
+	// in its minter's window a row of no docketing yet is owed for ("" on a docketing's row).
 	Docketing string
 	Proposal  string
 	Ruled     bool
@@ -93,18 +93,18 @@ const (
 // closingPartiesOf is the raiser a gap's docketing owes a closing from: its minter where the cast seats
 // it as a lens. ok is false for a minter that is not one. The other party is the subject's author
 // (authorOf).
-func closingPartiesOf(cast []string, assignee string) (lens string, ok bool) {
-	if seatclass.RoleOfSeat(assignee) == "lens" && slices.Contains(cast, assignee) {
-		return assignee, true
+func closingPartiesOf(cast []string, minter string) (lens string, ok bool) {
+	if seatclass.RoleOfSeat(minter) == "lens" && slices.Contains(cast, minter) {
+		return minter, true
 	}
 	return "", false
 }
 
-// IsClosingParty reports whether seatID is a party to the dispute on a gap its minter assignee
-// minted, about a subject author wrote (authorOf): the minter itself, or the author — the seats the
+// IsClosingParty reports whether seatID is a party to the dispute on a gap minter
+// minted about a subject author wrote (authorOf): the minter itself, or the author — the seats the
 // write path admits a closing from.
-func IsClosingParty(seatID, assignee, author string) bool {
-	return seatID == author || (seatID == assignee && seatclass.RoleOfSeat(seatID) == "lens")
+func IsClosingParty(seatID, minter, author string) bool {
+	return seatID == author || (seatID == minter && seatclass.RoleOfSeat(seatID) == "lens")
 }
 
 // ClosingDuties is one row per party per docketing on the record, in the docketings' order, read off
@@ -113,16 +113,16 @@ func ClosingDuties(evs []*Event, win WindowIndex) []ClosingDuty {
 	return closingDutiesOf(evs, win.IDs(evs), win)
 }
 
-// closingReads is what every closing duty is read against: the cast, each gap's assignee and its
+// closingReads is what every closing duty is read against: the cast, each gap's minter and its
 // subject's author, where each gap first closed, the closings filed, and the sittings each seat sat
 // through.
 type closingReads struct {
-	cast      []string
-	assignees map[string]string
-	author    func(gap string) string
-	closedAt  map[string]int64
-	closings  []closingFiled
-	through   map[string][]int64
+	cast     []string
+	minters  map[string]string
+	author   func(gap string) string
+	closedAt map[string]int64
+	closings []closingFiled
+	through  map[string][]int64
 }
 
 type closingFiled struct {
@@ -132,7 +132,7 @@ type closingFiled struct {
 
 // closingReadsOf reads closingReads off evs and its places ids.
 func closingReadsOf(evs []*Event, ids []int64, win WindowIndex) closingReads {
-	r := closingReads{cast: castOfEvents(evs), assignees: assigneeOf(evs), author: authorsOn(evs), closedAt: map[string]int64{}}
+	r := closingReads{cast: castOfEvents(evs), minters: mintersOf(evs), author: authorsOn(evs), closedAt: map[string]int64{}}
 	for i, e := range evs {
 		body, _ := recordpb.Body(e)
 		switch b := body.(type) {
@@ -150,7 +150,7 @@ func closingReadsOf(evs []*Event, ids []int64, win WindowIndex) closingReads {
 }
 
 // dutiesOn is the closing rows of one span on gapID — from its opening place to end (0 while it
-// stands) — for the docketing id (the gap's assignee's row where the cast seats it, then its subject's
+// stands) — for the docketing id (the gap's minter's row where the cast seats it, then its subject's
 // author's).
 func (r closingReads) dutiesOn(gapID, docketing string, from, end int64, ruled bool) []ClosingDuty {
 	within := func(at int64) bool { return at > from && (end == 0 || at < end) }
@@ -180,10 +180,10 @@ func (r closingReads) dutiesOn(gapID, docketing string, from, end int64, ruled b
 		return d
 	}
 	var out []ClosingDuty
-	if lens, ok := closingPartiesOf(r.cast, r.assignees[gapID]); ok {
+	if lens, ok := closingPartiesOf(r.cast, r.minters[gapID]); ok {
 		out = append(out, row(lens))
 	} else {
-		out = append(out, ClosingDuty{GapID: gapID, Docketing: docketing, Ruled: ruled, Party: r.assignees[gapID],
+		out = append(out, ClosingDuty{GapID: gapID, Docketing: docketing, Ruled: ruled, Party: r.minters[gapID],
 			State: ClosingNotOwed, NotOwedWhy: closingMinterNoLens, filed: from, ruled: end})
 	}
 	return append(out, row(r.author(gapID)))
@@ -222,9 +222,9 @@ func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex) []ClosingDuty {
 		}
 		out = append(out, duties...)
 	}
-	// A PROPOSAL IN ITS ASSIGNEE'S WINDOW OWES THE CLOSINGS ITS DOCKETING WILL: that docketing's span
+	// A PROPOSAL IN ITS MINTER'S WINDOW OWES THE CLOSINGS ITS DOCKETING WILL: that docketing's span
 	// opens at the filing (L30), so the window sitting is the closing sitting. Rows of no docketing yet,
-	// for the standing proposal alone; one its assignee accepted was answered with no docketing, and owes
+	// for the standing proposal alone; one its minter accepted was answered with no docketing, and owes
 	// none.
 	_, ended := proposalStates(evs, ids, win)
 	for _, m := range motionsAt(evs, ids, win) {
@@ -262,7 +262,7 @@ func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blocke
 		}
 		before := "docketing " + d.Docketing
 		if d.Docketing == "" {
-			before = "proposal " + d.Proposal + " in its assignee's window"
+			before = "proposal " + d.Proposal + " in its minter's window"
 		}
 		out = append(out, Blocker{Kind: BlockerClosingOwed, Subject: d.GapID, Owner: d.Party, Detail: before, About: d.GapID, since: d.filed,
 			awaited: d.State == ClosingAwaited})

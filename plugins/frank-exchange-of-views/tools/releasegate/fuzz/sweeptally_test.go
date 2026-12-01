@@ -1298,7 +1298,7 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 		// THE LENS'S TURN COMES WITH BLUE'S ACT (ruled by gblock 2026-10-30): every lens a relayed plan
 		// engaged on a gap had blue's act since its own (the oracle fails the run otherwise), and gaps
 		// whose lens waited were dispatched to blue alone.
-		t.Logf("lens turns: %d lens engagement(s) after blue's act; %d gap(s) dispatched to blue while their assignee waited", f.lensTurns, f.lensWaits)
+		t.Logf("lens turns: %d lens engagement(s) after blue's act; %d gap(s) dispatched to blue while their minter waited", f.lensTurns, f.lensWaits)
 		if f.lensTurns == 0 || f.lensWaits == 0 {
 			t.Errorf("fuzz drove %d lens engagement(s) after blue's act and %d wait(s) across %d runs — the lens-turn rule is unexercised on one side (false green)", f.lensTurns, f.lensWaits, f.completed)
 		}
@@ -1332,7 +1332,7 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 			t.Errorf("fuzz drove %d hearing(s) after the chair, %d after the lenses (forced on seed %d) and %d after blue (seed %d) across %d runs — each must be nonzero, or a barrier the engine hears at is unexercised (false green)", f.hearingsAfterChair, f.hearingsAfterLens, lensPetitionSeed, f.hearingsAfterBlue, bluePetitionSeed, f.completed)
 		}
 		// THE LOCK A RULING ON A GRADE HOLDS (amendments 2–4, gblock 2026-11-20): a ruling on a grade
-		// locks each axis it decided, and the assignee may not move it back.
+		// locks each axis it decided, and the minter may not move it back.
 		t.Logf("grade locks: %d ruling(s) on a grade locked an axis, %d lens move(s) of a locked axis refused", f.gradeRulings, f.lockRefused)
 		if f.gradeRulings == 0 {
 			t.Errorf("fuzz drove ZERO rulings on a grade that locked an axis across %d runs — the lock a ruling on a grade sets is unexercised (false green)", f.completed)

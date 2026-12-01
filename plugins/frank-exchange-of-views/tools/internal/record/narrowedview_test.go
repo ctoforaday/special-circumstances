@@ -90,12 +90,12 @@ func TestEveryNarrowedViewRendersWhatTheWholeRecordWould(t *testing.T) {
 		recordtest.At(t, "red-chair", "red-chair:log:#9", &recordpb.Log{Text: str("the tool  refused"),
 			Type: recordpb.LogType_LOG_TYPE_DEFECT.Enum(), Source: recordpb.LogSource_LOG_SOURCE_SEAT.Enum()}),
 		recordtest.At(t, "blue-respond", "blue-respond:computation:#9", &recordpb.Computation{Argv: []string{"python3", "script.py"}, Basis: recordpb.Basis_BASIS_REPRODUCIBLE.Enum(), ComputationId: str("K-00000002"), BundleSha: str("def")}),
-		// Epoch 2: blue proposes closing G2, its assignee lets the window pass, the dispatch dockets the
+		// Epoch 2: blue proposes closing G2, its minter lets the window pass, the dispatch dockets the
 		// proposal, the bench rules it for blue, red closes G1 and passes.
 		recordtest.Event(t, "blue-respond", closeProposalOn(recordpb.Disposition_DISPOSITION_NOT_A_DEFECT)("G2")),
 		recordtest.Event(t, "red-chair", &recordpb.Register{ToolVersion: str("test")}),
 		recordtest.Event(t, "red-chair", &recordpb.Docketing{DocketingId: str("D1"), GapId: str("G2"),
-			Cause: recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL.Enum(), MotionId: str("M1"), Basis: str("blue's proposal its assignee did not accept")}),
+			Cause: recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL.Enum(), MotionId: str("M1"), Basis: str("blue's proposal its minter did not accept")}),
 		recordtest.Event(t, "judge", &recordpb.MotionRule{MotionId: str("M1"), Opinion: str("the bench's reasoning"),
 			Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{
 				DocketingId: str("D1"), SidedWith: recordpb.SidedWith_SIDED_WITH_AUTHOR.Enum(),

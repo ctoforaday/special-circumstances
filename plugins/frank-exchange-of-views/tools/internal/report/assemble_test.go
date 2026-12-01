@@ -716,7 +716,7 @@ func TestDebateTranscriptFromEvents(t *testing.T) {
 	}
 	d := debateT(t, evs)
 	for _, want := range []string{
-		"### Epoch 1", "### RED — NO VERDICT RECORDED THIS EPOCH\ngap A stands", "### BLUE CLOSING — G1\ngap A repaired",
+		"### Epoch 1", "### RED — NO VERDICT RECORDED THIS EPOCH\ngap A stands", "### AUTHOR CLOSING — G1\ngap A repaired",
 		"G1: remanded",
 		// THE PETITION SECTION IS NOT HERE ANY MORE, and its absence is the point. It rendered
 		// both sides of a petition off the retired `petition`/`petition-rule` types — a second

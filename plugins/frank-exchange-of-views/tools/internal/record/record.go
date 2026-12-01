@@ -1194,7 +1194,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 			return err
 		}
 	case *recordpb.Regrade:
-		// THE ASSIGNEE REGRADES; THE BENCH'S REGRADE IS THE TOOL'S (benchgrade.go): the statement a
+		// THE MINTER REGRADES; THE BENCH'S REGRADE IS THE TOOL'S (benchgrade.go): the statement a
 		// ruling applies, written in that ruling's transaction.
 		if seatclass.RoleOfSeat(seatID) != "bench" {
 			if err := requireOriginator(q, b.GetGapId(), seatID, "regrade"); err != nil {
@@ -1307,7 +1307,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		// have no reopening to answer for, so the check is on the arm rather than the event.
 		//
 		// A REMAND ANSWERS WITH --direction, ALWAYS, AND WITH NOTHING ELSE. The remand's one more
-		// exchange owes the research the ruling states, and the dispatch hands blue and the assignee
+		// exchange owes the research the ruling states, and the dispatch hands blue and the minter
 		// its direction; --reopens-on and --final say what would reopen a gap the remand never
 		// closed. Asked first, so a remand is told what a remand owes rather than offered --final. A
 		// blank direction is no direction. A ruling that closes the gap states no direction: it sends
@@ -1321,7 +1321,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 			return err
 		}
 		if d, ok := b.GetRuling().(*recordpb.MotionRule_Docket); ok {
-			// WHO ANSWERS, AND WHICH ANSWERS FIT: the bench on a docketing, or the gap's assignee
+			// WHO ANSWERS, AND WHICH ANSWERS FIT: the bench on a docketing, or the gap's minter
 			// accepting the act a proposal on its gap proposes (docketing.go).
 			if err := requireDocketAnswer(q, seatID, b); err != nil {
 				return err
@@ -1332,7 +1332,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 			closes := d.Docket.Disposition != nil && d.Docket.GetDisposition() != recordpb.Disposition_DISPOSITION_REMANDED
 			if d.Docket.GetDisposition() == recordpb.Disposition_DISPOSITION_REMANDED {
 				if strings.TrimSpace(d.Docket.GetDirection()) == "" || d.Docket.ReopensOn != nil || d.Docket.Final != nil {
-					return fmt.Errorf("a remand requires --direction, and never --reopens-on or --final: --direction is the research the remand's one more exchange owes blue and the assignee, and --reopens-on and --final say what would reopen a closed gap — a remand closes nothing")
+					return fmt.Errorf("a remand requires --direction, and never --reopens-on or --final: --direction is the research the remand's one more exchange owes blue and the minter, and --reopens-on and --final say what would reopen a closed gap — a remand closes nothing")
 				}
 				// A REMAND PAST THE LIMIT IS REFUSED (gblock, 2026-10-25): a second remand at impasse
 				// has no exchange to grant (requireRemandWithinLimit), asked of the gap of the docketing
@@ -1764,7 +1764,7 @@ func isDuplicateKey(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: events.key")
 }
 
-// requireOriginator is "the assignee closes" (plans/roundless.md §III.B.3): a gap is its assignee's —
+// requireOriginator is "the minter closes" (plans/roundless.md §III.B.3): a gap is its minter's —
 // the lens that minted its chain's first gap, whoever wrote the gap itself — for its whole life, so
 // its regrade and its close are that lens's acts and nobody else's — the chair dispatches the lens when the gap needs acting on, and the bench
 // disposes of a docketed gap through its ruling, not through a close. A carry is exempt at the
@@ -1776,15 +1776,15 @@ func requireOriginator(q recordsql.Querier, gapID, seatID, act string) error {
 	if gapID == "" {
 		return nil // the missing-id refusal is the verb's own
 	}
-	var assignee string
-	found, err := queryRowAt(q, []any{&assignee}, `SELECT COALESCE("minted_by", '') FROM "gap" WHERE "gap_id" = ?`, gapID)
-	if err != nil || !found || assignee == "" || assignee == seatID {
+	var minter string
+	found, err := queryRowAt(q, []any{&minter}, `SELECT COALESCE("minted_by", '') FROM "gap" WHERE "gap_id" = ?`, gapID)
+	if err != nil || !found || minter == "" || minter == seatID {
 		return err // an unknown gap is requireGap's refusal, not this one's
 	}
 	return feov.Errorf(feov.Validation,
-		"%s is assigned to %s — the lens that minted its chain's first gap — and only its assignee %ss it; %s cannot. "+
-			"If the gap needs acting on, the chair's `dispatch next` engages its assignee; if it needs the bench, it is docketed at impasse",
-		gapID, assignee, act, seatID)
+		"%s is assigned to %s — the lens that minted its chain's first gap — and only its minter %ss it; %s cannot. "+
+			"If the gap needs acting on, the chair's `dispatch next` engages its minter; if it needs the bench, it is docketed at impasse",
+		gapID, minter, act, seatID)
 }
 
 // requireNoDocketingOnFiling refuses a proposal on a gap a docketing stands on (L38): the docketed gap
@@ -1837,7 +1837,7 @@ func requireNoClosingThisSitting(q recordsql.Querier, seatID, gapID string) erro
 }
 
 // ClosingRefusal is who may file a closing, when, and what it states: a party to the gap's dispute —
-// its assignee, or blue-respond — while a docketing or a proposal stands on it (closingowed.go),
+// its minter, or blue-respond — while a docketing or a proposal stands on it (closingowed.go),
 // stating its side's position (requireClosingStatement). A closing is an argument the bench reads when
 // it rules a docketing, so one with nothing before the bench answers no docketing, one from a seat that
 // is no party argues a dispute it is not in, and one that states no position the bench can side with
@@ -1855,9 +1855,9 @@ func ClosingRefusal(q recordsql.Querier, seatID string, c *recordpb.Closing) err
 
 // closingPartyRefusal is ClosingRefusal's who and when.
 func closingPartyRefusal(q recordsql.Querier, gapID, seatID string) error {
-	var assignee string
+	var minter string
 	var docketed int64
-	found, err := queryRowAt(q, []any{&assignee, &docketed}, `SELECT COALESCE("minted_by", ''), COALESCE("standing_docketing_at", "unruled_docket_filed", 0) FROM "gap" WHERE "gap_id" = ?`, gapID)
+	found, err := queryRowAt(q, []any{&minter, &docketed}, `SELECT COALESCE("minted_by", ''), COALESCE("standing_docketing_at", "unruled_docket_filed", 0) FROM "gap" WHERE "gap_id" = ?`, gapID)
 	if err != nil || !found {
 		return err // an unknown gap is requireGap's refusal, not this one's
 	}
@@ -1865,11 +1865,11 @@ func closingPartyRefusal(q recordsql.Querier, gapID, seatID string) error {
 	if err != nil {
 		return err
 	}
-	if !IsClosingParty(seatID, assignee, author) {
+	if !IsClosingParty(seatID, minter, author) {
 		return feov.Errorf(feov.RoleViolation,
 			"a closing is the argument of a party to the gap's dispute — %s, which minted %s, and %s, its subject's author — and %s is party to none; nothing was recorded. "+
 				"An argument about no one gap is the chair's position",
-			assignee, gapID, author, seatID)
+			minter, gapID, author, seatID)
 	}
 	if docketed == 0 {
 		return feov.Errorf(feov.Validation,
@@ -1938,7 +1938,7 @@ func joinInts(ns []int) string {
 }
 
 // mintShape is what a gap's statement must hold whoever writes it, and whether it is written now or
-// stored as a proposed supersede for its assignee or the bench to accept: its reason where it is
+// stored as a proposed supersede for its minter or the bench to accept: its reason where it is
 // unclassified, one subject, an --about that resolves, a check kind, and the two grades its mass
 // multiplies. The seat-keyed checks (roster, supersession, the act judgements) are the write's.
 func mintShape(q recordsql.Querier, b *recordpb.Mint) error {

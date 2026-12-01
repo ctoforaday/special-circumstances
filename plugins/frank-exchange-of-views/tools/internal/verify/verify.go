@@ -321,7 +321,7 @@ func Compute(f record.Family) Stats {
 	// THE DISPOSITION STAT NEEDS THE JOIN, so it cannot be gathered in the loop above. A bench ruling
 	// carries the docketing's id; the gap rides the DOCKETING. record.DocketingsOf is the one place
 	// that pairing is computed, and reading it a second way here is how counters come to disagree. A
-	// gap's assignee accepting a proposed act answers no docketing, and settled nothing before it.
+	// gap's minter accepting a proposed act answers no docketing, and settled nothing before it.
 	for _, d := range record.DocketingsOf(f.Events) {
 		if d.Ruled() && d.GapID != "" {
 			withDisposition[d.GapID] = true

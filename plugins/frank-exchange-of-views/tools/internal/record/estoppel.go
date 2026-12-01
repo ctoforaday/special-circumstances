@@ -291,13 +291,13 @@ func ProposalOver(report, gapID, loc, fix string) (string, string) {
 	return loc, fix
 }
 
-// redTextAppliedAt reports whether an act already did what red's pair road on gapID does: a recorded
+// raiserTextAppliedAt reports whether an act already did what red's pair road on gapID does: a recorded
 // edit replaced exactly the words the road quotes with exactly the words it states, anchors aside, and
 // the report still holds those words at the gap's place — an occurrence of fix whose span or abutting
 // anchor run holds the gap's token, or, on a section gap, one within its section. The freeze admits such
 // an edit, and the answer for red then applies nothing more (gblock 2026-11-23, as for a retire road).
 // An edit that rewords the span otherwise, or adds words to red's, matches neither half and is held.
-func redTextAppliedAt(q recordsql.Querier, report, gapID, loc, fix string) (bool, error) {
+func raiserTextAppliedAt(q recordsql.Querier, report, gapID, loc, fix string) (bool, error) {
 	if strings.TrimSpace(fix) == "" {
 		return false, nil
 	}
@@ -330,8 +330,8 @@ func redTextAppliedAt(q recordsql.Querier, report, gapID, loc, fix string) (bool
 	return false, nil
 }
 
-// RedTextApplied is redTextAppliedAt asked of run's record as it renders now.
-func RedTextApplied(run Run, gapID, loc, fix string) (bool, error) {
+// RaiserTextApplied is raiserTextAppliedAt asked of run's record as it renders now.
+func RaiserTextApplied(run Run, gapID, loc, fix string) (bool, error) {
 	db, err := openRunForRead(run)
 	if err != nil {
 		return false, err
@@ -340,12 +340,12 @@ func RedTextApplied(run Run, gapID, loc, fix string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return redTextAppliedAt(db, report, gapID, loc, fix)
+	return raiserTextAppliedAt(db, report, gapID, loc, fix)
 }
 
-// RedTextApplied is record.RedTextApplied asked of the landing record, over report as it renders there.
-func (l *Landing) RedTextApplied(report, gapID, loc, fix string) (bool, error) {
-	return redTextAppliedAt(l.w.q, report, gapID, loc, fix)
+// RaiserTextApplied is record.RaiserTextApplied asked of the landing record, over report as it renders there.
+func (l *Landing) RaiserTextApplied(report, gapID, loc, fix string) (bool, error) {
+	return raiserTextAppliedAt(l.w.q, report, gapID, loc, fix)
 }
 
 // ProposalAppliedVerbatim reports whether the pair a seat typed is EXACTLY the fix the named gap
@@ -462,7 +462,7 @@ func (r AnchorRemoval) Said() string {
 type editSpan struct{ Old, New string }
 
 // editSpansAt returns every recorded blue_edit's (old, new) on q, in record order — what
-// redTextAppliedAt reads to learn whether an edit already applied red's pair.
+// raiserTextAppliedAt reads to learn whether an edit already applied red's pair.
 func editSpansAt(q recordsql.Querier) ([]editSpan, error) {
 	if noRecord(q) {
 		return nil, nil

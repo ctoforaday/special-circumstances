@@ -14,7 +14,7 @@ import (
 )
 
 // A DOCKETING PUTS A GAP BEFORE THE BENCH (#1695, §III.B13). The tool writes one — at impasse, for the
-// board's grade movement, or for a proposal its assignee did not accept in its window — and no verb
+// board's grade movement, or for a proposal its minter did not accept in its window — and no verb
 // does. The bench's ruling names it (DocketRuling.docketing_id), once; a non-carry Close of the gap
 // written after it ends it unanswered. A docketing holds a proposal exactly when its cause is PROPOSAL.
 //
@@ -245,7 +245,7 @@ func docketStandingProposals(tx *sql.Tx, files runFiles, seatID string) error {
 	}
 	ids := win.IDs(evs)
 	held, ended := proposalStates(evs, ids, win)
-	assignees := assigneeOf(evs)
+	minters := mintersOf(evs)
 	for _, m := range motionsAt(evs, ids, win) {
 		if m == nil || m.Subject != "docket" || m.Ruled() || held[m.ID] || ended[m.ID] {
 			continue
@@ -255,7 +255,7 @@ func docketStandingProposals(tx *sql.Tx, files runFiles, seatID string) error {
 			GapId:       proto.String(m.GapID),
 			Cause:       recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL.Enum(),
 			MotionId:    proto.String(m.ID),
-			Basis:       proto.String(proposalBasis(m, m.GapID, assignees[m.GapID])),
+			Basis:       proto.String(proposalBasis(m, m.GapID, minters[m.GapID])),
 		}
 		ev := &Event{}
 		typ, err := recordpb.SetBody(ev, body)
@@ -272,7 +272,7 @@ func docketStandingProposals(tx *sql.Tx, files runFiles, seatID string) error {
 }
 
 // DocketRulingGap is the gap of a docket ruling: its docketing's gap where it names one (every bench
-// ruling), else the gap its motion's filing names (the assignee's accept). ONE FUNCTION for every
+// ruling), else the gap its motion's filing names (the minter's accept). ONE FUNCTION for every
 // reader of a docket ruling's gap — the supersession fold, the views, the report, capture — over the
 // stream the caller holds; a stream without the DOCKETING and MOTION events resolves every ruling to
 // "", so every caller's typed read asks for both alongside MOTION_RULE.
@@ -341,7 +341,7 @@ func standingOnGap(q recordsql.Querier, gapID string) (docketing, proposal strin
 // docketing is written by the tool, and by no verb; the arm cannot tell the dispatch's row from another
 // writer's, and does not try. The CHECK holds the cause and the proposal together; the refusal here is
 // the one in words. The gap is a gap; a PROPOSAL docketing holds the proposal standing on it; and no
-// proposal stands on the gap of any other docketing (L28: a proposal in its assignee's window
+// proposal stands on the gap of any other docketing (L28: a proposal in its minter's window
 // outranks impasse and grade movement).
 func requireDocketingShape(q recordsql.Querier, d *recordpb.Docketing) error {
 	if err := requireGap(q, d.GetGapId(), "gap_id"); err != nil {
@@ -349,7 +349,7 @@ func requireDocketingShape(q recordsql.Querier, d *recordpb.Docketing) error {
 	}
 	proposalCause := d.GetCause() == recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL
 	if proposalCause != (d.GetMotionId() != "") {
-		return fmt.Errorf("a docketing holds a proposal exactly when its cause is the proposal its assignee did not accept: cause %s with motion %q", recordpb.Word(d.GetCause()), d.GetMotionId())
+		return fmt.Errorf("a docketing holds a proposal exactly when its cause is the proposal its minter did not accept: cause %s with motion %q", recordpb.Word(d.GetCause()), d.GetMotionId())
 	}
 	_, proposal, err := standingOnGap(q, d.GetGapId())
 	if err != nil {
@@ -359,7 +359,7 @@ func requireDocketingShape(q recordsql.Querier, d *recordpb.Docketing) error {
 	case proposalCause && d.GetMotionId() != proposal:
 		return fmt.Errorf("a proposal docketing on %s holds the proposal standing on it; motion %s is no docket motion standing unanswered on that gap", d.GetGapId(), d.GetMotionId())
 	case !proposalCause && proposal != "":
-		return fmt.Errorf("proposal %s stands on %s in its assignee's window, and it outranks the %s: the gap is docketed for the proposal once the window ends, and for nothing else while it stands", proposal, d.GetGapId(), recordpb.Word(d.GetCause()))
+		return fmt.Errorf("proposal %s stands on %s in its minter's window, and it outranks the %s: the gap is docketed for the proposal once the window ends, and for nothing else while it stands", proposal, d.GetGapId(), recordpb.Word(d.GetCause()))
 	}
 	return nil
 }
@@ -473,7 +473,7 @@ func ClosingTakesText(run Run, gapID string) (takes bool, err error) {
 
 // closingTakesText reports whether red's closing on gapID states text (L37, L49): the gap is open and
 // about a sentence, a citation or a computation, and before the bench at impasse, or for a close or a
-// supersede a party proposed on it — standing in its assignee's window, or held by its docketing. On a
+// supersede a party proposed on it — standing in its minter's window, or held by its docketing. On a
 // regrade proposal red's statement is the gap's grades, at grade movement the recorded grades; a gap
 // about a section of blue's text takes the pair its heading's token locates (§III.B0 "Sections"), and a
 // gap about an inquiry, the question or a part of it, or a section assembly composes — the inquiry

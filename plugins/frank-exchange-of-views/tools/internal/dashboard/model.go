@@ -470,7 +470,7 @@ func buildJudiciary(fam record.Family) Judiciary {
 			j.JudgeSittings++
 		}
 	}
-	// THE BENCH'S RULINGS are its docketings' (record.DocketingsOf): a gap's assignee accepting a
+	// THE BENCH'S RULINGS are its docketings' (record.DocketingsOf): a gap's minter accepting a
 	// proposed act answers no docketing, and is no judiciary act.
 	for _, d := range record.DocketingsOf(fam.Events) {
 		if d.Ruled() {

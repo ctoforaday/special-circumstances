@@ -286,8 +286,8 @@ func tombstoneStands(q recordsql.Querier, kind recordpb.TombstoneKind, gap strin
 }
 
 // rulingPlacement is the gap of the docketing a bench ruling but a remand decides, with that
-// docketing. The assignee's accept names no docketing and is no bench ruling; a ruling by the gap's
-// assignee places none.
+// docketing. The minter's accept names no docketing and is no bench ruling; a ruling by the gap's
+// minter places none.
 func rulingPlacement(q recordsql.Querier, seatID string, body proto.Message) ([]owedTombstone, error) {
 	r, ok := body.(*recordpb.MotionRule)
 	if !ok || r.GetDocket() == nil || r.GetDocket().GetDocketingId() == "" ||
@@ -299,11 +299,11 @@ func rulingPlacement(q recordsql.Querier, seatID string, body proto.Message) ([]
 	if err != nil || !found {
 		return nil, err
 	}
-	var assignee sql.NullString
-	if _, err := queryRowAt(q, []any{&assignee}, `SELECT "minted_by" FROM "gap" WHERE "gap_id" = ?`, k.GapID); err != nil {
+	var minter sql.NullString
+	if _, err := queryRowAt(q, []any{&minter}, `SELECT "minted_by" FROM "gap" WHERE "gap_id" = ?`, k.GapID); err != nil {
 		return nil, err
 	}
-	if assignee.String == seatID {
+	if minter.String == seatID {
 		return nil, nil
 	}
 	return []owedTombstone{{gap: k.GapID, docketing: d}}, nil

@@ -27,7 +27,7 @@ func impasseDocketed(t *testing.T) (runDir, docketing string) {
 }
 
 // proposalInWindow is the chair's proposal of a close of boardGap after one exchange, standing in its
-// assignee's window: the chair's next plan readies the assignee for it.
+// minter's window: the chair's next plan readies the minter for it.
 func proposalInWindow(t *testing.T) (runDir, motion string) {
 	t.Helper()
 	runDir = newRun(t)
@@ -45,7 +45,7 @@ func proposalDocketed(t *testing.T) (runDir, motion, docketing string) {
 	return runDir, motion, docketsUnaccepted(t, runDir, "red-lens-evidence", boardGap).GetDocketingId()
 }
 
-// lensCloses is the assignee's close of boardGap.
+// lensCloses is the minter's close of boardGap.
 func lensCloses() []string {
 	return []string{"close", "--id", boardGap, "--as", "not_a_defect", "--verified-by", "red-lens-evidence", "--verified-with", "the report read",
 		"--verified-against", "the report's sentence", "--reason", "it is not a defect"}
@@ -172,7 +172,7 @@ func TestEveryDocketingDutyIsKeyedOnTheDocketing(t *testing.T) {
 		}
 	})
 
-	t.Run("the PASS gate: docketed, owned by the bench; a proposal in its window, by its assignee", func(t *testing.T) {
+	t.Run("the PASS gate: docketed, owned by the bench; a proposal in its window, by its minter", func(t *testing.T) {
 		runDir, _ := impasseDocketed(t)
 		plan := planOf(t, asSeat(t, runDir, "red-chair", "dispatch", "next", "--json"))
 		if !slices.Contains(plan.Blockers, record.PlanBlocker{Kind: record.BlockerDocketed, Subject: boardGap, Owner: "judge"}) {
@@ -181,7 +181,7 @@ func TestEveryDocketingDutyIsKeyedOnTheDocketing(t *testing.T) {
 		r2, m := proposalInWindow(t)
 		plan = planOf(t, asSeat(t, r2, "red-chair", "dispatch", "next", "--json"))
 		if !slices.Contains(plan.Blockers, record.PlanBlocker{Kind: record.BlockerUnruledMotion, Subject: m, Owner: lens}) {
-			t.Errorf("blockers = %+v, want proposal %s in its window, its assignee's", plan.Blockers, m)
+			t.Errorf("blockers = %+v, want proposal %s in its window, its minter's", plan.Blockers, m)
 		}
 		for _, b := range plan.Blockers {
 			if b.Kind == record.BlockerDocketed {
@@ -215,7 +215,7 @@ func TestEveryDocketingDutyIsKeyedOnTheDocketing(t *testing.T) {
 		}
 		r2, m := proposalInWindow(t)
 		asSeat(t, r2, lens, "register")
-		actRefusedOnRecord(t, r2, "the assignee's close under a proposal", lens, []string{"proposal " + m}, lensCloses()...)
+		actRefusedOnRecord(t, r2, "the minter's close under a proposal", lens, []string{"proposal " + m}, lensCloses()...)
 	})
 
 	t.Run("a proposal's filing is refused while a docketing stands, naming it", func(t *testing.T) {

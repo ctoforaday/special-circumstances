@@ -164,14 +164,14 @@ func TestAnArchivedDocketBecomesADocketing(t *testing.T) {
 			}
 		}
 		// m35 G-18a9b00c: the dark-side's own docket (ev 404) drops, so the dispatch's is its one
-		// docketing, ended by its assignee's close ev 517, and its ruling ev 583 drops.
+		// docketing, ended by its minter's close ev 517, and its ruling ev 583 drops.
 		if name == "2026-10-27_is-91-prime-m35.tar.gz" {
 			n := 0
 			for _, k := range ks {
 				if k.gap == "G-18a9b00c" {
 					n++
 					if k.standing || k.ruling != nil {
-						t.Errorf("m35 G-18a9b00c: its docketing stands=%v, ruled=%v; want ended by its assignee's close, unruled", k.standing, k.ruling != nil)
+						t.Errorf("m35 G-18a9b00c: its docketing stands=%v, ruled=%v; want ended by its minter's close, unruled", k.standing, k.ruling != nil)
 					}
 				}
 			}
@@ -194,7 +194,7 @@ func TestAnArchivedDocketBecomesADocketing(t *testing.T) {
 // impasse but m29 G-6f6f47fb, whose lens's regrade (ev 540) moved it past the grade-movement threshold
 // (ruled 2026-11-22: the live cause stands). A kept closing word is a for-author answer with blue stating
 // none; a remand stays a remand with neither side nor grades; no ruling sets moved_grades; no bench
-// Regrade is on any migrated record; a docketing a Close ended reads closed by its assignee; m35
+// Regrade is on any migrated record; a docketing a Close ended reads closed by its minter; m35
 // G-650ee728 stands unruled at the run's end, and so does m29 G-6f6f47fb: its raiser's close (ev 561)
 // and, with it, its ruling (ev 576) are lost acts (the close stands on no delivered text; the ruling,
 // on a grade-movement docketing, keeps or restores no grade).
@@ -246,7 +246,7 @@ func TestAnArchivedBenchWordTakesItsSide(t *testing.T) {
 			default:
 				g := fam.Gap(k.gap)
 				if g == nil || g.Open || g.ClosedByBench {
-					t.Errorf("%s %s: its docketing ended unruled and the gap is not closed by its assignee", name, k.gap)
+					t.Errorf("%s %s: its docketing ended unruled and the gap is not closed by its minter", name, k.gap)
 				}
 			}
 		}

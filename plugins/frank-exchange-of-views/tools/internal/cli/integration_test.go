@@ -178,7 +178,7 @@ func TestBenchClosureIsVisibleToRedsBoard(t *testing.T) {
 	}
 }
 
-// A gap's assignee closes it with its verification anchor; the closure and its anchor
+// A gap's minter closes it with its verification anchor; the closure and its anchor
 // must both be readable afterwards. An anchored closure whose anchor is not recoverable is exactly the
 // attestation-format defect the scorecard measures — and this run scored 0% anchored.
 func TestClosureCarriesItsAnchorIntoTheRecord(t *testing.T) {
@@ -246,7 +246,7 @@ func registerChairOnce(t *testing.T, runDir string) {
 
 // registerLensOnce seats `lensSeat` — ONCE, whatever path did it — and completes its delivery of
 // the whole report where one is ingested, as a lens's first sitting does. A seat registers before it
-// acts, and a gap is its assignee's to close, so every mint helper here sits the same lens rather
+// acts, and a gap is its minter's to close, so every mint helper here sits the same lens rather
 // than a fresh one per call. The delivery is the lens's pin (report_read, written
 // by the delivery writer as it hands the last item): a lens that sat and was never delivered the report
 // is still ready at the head and owes its first whole delivery, and every PASS these fixtures drive

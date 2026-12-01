@@ -332,7 +332,7 @@ func screenRun(t *testing.T, outcome recordpb.SourceOutcome, url string) string 
 // docketedRun seeds G1, minted by the logic lens, with blue's proposal M1 on it and, where docketing is
 // not "", the dispatch's PROPOSAL docketing of that id holding M1; then each party's acts after it:
 // closers file their closings, and sitters sit through a sitting without one. With no docketing the
-// proposal stands in its assignee's window, whose closings are owed as a docketing's are.
+// proposal stands in its minter's window, whose closings are owed as a docketing's are.
 func docketedRun(t *testing.T, docketing string, closers, sitters []string) record.Run {
 	t.Helper()
 	n := 0
@@ -369,7 +369,7 @@ func docketedRun(t *testing.T, docketing string, closers, sitters []string) reco
 }
 
 // RECORD-PARITY HOLDS WHAT IS OWED THE BENCH TO THE RECORD: the chair's position at a sitting that
-// withheld a PASS its plan permitted, and each party's closing on a docketing — the assignee's
+// withheld a PASS its plan permitted, and each party's closing on a docketing — the minter's
 // and blue-respond's. A party that sat since the docketing and filed none is short; one that never
 // sat after it had no sitting to file in, and is named, not failed.
 func TestRecordParityAudit(t *testing.T) {
@@ -398,7 +398,7 @@ func TestRecordParityAudit(t *testing.T) {
 	}
 
 	// EACH CLOSING IS KEYED ON WHAT PUT THE GAP BEFORE THE BENCH: the docketing where one stands, and
-	// the proposal in its assignee's window where none does yet.
+	// the proposal in its minter's window where none does yet.
 	both := []string{"red-lens-logic", "blue-respond"}
 	d := record.NewID("docketing")
 	for _, tc := range []struct{ docketing, before string }{{d, "docketing " + d}, {"", "proposal M1"}} {

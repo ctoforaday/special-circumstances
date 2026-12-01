@@ -177,7 +177,7 @@ func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, e
 	ends := satThroughOf(win, openings)
 	minted := map[string]string{}
 	for _, g := range gaps {
-		minted[g.id] = g.assignee
+		minted[g.id] = g.minter
 	}
 	// owe names item for lens while it has sat through no sitting that opened since at.
 	owe := func(lens string, at int64, item string) {
@@ -207,7 +207,7 @@ func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, e
 	return out
 }
 
-// gapNews is one act on a gap that its assignee has not had: what it is, as a work list names
+// gapNews is one act on a gap that its minter has not had: what it is, as a work list names
 // it, and the events.id it arrived at.
 type gapNews struct {
 	gap, item string
@@ -218,14 +218,14 @@ type gapNews struct {
 // (blueAnswersOf), a reaching removal of it, by a retire or a cut (WindowIndex.Reaches), a fate or
 // question part that changed what it is about naming no gap (fateActsOf), the bench's
 // remand of it. It is one reading with two
-// readers: the assignee owes each item until it sits through a sitting opened after it
+// readers: the minter owes each item until it sits through a sitting opened after it
 // (lensOwesOf), and a seat's act on the gap is refused while an item arrived after its sitting opened
 // (staleOf).
 func gapNewsOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap) []gapNews {
 	var out []gapNews
 	open, minted := map[string]bool{}, map[string]string{}
 	for _, g := range gaps {
-		open[g.id], minted[g.id] = true, g.assignee
+		open[g.id], minted[g.id] = true, g.minter
 	}
 	motions := motionsAt(evs, ids, win)
 	answers := blueAnswersOf(evs, win, open, motions)
@@ -254,7 +254,7 @@ func gapNewsOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap) []
 	// proposal it sided with, its ruling against one, or its keeping or restoring of the moved grades
 	// — every closing word closes the gap. Only a gap that is material carries it back into the debate
 	// (routeOf); the bench's ruling on any other leaves it where it was, readying nobody. The bench's
-	// rulings are its docketings' (docketingsAt); the assignee's own accept is its own act, and no news
+	// rulings are its docketings' (docketingsAt); the minter's own accept is its own act, and no news
 	// to it.
 	held := map[string]bool{}
 	for _, g := range gaps {

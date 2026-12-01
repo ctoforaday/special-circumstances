@@ -12,8 +12,8 @@ import (
 // (docketedBlockers) on them. Both are empty when the bench's latest sitting is not a docket sitting.
 //
 // ONE DOCKETING STANDS PER GAP, AND IT HOLDS THE ONE PROPOSAL THAT CAN STAND THERE. A docketing freezes
-// its gap: no proposal is filed on it while it stands (L38), and its assignee's accept is refused (L27),
-// so no assignee window is owed and none is waited for. The proposal a PROPOSAL docketing holds is its
+// its gap: no proposal is filed on it while it stands (L38), and its minter's accept is refused (L27),
+// so no minter window is owed and none is waited for. The proposal a PROPOSAL docketing holds is its
 // own motion_id, answered by the docketing's ruling.
 //
 // THE GAPS ARE THE ROWS THIS SITTING ANSWERS: each bench dispatch row convening a docket whose first

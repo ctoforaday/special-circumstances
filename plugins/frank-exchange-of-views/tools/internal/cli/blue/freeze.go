@@ -106,7 +106,7 @@ func requireRoadsHold(l *record.Landing, planned map[string]bool, remedy string)
 // computation in the report applies the method of (L6, as the retire itself is held). AN ACT THAT DOES
 // WHAT RED'S TEXT DOES LEAVES THE ROAD STANDING: a pair road stands where an edit replaced exactly its
 // quoted words with exactly its own and the report still holds them at the gap's place
-// (record.RedTextApplied); the answer for red then applies nothing more (record.requireRoadApplied).
+// (record.RaiserTextApplied); the answer for red then applies nothing more (record.requireRoadApplied).
 func roadPlans(l *record.Landing, report string, r record.Road) error {
 	if r.Retire != "" {
 		live, err := l.ComputationsApplying(r.Retire)
@@ -117,7 +117,7 @@ func roadPlans(l *record.Landing, report string, r record.Road) error {
 	}
 	_, err := PlanAccept(report, r.GapID, r.Location, r.FixNew)
 	if err != nil {
-		if done, derr := l.RedTextApplied(report, r.GapID, r.Location, r.FixNew); derr != nil || done {
+		if done, derr := l.RaiserTextApplied(report, r.GapID, r.Location, r.FixNew); derr != nil || done {
 			return derr
 		}
 	}

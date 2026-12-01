@@ -115,8 +115,8 @@ func TestForTheRaiserTheBenchAmendsAndRegradesTheGap(t *testing.T) {
 		t.Errorf("the bench's regrade = %v, want G %s's severity low, answering %s", rg, g, g2)
 	}
 	under := openGap(t, runDir, g)
-	if under.Problem != "the gap states the check it means" || under.Severity != "low" || under.Assignee != lensSeat {
-		t.Errorf("G %s reads problem %q severity %v assignee %q, want the stated problem and grade, and its minter", g, under.Problem, under.Severity, under.Assignee)
+	if under.Problem != "the gap states the check it means" || under.Severity != "low" || under.MintedBy != lensSeat {
+		t.Errorf("G %s reads problem %q severity %v minter %q, want the stated problem and grade, and its minter", g, under.Problem, under.Severity, under.MintedBy)
 	}
 	for _, o := range boardOf(t, runDir).Open {
 		if o.ID == g2 {

@@ -13,7 +13,7 @@ import (
 )
 
 // A CLOSING RENDERS ON ITS PARTY'S SIDE IN THE ASSEMBLED DEBATE (record.ClosingByAuthor, T-B47): on
-// G2, a gap about G1, the author is G1's minter, a lens, and its closing is the BLUE one.
+// G2, a gap about G1, the author is G1's minter, a lens, and its closing is the author's.
 func TestTheAssembledDebateRendersAClosingOnItsAuthorsSide(t *testing.T) {
 	const author, raiser = "red-lens-evidence", "red-lens-logic"
 	mint := func(gap string, kind recordpb.AboutKind, ref string) *recordpb.Mint {
@@ -36,7 +36,7 @@ func TestTheAssembledDebateRendersAClosingOnItsAuthorsSide(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := debate(fam, nil)
-	for _, want := range []string{"### BLUE CLOSING — G2\nthe author's case", "### RED CLOSING — G2\nthe raiser's case"} {
+	for _, want := range []string{"### AUTHOR CLOSING — G2\nthe author's case", "### RAISER CLOSING — G2\nthe raiser's case"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("debate.md does not render %q:\n%s", want, d)
 		}

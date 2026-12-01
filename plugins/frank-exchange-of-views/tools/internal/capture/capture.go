@@ -617,7 +617,7 @@ func StrayRecordsAudit(project, runDir string) Audit {
 
 // RecordParityAudit holds what the record owes the bench to the record: the chair's POSITION at each
 // sitting that withheld a PASS its plan permitted (record.PositionSittings), and each party's CLOSING
-// on each docketing (record.ClosingDuties) — the gap's assignee and blue-respond.
+// on each docketing (record.ClosingDuties) — the gap's minter and blue-respond.
 //
 // THIS AUDIT IS THE READER THAT REPORTS AN ARGUMENT THAT WAS NOT FILED. The transcript prints the
 // positions and closings that were, and gives a sitting that holds none no section.
@@ -1435,7 +1435,7 @@ func rulingsFromRecord(evs []*record.Event) []ruling {
 	}
 
 	// THE GAP A DISPOSITION SETTLES RIDES THE DOCKETING, never the ruling — a `motion-rule` carries
-	// the docketing's id (or, for the assignee's accept, the ask's) and nothing else that identifies
+	// the docketing's id (or, for the minter's accept, the ask's) and nothing else that identifies
 	// its subject matter. record.DocketRulingGap is that join, the one gap_refresh's bench arm makes in
 	// SQL; harvesting the gap any other way keys every disposition on the empty string, which is the
 	// shape of the defect this function was written to escape.
@@ -1469,7 +1469,7 @@ func rulingsFromRecord(evs []*record.Event) []ruling {
 			}
 			switch ruled := r.GetRuling().(type) {
 			case *recordpb.MotionRule_Docket:
-				// THE BENCH'S RULINGS ONLY: a gap's assignee accepting a proposed act is its own act,
+				// THE BENCH'S RULINGS ONLY: a gap's minter accepting a proposed act is its own act,
 				// and no precedent.
 				if seatclass.RoleOfSeat(e.GetSeatId()) != "bench" {
 					continue

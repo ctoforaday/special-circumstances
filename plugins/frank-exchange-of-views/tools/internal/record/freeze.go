@@ -10,7 +10,7 @@ import (
 
 // EVERY STATEMENT STANDING ON A GAP HOLDS UNTIL ITS RULING (#1695 §III.B14, L45). A docketing is
 // answered by applying the statement of the side the bench names, so each statement standing on G must
-// still apply when the bench sits: red's (the assignee's) closing's road, from the closing until the
+// still apply when the bench sits: red's (the minter's) closing's road, from the closing until the
 // answer of the docketing or proposal it argues. Blue's edit and retire, and the text the bench's answer
 // for red applies, re-plan each standing road on the report they leave (StandingRoads, planned by the
 // blue verbs with the accept's own planner, asked of the record with the act on it), and an act after
@@ -60,8 +60,8 @@ func standingRoadsAt(q recordsql.Querier) ([]Road, error) {
 			out = append(out, r)
 		}
 	}
-	// A PROPOSAL IN ITS ASSIGNEE'S WINDOW: the assignee's closing argues it from its filing (L30).
-	assignee := assigneeOf(evs)
+	// A PROPOSAL IN ITS MINTER'S WINDOW: the minter's closing argues it from its filing (L30).
+	minter := mintersOf(evs)
 	for _, m := range motionsAt(evs, ids, win) {
 		if m == nil || m.Subject != "docket" || m.GapID == "" || m.Ruled() || seen[m.GapID] {
 			continue
@@ -75,7 +75,7 @@ func standingRoadsAt(q recordsql.Querier) ([]Road, error) {
 		}
 		var road *recordpb.Closing
 		for i, e := range evs {
-			if ids[i] <= m.filed || e.GetSeatId() != assignee[m.GapID] {
+			if ids[i] <= m.filed || e.GetSeatId() != minter[m.GapID] {
 				continue
 			}
 			if c, ok := mustBody(e).(*recordpb.Closing); ok && c.GetGapId() == m.GapID && road == nil {

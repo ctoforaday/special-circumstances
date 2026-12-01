@@ -146,8 +146,8 @@ func TestEveryArchivedGapIsItsMinters(t *testing.T) {
 		}
 		for _, g := range append(bj.Open, bj.Closed...) {
 			gaps++
-			if g.Assignee != writer[g.ID] {
-				t.Errorf("%s %s: minted by %q, its mint written by %q", name, g.ID, g.Assignee, writer[g.ID])
+			if g.MintedBy != writer[g.ID] {
+				t.Errorf("%s %s: minted by %q, its mint written by %q", name, g.ID, g.MintedBy, writer[g.ID])
 			}
 		}
 	}

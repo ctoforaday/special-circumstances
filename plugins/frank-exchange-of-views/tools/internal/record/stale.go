@@ -71,7 +71,7 @@ func Fresh(seatID, gapID string) Guard {
 //
 // WHAT COUNTS AS A CHANGE is the work list's own news on a gap (gapNewsOf) — blue's answer, a
 // reaching retire, the bench's remand — and the acts that
-// move the gap's state, which that fold leaves out because they are its assignee's own or end
+// move the gap's state, which that fold leaves out because they are its minter's own or end
 // the gap: a close, a regrade, an amend, the bench's ruling on a docket motion on it, and its upholding of a
 // position naming it, which remands it. On a gap about a gap, the close, regrade or amend of the gap
 // it is about is news too. A seat's own acts are never news to it.
@@ -87,7 +87,7 @@ func staleOf(evs []*Event, win WindowIndex, seatID, gapID string) []StaleChange 
 	for i, e := range evs {
 		seatAt[ids[i]] = e.GetSeatId()
 		if m := e.GetMint(); m != nil && m.GetGapId() == gapID {
-			minter = assigneeOf(evs)[gapID]
+			minter = mintersOf(evs)[gapID]
 			if m.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_GAP {
 				subject = m.GetAboutRef()
 			}
@@ -107,7 +107,7 @@ func staleOf(evs []*Event, win WindowIndex, seatID, gapID string) []StaleChange 
 			out = append(out, StaleChange{ID: at, SeatID: seatAt[at], What: what})
 		}
 	}
-	for _, n := range gapNewsOf(evs, ids, win, []blockerGap{{id: gapID, assignee: minter}}) {
+	for _, n := range gapNewsOf(evs, ids, win, []blockerGap{{id: gapID, minter: minter}}) {
 		add(n.at, n.item)
 	}
 	// A GAP ABOUT A GAP IS ABOUT THAT GAP'S WORDING AND GRADES: an act on it reads its subject as

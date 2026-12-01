@@ -58,12 +58,12 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 	if db, err := openRunForRead(run); err == nil && db != nil {
 		_, _, _ = closingTakesText(db, "G1")
 	}
-	// The tool dockets the proposal the assignee did not accept, each party's closing states what it
+	// The tool dockets the proposal the minter did not accept, each party's closing states what it
 	// states, and the bench sides with the proposed close in the docket sitting convened for G1. The
 	// closings' and the ruling's refusals are not this test's: each is issued so its statements are
 	// planned.
 	mustAppend(t, Identity{Run: run, SeatID: chairSeat}, &recordpb.Docketing{DocketingId: proto.String("K1"), GapId: proto.String("G1"),
-		Cause: recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL.Enum(), MotionId: proto.String("M2"), Basis: proto.String("the assignee did not accept it")})
+		Cause: recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL.Enum(), MotionId: proto.String("M2"), Basis: proto.String("the minter did not accept it")})
 	_, _ = Append(blue, &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("the proposed close states the defect moot")})
 	_, _ = Append(Identity{Run: run, SeatID: evLens}, &recordpb.Closing{GapId: proto.String("G1"), Text: proto.String("the gap stands"),
 		NoText: proto.Bool(true)})

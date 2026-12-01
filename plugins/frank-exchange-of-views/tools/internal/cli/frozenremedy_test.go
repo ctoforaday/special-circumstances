@@ -114,7 +114,7 @@ func TestBluesRetireThatIsRedsTextLandsAndTheBenchAppliesNothingMore(t *testing.
 }
 
 // BLUE'S EDIT THAT IS RED'S REPLACEMENT LANDS, and the bench's answer for red applies nothing more: the
-// report already holds red's text at the gap's place (record.RedTextStands).
+// report already holds red's text at the gap's place (record.RaiserTextApplied).
 func TestBluesEditThatIsRedsReplacementLandsAndTheBenchAppliesNothingMore(t *testing.T) {
 	runDir, _, gap, d := frozenRemedyRun(t, false)
 	report, err := record.RenderRun(runtest.Open(t, runDir))

@@ -14,7 +14,7 @@ import (
 // GapExchanges is what the record says about one gap's dispute (plans/roundless.md §III.B.2).
 //
 // THE ROUND ENDS ON THE LENS'S RE-AUDIT (ruled by gblock 2026-10-31). One exchange on G is blue's
-// answer followed by its assignee's audit of that answer: the turn is blue's from the mint, from a
+// answer followed by its minter's audit of that answer: the turn is blue's from the mint, from a
 // remand ruling and from the end of the last exchange, and the exchange ends when a sitting of the
 // lens engaged on G, opened with its turn come (lensTurnOn), ends. A sitting that closes having
 // recorded nothing on G is a NULL TURN: silence is a turn taken, and the exchange still counts. Where
@@ -57,7 +57,7 @@ type GapExchanges struct {
 	// pending is the exchange blue's answer has opened and no lens sitting has ended: what its round
 	// would be if the lens's next sitting ended it now.
 	pending exchangeRound
-	// lensTurn is whether the assignee's turn on the gap has come (lensTurnOn), lensRead the place
+	// lensTurn is whether the minter's turn on the gap has come (lensTurnOn), lensRead the place
 	// that turn is read from: its last act or sitting on the gap, the mint, the latest remand ruling.
 	lensTurn bool
 	lensRead int64
@@ -182,7 +182,7 @@ func exchangesOf(evs []*Event, ids []int64, win WindowIndex, p Params, when Read
 }
 
 // lensGoesFirst is THE LENS'S PREFERENCE IN THE ORDER (ruled by gblock 2026-10-31): a gap at its
-// limits, or whose owed audit would bring it there, readies its assignee alone, and the docket
+// limits, or whose owed audit would bring it there, readies its minter alone, and the docket
 // comes only after that lens's sitting. Blue is held off the gap for that epoch, because blue sits
 // after the lens and its answer would be one the lens has not read when the bench is asked.
 //
@@ -282,8 +282,8 @@ func gapSittingsOf(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, mi
 // exchange. A minter that is no lens has no re-audit to wait on, and blue's sitting ends its round. A
 // lens sitting with no turn come, which only an archived dispatch has, ends nothing.
 func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, remands map[string][]remandRow) map[string]*GapExchanges {
-	assignees := assigneeOf(evs)
-	minted := map[string]string{}     // gap -> its assignee, the lens party of its exchanges
+	minters := mintersOf(evs)
+	minted := map[string]string{}     // gap -> its minter, the lens party of its exchanges
 	mintedAt := map[string]int64{}    // gap -> the place of its mint
 	grades := map[string][3]string{}  // gap -> current severity, likelihood, impact
 	wording := map[string][4]string{} // gap -> current problem, required fix, acceptance check, fix_new
@@ -297,7 +297,7 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 		case *recordpb.Mint:
 			g := b.GetGapId()
 			if _, seen := minted[g]; !seen {
-				minted[g] = assignees[g]
+				minted[g] = minters[g]
 				mintedAt[g] = id
 				grades[g] = [3]string{recordpb.Word(b.GetSeverity()), recordpb.Word(b.GetLikelihood()), recordpb.Word(b.GetImpact())}
 				wording[g] = [4]string{b.GetProblem(), b.GetRequiredFix(), b.GetAcceptanceCheck(), b.GetFixNew()}

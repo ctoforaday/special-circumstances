@@ -107,7 +107,7 @@ type lifecycleCounts struct {
 	unsoundDemandRejudged, unsoundDemandRefused int
 	// retiredAboutMintsRefused: a mint about a retired evidence anchor, refused naming the retire.
 	retiredAboutMintsRefused int
-	// reachingRetireTurns: a plan engaging a gap's assignee whose turn a reaching retire gave it.
+	// reachingRetireTurns: a plan engaging a gap's minter whose turn a reaching retire gave it.
 	reachingRetireTurns int
 	// screenedUnsound: an assembly screen FAIL naming a live computation a standing judgement calls
 	// unsound, at the end of a run that ends with one.
@@ -236,7 +236,7 @@ func (t lifecycleTally) gates() []struct {
 		{t.UnsoundDemandRejudged, "closes admitted of a computation gap owed about an unsound computation, after the lens's own sound judgement"},
 		{t.UnsoundDemandRefused, "closes of a computation gap owed about an unsound computation refused by its demand after another lens's sound judgement"},
 		{t.RetiredAboutMintsRefused, "mints about a retired evidence anchor refused naming the retire"},
-		{t.ReachingRetireTurns, "plans engaging a gap's assignee whose turn a reaching retire gave it"},
+		{t.ReachingRetireTurns, "plans engaging a gap's minter whose turn a reaching retire gave it"},
 		{t.ScreenedUnsound, "assembly screens FAILING on a live unsound computation at a run's end"},
 		{t.QuoteGapMootAfterMarkerCut, "moot closes admitted of a --quote computation or source gap once a pure cut took out its marker, or its ancestor's"},
 		{t.CutReadiedRaiser, "pure cuts of a gap's marked sentence, answering no gap, leaving the gap open and gone with its minting lens engaged on it"},
@@ -1494,7 +1494,7 @@ func (r *runner) limitDebtDischarge() string {
 	}
 	if open, _ := r.sameClassAndSubject(classContradicts, quoteArgs(sentence)); len(open) > 0 {
 		for _, g := range open {
-			found = append(found, fmt.Sprintf("open %s gap %s (minted by %s) is on the sentence: about %s %s, at %q", classContradicts, g.ID, g.Assignee, g.AboutKind, g.AboutRef, g.Location))
+			found = append(found, fmt.Sprintf("open %s gap %s (minted by %s) is on the sentence: about %s %s, at %q", classContradicts, g.ID, g.MintedBy, g.AboutKind, g.AboutRef, g.Location))
 		}
 	}
 	if len(found) == 0 {
@@ -1640,7 +1640,7 @@ func TestAReachingRetireGivesTheLensItsTurn(t *testing.T) {
 	t.Run("blue alone engaged", func(t *testing.T) {
 		r, g := drive(t)
 		r.tallyLensTurns(plan("blue-respond", g))
-		if r.lifecycle.reachingRetireTurns != 0 || !strings.Contains(r.actErr, "not its assignee") {
+		if r.lifecycle.reachingRetireTurns != 0 || !strings.Contains(r.actErr, "not its minter") {
 			t.Errorf("a plan engaging blue alone on %s counted %d turn(s) and failed the run with %q, want it failed naming the lens", g, r.lifecycle.reachingRetireTurns, r.actErr)
 		}
 	})

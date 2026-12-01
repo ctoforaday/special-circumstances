@@ -14,7 +14,7 @@ import (
 
 // THE BENCH ANSWERS A DOCKETING BY NAMING A SIDE, AND THE TOOL APPLIES THAT SIDE'S STATEMENT (#1695,
 // §III.B14). Each docketing puts two positions before the bench, and each side states its own in the
-// closing it owes there: red's (G's assignee's) closing its replacement text, blue's closing its word.
+// closing it owes there: red's (G's minter's) closing its replacement text, blue's closing its word.
 // A held proposal is its filer's statement; G's grades are the statement against a regrade proposal;
 // G's recorded closure the statement against a supersede of a closed G. The bench writes no word, grade
 // or text of its own: its answer names a side — `--for-raiser | --for-author` — or `--keep | --restore` at grade movement, or remands; the tool
@@ -39,13 +39,13 @@ type Positions struct {
 	// gap about a gap.
 	AboutRef string
 	// TextSide is the side whose statement is text — red's at impasse and against a close or a
-	// supersede on open G, the assignee's against another red seat's — zero where neither side's is.
+	// supersede on open G, the minter's against another red seat's — zero where neither side's is.
 	TextSide recordpb.SidedWith
-	// Road is the closing of G's assignee filed for this docketing, nil where it filed none: its text,
+	// Road is the closing of G's minter filed for this docketing, nil where it filed none: its text,
 	// or its no_text.
 	Road *recordpb.Closing
-	// BlueWord is the word blue's closing states at an impasse docketing, nil where it states none.
-	BlueWord *recordpb.Disposition
+	// AuthorWord is the word blue's closing states at an impasse docketing, nil where it states none.
+	AuthorWord *recordpb.Disposition
 	// Restoring is the regrade `--restore` writes at grade movement: each axis the window moved set back
 	// to the grade it measured from; nil where no axis moved net.
 	Restoring *recordpb.Regrade
@@ -110,11 +110,11 @@ func (p Positions) missingText() string {
 	}
 	switch {
 	case p.Road == nil:
-		return fmt.Sprintf("gap %s's assignee filed no closing on docketing %s, so it states no text", p.GapID, p.ID)
+		return fmt.Sprintf("gap %s's minter filed no closing on docketing %s, so it states no text", p.GapID, p.ID)
 	case p.Road.GetNoText():
-		return fmt.Sprintf("gap %s's assignee's closing on docketing %s states no text (--no-text)", p.GapID, p.ID)
+		return fmt.Sprintf("gap %s's minter's closing on docketing %s states no text (--no-text)", p.GapID, p.ID)
 	case p.Road.Location == nil && !p.Road.GetRetire():
-		return fmt.Sprintf("gap %s's assignee's closing on docketing %s carries no road", p.GapID, p.ID)
+		return fmt.Sprintf("gap %s's minter's closing on docketing %s carries no road", p.GapID, p.ID)
 	}
 	return ""
 }
@@ -195,13 +195,12 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 			}
 		}
 	}
-	red, blue := recordpb.SidedWith_SIDED_WITH_RAISER, recordpb.SidedWith_SIDED_WITH_AUTHOR
 	switch {
 	case d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT:
 	default:
-		p.Pair = [2]recordpb.SidedWith{red, blue}
+		p.Pair = [2]recordpb.SidedWith{recordpb.SidedWith_SIDED_WITH_RAISER, recordpb.SidedWith_SIDED_WITH_AUTHOR}
 	}
-	// THE TEXT SIDE: red's (the assignee's, lens against lens) at impasse and against a close or a
+	// THE TEXT SIDE: red's (the minter's, lens against lens) at impasse and against a close or a
 	// supersede on open G. Against a regrade its statement is G's grades; on a closed G, G's closure.
 	if p.GapOpen && p.Pair[0] != 0 {
 		textual := d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE
@@ -210,12 +209,12 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 			textual = true
 		}
 		if textual {
-			p.TextSide = red
+			p.TextSide = recordpb.SidedWith_SIDED_WITH_RAISER
 		}
 	}
 	// EACH PARTY'S STATEMENT IS ITS CLOSING FOR THIS DOCKETING: filed after its span opened — its row,
 	// or the held proposal's filing (L30) — and before its ruling.
-	assignee, author := assigneeOf(evs)[d.GapID], authorsOn(evs)(d.GapID)
+	minter, author := mintersOf(evs)[d.GapID], authorsOn(evs)(d.GapID)
 	restoreTo := len(evs)
 	for i, e := range evs {
 		if ids[i] <= from || (d.ruled != 0 && ids[i] >= d.ruled) {
@@ -227,13 +226,13 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 				continue
 			}
 			switch e.GetSeatId() {
-			case assignee:
-				if p.Road == nil && seatclass.RoleOfSeat(assignee) == "lens" {
+			case minter:
+				if p.Road == nil && seatclass.RoleOfSeat(minter) == "lens" {
 					p.Road, p.roadAt = b, ids[i]
 				}
 			case author:
-				if b.ClosureClass != nil && p.BlueWord == nil && d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE {
-					p.BlueWord = b.ClosureClass
+				if b.ClosureClass != nil && p.AuthorWord == nil && d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE {
+					p.AuthorWord = b.ClosureClass
 				}
 			}
 		case *recordpb.BlueEdit, *recordpb.Retire, *recordpb.Regrade, *recordpb.Amend:
@@ -287,8 +286,8 @@ func (p Positions) AnswerWord(side recordpb.SidedWith) *recordpb.Disposition {
 	case side == p.TextSide:
 		return recordpb.Disposition_DISPOSITION_REPAIRED.Enum()
 	case side == recordpb.SidedWith_SIDED_WITH_AUTHOR && p.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE:
-		if p.BlueWord != nil {
-			return p.BlueWord.Enum()
+		if p.AuthorWord != nil {
+			return p.AuthorWord.Enum()
 		}
 		return recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum()
 	case side == p.HeldSide():
@@ -462,7 +461,7 @@ func requireRoadApplied(q recordsql.Querier, p Positions, texts []benchAct) erro
 		if err != nil {
 			return err
 		}
-		if done, err := redTextAppliedAt(q, report, p.GapID, p.Road.GetLocation(), p.Road.GetFixNew()); err != nil || done {
+		if done, err := raiserTextAppliedAt(q, report, p.GapID, p.Road.GetLocation(), p.Road.GetFixNew()); err != nil || done {
 			return err
 		}
 	}

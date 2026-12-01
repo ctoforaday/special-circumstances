@@ -98,7 +98,7 @@ func promptPath(m []string, real map[string]bool) string {
 // `appeal` IS MATCHED AND NO SUBJECT HOLDS IT: a ruling stands, and a text that sends a seat to
 // appeal one names a path the tree lacks — which is what this gate reports.
 //
-// A DOCKET PROPOSAL'S VERB NAMES ITS ACT (`motion docket file close`), and the assignee answers one
+// A DOCKET PROPOSAL'S VERB NAMES ITS ACT (`motion docket file close`), and the minter answers one
 // with `accept`; the act is matched where it follows, so a bare `file` on the docket is reported as
 // the path the tree lacks.
 var promptMotion = regexp.MustCompile(

@@ -50,7 +50,7 @@ func closingOwners(t *testing.T, run Run) []string {
 	return out
 }
 
-// A DOCKETED GAP OWES A CLOSING FROM EACH PARTY, AND THE BENCH WAITS. The assignee and
+// A DOCKETED GAP OWES A CLOSING FROM EACH PARTY, AND THE BENCH WAITS. The minter and
 // blue-respond are readied with no gap engaged — the closing is not an exchange — and the bench is
 // not convened while either closing is awaited. Once both are filed, the bench sits.
 func TestADocketedGapOwesAClosingFromBothPartiesAndTheBenchWaits(t *testing.T) {
@@ -161,7 +161,7 @@ func TestAClosingIsNotOwedOnAClosedGapOrByAMinterTheCastDoesNotSeat(t *testing.T
 	})
 }
 
-// EACH PARTY'S WORK LIST BLOCKS ON ITS OWN CLOSING AND ON NO OTHER: the assignee and blue-respond
+// EACH PARTY'S WORK LIST BLOCKS ON ITS OWN CLOSING AND ON NO OTHER: the minter and blue-respond
 // are blocked; another lens, a lane and the chair are not owed it (the chair's list carries it as
 // another seat's). Filing clears it.
 func TestTheWorkListBlocksEachPartyOnItsOwnClosing(t *testing.T) {
@@ -196,7 +196,7 @@ func TestTheWritePathAdmitsAClosingOnlyFromAPartyOnADocketedGap(t *testing.T) {
 	closingOn := func(gap string) *recordpb.Closing {
 		return &recordpb.Closing{GapId: proto.String(gap), Text: proto.String("the case")}
 	}
-	redClosingOn := func(gap string) *recordpb.Closing {
+	raiserClosingOn := func(gap string) *recordpb.Closing {
 		c := closingOn(gap)
 		c.NoText = proto.Bool(true)
 		return c
@@ -204,7 +204,7 @@ func TestTheWritePathAdmitsAClosingOnlyFromAPartyOnADocketedGap(t *testing.T) {
 	for _, seat := range []string{evLens, "blue-respond"} {
 		c := closingOn("G1")
 		if seat == evLens {
-			c = redClosingOn("G1")
+			c = raiserClosingOn("G1")
 		}
 		if err := validateRun(run, seat, recordpb.EventType_EVENT_TYPE_CLOSING, c); err != nil {
 			t.Errorf("%s is a party to docketed G1 and its closing is refused: %v", seat, err)

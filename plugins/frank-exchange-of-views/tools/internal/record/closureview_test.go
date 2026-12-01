@@ -60,9 +60,9 @@ func (s *closureStage) carry(from string, word recordpb.Disposition) *Event {
 		CarriedFrom: proto.String(from), Prose: proto.String("carried")})
 }
 
-// bluesWord is blue's closing on gap stating word, which a ruling for blue writes: blue sits and
+// authorsWord is blue's closing on gap stating word, which a ruling for blue writes: blue sits and
 // files it. A remand or not_a_defect owes none — for blue without a word writes not_a_defect.
-func bluesWord(t *testing.T, run Run, gap string, word recordpb.Disposition) {
+func authorsWord(t *testing.T, run Run, gap string, word recordpb.Disposition) {
 	t.Helper()
 	if word == recordpb.Disposition_DISPOSITION_REMANDED || word == recordpb.Disposition_DISPOSITION_NOT_A_DEFECT {
 		return
@@ -72,7 +72,7 @@ func bluesWord(t *testing.T, run Run, gap string, word recordpb.Disposition) {
 }
 
 // docketRuling is the bench's ruling of docketing, holding no proposal: a remand, or for blue with
-// word, which bluesWord has blue state first.
+// word, which authorsWord has blue state first.
 func docketRuling(docketing string, word recordpb.Disposition) *recordpb.MotionRule {
 	d := &recordpb.DocketRuling{DocketingId: proto.String(docketing), Disposition: recordtest.P(word),
 		Principle: proto.String("pr"), Tension: proto.String("tn"), ReviewFlag: proto.String("rf"), Settled: proto.String("st")}
@@ -115,7 +115,7 @@ func (s *closureStage) docketedArchived() string {
 
 func (s *closureStage) rule(motion string, word recordpb.Disposition) *Event {
 	s.t.Helper()
-	bluesWord(s.t, s.run, "G1", word)
+	authorsWord(s.t, s.run, "G1", word)
 	s.bench = convene(s.t, s.run, "G1")
 	return mustAppend(s.t, s.bench, docketRuling(motion, word))
 }
