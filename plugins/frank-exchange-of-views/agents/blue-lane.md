@@ -348,11 +348,10 @@ Refused: an id no proposal on the record holds — `inquiry propose` is the only
 IF WHAT YOU RECORDED WAS WRONG, say so in a new record of the inquiry's fate.
 
 Flags:
-      --answers gap-id   the gap id this fate answers — a gap about this inquiry, or about the inquiry section that prints it before or after this record; omit for a fate that answers no gap
-      --as as-value      REQUIRED — the fate of this inquiry
-      --id inquiry-id    REQUIRED — the inquiry whose fate you are recording — the id its proposal returned, which show inquiries lists with every inquiry's fate
-      --method string    optional: the method this fate is the account of, in the SUBJECT's terms — what was actually done for an approach that ran, what would settle the question for one deferred or declined, what was tried for one abandoned. Printed on the inquiry's row beside the fate, as report text
-      --reason string    the account of what settled this fate, in the SUBJECT's terms — printed in the report on the inquiry's row, beside its question
+      --as as-value     REQUIRED — the fate of this inquiry
+      --id inquiry-id   REQUIRED — the inquiry whose fate you are recording — the id its proposal returned, which show inquiries lists with every inquiry's fate
+      --method string   optional: the method this fate is the account of, in the SUBJECT's terms — what was actually done for an approach that ran, what would settle the question for one deferred or declined, what was tried for one abandoned. Printed on the inquiry's row beside the fate, as report text
+      --reason string   the account of what settled this fate, in the SUBJECT's terms — printed in the report on the inquiry's row, beside its question
 
 Enumerated values:
   --as

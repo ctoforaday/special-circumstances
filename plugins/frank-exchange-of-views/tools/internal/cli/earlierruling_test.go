@@ -268,10 +268,8 @@ func freshImpasseAfter(t *testing.T, act func(t *testing.T, runDir, g2, d2 strin
 			t.Fatalf("plan %d after the amend, before blue's sitting answers it, dockets %s again: %+v", i+1, g, ds)
 		}
 	}
-	// Blue sits on the amended demand and answers nothing: a counted, stalled exchange at k-max 1.
-	for range 2 {
-		exchangeOn(t, runDir, g)
-	}
+	// Blue sits on the amended demand and answers nothing: one counted, stalled exchange, which the terms ask.
+	exchangeOn(t, runDir, g)
 	asSeat(t, runDir, "red-chair", "register")
 	asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 	ds, _ := docketingsOn(t, runDir, g)
@@ -299,4 +297,61 @@ func freshImpasseAfter(t *testing.T, act func(t *testing.T, runDir, g2, d2 strin
 	if p.Road != nil || p.AuthorWord != nil {
 		t.Errorf("the fresh docketing's positions read a closing stated before the amend: raiser %v, author %v", p.Road, p.AuthorWord)
 	}
+}
+
+// A RAISER'S CLOSING STATES NO FIELD AND NO AXIS AN EARLIER RULING DECIDED, while its tombstone stands
+// (§III.B4, "checked when stated as its application would be"): refused naming the docketing that decided
+// it. Restating the decided bytes beside a field no ruling decided is admitted, and its application lands;
+// and the gap's minter's next act on it ends the tombstone, and the hold on both with it.
+func TestARaisersStatementOverturnsNoRuling(t *testing.T) {
+	const third = "red-lens-dark-side"
+	ruled := func(t *testing.T) (runDir, g, g3, d2 string) {
+		runDir = seatRun(t)
+		g = mintGap(t, runDir, "under", "spec_underspecification")
+		g2 := aboutGapBy(t, runDir, otherLens, "g2", "spec_underspecification", g)
+		g3 = aboutGapBy(t, runDir, third, "g3", "unsourced_claim", g)
+		d2 = docketNow(t, runDir, g2, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		if out, err := closingOn(t, runDir, otherLens, g2, "--problem", "the ruled problem", "--severity", "high"); err != nil {
+			t.Fatalf("the statement: %v\n%s", err, out)
+		}
+		conveneBench(t, runDir, g2)
+		if out, err := answerDocketing(t, runDir, d2, "for-raiser", "--final"); err != nil {
+			t.Fatalf("the ruling: %v\n%s", err, out)
+		}
+		return runDir, g, g3, d2
+	}
+	for _, c := range []struct {
+		name  string
+		state []string
+	}{{"the problem", []string{"--problem", "another problem"}}, {"the severity", []string{"--severity", "low"}}} {
+		t.Run(c.name+" is refused", func(t *testing.T) {
+			runDir, _, g3, d2 := ruled(t)
+			docketNow(t, runDir, g3, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+			out, err := closingOn(t, runDir, third, g3, c.state...)
+			heldRefusal(t, "a statement of "+c.name, out, err, d2, "--no-text")
+		})
+		t.Run(c.name+" lands after the minter's next act", func(t *testing.T) {
+			runDir, g, g3, _ := ruled(t)
+			asSeat(t, runDir, lensSeat, "register")
+			if out, err := amendGap(t, runDir, lensSeat, g, "--acceptance-check", "A's own check", "--reason", "narrower"); err != nil {
+				t.Fatalf("the minter's amend: %v\n%s", err, out)
+			}
+			docketNow(t, runDir, g3, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+			if out, err := closingOn(t, runDir, third, g3, c.state...); err != nil {
+				t.Errorf("a statement of %s after the tombstone ended: %v\n%s", c.name, err, out)
+			}
+		})
+	}
+	t.Run("the ruled bytes beside undecided fields land", func(t *testing.T) {
+		runDir, _, g3, _ := ruled(t)
+		d3 := docketNow(t, runDir, g3, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		if out, err := closingOn(t, runDir, third, g3, "--problem", "the ruled problem", "--acceptance-check", "a check that can fail",
+			"--severity", "high", "--impact", "low"); err != nil {
+			t.Fatalf("the statement: %v\n%s", err, out)
+		}
+		conveneBench(t, runDir, g3)
+		if out, err := answerDocketing(t, runDir, d3, "for-raiser", "--final"); err != nil {
+			t.Errorf("its application: %v\n%s", err, out)
+		}
+	})
 }

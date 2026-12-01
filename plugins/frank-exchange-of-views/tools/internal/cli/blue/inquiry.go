@@ -57,13 +57,16 @@ func init() { seat.HelpValues["InquirySectionsRule"] = report.InquirySectionsRul
 // --hypothesis is what makes a later fate checkable: an inquiry that says what would be true if it
 // paid off is confirmed or refuted against its own claim rather than set down on a shrug. It is
 // the ONLY place a predicted result goes: the question holds none, and it is never rewritten.
-func newInquiry() *cobra.Command {
+//
+// A LANE'S RECORD NAMES NO GAP: only a gap's author answers one, and a lane authors none
+// (record.authorOf), so `record` mounts --answers on blue's surface alone.
+func newInquiry(answers bool) *cobra.Command {
 	c := &cobra.Command{
 		Use:          "inquiry",
 		Short:        "propose a question the research could take up, and say what became of it — `propose` one, `record` the fate of one you proposed",
 		SilenceUsage: true,
 	}
-	c.AddCommand(newInquiryPropose(), newInquiryRecord())
+	c.AddCommand(newInquiryPropose(), newInquiryRecord(answers))
 	return c
 }
 
@@ -122,7 +125,7 @@ func newInquiryPropose() *cobra.Command {
 // record: the fate is not the point; the account of what settled it is. An inquiry given its fate
 // against its own stated hypothesis is evidence of choosing, and one set down on a shrug is not —
 // which is why the reason is required where the record requires it and printed in the report.
-func newInquiryRecord() *cobra.Command {
+func newInquiryRecord(answers bool) *cobra.Command {
 	c := seat.Prose(seat.Records(seat.New("record", inquiryResult{}, func(s seat.Context, cmd *cobra.Command) (seat.Result, error) {
 		run, err := s.Run()
 		if err != nil {
@@ -170,7 +173,9 @@ func newInquiryRecord() *cobra.Command {
 	// THE VALUES ARE NOT RE-LISTED HERE: enumhelp renders every value with its own meaning from the
 	// record, so the usage line's job is to say what the FIELD is for.
 	enumhelp.Flag(c, flags.As, record.MustEnum("inquiry", "status"), "the fate of this inquiry")
-	c.Flags().Var(flags.GapID().WithCheck(record.GapExists), flags.Answers, "the gap id this fate answers — a gap about this inquiry, or about the inquiry section that prints it before or after this record; omit for a fate that answers no gap")
+	if answers {
+		c.Flags().Var(flags.GapID().WithCheck(record.GapExists), flags.Answers, "the gap id this fate answers — a gap about this inquiry, or about the inquiry section that prints it before or after this record; omit for a fate that answers no gap")
+	}
 	flags.Text(c, flags.Method, "optional: the method this fate is the account of, in the SUBJECT's terms — what was actually done for an approach that ran, what would settle the question for one deferred or declined, what was tried for one abandoned. Printed on the inquiry's row beside the fate, as report text")
 	return c
 }
