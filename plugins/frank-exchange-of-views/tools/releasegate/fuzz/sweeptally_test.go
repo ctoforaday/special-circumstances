@@ -1253,6 +1253,9 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 		}
 		// ONE GAP PER CLASS IN ONE SENTENCE. The record refuses a second; a run that ended holding two
 		// open gaps of one class in one sentence of its report is the rule broken.
+		if f.maxOpenPerClassSentence == 0 {
+			t.Errorf("fuzz drove ZERO runs ending with an open gap that quotes a sentence of its report across %d runs — the one-gap oracle read nothing (false green)", f.completed)
+		}
 		if f.maxOpenPerClassSentence > 1 {
 			t.Errorf("a run ended with %d open gaps of one class in one sentence of its report — one gap per class on one sentence is broken (%s)", f.maxOpenPerClassSentence, f.oneGapBreach)
 		}

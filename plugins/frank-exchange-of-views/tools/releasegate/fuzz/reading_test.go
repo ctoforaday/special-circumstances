@@ -456,9 +456,6 @@ func setArg(args []string, flag, val string) {
 func gapTally(res *outcome, board record.Family, run record.Run) {
 	res.mintsByEpoch, res.closesByEpoch = map[int]int{}, map[int]int{}
 	report, rerr := record.RenderRun(run)
-	spans := anchor.Sentences(report)
-	perClassSentence := map[string][]*record.Gap{}
-	var keys []string
 	for _, g := range board.Gaps {
 		res.mintsByEpoch[g.Epoch]++
 		if g.Mint.GetClassMaterial() == recordpb.ClassMaterial_CLASS_MATERIAL_BY_GRADE &&
@@ -468,35 +465,42 @@ func gapTally(res *outcome, board record.Family, run record.Run) {
 		if g.HasClosed {
 			res.closesByEpoch[g.ClosedEpoch]++
 		}
-		if !g.Open {
+	}
+	if rerr != nil {
+		return
+	}
+	res.maxOpenPerClassSentence, res.oneGapBreach = oneGapPerSentence(report, board.Gaps)
+	if res.oneGapBreach != "" {
+		res.oneGapBreach = fmt.Sprintf("seed %d: %s", res.seed, res.oneGapBreach)
+	}
+}
+
+// oneGapPerSentence is the most open quote gaps of one class any sentence of report holds, and the
+// first pair of them in words: ONE GAP PER CLASS IN ONE SENTENCE (record.requireOneGapPerClassAndSubject),
+// read off the report by the sentence a gap's token stands in, as the rule reads it (record's
+// gapSentenceIn). A gap about a section is no such gap, though its token stands on the heading: a
+// section holds many sentences, and two open gaps of one class may be about it.
+func oneGapPerSentence(report string, gaps []*record.Gap) (most int, breach string) {
+	spans := anchor.Sentences(report)
+	perClassSentence := map[string][]string{}
+	for _, g := range gaps {
+		if !g.Open || g.Mint.GetLocation() == "" {
 			continue
 		}
-		// ONE GAP PER CLASS IN ONE SENTENCE, read off the report: the sentence the gap's token stands
-		// in, as the rule reads it (record's gapSentenceIn) — the whole token inside one sentence span.
-		if rerr != nil {
+		i, ok := sentenceIndexOf(report, spans, g.ID)
+		if !ok {
 			continue
 		}
-		if i, ok := sentenceIndexOf(report, spans, g.ID); ok {
-			k := recordpb.Word(g.Mint.GetClass()) + "@" + strconv.Itoa(i)
-			if perClassSentence[k] == nil {
-				keys = append(keys, k)
-			}
-			perClassSentence[k] = append(perClassSentence[k], g)
+		class := recordpb.Word(g.Mint.GetClass())
+		k := class + "@" + strconv.Itoa(i)
+		perClassSentence[k] = append(perClassSentence[k], g.ID)
+		most = max(most, len(perClassSentence[k]))
+		if standing := perClassSentence[k]; len(standing) == 2 && breach == "" {
+			breach = fmt.Sprintf("open gaps %s, of class %s, stand in one sentence: %q",
+				strings.Join(standing, ", "), class, plainText(report[spans[i][0]:spans[i][1]]))
 		}
 	}
-	// Every pair is the rule broken (record.requireOneGapPerClassAndSubject), and the run names it.
-	for _, k := range keys {
-		var standing []string
-		for _, g := range perClassSentence[k] {
-			standing = append(standing, g.ID)
-		}
-		res.maxOpenPerClassSentence = max(res.maxOpenPerClassSentence, len(standing))
-		if len(standing) > 1 && res.oneGapBreach == "" {
-			i, _ := strconv.Atoi(k[strings.LastIndex(k, "@")+1:])
-			res.oneGapBreach = fmt.Sprintf("seed %d: open gaps %s, of class %s, stand in one sentence: %q",
-				res.seed, strings.Join(standing, ", "), k[:strings.LastIndex(k, "@")], plainText(report[spans[i][0]:spans[i][1]]))
-		}
-	}
+	return most, breach
 }
 
 // sentenceIndexOf is the index in spans of the sentence gap id's token stands in, as the one-gap rule
