@@ -7039,6 +7039,12 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 						"--reason", "amend-basis-for-"+id)
 				})
 				r.maybe(30, func() {
+					// THE REMAND SEED'S ONE MOVED GRADE IS ITS PLAY'S: drawn movement beside it takes the board
+					// past the threshold, and the gap it remands is docketed for its grades before a plan
+					// routes the remand.
+					if r.party == gogRemandSeed {
+						return
+					}
 					held := r.benchGrades(id)
 					keep := func(dim string) string {
 						if g, ok := held[dim]; ok {
