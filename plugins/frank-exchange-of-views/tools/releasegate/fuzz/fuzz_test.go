@@ -1660,6 +1660,9 @@ func (r *runner) dischargeOwed(seatID string) {
 				continue
 			}
 			r.placeAnswer(seatID, g.ID, g.AnswerKind, "fuzz-owed-"+g.ID+".js", "fuzz: the "+g.AnswerKind+" its sitting owes")
+			if g.AnswerKind == "computation" {
+				r.proveExpectedError(seatID, g.ID)
+			}
 		}
 		return
 	}
@@ -5655,34 +5658,6 @@ func (r *runner) closeGap(chairID, id string) {
 		}
 		return
 	}
-	if d, _ := r.demandOf(id); d.AnswerKind == "computation" {
-		// A COMPUTATION WHOSE FAILURE IS THE RESULT, once per run. `compute` refuses a script that exits
-		// non-zero — correctly, because a broken computation usually means a broken script — UNLESS the
-		// seat says the failure is the finding, which is what --expect-error asserts. That is a
-		// second contract on the same verb and nothing had ever driven it; the flag gate could
-		// not say so while cli.CommandFlags() came back empty (#654). It deliberately does NOT
-		// pass --answers: a computation that something is absent settles no computation check.
-		// NOT IN AN EPOCH THAT HOLDS BLUE TO ITS CLOSINGS, where the record refuses blue's computation:
-		// the once-per-run arm waits for a sitting that admits it.
-		r.mu.Lock()
-		first := !r.provedExpectedError && !closingsOnlyAt(r.planEpoch, r.planLimit, "blue")
-		r.provedExpectedError = r.provedExpectedError || first
-		r.mu.Unlock()
-		if first {
-			// The output carries an environment error the tool recognises: --expect-error on a run
-			// that failed nothing is refused.
-			body := "console.error('ls: cannot access /fuzz-absent: No such file or directory'); process.exit(3);"
-			if dir, argv, err := r.writeBundle("fuzz-absent-"+id+".js", body); err == nil {
-				r.admit(append([]string{"compute", "--seat-id", "blue-respond", "--quote", "§ fuzz sentence",
-					"--dir", dir, "--expect-error",
-					"--reason", "fuzz: the absence IS the result, recorded as such", "--"}, argv...)...)
-			}
-			if dir, argv, err := r.writeBundle("fuzz-clean-"+id+".js", "console.log(1)"); err == nil {
-				r.refuse(feov.Validation, append([]string{"compute", "--seat-id", "blue-respond", "--quote", "§ fuzz sentence",
-					"--dir", dir, "--expect-error", "--reason", "fuzz: claims a failure the run does not have", "--"}, argv...)...)
-			}
-		}
-	}
 	// THE WHOLE CLOSURE VOCABULARY, not just `closed`. #342 closed the set, so the
 	// enum-coverage sweep now demands every value be reached — and three of them
 	// (not_a_defect, defect_accepted, defect_owed_elsewhere) had never been driven by
@@ -5894,6 +5869,12 @@ func (r *runner) demandOf(id string) (d record.EvidenceDemand, ok bool) {
 // after the demand: a citation placed as its answer on a `source` gap, a computation on a
 // `computation` gap. name is the bundle's file. ok is false where a read or the act failed, which is
 // noted as the run's.
+//
+// IT ACTS AS BLUE FROM A LENS'S SITTING, the one drawn drive that records another seat's act: blue sits
+// only after the lens group has returned, so no sitting of blue's is open to ask (askSubjectAct), and the
+// close it feeds is this sitting's. Blue's own sitting answers the gaps it is engaged on first
+// (dischargeOwed); deferred to it, the close would wait an epoch, and a gap that never readies blue would
+// never close — the unclosable pile closeGap's comment measures.
 func (r *runner) answerEvidenceDemand(id, name string) bool {
 	d, ok := r.demandOf(id)
 	if !ok {
@@ -5912,6 +5893,36 @@ func (r *runner) answerEvidenceDemand(id, name string) bool {
 	// come before blue-respond ever registered. register() is idempotent and waits for the register.
 	r.register("blue", "blue-respond")
 	return r.placeAnswer("blue-respond", id, kind, name, "fuzz: settling the gap's live-answer demand")
+}
+
+// proveExpectedError is blue's computation whose FAILURE is the result, once per run, in blue's own
+// sitting beside the computation it owes on gap id. `compute` refuses a script that exits non-zero —
+// correctly, because a broken computation usually means a broken script — UNLESS the seat says the
+// failure is the finding, which is what --expect-error asserts. That is a second contract on the same
+// verb and nothing had ever driven it; the flag gate could not say so while cli.CommandFlags() came back
+// empty (#654). It deliberately does NOT pass --answers: a computation that something is absent settles
+// no computation check. NOT IN AN EPOCH THAT HOLDS BLUE TO ITS CLOSINGS, where the record refuses blue's
+// computation: the once-per-run arm waits for a sitting that admits it.
+func (r *runner) proveExpectedError(seatID, id string) {
+	r.mu.Lock()
+	first := !r.provedExpectedError && !closingsOnlyAt(r.planEpoch, r.planLimit, "blue")
+	r.provedExpectedError = r.provedExpectedError || first
+	r.mu.Unlock()
+	if !first {
+		return
+	}
+	// The output carries an environment error the tool recognises: --expect-error on a run that failed
+	// nothing is refused.
+	body := "console.error('ls: cannot access /fuzz-absent: No such file or directory'); process.exit(3);"
+	if dir, argv, err := r.writeBundle("fuzz-absent-"+id+".js", body); err == nil {
+		r.admit(append([]string{"compute", "--seat-id", seatID, "--quote", "§ fuzz sentence",
+			"--dir", dir, "--expect-error",
+			"--reason", "fuzz: the absence IS the result, recorded as such", "--"}, argv...)...)
+	}
+	if dir, argv, err := r.writeBundle("fuzz-clean-"+id+".js", "console.log(1)"); err == nil {
+		r.refuse(feov.Validation, append([]string{"compute", "--seat-id", seatID, "--quote", "§ fuzz sentence",
+			"--dir", dir, "--expect-error", "--reason", "fuzz: claims a failure the run does not have", "--"}, argv...)...)
+	}
 }
 
 // placeAnswer is seatID's anchor of kind placed on the fuzz sentence as gap id's answer: a citation of
