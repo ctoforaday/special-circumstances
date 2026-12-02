@@ -44,15 +44,16 @@ func validateAct(w writeView, seatID string, typ recordpb.EventType, body proto.
 // closings alone (L44′): every party seat's — blue's and the lenses' — once the record is at the run's
 // final epoch (isFinalEpoch), and blue's in the epoch that holds it out (blueHeldOut). No lens audits an
 // act there, so a party sits for the closings it owes on a docketed gap and nothing else. A seat's
-// bookkeeping (recordsql.NotActs) and blue's engage row are no acts and land; the chair's verdict and
-// the bench's rulings are no party's acts. Keyed on the epoch the record has reached and the run's
-// terms, the two the plan reads (HeardInTime reads the same).
+// bookkeeping (recordsql.NotActs) is no act and lands; a dispatch row a party writes is held here as
+// any other act (blue's engage is refused first by validate, which owes it none in these epochs:
+// blueSittingLast); the chair's verdict and the bench's rulings are no party's acts. Keyed on the
+// epoch the record has reached and the run's terms, the two the plan reads (HeardInTime reads the same).
 func requireClosingsOnlySitting(w writeView, seatID string, typ recordpb.EventType) error {
 	role := seatclass.RoleOfSeat(seatID)
 	if !closingsParty(role) {
 		return nil
 	}
-	if typ == recordpb.EventType_EVENT_TYPE_CLOSING || typ == recordpb.EventType_EVENT_TYPE_DISPATCH || slices.Contains(recordsql.NotActs, typ) {
+	if typ == recordpb.EventType_EVENT_TYPE_CLOSING || slices.Contains(recordsql.NotActs, typ) {
 		return nil
 	}
 	epochs, err := epochsAt(w.q)
