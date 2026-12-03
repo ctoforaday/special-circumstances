@@ -150,10 +150,15 @@ build_iree() {
 }
 
 if [ -n "${PORTABLE_OUT:-}" ]; then
-  step "portable models for linux-arm64 (litert; iree cross-compiled: neoverse-n2 and generic)"
+  # iree-compile 3.13.0 runs out of memory compiling for neoverse-n2 (SVE2) even on x64 (run 47127476750), so
+  # the arm64 "host" model is tuned for neoverse-n1 (NEON, no SVE). An IREE failure leaves LiteRT's models in place.
+  step "portable models for linux-arm64 (litert; iree cross-compiled: neoverse-n1 and generic)"
   build_litert
-  iree_compile "$W/models/iree-aarch64" neoverse-n2 generic --iree-llvmcpu-target-triple=aarch64-unknown-linux-gnu
-  mkdir -p "$PORTABLE_OUT"; cp -r "$W/models/litert" "$PORTABLE_OUT/litert"; cp -r "$W/models/iree-aarch64" "$PORTABLE_OUT/iree"
+  mkdir -p "$PORTABLE_OUT"; cp -r "$W/models/litert" "$PORTABLE_OUT/litert"
+  # errexit is ignored inside a tested command, so the subshell runs untested with the caller's -e off.
+  set +e; ( set -euo pipefail; iree_compile "$W/models/iree-aarch64" neoverse-n1 generic --iree-llvmcpu-target-triple=aarch64-unknown-linux-gnu ); rc=$?; set -e
+  [ $rc = 0 ] || echo "::warning::iree aarch64 cross-compile failed ($rc); arms without a model report NO-RESULT"
+  [ -d "$W/models/iree-aarch64" ] && cp -r "$W/models/iree-aarch64" "$PORTABLE_OUT/iree"
   cp "$W"/freeze-*.txt "$PORTABLE_OUT/"
   ls -laR "$PORTABLE_OUT"
   end
