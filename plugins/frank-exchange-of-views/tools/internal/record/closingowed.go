@@ -108,7 +108,7 @@ func ClosingDuties(run Run) ([]ClosingDuty, error) {
 		if evs, win, err = eventsAt(q); err != nil {
 			return err
 		}
-		sa, err = sittingAnswersAt(q)
+		sa.unsat, err = notSatThroughAt(q)
 		return err
 	}); err != nil {
 		return nil, err
@@ -224,7 +224,7 @@ func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAns
 // ones, and the question's (partBlockersOf), off parts — the question_part_state view's rows on the
 // same snapshot. A lens owes each one it owns (lensOwesOf).
 func owedBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap, found []locatedReading, parts []QuestionPartRow) []Blocker {
-	out := append(eventBlockersOf(evs, ids, win, openSet(gaps), found), closingBlockersOf(evs, ids, win, sa, gaps)...)
+	out := append(eventBlockersOf(evs, ids, win, sa, openSet(gaps), found), closingBlockersOf(evs, ids, win, sa, gaps)...)
 	out = append(out, inquiryBlockersOf(evs, ids, win, gaps)...)
 	return append(out, partBlockersOf(castOfEvents(evs) != nil, parts)...)
 }

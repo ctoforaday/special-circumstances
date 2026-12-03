@@ -375,7 +375,7 @@ func TestARetiredOwnerStillOwesTheCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := win.IDs(evs)
-	sa, err := sittingAnswersAt(db)
+	sa, err := sittingAnswersAt(db, evs, win)
 	if err != nil {
 		t.Fatal(err)
 	}

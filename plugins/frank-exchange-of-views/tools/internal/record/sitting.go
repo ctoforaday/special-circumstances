@@ -99,7 +99,7 @@ type SittingJSON struct {
 	Complete bool   `json:"complete"`
 	Open     []Item `json:"open"`
 	// LastRead is a lens's pin as of this read — the head of its latest complete delivery of report
-	// text, this sitting included (lastReadOf) — on the read it already does first. Present for every lens,
+	// text, this sitting included (lastReadAt) — on the read it already does first. Present for every lens,
 	// with an explicit kind — first, behind, unchanged, served or undispatched — never inferred from
 	// an absent field; absent for every other role.
 	LastRead *LastReadJSON `json:"last_read,omitempty"`
@@ -131,6 +131,11 @@ type sittingReads struct {
 	wholeQuestion []string
 	// sat: what the folds take of the stored sittings (sittingAnswersAt), read on the list's snapshot.
 	sat sittingAnswers
+	// lastRead: a lens's pin as of the read (lastReadAt), and delivered: whether its latest sitting
+	// holds its complete delivery (DeliveryThisSitting) — each asked for the seat whose list this is,
+	// on the list's snapshot.
+	lastRead  LastReadJSON
+	delivered bool
 }
 
 // unverifiableFunc says why no check can reach an evidence anchor's sentence in the report as it
@@ -154,7 +159,7 @@ func undocketed(gaps []WorkGapState) []WorkGapState {
 func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, role, seatID string, reads sittingReads) SittingJSON {
 	s := SittingJSON{Seat: seatID, Role: role, Open: []Item{}}
 	if role == "lens" {
-		ls := lastReadOf(evs, ids, win, seatID)
+		ls := reads.lastRead
 		s.LastRead = &ls
 	}
 	add := func(k ItemKind, sub *ItemSubject, what string) {
@@ -480,7 +485,7 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 			// list gates, so an item blocking until then would hold every live sitting open for good.
 			if b.Kind == BlockerUpheldPosition && b.Owner == seatID {
 				if latest := win.LatestSittingOf(seatID); latest > b.since {
-					if deliveredIn(win, seatID, latest) {
+					if reads.delivered {
 						s.Open = append(s.Open, b.asItem(upheldAuditDeliveredItem(b), false))
 					} else {
 						s.Open = append(s.Open, b.asItem(upheldAuditItem(b), true))

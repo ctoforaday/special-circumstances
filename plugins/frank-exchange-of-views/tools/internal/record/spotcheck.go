@@ -3,6 +3,7 @@ package record
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
@@ -80,10 +81,10 @@ func changesAfter(changes []int64, pin int64) []int64 {
 // earliest of them onto a spot-check, which no writer may do itself. A spot-check that ARRIVES with
 // either is refused: a seat that could state the changes could state 42 over a record holding 4.
 //
-// The pin is the lens fold's (lensStates): the head of the lens's latest complete delivery of report
-// text in a sitting it sat through. A change is an event that moves the report head — a report_part or
-// a blue_edit (recordsql.HeadMoves) — so the changes after a stale area's pin are exactly what moved
-// the head past it.
+// The pin is the seat's (PinAt): the head of the lens's latest complete delivery of report text in a
+// sitting it sat through, a delivery outside any sitting counting as sat through. A change is an event that moves the report head — a report_part or a
+// blue_edit (the head_move view) — so the changes after a stale area's pin are exactly what moved the
+// head past it. Both are asked of q, the write's transaction.
 func stampSpotCheckChanges(q recordsql.Querier, b *recordpb.SpotCheck) error {
 	if len(b.GetPins()) > 0 || len(b.GetChanges()) > 0 {
 		return fmt.Errorf("a spot-check's pins and changes are stamped by the tool from the record — the changes to the report behind each area's pin — and never supplied by a seat; record it without them")
@@ -91,24 +92,29 @@ func stampSpotCheckChanges(q recordsql.Querier, b *recordpb.SpotCheck) error {
 	if len(b.GetAreas()) == 0 {
 		return nil
 	}
-	evs, win, err := eventsAt(q)
-	if err != nil {
-		return err
-	}
-	ids := win.IDs(evs)
-	reads := servedOf(win)
 	earliest := int64(math.MaxInt64)
 	for _, a := range b.GetAreas() {
-		pin := pinOf(reads[a], math.MaxInt64)
+		pin, err := PinAt(q, a)
+		if err != nil {
+			return err
+		}
 		b.Pins = append(b.Pins, pin)
 		earliest = min(earliest, pin)
 	}
-	for i, e := range evs {
-		if recordsql.IsHeadMove(e.GetType()) && ids[i] > earliest {
-			b.Changes = append(b.Changes, ids[i])
-		}
+	rows, err := q.Query(headMovesAfterSQL, earliest)
+	if err != nil {
+		return fmt.Errorf("asking which changes to the report follow a spot-check's pins: %w", err)
 	}
-	return nil
+	defer rows.Close()
+	for rows.Next() {
+		var change int64
+		if err := rows.Scan(&change); err != nil {
+			return fmt.Errorf("asking which changes to the report follow a spot-check's pins: %w", err)
+		}
+		b.Changes = append(b.Changes, change)
+	}
+	slices.Sort(b.Changes)
+	return rows.Err()
 }
 
 // Archive is the epoch each closed gap on the board closed in: what the archive held at the start

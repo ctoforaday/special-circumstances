@@ -1124,6 +1124,10 @@ type workReads struct {
 	failed []FailedSitting
 	// sat is what the folds take of the stored sittings (sittingAnswersAt), on the list's snapshot.
 	sat sittingAnswers
+	// lastRead and delivered are a lens's own list's (workView): its pin as of the read (lastReadAt),
+	// and whether its latest sitting holds its complete delivery (DeliveryThisSitting).
+	lastRead  LastReadJSON
+	delivered bool
 	// parts is every question part (questionPartsAt), on the list's snapshot.
 	parts []QuestionPartRow
 	// wholeQuestion is the findings about the question as a whole since its latest split
@@ -1255,7 +1259,7 @@ func workReadsAt(q recordsql.Querier) (workReads, error) {
 	if r.failed, err = failedSittingsAt(q); err != nil {
 		return r, err
 	}
-	r.sat, err = sittingAnswersAt(q)
+	r.sat, err = sittingAnswersAt(q, r.evs, r.win)
 	return r, err
 }
 
@@ -1455,7 +1459,7 @@ func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBacki
 // to its raw walk. The seat-addressed halves (sitting, counterparty) need a role and seat and
 // are added by WorkJSONBytes.
 func WorkJSONOfRun(run Run) (WorkJSON, error) {
-	r, err := workView(run)
+	r, err := workView(run, "", "")
 	if err != nil {
 		return WorkJSON{}, err
 	}
@@ -1492,12 +1496,20 @@ func unverifiableIn(r workReads) unverifiableFunc {
 }
 
 // workView reads the work list's answers on one snapshot of the record (workReadsAt); its callers
-// fold them after the transaction closes.
-func workView(run Run) (workReads, error) {
+// fold them after the transaction closes. For a lens's own list — role "lens", seatID its seat — it
+// also asks what that list says of the lens's deliveries: its last read, and whether its latest
+// sitting holds its delivery.
+func workView(run Run, role, seatID string) (workReads, error) {
 	var r workReads
 	err := readSnapshot(run, func(q recordsql.Querier) error {
 		var err error
-		r, err = workReadsAt(q)
+		if r, err = workReadsAt(q); err != nil || role != "lens" {
+			return err
+		}
+		if r.lastRead, err = lastReadAt(q, r.evs, r.win, seatID); err != nil {
+			return err
+		}
+		_, r.delivered, err = DeliveryThisSitting(q, seatID)
 		return err
 	})
 	return r, err
@@ -1565,7 +1577,7 @@ func epochOfSeatOnBoard(evs []*Event, win WindowIndex, seatID string) int {
 // and the list is folded after that transaction closes (workView).
 func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 	// The stream through the loader (no fold), the gap facts off the view.
-	r, err := workView(run)
+	r, err := workView(run, role, seatID)
 	if err != nil {
 		return WorkJSON{}, err
 	}
@@ -1583,7 +1595,7 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 	if err != nil {
 		return WorkJSON{}, err
 	}
-	reads := sittingReads{unverifiable: unverifiableIn(r), blueOut: blueHeldOut(params, win.LastEpoch(evs)), found: r.found, parts: r.parts, wholeQuestion: r.wholeQuestion, sat: r.sat}
+	reads := sittingReads{unverifiable: unverifiableIn(r), blueOut: blueHeldOut(params, win.LastEpoch(evs)), found: r.found, parts: r.parts, wholeQuestion: r.wholeQuestion, sat: r.sat, lastRead: r.lastRead, delivered: r.delivered}
 	w.Sitting = sittingOf(evs, win.IDs(evs), win, gaps, role, seatID, reads)
 	w.sitting = win.LatestSittingOf(seatID)
 	textItems, err := reportTextItems(run, role, seatID, w.Sitting.Open)
@@ -1955,18 +1967,6 @@ type DebateServedJSON struct {
 	Whole bool `json:"whole"`
 }
 
-// delivery is the report_delivery row the report read e records.
-func (x WindowIndex) delivery(e *Event) recordsql.DeliveryRow {
-	x.mustViews()
-	id := x.Of(e).ID
-	for _, r := range x.deliveries {
-		if r.EventID == id {
-			return r
-		}
-	}
-	return recordsql.DeliveryRow{}
-}
-
 // DebateKeepJSON is one regrade that kept the grade: the gap, the lens that minted it, and its
 // reason.
 type DebateKeepJSON struct {
@@ -1996,10 +1996,11 @@ type DebateOpinionJSON struct {
 // DebateJSONOf projects the debate prose per epoch. It takes the EPOCH SKELETON separately from
 // the events, because the epochs come from the WHOLE record — an epoch whose only acts are mints
 // still renders, empty, exactly as it always has — while the events it renders are only the
-// families debateView declares. A caller holding the whole family uses DebateJSONOfFamily.
+// families debateView declares.
 //
-// The archive is the board's, for the count each spot-check is read against.
-func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) DebateJSON {
+// The archive is the board's, for the count each spot-check is read against; served is each report
+// read's row (servedRowsAt), by its event id.
+func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive, served map[int64]DebateServedJSON) DebateJSON {
 	out := DebateJSON{Epochs: []DebateEpochJSON{},
 		Bench: DebateBenchJSON{Halts: []DebateBenchStatementJSON{}, Certifications: []DebateBenchStatementJSON{}}}
 	for _, e := range evs {
@@ -2084,8 +2085,7 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 			if e.GetType() != recordpb.EventType_EVENT_TYPE_REPORT_READ {
 				continue
 			}
-			row := win.delivery(e)
-			rj.Served = append(rj.Served, DebateServedJSON{SeatID: e.GetSeatId(), Head: row.Head, Whole: row.Whole})
+			rj.Served = append(rj.Served, served[win.Of(e).ID])
 		}
 		for _, c := range blueClosings {
 			if cl, ok := recordpb.BodyAs[*recordpb.Closing](c); ok {
@@ -2121,21 +2121,6 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 	return out
 }
 
-// DebateJSONOfFamily is DebateJSONOf for a caller holding the WHOLE family (a board's events and
-// gaps, the oracle's walk): the epoch skeleton derives from every event, exactly as the board-shaped
-// signature derived it, and the archive from the family's gaps.
-func DebateJSONOfFamily(f Family) DebateJSON {
-	var epochs []int
-	seen := map[int]bool{}
-	for _, e := range f.Events {
-		if r := f.At.Of(e).Epoch; !seen[r] {
-			seen[r] = true
-			epochs = append(epochs, r)
-		}
-	}
-	return DebateJSONOf(epochs, f.Events, f.At, ArchiveOf(f.Gaps))
-}
-
 // debateView is the structured debate read from the record: the transcript's families, the chair's
 // recorded verdicts each epoch's `verdict` is read from, and the closing acts the archive behind
 // each spot-check is replayed from.
@@ -2148,7 +2133,11 @@ var debateView = declareNarrowedView("debate", func(q recordsql.Querier, evs []*
 	if err != nil {
 		return DebateJSON{}, err
 	}
-	return DebateJSONOf(epochs, evs, win, archive), nil
+	served, err := servedRowsAt(q, evs, win)
+	if err != nil {
+		return DebateJSON{}, err
+	}
+	return DebateJSONOf(epochs, evs, win, archive, served), nil
 },
 	recordpb.EventType_EVENT_TYPE_POSITION,
 	recordpb.EventType_EVENT_TYPE_CLOSING,

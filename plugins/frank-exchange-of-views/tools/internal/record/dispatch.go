@@ -296,7 +296,7 @@ func planReadsAt(q recordsql.Querier) (planReads, error) {
 	if r.failed, err = failedSittingsAt(q); err != nil {
 		return r, err
 	}
-	r.sat, err = sittingAnswersAt(q)
+	r.sat, err = sittingAnswersAt(q, r.evs, r.win)
 	return r, err
 }
 
@@ -317,7 +317,8 @@ func foldPlan(params Params, r planReads) Plan {
 	plan.Passed = chairPassedOf(evs, win)
 
 	// Source 1: each cast lens that has never sat, or whose pin — the head of its latest complete
-	// delivery of report text, in a sitting it sat through — is behind the head, until it retires
+	// delivery of report text, in a sitting it sat through or outside any sitting — is behind the
+	// head, until it retires
 	// owing nothing (retirement.go): the same fold the PASS gate refuses from. A lens whose sitting
 	// ended without a complete delivery at the head has no new pin, so it stays ready.
 	ids := win.IDs(evs)
@@ -962,11 +963,11 @@ func sittingFor(openings []int64, d dispatchRow) (int64, bool) {
 // so the record can never hold more about it than that it opened, and it is sat through there.
 // A register outside any subagent — a headless seat, a run no hook reached — is that case.
 //
-// The readers of "has this lens sat" ask it here: the lens fold's pin (a report read counts only in a
-// sitting the lens sat through), never-sat and retirement
-// count (lensStates), its pin on its work list (lastReadOf), the lapse of what it owes
-// (lensOwesOf) and the once-per-cause readiness (foldPlan). The plan, the work lists,
-// the PASS gate and retirement reach it through passBlockersOf, so they agree at every state.
+// The readers of "has this lens sat" ask it here: the lens fold's never-sat and retirement count
+// (lensStates), the lapse of what it owes (lensOwesOf) and the once-per-cause readiness (foldPlan).
+// The plan, the work lists, the PASS gate and retirement reach it through passBlockersOf, so they
+// agree at every state. A delivery's own sat_through — the pin's, a whole delivery's count — is the
+// stored row's, asked by the statement that reads the delivery (sittinganswers.go).
 type satThrough struct {
 	through map[string][]int64 // seat -> the openings of the sittings it sat through, ascending
 	short   map[int64]string   // opening -> why the seat did not sit through that sitting

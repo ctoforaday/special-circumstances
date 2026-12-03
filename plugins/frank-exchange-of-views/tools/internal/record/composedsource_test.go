@@ -186,7 +186,7 @@ func TestNoVoiceLensNoComposedDebt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sa, err := sittingAnswersAt(db)
+	sa, err := sittingAnswersAt(db, evs, win)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1899,6 +1899,10 @@
 -- SELECT "epoch" FROM "schema_epoch" WHERE "id" = 1
   SEARCH schema_epoch USING INTEGER PRIMARY KEY (rowid=?)
 
+== stmt dd489e1084d2
+-- SELECT "event_id" FROM "head_move" WHERE "event_id" > ?1
+  SEARCH events USING COVERING INDEX events_type (type=? AND rowid>?)
+
 == stmt fa7cb1eacffa
 -- SELECT "event_id", "anchor_id", "by" FROM "anchor_removal" ORDER BY "event_id", "ord"
   CO-ROUTINE anchor_removal
@@ -1947,11 +1951,6 @@
   SCAN x
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
   USE TEMP B-TREE FOR ORDER BY
-
-== stmt 224645a7f99e
--- SELECT "event_id", "seat_id", COALESCE("sitting_id", 0), "head", "sat_through", "whole" FROM "report_delivery" ORDER BY "event_id"
-  SCAN p
-  SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 
 == stmt 902a3dd85928
 -- SELECT "event_id", "text", "failure" FROM "report_checkpoint" WHERE "one" = 1
@@ -2129,6 +2128,10 @@
   SCAN e USING INDEX events_opening_order
   SEARCH o USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 
+== stmt b76094569eb7
+-- SELECT "seat_id", "head", "whole" FROM "report_delivery" WHERE "event_id" = ?1
+  SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
+
 == stmt 6799aad63552
 -- SELECT "seat_id", "ts", "type" FROM "events" WHERE "id" = ?
   SEARCH events USING INTEGER PRIMARY KEY (rowid=?)
@@ -2298,6 +2301,11 @@
   SEARCH p USING INDEX seat_delivery_seat (seat_id=?)
   SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 
+== stmt 40b7ff52030e
+-- SELECT COALESCE(MAX("head"), 0) FROM "report_delivery" WHERE "seat_id" = ?1 AND "sat_through" AND "event_id" < ?2
+  SEARCH p USING INDEX seat_delivery_seat (seat_id=? AND event_id<?)
+  SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+
 == stmt 41905745eae6
 -- SELECT COALESCE(b."old_paragraphs", '') FROM ( SELECT r."event_id" FROM "blue_edit_reopened" r WHERE r."value" = ?1 UNION ALL SELECT x."event_id" FROM "blue_edit_removed_anchors" x WHERE x."value" = ?1 ) w JOIN "blue_edit" b ON b."event_id" = w."event_id" ORDER BY w."event_id" DESC LIMIT 1
   CO-ROUTINE w
@@ -2354,6 +2362,13 @@
   BLOOM FILTER ON b (seat_id=?)
   SEARCH b USING AUTOMATIC PARTIAL COVERING INDEX (seat_id=?)
 
+== stmt 3883fa8cb722
+-- SELECT COUNT(*) FROM (SELECT 1 FROM "report_delivery" WHERE "seat_id" = ?1 AND "sat_through" LIMIT 2)
+  CO-ROUTINE (subquery)
+    SEARCH p USING INDEX seat_delivery_seat (seat_id=?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+  SCAN (subquery)
+
 == stmt db408ba2f1ca
 -- SELECT DISTINCT c."computation_id" FROM "computation" c WHERE c."cites" = ? AND c."computation_id" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "anchor_removal" ar WHERE ar."anchor_id" = c."computation_id") ORDER BY c."computation_id"
   SEARCH c USING INDEX computation_cites (cites=?)
@@ -2405,6 +2420,13 @@
             UNION ALL
               SCAN er USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1
     SCAN report_op
+
+== stmt cee105c863ec
+-- SELECT EXISTS (SELECT 1 FROM "seat_delivery" d JOIN "sitting_state" s ON s."sitting_id" = d."sitting_id" WHERE d."seat_id" = ?1 AND d."sitting_id" > ?2 AND s."sat_through")
+  SCAN CONSTANT ROW
+  SCALAR SUBQUERY
+    SEARCH d USING COVERING INDEX seat_delivery_sitting (seat_id=? AND sitting_id>?)
+    SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
 
 == stmt 92c4a783d016
 -- SELECT MIN("event_id") FROM ( SELECT r."event_id" FROM "blue_edit_reopened" r WHERE r."value" = ?2 AND r."event_id" > ?1 UNION ALL SELECT x."event_id" FROM "blue_edit_removed_anchors" x WHERE x."value" = ?2 AND x."event_id" > ?1)

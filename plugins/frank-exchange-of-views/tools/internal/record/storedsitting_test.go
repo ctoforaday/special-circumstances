@@ -29,7 +29,12 @@ func loadedT(t *testing.T, evs ...*Event) Merged {
 // sittingAnswersT is the folds' answers off run's record (sittingAnswersAt).
 func sittingAnswersT(t *testing.T, run Run) sittingAnswers {
 	t.Helper()
-	sa, err := sittingAnswersAt(recordOf(t, run))
+	q := recordOf(t, run)
+	evs, win, err := eventsAt(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sa, err := sittingAnswersAt(q, evs, win)
 	if err != nil {
 		t.Fatal(err)
 	}

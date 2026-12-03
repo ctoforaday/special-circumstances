@@ -853,9 +853,10 @@ func kindRank(k BlockerKind) int {
 // passBlockersOf would hold the PASS while retirement never saw it, and the lens would retire while
 // it owes.
 //
-// IT ANSWERS FOR THE STREAM IT IS HANDED. Asked of a prefix of the record, it says what held a PASS
-// when the record ended there: no arm asks the index for a seat's newest sitting.
-func eventBlockersOf(evs []*Event, ids []int64, win WindowIndex, open map[string]bool, found []locatedReading) []Blocker {
+// THE STREAM'S ARMS ANSWER FOR THE STREAM THEY ARE HANDED; the two delivery arms — an upheld
+// position's audit, a whole delivery owed — answer for the stored deliveries as they stand (sa), read
+// beside the whole stream.
+func eventBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, open map[string]bool, found []locatedReading) []Blocker {
 	var out []Blocker
 	// ids IS evs's events.id, aligned with it — the place dispatchLedger and benchOccasionSittings read
 	// sittings by, and the one a stored sitting is named by — so a blocker's `since` and the
@@ -871,33 +872,23 @@ func eventBlockersOf(evs []*Event, ids []int64, win WindowIndex, open map[string
 		out = append(out, Blocker{Kind: BlockerNoReport})
 	}
 	out = append(out, unruledMotionBlockers(evs, ids, win)...)
-	out = append(out, upheldPositionBlockers(evs, ids, win)...)
-	out = append(out, wholeReportOwedBlockers(evs, ids, win)...)
+	out = append(out, upheldPositionBlockers(evs, ids, win, sa)...)
+	out = append(out, wholeReportOwedBlockers(evs, win, sa)...)
 	return out
 }
 
 // wholeReportOwedBlockers is the gate list's whole_report_owed arm: each cast lens that has opened a
-// sitting and has fewer than two complete deliveries in sittings it sat through (report_delivery),
-// each read off the rows up to the last event of evs. Detail is "first" or "re-read".
-func wholeReportOwedBlockers(evs []*Event, ids []int64, win WindowIndex) []Blocker {
-	cast := castOfEvents(evs)
-	if cast == nil || len(ids) == 0 {
-		return nil
-	}
-	upTo := slices.Max(ids)
-	count := map[string]int{}
-	for _, r := range win.deliveriesUpTo(upTo) {
-		if r.SatThrough {
-			count[r.SeatID]++
-		}
-	}
+// sitting and has had fewer than two complete deliveries in sittings it sat through, a delivery
+// outside any sitting counting as sat through (sittingAnswers.had, hadDeliveriesSQL over
+// report_delivery). Detail is "first" or "re-read".
+func wholeReportOwedBlockers(evs []*Event, win WindowIndex, sa sittingAnswers) []Blocker {
 	var out []Blocker
-	for _, seat := range cast {
-		if seatclass.RoleOfSeat(seat) != "lens" || win.LatestSittingOf(seat) == 0 || count[seat] >= 2 {
+	for _, seat := range castOfEvents(evs) {
+		if seatclass.RoleOfSeat(seat) != "lens" || win.LatestSittingOf(seat) == 0 || sa.had[seat] >= 2 {
 			continue
 		}
 		detail := "first"
-		if count[seat] == 1 {
+		if sa.had[seat] == 1 {
 			detail = "re-read"
 		}
 		out = append(out, Blocker{Kind: BlockerWholeReportOwed, Subject: seat, Owner: seat, Detail: detail})
@@ -1002,7 +993,7 @@ func passBlockerReadsAt(q recordsql.Querier) (planReads, error) {
 	if r.failed, err = failedSittingsAt(q); err != nil {
 		return r, err
 	}
-	r.sat, err = sittingAnswersAt(q)
+	r.sat, err = sittingAnswersAt(q, r.evs, r.win)
 	return r, err
 }
 
