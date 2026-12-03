@@ -97,13 +97,28 @@ build_ct2() {
   for a in ct2_f32 ct2_int8; do note_size $a "$(size "$W/models/ct2")" "$(size "$sp/ctranslate2" "$sp/ctranslate2.libs")" "ctranslate2 python package"; done
 }
 
-build_litert() {
-  mkvenv "$W/venv-litert" 2.14.1 transformers==5.22.1 tokenizers==0.23.3 safetensors==0.8.0 huggingface_hub==2.4.0 \
-    litert-torch==0.10.0 ai-edge-litert==2.3.0 ai-edge-quantizer==0.10.1 litert-converter==0.5.0 torchao==0.18.0 numpy==2.5.4
-  "$W/venv-litert/bin/python" -I "$S/py/litert.py" export "$HF" "$W/models/litert"
+
+# Two engines cannot produce their linux-arm64 model on an arm64 runner: litert-converter 0.5.0 ships no
+# linux aarch64 wheel, and iree-compile 3.13.0 runs out of memory there. Their model files do not depend on
+# the host that converts them, so the export job (PORTABLE_OUT, an x64 runner) converts them once, IREE
+# cross-compiled for aarch64, and a job given PORTABLE_IN installs only the runtime and uses those files.
+LITERT_RT=(ai-edge-litert==2.3.0 numpy==2.5.4)
+IREE_RT=(iree-base-runtime==3.13.0 numpy==2.5.4)
+litert_sizes() {
   local sp; sp=$(sitepkg "$W/venv-litert")
   note_size litert_f32 "$(size "$W/models/litert/gte-small.512.tflite")" "$(size "$sp/ai_edge_litert")" "ai-edge-litert python package; model is one of 8 length buckets"
   note_size litert_int8 "$(size "$W/models/litert/gte-small.512.dyn8.tflite")" "$(size "$sp/ai_edge_litert")" "ai-edge-litert python package; model is one of 8 length buckets"
+}
+build_litert() {
+  if [ -n "${PORTABLE_IN:-}" ]; then
+    mkvenv "$W/venv-litert" - "${LITERT_RT[@]}"
+    cp -r "$PORTABLE_IN/litert" "$W/models/litert"
+  else
+    mkvenv "$W/venv-litert" 2.14.1 transformers==5.22.1 tokenizers==0.23.3 safetensors==0.8.0 huggingface_hub==2.4.0 \
+      litert-torch==0.10.0 "${LITERT_RT[0]}" ai-edge-quantizer==0.10.1 litert-converter==0.5.0 torchao==0.18.0 numpy==2.5.4
+    "$W/venv-litert/bin/python" -I "$S/py/litert.py" export "$HF" "$W/models/litert"
+  fi
+  litert_sizes
 }
 
 build_executorch() {
@@ -115,18 +130,35 @@ build_executorch() {
   note_size et_xnn_int8 "$(size "$W/models/et/gte-small.xnn.dyn8.pte")" "$(size "$sp/executorch")" "executorch python package"
 }
 
+iree_compile() { # out_dir host_cpu generic_cpu [extra flags...]: host.vmfb tuned to host_cpu, generic.vmfb to generic_cpu
+  local O=$1 hc=$2 gc=$3; shift 3
+  mkvenv "$W/venv-iree-c" - iree-base-compiler==3.13.0 onnx==1.23.2 numpy==2.5.4
+  local B=$W/venv-iree-c/bin; mkdir -p "$O"
+  "$B/iree-import-onnx" "$W/models/gte-small.onnx" -o "$W/gte-small.mlir"
+  local C=(--iree-hal-target-device=local --iree-hal-local-target-device-backends=llvm-cpu "$@")
+  "$B/iree-compile" "$W/gte-small.mlir" "${C[@]}" --iree-llvmcpu-target-cpu="$hc" -o "$O/host.vmfb"
+  "$B/iree-compile" "$W/gte-small.mlir" "${C[@]}" --iree-llvmcpu-target-cpu="$gc" -o "$O/generic.vmfb"
+  rm -f "$W/gte-small.mlir"
+}
 build_iree() {
-  mkvenv "$W/venv-iree" - iree-base-compiler==3.13.0 iree-base-runtime==3.13.0 onnx==1.23.2 numpy==2.5.4
-  local B=$W/venv-iree/bin M=$W/models/iree; mkdir -p "$M"
-  "$B/iree-import-onnx" "$W/models/gte-small.onnx" -o "$M/gte-small.mlir"
-  local C=(--iree-hal-target-device=local --iree-hal-local-target-device-backends=llvm-cpu)
-  "$B/iree-compile" "$M/gte-small.mlir" "${C[@]}" --iree-llvmcpu-target-cpu=host -o "$M/host.vmfb"
-  "$B/iree-compile" "$M/gte-small.mlir" "${C[@]}" --iree-llvmcpu-target-cpu=generic -o "$M/generic.vmfb"
-  rm -f "$M/gte-small.mlir"
+  local M=$W/models/iree
+  if [ -n "${PORTABLE_IN:-}" ]; then cp -r "$PORTABLE_IN/iree" "$M"; else iree_compile "$M" host generic; fi
+  mkvenv "$W/venv-iree" - "${IREE_RT[@]}"
   local sp; sp=$(sitepkg "$W/venv-iree")
   note_size iree_host_f32 "$(size "$M/host.vmfb")" "$(size "$sp/iree/_runtime_libs")" "iree runtime libs"
   note_size iree_generic_f32 "$(size "$M/generic.vmfb")" "$(size "$sp/iree/_runtime_libs")" "iree runtime libs"
 }
+
+if [ -n "${PORTABLE_OUT:-}" ]; then
+  step "portable models for linux-arm64 (litert; iree cross-compiled: neoverse-n2 and generic)"
+  build_litert
+  iree_compile "$W/models/iree-aarch64" neoverse-n2 generic --iree-llvmcpu-target-triple=aarch64-unknown-linux-gnu
+  mkdir -p "$PORTABLE_OUT"; cp -r "$W/models/litert" "$PORTABLE_OUT/litert"; cp -r "$W/models/iree-aarch64" "$PORTABLE_OUT/iree"
+  cp "$W"/freeze-*.txt "$PORTABLE_OUT/"
+  ls -laR "$PORTABLE_OUT"
+  end
+  exit 0
+fi
 
 for e in $(grep -vE '^\s*(#|$)' "$S/engines"); do
   step "engine $e"
