@@ -22,8 +22,10 @@ import (
 // EVERY SEAT'S WORK ARRIVES THROUGH THE DELIVERY WRITER, one item after each of its calls — every call of the drive's is to the record —
 // as the PostToolUse hook hands it (hookcmd.nextItem → sittingwrite.WriteNextItem). The drive spawns the
 // shipped writer after every call of a seat's that the record admitted (execAs): report text is handed
-// one item per call, and the writer writes the seat's report_read when it hands the last. Nothing in
-// the drive writes a report_read itself, so a sitting holds one exactly when the writer completed it.
+// one item per call, and the writer writes the seat's report_read when it hands the last. Report text
+// a sitting is owed before it acts is handed by the writer alone, once per item, with no call run to
+// carry it (readDelivery). Nothing in the drive writes a report_read itself, so a sitting holds one
+// exactly when the writer completed it.
 //
 // THE SEAT IS RESOLVED AS THE HOOK RESOLVES IT: by the record's binding of the agent where the sitting
 // opened under one (registerTwice, lookThenRegister), and otherwise by its agent configuration
@@ -36,8 +38,8 @@ import (
 // handedEngine is the harness the drive's seats run under: the one whose hooks hand report text.
 const handedEngine = string(hookcore.EngineClaude)
 
-// maxDeliveryCalls bounds the calls readDelivery makes for one seat: a report the fuzz builds is cut
-// into far fewer items, so a delivery still owed past it is a writer that stopped handing it.
+// maxDeliveryCalls bounds the times readDelivery runs the writer for one seat: a report the fuzz builds
+// is cut into far fewer items, so a delivery still owed past it is a writer that stopped handing it.
 const maxDeliveryCalls = 200
 
 // deliveryAgentOf is the agent id a seat's calls are attributed to when the call itself carries none:
@@ -239,9 +241,15 @@ func (r *runner) owesReportText(seatID string) (bool, error) {
 	return len(q) > 0 && q[0].Kind == record.ItemReportText, nil
 }
 
-// readDelivery is a seat reading what it is owed: while report text is owed to its sitting, it calls
-// the record, and the writer hands it the next item after each call (execAs → handNext). It returns
-// once the writer has handed the last item and written the sitting's report_read.
+// readDelivery is a seat reading what it is owed: while report text is owed to its sitting, the
+// writer hands it the next item, as it does after each of a seat's calls to the record (handNext). It
+// returns once the writer has handed the last item and written the sitting's report_read.
+//
+// THE CALL THAT WOULD CARRY EACH ITEM IS NOT RUN. A seat's call here would be a read of its own list,
+// which records nothing, and the writer reads the record and its own stored place, never the call
+// that preceded it: the drive spawns the writer alone, one process an item where a carrying call
+// made it two. The anchor oracles judge the record after each, as after any act the record admitted
+// (execCall), since the writer's last phase writes the sitting's report_read.
 func (r *runner) readDelivery(seatID, agent string) {
 	for i := 0; ; i++ {
 		owed, err := r.owesReportText(seatID)
@@ -253,11 +261,10 @@ func (r *runner) readDelivery(seatID, agent string) {
 			return
 		}
 		if i == maxDeliveryCalls {
-			r.noteActErr(fmt.Sprintf("%s is still owed report text after %d calls to the record: the writer stopped handing it", seatID, maxDeliveryCalls))
+			r.noteActErr(fmt.Sprintf("%s is still owed report text after the writer ran %d times for it: the writer stopped handing it", seatID, maxDeliveryCalls))
 			return
 		}
-		if _, ok := r.admitAs(agent, "show", "--seat-id", seatID); !ok {
-			return
-		}
+		r.handNext(seatID, agent)
+		r.anchorOracles()
 	}
 }
