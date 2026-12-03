@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
@@ -95,14 +96,29 @@ func IsClosingParty(seatID, mintedBy string) bool {
 	return seatID == blueRespondSeat || (seatID == mintedBy && seatclass.RoleOfSeat(seatID) == "lens")
 }
 
-// ClosingDuties is one row per party per docket motion on the record, in the motions' order, read
-// off the whole stream: the reading capture audits after the run.
-func ClosingDuties(evs []*Event, win WindowIndex) []ClosingDuty {
-	return closingDutiesOf(evs, win.IDs(evs), win)
+// ClosingDuties is one row per party per docket motion on the run's record, in the motions' order,
+// read off the whole stream and the sittings not sat through on one snapshot: the reading capture
+// audits after the run.
+func ClosingDuties(run Run) ([]ClosingDuty, error) {
+	var evs []*Event
+	var win WindowIndex
+	var unsat notSatThrough
+	if err := readSnapshot(run, func(q recordsql.Querier) error {
+		var err error
+		if evs, win, err = eventsAt(q); err != nil {
+			return err
+		}
+		unsat, err = notSatThroughAt(q)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return closingDutiesOf(evs, win.IDs(evs), win, unsat), nil
 }
 
-// closingDutiesOf is ClosingDuties over evs and its places ids.
-func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex) []ClosingDuty {
+// closingDutiesOf is ClosingDuties over evs and its places ids. Of the stored sittings' answers it
+// reads the sittings not sat through and no other, so it takes that set alone.
+func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThrough) []ClosingDuty {
 	cast := castOfEvents(evs)
 	minter := map[string]string{}
 	closedAt := map[string]int64{}
@@ -132,7 +148,7 @@ func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex) []ClosingDuty {
 		}
 	}
 	_, openings := dispatchLedger(evs, ids, win)
-	ends := satThroughOf(win, openings)
+	ends := satThroughOf(unsat, openings)
 	var out []ClosingDuty
 	for _, m := range motionsAt(evs, ids, win) {
 		if m == nil || m.Subject != "docket" || m.GapID == "" {
@@ -190,10 +206,10 @@ func standingClosingDuties(duties []ClosingDuty) []ClosingDuty {
 
 // closingBlockersOf is the gate list's closing arm: each party's closing an open gap's standing
 // docketing still lacks — awaited or missing — owned by the party.
-func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap) []Blocker {
+func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap) []Blocker {
 	open := openSet(gaps)
 	var out []Blocker
-	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win)) {
+	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win, sa.unsat)) {
 		if !open[d.GapID] || (d.State != ClosingAwaited && d.State != ClosingMissing) {
 			continue
 		}
@@ -208,8 +224,8 @@ func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blocke
 // (closingBlockersOf), the inquiries' (inquiryBlockersOf), which read the open gaps for the wanting
 // ones, and the question's (partBlockersOf), off parts — the question_part_state view's rows on the
 // same snapshot. A lens owes each one it owns (lensOwesOf).
-func owedBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, found []locatedReading, parts []QuestionPartRow) []Blocker {
-	out := append(eventBlockersOf(evs, ids, win, openSet(gaps), found), closingBlockersOf(evs, ids, win, gaps)...)
+func owedBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap, found []locatedReading, parts []QuestionPartRow) []Blocker {
+	out := append(eventBlockersOf(evs, ids, win, sa, openSet(gaps), found), closingBlockersOf(evs, ids, win, sa, gaps)...)
 	out = append(out, inquiryBlockersOf(evs, ids, win, gaps)...)
 	return append(out, partBlockersOf(castOfEvents(evs) != nil, parts)...)
 }

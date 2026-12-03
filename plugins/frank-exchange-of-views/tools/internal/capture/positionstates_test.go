@@ -133,6 +133,10 @@ func TestThePositionStatesAreReadInOnePlace(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			duties, err := record.ClosingDuties(run)
+			if err != nil {
+				t.Fatal(err)
+			}
 			for _, read := range []struct {
 				when record.ReadWhen
 				want want
@@ -145,7 +149,7 @@ func TestThePositionStatesAreReadInOnePlace(t *testing.T) {
 					t.Fatalf("read %v: states = %v, want %v", read.when, states, read.want.states)
 				}
 				// CAPTURE fails a missing sitting, never an unresolved one, and says nothing of the rest.
-				a := recordParityAt(fam.Events, fam.At, read.when)
+				a := recordParityAt(fam.Events, fam.At, duties, read.when)
 				if a.Verdict != read.want.verdict {
 					t.Errorf("read %v: record-parity is %s (%s), want %s", read.when, a.Verdict, a.Detail, read.want.verdict)
 				}

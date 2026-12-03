@@ -133,7 +133,11 @@ func TestEveryArchivedRunDropsOnlyTheArgumentsTheWriteRefuses(t *testing.T) {
 				}
 			}
 			duties, moved := map[string]int{}, map[string]int{}
-			for _, d := range record.ClosingDuties(fam.Events, fam.At) {
+			closingDuties, err := record.ClosingDuties(run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range closingDuties {
 				party := "lens"
 				if d.Party == "blue-respond" {
 					party = "blue"

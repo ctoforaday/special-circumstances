@@ -98,3 +98,33 @@ func TestAnUpheldPositionsAuditEndsInTheSittingThatHadTheReport(t *testing.T) {
 		t.Errorf("plan after the lens's sat-through audit = %+v, want PASS permitted again", p)
 	}
 }
+
+// AN UPHELD POSITION'S AUDIT IS HAD IN A SITTING THAT OPENED AFTER THE RULING. A sitting is placed by
+// its opening, never by its delivery's row: the lens's sitting opens, the bench then upholds the
+// position naming it, and the whole report is delivered in that sitting after the ruling — the lens
+// sat through it and the position still holds the PASS, because the sitting began before the
+// ruling's direction existed. A sat-through delivery in a sitting opened after the ruling is the
+// audit, and the position stops holding the PASS.
+func TestAnUpheldPositionIsHeardOnlyInASittingOpenedAfterItsRuling(t *testing.T) {
+	upheldBlocks := func(run Run) bool {
+		bs, err := PassBlockers(run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(bs, func(b Blocker) bool { return b.Kind == BlockerUpheldPosition && b.Owner == evLens })
+	}
+
+	b := permittingBoard(t).withhold(heardID)
+	b.dispatch(b.head(), evLens).bracket(evLens, "opened-before").benchRegister(recordpb.Occasion_OCCASION_POSITION).
+		add(benchSeat, positionRuling(heardID, upheld, evLens, nil, direction))
+	b.served(evLens, b.head()).stop("opened-before").register("red-chair")
+	if !upheldBlocks(b.seed()) {
+		t.Fatalf("the lens's sitting opened before the ruling and had its delivery after it, and the upheld position no longer holds the PASS")
+	}
+
+	b.dispatch(b.head(), evLens).registerAs(evLens, "opened-after").served(evLens, b.head()).stop("opened-after").register("red-chair")
+	recordReset(t, b)
+	if upheldBlocks(b.seed()) {
+		t.Errorf("the lens sat through a sitting opened after the ruling that had the whole report, and the upheld position still holds the PASS")
+	}
+}

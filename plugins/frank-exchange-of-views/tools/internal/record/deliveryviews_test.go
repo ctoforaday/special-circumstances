@@ -6,17 +6,35 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
-	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
 )
 
-func deliveriesT(t *testing.T, run Run) []recordsql.DeliveryRow {
+// deliveryRow is one row of the report_delivery view, as these tests read it.
+type deliveryRow struct {
+	SeatID            string
+	SatThrough, Whole bool
+}
+
+// deliveriesT is the report_delivery view over run, in record order.
+func deliveriesT(t *testing.T, run Run) []deliveryRow {
 	t.Helper()
 	db, err := openRunForRead(run)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := recordsql.ReportDeliveries(db)
+	rs, err := db.Query(`SELECT "seat_id", "sat_through", COALESCE("whole", 0) FROM "report_delivery" ORDER BY "event_id"`)
 	if err != nil {
+		t.Fatal(err)
+	}
+	defer rs.Close()
+	var rows []deliveryRow
+	for rs.Next() {
+		var r deliveryRow
+		if err := rs.Scan(&r.SeatID, &r.SatThrough, &r.Whole); err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, r)
+	}
+	if err := rs.Err(); err != nil {
 		t.Fatal(err)
 	}
 	return rows

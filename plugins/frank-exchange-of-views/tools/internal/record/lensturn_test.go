@@ -113,10 +113,10 @@ func TestAGapBlueNeverAnswersReachesTheBenchWithoutTheLens(t *testing.T) {
 // lensReadiedBeforeBlue is each lens engaged on a gap blue has not acted on since that lens's last act
 // there and since the gap's latest remand ruling, in a plan folded from evs: "seat:gap" rows. The turns
 // are the dispatch's own (lensTurnActsOf): an edit that changed the gap's sentence is the lens's turn.
-func lensReadiedBeforeBlue(evs []*Event, win WindowIndex, remands map[string][]remandRow, plan Plan) []string {
+func lensReadiedBeforeBlue(evs []*Event, win WindowIndex, remands map[string][]remandRow, failed []FailedSitting, plan Plan) []string {
 	ids := win.IDs(evs)
 	minted := mintedBy(evs)
-	acts, mintedAt := lensTurnActsOf(evs, ids, gapActsOf(evs, ids, win), gapSittingsOf(evs, ids, win, AfterTheRun, minted), minted), mintPlaces(evs, ids)
+	acts, mintedAt := lensTurnActsOf(evs, ids, gapActsOf(evs, ids, win), gapSittingsOf(evs, ids, win, AfterTheRun, minted, failed), minted), mintPlaces(evs, ids)
 	var out []string
 	for _, p := range plan.Parties {
 		if seatclass.RoleOfSeat(p.SeatID) != "lens" {
@@ -187,18 +187,22 @@ func TestM36LensesWaitForBlue(t *testing.T) {
 		var evs []*Event
 		var win WindowIndex
 		var remands map[string][]remandRow
+		var failed []FailedSitting
 		if err := readSnapshot(run, func(q recordsql.Querier) error {
 			var err error
 			if evs, win, err = eventsAt(q); err != nil {
 				return err
 			}
-			remands, err = remandRulingsOf(q)
+			if remands, err = remandRulingsOf(q); err != nil {
+				return err
+			}
+			failed, err = failedSittingsAt(q)
 			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
 		at := sp.At + 1
-		if early := lensReadiedBeforeBlue(evs, win, remands, plan); len(early) > 0 {
+		if early := lensReadiedBeforeBlue(evs, win, remands, failed, plan); len(early) > 0 {
 			t.Errorf("plan at event %d engages %v on a gap blue has not acted on since the lens's last act", at, early)
 		}
 		lenses := func(p Plan) (n int) {

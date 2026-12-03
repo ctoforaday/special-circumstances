@@ -40,11 +40,17 @@ func TestAMigratedRecordAdmitsEveryClosedSitting(t *testing.T) {
 	if len(admitted) == 0 {
 		t.Fatal("the migrated record holds no admission, so nothing here exercised the translation")
 	}
-	if f := record.FailedSittingsOf(m.At); len(f) != 0 {
+	if f, err := record.FailedSittings(run); err != nil {
+		t.Fatal(err)
+	} else if len(f) != 0 {
 		t.Errorf("%d migrated sitting(s) read failed, the first %+v — every closed sitting of the source is admitted", len(f), f[0])
 	}
 	owed := 0
-	for _, s := range record.AgentSittingsOf(m.At) {
+	sittings, err := record.AgentSittings(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range sittings {
 		if s.Closed && record.WorkArrivesAsItems(seatclass.RoleOfSeat(s.SeatID), s.SeatID) {
 			owed++
 		}

@@ -192,10 +192,10 @@ func actsOnGaps(evs []*record.Event, carried map[string][]string) (acts gapActs,
 // turnsOnGaps is acts with what else ends or begins a lens's turn: blue's edit of a sentence a gap is
 // anchored on, under whatever name it answers (the record's `reopened`), and the opening of each closed
 // sitting a lens was dispatched onto the gap for. A sitting nothing has closed yet is no turn taken, and
-// nor is one that did not finish (ruled by gblock 2026-11-11): a failed sitting (record.FailedSittingsOf,
+// nor is one that did not finish (ruled by gblock 2026-11-11): a failed sitting (failed: record.FailedSittings,
 // the record's one answer to whether a sitting failed, which runOne holds to the drive's own count). Its
 // silence on the gap audited nothing, and the lens's turn stands.
-func turnsOnGaps(evs []*record.Event, at record.WindowIndex, acts gapActs) (turns, sittings gapActs) {
+func turnsOnGaps(evs []*record.Event, at record.WindowIndex, failed []record.FailedSitting, acts gapActs) (turns, sittings gapActs) {
 	turns, sittings = gapActs{}, gapActs{}
 	for g, as := range acts {
 		turns[g] = append(turns[g], as...)
@@ -213,7 +213,7 @@ func turnsOnGaps(evs []*record.Event, at record.WindowIndex, acts gapActs) (turn
 		sitting int
 	}
 	noTurn := map[seatSitting]bool{}
-	for _, f := range record.FailedSittingsOf(at) {
+	for _, f := range failed {
 		noTurn[seatSitting{f.SeatID, f.Sitting}] = true
 	}
 	openings := map[string][]int{}
@@ -319,8 +319,13 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 		r.noteActErr("lens-turn oracle: the record's carrying readings could not be read after the chair's dispatch")
 		return
 	}
+	failed, err := record.FailedSittings(r.runHandle)
+	if err != nil {
+		r.noteActErr("lens-turn oracle: the record's failed sittings could not be read after the chair's dispatch")
+		return
+	}
 	acts, minted := actsOnGaps(b.Events, carried)
-	turnActs, sittings := turnsOnGaps(b.Events, b.At, acts)
+	turnActs, sittings := turnsOnGaps(b.Events, b.At, failed, acts)
 	remanded := remandRulings(b.Events)
 	minter := map[string]string{}
 	for _, e := range b.Events {

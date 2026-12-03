@@ -150,7 +150,11 @@ func requirePositionHearing(w writeView, seatID, positionID string, h *recordpb.
 	if err != nil {
 		return err
 	}
-	exch := exchangesOf(evs, win.IDs(evs), win, p, WhileRunning, remands)
+	failed, err := failedSittingsAt(w.q)
+	if err != nil {
+		return err
+	}
+	exch := exchangesOf(evs, win.IDs(evs), win, p, WhileRunning, remands, failed)
 	for _, g := range gaps {
 		if at, past := remandPastLimit(exch[g], remands[g], win.LatestSittingOf(seatID)); past {
 			return feov.Errorf(feov.Conflict,
@@ -212,21 +216,27 @@ func overruledFollowerAt(evs []*Event, win WindowIndex) (id string, permitted, p
 	return id, acts.permitted, acts.passed
 }
 
-// upheldPositionBlockers is the gate list's upheld_position arm: each position the bench upheld
-// naming a lens, owned by that lens while no delivery to it completes in a sitting opened after the
-// ruling — the first such delivery is the whole report (report_delivery's rule for a lens an upheld
-// position names). ids is evs's places, aligned with it.
-func upheldPositionBlockers(evs []*Event, ids []int64, win WindowIndex) []Blocker {
-	var out []Blocker
-	var reads map[string][]served
+// upheldLensPositions is each position the bench upheld naming a lens, in the motions' order. ids is
+// evs's places, aligned with it.
+func upheldLensPositions(evs []*Event, ids []int64, win WindowIndex) []*Motion {
+	var out []*Motion
 	for _, m := range motionsAt(evs, ids, win) {
-		if m == nil || m.Subject != positionSubject || m.Ruling != positionUpheld || m.Work.Lens == "" {
-			continue
+		if m != nil && m.Subject == positionSubject && m.Ruling == positionUpheld && m.Work.Lens != "" {
+			out = append(out, m)
 		}
-		if reads == nil {
-			reads = servedOf(win)
-		}
-		if slices.ContainsFunc(reads[m.Work.Lens], func(r served) bool { return r.opening > m.ruled && r.sat }) {
+	}
+	return out
+}
+
+// upheldPositionBlockers is the gate list's upheld_position arm: each position the bench upheld
+// naming a lens, owned by that lens while it has had no delivery in a sitting it sat through that
+// opened after the ruling (sittingAnswers.heard, positionHeardSQL) — the first such delivery is the
+// whole report (report_delivery's rule for a lens an upheld position names). ids is evs's places,
+// aligned with it.
+func upheldPositionBlockers(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers) []Blocker {
+	var out []Blocker
+	for _, m := range upheldLensPositions(evs, ids, win) {
+		if sa.heard[m.ID] {
 			continue
 		}
 		out = append(out, Blocker{Kind: BlockerUpheldPosition, Subject: m.ID, Owner: m.Work.Lens, Detail: m.Work.Direction, since: m.ruled})
