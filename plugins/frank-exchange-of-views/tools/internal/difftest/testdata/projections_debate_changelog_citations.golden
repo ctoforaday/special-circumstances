@@ -222,10 +222,11 @@ stdout:
 dispatch against head 3:
   red-lens-evidence — audits the report (its state is in the reasons below)
   blue-respond — audits the report (its state is in the reasons below)
+  judge — GAP001
   · red-lens-evidence: no sitting it sat through holds a complete delivery of report text, behind head 3 — audits the report (1 sitting(s) in a row with no fresh material mint, close, reading, computation check or inquiry check; it retires at 3 owing nothing, and it owes whole_report_owed red-lens-evidence)
-  · GAP001: docketing DOCKETING001 stands unruled and the bench has sat since it was written — one bench sitting per docketing, so this gap is not re-readied; the run cannot end in a verdict while it stands
   · blue-respond: the question is split into no question part — ready, to split it
   · red-lens-evidence owes its first whole delivery of the report — ready at an unmoved head until it has been delivered
+  · GAP001: docketed and unruled — the bench is ready, no party's closing being awaited
   · the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is not permitted until blue splits it
 NOTHING HERE IS YOURS TO CLEAR (7 item(s) open to you).
 ALSO HOLDING THE PASS, AND ANOTHER SEAT'S TO CLEAR (5) — the board's state, not your debt; a PASS is not in view while any of it stands:
@@ -245,18 +246,20 @@ YOUR IDENTITY DID NOT REACH THE TOOL, so nothing on the record binds this agent 
 TWO CONSEQUENCES:
   PASS --seat-id ON EVERY CALL. Without it the tool cannot tell which seat is asking and will refuse you.
   REGISTERING AGAIN WILL NOT FIX IT. If a later call says "this agent has not registered", it is THIS, not a lost registration — and a second register cannot supply an agent id the hook never sent. Your work is safe either way; the record is append-only and keeps both sittings.
-ALL CLEAR — nothing blocks you and you may end your turn (2 item(s) stay open to you and none of them is owed).
+1 STILL TO CLEAR before you may end your turn (of 2 item(s) open to you):
+  · docketing DOCKETING001 puts gap GAP001 before the bench (proposal): blue-respond proposes to close GAP001, and its raiser red-lens-evidence did not accept it in its window; the bench owes a ruling. The proposal's basis: the figure stands as stated, and the bench should say so — the gavel is yours and this sitting is convened to rule it; the run cannot end in a verdict while it stands
 
 $ motion docket rule --run {RUN} --seat-id judge --id DOCKETING001 --remand --principle correctness over economy --tension thoroughness vs cost --review-flag the figure was never recomputed --settled the proposition this ruling bars --direction the figure recomputed from its source --reason the rationale body
-exit 2
-stderr:
-feov-record: motion docket rule: docketing DOCKETING001 is not before this sitting: the bench rules a docketing in the docket sitting the dispatch convenes for it once the closings owed on it are in, at the terminal sitting, or at the assembly. Nothing was recorded; the plan readies the bench for it
+exit 0
+stdout:
+docketing DOCKETING001 ruled remanded
+ALL CLEAR — nothing blocks you and you may end your turn (2 item(s) stay open to you and none of them is owed).
 
 $ certify --run {RUN} --seat-id judge --reason what a human should re-examine
 exit 0
 stdout:
 certification recorded
-ALL CLEAR — nothing blocks you and you may end your turn (3 item(s) stay open to you and none of them is owed).
+ALL CLEAR — nothing blocks you and you may end your turn (2 item(s) stay open to you and none of them is owed).
 
 ═══ EVENTS ═══
 {"cast":{"lane_seat_ids":["blue-lane-1"],"seat_ids":["red-lens-evidence","red-chair","blue-lane-1","blue-synthesize","blue-respond","frontier","judge"]},"key":"harness:setup:cast","seat_id":"harness","ts":0,"type":"EVENT_TYPE_CAST"}
@@ -288,10 +291,11 @@ ALL CLEAR — nothing blocks you and you may end your turn (3 item(s) stay open 
 {"key":"red-chair:register:#3","register":{"run_via":"flag","tool_version":"REVISION"},"seat_id":"red-chair","ts":26,"type":"EVENT_TYPE_REGISTER"}
 {"dispatch":{"pin":"3","seat_id":"red-lens-evidence"},"key":"red-chair:dispatch:#6","seat_id":"red-chair","ts":27,"type":"EVENT_TYPE_DISPATCH"}
 {"dispatch":{"pin":"3","seat_id":"blue-respond"},"key":"red-chair:dispatch:#7","seat_id":"red-chair","ts":28,"type":"EVENT_TYPE_DISPATCH"}
-{"key":"red-chair:plan:#3","plan":{"printed":"{\"key\":\"PLANKEY003\",\"head\":3,\"parties\":[{\"seat_id\":\"red-lens-evidence\",\"gap_ids\":[]},{\"seat_id\":\"blue-respond\",\"gap_ids\":[]}],\"docket\":[],\"remand_owed\":[],\"exchanges\":[],\"pass_permitted\":false,\"stale_areas\":[],\"ceiling\":false,\"max_epochs\":0,\"epoch\":3,\"final_sitting\":false,\"epoch_limit_reached\":false,\"blockers\":[{\"kind\":\"material_gap\",\"subject\":\"GAP001\",\"owner\":\"red-lens-evidence\"},{\"kind\":\"lens_ready\",\"subject\":\"red-lens-evidence\",\"owner\":\"red-lens-evidence\"},{\"kind\":\"docketed\",\"subject\":\"GAP001\",\"owner\":\"judge\"},{\"kind\":\"whole_report_owed\",\"subject\":\"red-lens-evidence\",\"owner\":\"red-lens-evidence\"},{\"kind\":\"question_unsplit\",\"subject\":\"\",\"owner\":\"blue-respond\"}],\"why\":[\"red-lens-evidence: no sitting it sat through holds a complete delivery of report text, behind head 3 — audits the report (1 sitting(s) in a row with no fresh material mint, close, reading, computation check or inquiry check; it retires at 3 owing nothing, and it owes whole_report_owed red-lens-evidence)\",\"GAP001: docketing DOCKETING001 stands unruled and the bench has sat since it was written — one bench sitting per docketing, so this gap is not re-readied; the run cannot end in a verdict while it stands\",\"blue-respond: the question is split into no question part — ready, to split it\",\"red-lens-evidence owes its first whole delivery of the report — ready at an unmoved head until it has been delivered\",\"the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is not permitted until blue splits it\"]}"},"seat_id":"red-chair","ts":29,"type":"EVENT_TYPE_PLAN"}
-{"key":"judge:register:#2","register":{"occasion":"OCCASION_DOCKET","run_via":"flag","tool_version":"REVISION"},"seat_id":"judge","ts":30,"type":"EVENT_TYPE_REGISTER"}
-{"key":"judge:log:#1","log":{"source":"LOG_SOURCE_TOOL","text":"refused `motion docket rule` with --direction --id --principle --reason --remand --review-flag --settled --tension: docketing DOCKETING001 is not before this sitting: the bench rules a docketing in the docket sitting the dispatch convenes for it once the closings owed on it are in, at the terminal sitting, or at the assembly. Nothing was recorded; the plan readies the bench for it","type":"LOG_TYPE_REFUSAL"},"seat_id":"judge","ts":31,"type":"EVENT_TYPE_LOG"}
-{"certify":{"statement":"what a human should re-examine"},"key":"judge:certify:#1","seat_id":"judge","ts":32,"type":"EVENT_TYPE_CERTIFY"}
+{"dispatch":{"gap_ids":["GAP001"],"pin":"3","seat_id":"judge"},"key":"red-chair:dispatch:#8","seat_id":"red-chair","ts":29,"type":"EVENT_TYPE_DISPATCH"}
+{"key":"red-chair:plan:#3","plan":{"printed":"{\"key\":\"PLANKEY003\",\"head\":3,\"parties\":[{\"seat_id\":\"red-lens-evidence\",\"gap_ids\":[]},{\"seat_id\":\"blue-respond\",\"gap_ids\":[]},{\"seat_id\":\"judge\",\"gap_ids\":[\"GAP001\"]}],\"docket\":[],\"remand_owed\":[],\"exchanges\":[{\"gap_id\":\"GAP001\",\"count\":1,\"unresolved\":0}],\"pass_permitted\":false,\"stale_areas\":[],\"ceiling\":false,\"max_epochs\":0,\"epoch\":3,\"final_sitting\":false,\"epoch_limit_reached\":false,\"blockers\":[{\"kind\":\"material_gap\",\"subject\":\"GAP001\",\"owner\":\"red-lens-evidence\"},{\"kind\":\"lens_ready\",\"subject\":\"red-lens-evidence\",\"owner\":\"red-lens-evidence\"},{\"kind\":\"docketed\",\"subject\":\"GAP001\",\"owner\":\"judge\"},{\"kind\":\"whole_report_owed\",\"subject\":\"red-lens-evidence\",\"owner\":\"red-lens-evidence\"},{\"kind\":\"question_unsplit\",\"subject\":\"\",\"owner\":\"blue-respond\"}],\"why\":[\"red-lens-evidence: no sitting it sat through holds a complete delivery of report text, behind head 3 — audits the report (1 sitting(s) in a row with no fresh material mint, close, reading, computation check or inquiry check; it retires at 3 owing nothing, and it owes whole_report_owed red-lens-evidence)\",\"blue-respond: the question is split into no question part — ready, to split it\",\"red-lens-evidence owes its first whole delivery of the report — ready at an unmoved head until it has been delivered\",\"GAP001: docketed and unruled — the bench is ready, no party's closing being awaited\",\"the question this run was asked is split into no question part on the record, so nothing states which parts of it the report answers — PASS is not permitted until blue splits it\"]}"},"seat_id":"red-chair","ts":30,"type":"EVENT_TYPE_PLAN"}
+{"key":"judge:register:#2","register":{"occasion":"OCCASION_DOCKET","run_via":"flag","tool_version":"REVISION"},"seat_id":"judge","ts":31,"type":"EVENT_TYPE_REGISTER"}
+{"key":"judge:motion_rule:#1","motion_rule":{"docket":{"direction":"the figure recomputed from its source","disposition":"DISPOSITION_REMANDED","docketing_id":"DOCKETING001","principle":"correctness over economy","review_flag":"the figure was never recomputed","settled":"the proposition this ruling bars","tension":"thoroughness vs cost"},"motion_id":"MOTION001","opinion":"the rationale body"},"seat_id":"judge","ts":32,"type":"EVENT_TYPE_MOTION_RULE"}
+{"certify":{"statement":"what a human should re-examine"},"key":"judge:certify:#1","seat_id":"judge","ts":33,"type":"EVENT_TYPE_CERTIFY"}
 
 ═══ RENDERS ═══
 -- inquiries
