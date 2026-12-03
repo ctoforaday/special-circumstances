@@ -10,7 +10,7 @@
 #     scripts/internal/racescope's table.
 #
 # This run is where either surfaces: every test of every package in the graph, under the
-# detector. A race it finds reached main up to a day earlier — that is the stated cost of
+# detector, but for the migration tool's own packages (below). A race it finds reached main up to a day earlier — that is the stated cost of
 # scoping the pull-request gate (ruled 2026-10-11) — and the fix for a red here is the race
 # itself, then usually a table row.
 #
@@ -21,6 +21,18 @@
 # race step is then skipped. A backstop that is skipped on the nights it matters is not one,
 # and its red would be indistinguishable from the standing one. `nightly-alarm` watches this
 # workflow by name and files its failure in an issue of its own.
+#
+# # What it leaves out
+#
+# What `feov-migrate` alone links: the binary, its command tree and internal/record/migrate.
+# The migration tool is one process, run once by hand over a database nothing else holds, and
+# its code starts no goroutine; the pull-request gate still derives its starts from the whole
+# graph and races any that appears. Raced whole, internal/record/migrate replays every archived
+# run under the detector with nothing concurrent to find: between 2026-11-28 and 2026-12-02 it
+# took 1,145 to 1,756 seconds of the 30-minute bound on seven runs, by the runner's speed, and
+# timed out on an eighth. The step derives the set by leaving the binary out of the graph's
+# roots, never by naming packages, and fails where that leaves nothing out. scripts/check holds
+# the binary's name (nightlyRaceWithout).
 #
 # # What it does not need
 #
@@ -69,12 +81,20 @@ jobs:
       # -timeout=30m per package: a test timeout catches a HANG, and Go's default of ten
       # minutes was catching a correct serial suite instead — internal/cli took 435s under
       # -race on an idle box. scripts/check holds every race leg to this bound (raceTimeout).
-      - name: the shipped binaries' whole import graph, under the race detector
+      - name: the shipped binaries' import graph but the migration tool's own, under the race detector
         shell: bash
         env:
           CGO_ENABLED: "1"
           NATIVE_HELPER_DIR: "none"
         run: |
-          pkgs="$(go list -deps ./cmd/... | grep '^github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools')"
+          module='github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools'
+          all="$(go list -deps ./cmd/... | grep "^$module" | sort)"
+          bins="$(go list ./cmd/... | grep -v '/cmd/feov-migrate$')"
+          pkgs="$(echo "$bins" | xargs go list -deps | grep "^$module" | sort)"
           test -n "$pkgs"
+          # What leaving the binary out removes, printed; nothing removed is a broken exclusion.
+          left="$(comm -23 <(echo "$all") <(echo "$pkgs"))"
+          test -n "$left"
+          echo "racing $(echo "$pkgs" | wc -l) of $(echo "$all" | wc -l) packages; linked by feov-migrate alone and left out:"
+          echo "$left"
           echo "$pkgs" | xargs go test -race -timeout=30m
