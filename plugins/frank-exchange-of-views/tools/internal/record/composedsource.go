@@ -101,8 +101,8 @@ func composedSourcesOf(evs []*Event, ids []int64, win WindowIndex, open []blocke
 
 // composedOwedOf is the composed sources the auditor owes, keyed by its seat: each one whose record
 // it has sat through no sitting opened since. Empty where the cast holds no auditor.
-func composedOwedOf(evs []*Event, ids []int64, win WindowIndex, open []blockerGap) map[string][]composedSource {
-	owed := composedUnhad(evs, ids, win, open, false)
+func composedOwedOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, open []blockerGap) map[string][]composedSource {
+	owed := composedUnhad(evs, ids, win, sa, open, false)
 	if len(owed) == 0 {
 		return nil
 	}
@@ -116,12 +116,12 @@ func composedOwedOf(evs []*Event, ids []int64, win WindowIndex, open []blockerGa
 // subagent — is sat through the moment it opens (satThroughOf), so the debt it ends would empty the
 // list of the sitting meant to work it; the list reads the sittings before it, and the debt the
 // readiness reads ends with it.
-func composedItemsOf(evs []*Event, ids []int64, win WindowIndex, open []blockerGap, seatID string) []Item {
+func composedItemsOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, open []blockerGap, seatID string) []Item {
 	if seatID != composedSourceAuditor {
 		return nil
 	}
 	var out []Item
-	for _, s := range composedUnhad(evs, ids, win, open, true) {
+	for _, s := range composedUnhad(evs, ids, win, sa, open, true) {
 		out = append(out, Item{What: s.what, Kind: ItemComposedSource, Subject: s.subject})
 	}
 	return out
@@ -129,12 +129,12 @@ func composedItemsOf(evs []*Event, ids []int64, win WindowIndex, open []blockerG
 
 // composedUnhad is the composed sources whose record the auditor has sat through no sitting opened
 // since — counting, where before is set, only the sittings that opened before its latest one.
-func composedUnhad(evs []*Event, ids []int64, win WindowIndex, open []blockerGap, before bool) []composedSource {
+func composedUnhad(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, open []blockerGap, before bool) []composedSource {
 	if !slices.Contains(castOfEvents(evs), composedSourceAuditor) {
 		return nil
 	}
 	_, openings := dispatchLedger(evs, ids, win)
-	through := satThroughOf(win, openings).through[composedSourceAuditor]
+	through := satThroughOf(sa.unsat, openings).through[composedSourceAuditor]
 	if os := openings[composedSourceAuditor]; before && len(os) > 0 {
 		through = slices.DeleteFunc(slices.Clone(through), func(o int64) bool { return o >= os[len(os)-1] })
 	}

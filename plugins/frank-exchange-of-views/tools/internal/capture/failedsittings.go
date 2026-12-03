@@ -8,7 +8,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 )
 
-// FailedSittingsAudit names every sitting that closed with no admitted envelope (record.FailedSittingsOf):
+// FailedSittingsAudit names every sitting that closed with no admitted envelope (record.FailedSittings):
 // a seat whose work arrives as items returned without the call that ends its sitting being admitted —
 // its envelope refused until the harness gave up, its agent died, or a delivery that could not advance
 // stopped it. Beside each it lists the sitting's tool defects (record.ToolDefectsIn), or says it has
@@ -21,11 +21,10 @@ import (
 // A TOOL DEFECT IS LISTED, NEVER NAMED THE FAILURE'S REASON: cite, compute and reproduce log defects
 // that fail no sitting, so a defect beside a failure is not its cause.
 func FailedSittingsAudit(run record.Run) Audit {
-	m, err := record.MergedEvents(run)
+	failed, m, err := record.FailedSittingsWithEvents(run)
 	if err != nil {
 		return Audit{Check: "failed-sittings", Verdict: "SKIP", Detail: "the record could not be read: " + err.Error()}
 	}
-	failed := record.FailedSittingsOf(m.At)
 	if len(failed) == 0 {
 		return Audit{Check: "failed-sittings", Verdict: "PASS", Detail: "every closed sitting of a seat whose work arrives as items ended on an admitted envelope"}
 	}

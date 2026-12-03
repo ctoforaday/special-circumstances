@@ -101,10 +101,10 @@ func TestTheLensSittingNowIsNotReadAsFailed(t *testing.T) {
 			t.Errorf("the lens sitting now is told its sitting failed: %q", i.What)
 		}
 	}
-	m := loadedT(t, b.evs...)
+	m, sa := loadedWithAnswersT(t, b.evs...)
 	ids := m.At.IDs(m.Events)
 	_, openings := dispatchLedger(m.Events, ids, m.At)
-	ends := satThroughOf(m.At, openings)
+	ends := satThroughOf(sa.unsat, openings)
 	o := openings[evLens][0]
 	if ends.sat(evLens, o) || ends.short[o] != "has not closed yet" {
 		t.Errorf("the open sitting reads %q, sat through %v — want not closed yet, and not sat through", ends.short[o], ends.sat(evLens, o))
@@ -167,6 +167,23 @@ func TestALensLastSittingSkipsASittingThatNeverClosed(t *testing.T) {
 	}
 }
 
+// ITS PIN BEFORE THIS SITTING IS OVER THE DELIVERIES BEFORE THE SITTING IT OPENED FOR ITS DISPATCH
+// (lastReadAt, pinBeforeSQL). The lens opens a sitting for its dispatch that never closes, opens a
+// second for the same dispatch, has the report delivered there and sits through it: that delivery
+// follows the opening its last read is placed by, so it is no pin before it, and the lens's last
+// read is a first look. The same delivery in the sitting it opened for the dispatch is the kind
+// served.
+func TestALensLastReadIsPlacedByTheSittingItOpenedForItsDispatch(t *testing.T) {
+	later := retBoard(t).dispatch(2, evLens).bracket(evLens, "a1").bracket(evLens, "a2").served(evLens, 2).stop("a2")
+	if ls := sittingOfRunT(t, later.seed(), "lens", evLens).LastRead; ls == nil || ls.Kind != "first" || ls.Pin != 0 {
+		t.Errorf("a delivery in a later sitting for the same dispatch: last_read = %+v, want first at pin 0", ls)
+	}
+	own := retBoard(t).dispatch(2, evLens).bracket(evLens, "a1").served(evLens, 2).stop("a1")
+	if ls := sittingOfRunT(t, own.seed(), "lens", evLens).LastRead; ls == nil || ls.Kind != "served" || ls.Pin != 2 {
+		t.Errorf("a delivery in the sitting opened for the dispatch: last_read = %+v, want served at pin 2", ls)
+	}
+}
+
 // A FAILED CHECK IS READIED ONCE PER CAUSE, AND A SITTING THAT NEVER CLOSED IS NOT THE ONE: the
 // lens whose check read nothing is readied again. Its later sitting is served the whole report (its
 // full re-read), so what readies it is the check.
@@ -204,10 +221,10 @@ func TestAFreshMintInASittingThatNeverClosedResetsTheCount(t *testing.T) {
 func TestEachEndOfASittingHasItsOwnAnswer(t *testing.T) {
 	b := retBoard(t).sitHooked(2, evLens, "a1", true)
 	b.sitHooked(2, evLens, "a3", false).sitHooked(2, evLens, "a4", false)
-	m := loadedT(t, b.evs...)
+	m, sa := loadedWithAnswersT(t, b.evs...)
 	ids := m.At.IDs(m.Events)
 	_, openings := dispatchLedger(m.Events, ids, m.At)
-	ends := satThroughOf(m.At, openings)
+	ends := satThroughOf(sa.unsat, openings)
 	os := openings[evLens]
 	if len(os) != 3 {
 		t.Fatalf("fixture: %d sittings of the lens, want 3", len(os))

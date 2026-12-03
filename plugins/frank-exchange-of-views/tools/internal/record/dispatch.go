@@ -18,7 +18,7 @@ import (
 // failed check of its own, and sits to audit the current report.
 type Party struct {
 	SeatID string   `json:"seat_id"`
-	GapIDs []string `json:"gap_ids" desc:"the gaps this party is engaged on; empty for a lens readied to audit the report — it has never sat, or the report head is past its pin, the head of the latest report text delivered to it in a sitting it sat through, or it owes the whole report — its first whole delivery or its full re-read, which readies it at an unmoved head — or by a check of its that failed (a citation it read nothing of, a computation it judged unsound), or by a reading debt of its own (a source its reading read against its sentence and found to say otherwise, with no gap of that class standing — it mints the gap or reads again), or a position the bench upheld naming its area; empty for blue readied to remedy a failed check — fix or retire a computation judged unsound or cut its sentence, retire a citation no check could read or cut its sentence — or to record a fate on an open inquiry, or to split the question or record a question part's coverage; empty for the logic lens readied to check a settled inquiry or a question part's coverage; empty for a lens or blue readied for its closing on a docketed gap alone, which the plan's closing_owed blockers name" bench:"the gaps docketed for the bench: the chair convenes it for its docket, and for nothing else"`
+	GapIDs []string `json:"gap_ids" desc:"the gaps this party is engaged on; empty for a lens readied to audit the report — it has never sat, or the report head is past its pin, the head of the latest report text delivered to it in a sitting it sat through (a delivery outside any sitting counts as sat through), or it owes the whole report — its first whole delivery or its full re-read, which readies it at an unmoved head — or by a check of its that failed (a citation it read nothing of, a computation it judged unsound), or by a reading debt of its own (a source its reading read against its sentence and found to say otherwise, with no gap of that class standing — it mints the gap or reads again), or a position the bench upheld naming its area; empty for blue readied to remedy a failed check — fix or retire a computation judged unsound or cut its sentence, retire a citation no check could read or cut its sentence — or to record a fate on an open inquiry, or to split the question or record a question part's coverage; empty for the logic lens readied to check a settled inquiry or a question part's coverage; empty for a lens or blue readied for its closing on a docketed gap alone, which the plan's closing_owed blockers name" bench:"the gaps docketed for the bench: the chair convenes it for its docket, and for nothing else"`
 }
 
 // PlanBlocker is one entry of the gate's list (PassBlockers) as the plan relays it: what holds a
@@ -256,6 +256,10 @@ type planReads struct {
 	// found is every located reading (locatedReadingsAt), on the same snapshot: the reading debt's input.
 	found   []locatedReading
 	remands map[string][]remandRow
+	// sat is what the folds take of the stored sittings (sittingAnswersAt), on the same snapshot.
+	sat sittingAnswers
+	// failed is every failed sitting (failedSittingsAt), on the same snapshot: no turn in an exchange.
+	failed []FailedSitting
 	// parts is every question part (questionPartsAt), on the same snapshot: the question's blockers.
 	parts []QuestionPartRow
 }
@@ -286,7 +290,13 @@ func planReadsAt(q recordsql.Querier) (planReads, error) {
 	if r.parts, err = questionPartsAt(q); err != nil {
 		return r, err
 	}
-	r.remands, err = remandRulingsOf(q)
+	if r.remands, err = remandRulingsOf(q); err != nil {
+		return r, err
+	}
+	if r.failed, err = failedSittingsAt(q); err != nil {
+		return r, err
+	}
+	r.sat, err = sittingAnswersAt(q, r.evs, r.win)
 	return r, err
 }
 
@@ -307,14 +317,15 @@ func foldPlan(params Params, r planReads) Plan {
 	plan.Passed = chairPassedOf(evs, win)
 
 	// Source 1: each cast lens that has never sat, or whose pin — the head of its latest complete
-	// delivery of report text, in a sitting it sat through — is behind the head, until it retires
+	// delivery of report text, in a sitting it sat through or outside any sitting — is behind the
+	// head, until it retires
 	// owing nothing (retirement.go): the same fold the PASS gate refuses from. A lens whose sitting
 	// ended without a complete delivery at the head has no new pin, so it stays ready.
 	ids := win.IDs(evs)
 	dispatches, openings := dispatchLedger(evs, ids, win)
-	ends := satThroughOf(win, openings)
+	ends := satThroughOf(r.sat.unsat, openings)
 	benchOn := benchOccasionSittings(evs, ids, win)
-	folds := lensStates(evs, ids, win, plan.Head, fresh, lensOwesOf(evs, ids, win, blockerGapsOfOpen(r.gaps, nil), owedBlockersOf(evs, ids, win, blockerGapsOfOpen(r.gaps, nil), r.found, r.parts)), composedOwedOf(evs, ids, win, blockerGapsOfOpen(r.gaps, nil)))
+	folds := lensStates(evs, ids, win, r.sat, plan.Head, fresh, lensOwesOf(evs, ids, win, r.sat, blockerGapsOfOpen(r.gaps, nil), owedBlockersOf(evs, ids, win, r.sat, blockerGapsOfOpen(r.gaps, nil), r.found, r.parts)), composedOwedOf(evs, ids, win, r.sat, blockerGapsOfOpen(r.gaps, nil)))
 	plan.StaleAreas = staleAreasOf(folds, plan.Head, borneThroughOf(evs))
 	// THE EPOCH LIMIT IS A TERM OF THE RUN, read like k and kMax: the epoch this sitting opens, and
 	// whether it is the run's last (isFinalEpoch) or the last that dispatches a lens (blueHeldOut).
@@ -349,7 +360,7 @@ func foldPlan(params Params, r planReads) Plan {
 
 	// Source 2 and 3: the open gaps, with their materiality, their exchanges and their docket.
 	gaps := r.gaps
-	exch := exchangesOf(evs, ids, win, params, WhileRunning, r.remands)
+	exch := exchangesOf(evs, ids, win, params, WhileRunning, r.remands, r.failed)
 	statedMotion := map[string]bool{} // the docket motions a gap's reason below already names
 	// debate readies the parties the route engages on a gap (partiesOnRoute): the lens sits before blue
 	// in an epoch, so readied sooner it audits an answer that does not exist yet. It reports which.
@@ -413,7 +424,7 @@ func foldPlan(params Params, r planReads) Plan {
 	// awaited. A party that sat since the docketing and filed none is missing: it is not readied again
 	// for it, and the bench rules on the record as it stands.
 	duties := map[string][]ClosingDuty{} // each gap's standing docketing's closings
-	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win)) {
+	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win, r.sat.unsat)) {
 		duties[d.GapID] = append(duties[d.GapID], d)
 	}
 	// toBench dockets a gap — at impasse, or for its grade movement: the chair files the motion on
@@ -545,7 +556,7 @@ func foldPlan(params Params, r planReads) Plan {
 	// ready the run ended UNVERIFIED over the citation (the release fuzz's forced-VERIFIED seed). The
 	// owner is ready until it sits through a sitting opened after the cause, and one reason names every
 	// anchor it is readied for.
-	blockers := passBlockersOf(evs, ids, win, blockerGapsOfOpen(gaps, owed), fresh, r.found, r.parts)
+	blockers := passBlockersOf(evs, ids, win, r.sat, blockerGapsOfOpen(gaps, owed), fresh, r.found, r.parts)
 	uncheckedFor := map[string][]string{}
 	var uncheckedOwners []string
 	for _, b := range blockers {
@@ -952,33 +963,29 @@ func sittingFor(openings []int64, d dispatchRow) (int64, bool) {
 // so the record can never hold more about it than that it opened, and it is sat through there.
 // A register outside any subagent — a headless seat, a run no hook reached — is that case.
 //
-// The readers of "has this lens sat" ask it here: the lens fold's pin (a report read counts only in a
-// sitting the lens sat through), never-sat and retirement
-// count (lensStates), its pin on its work list (lastReadOf), the lapse of what it owes
-// (lensOwesOf) and the once-per-cause readiness (foldPlan). The plan, the work lists,
-// the PASS gate and retirement reach it through passBlockersOf, so they agree at every state.
+// The readers of "has this lens sat" ask it here: the lens fold's never-sat and retirement count
+// (lensStates), the lapse of what it owes (lensOwesOf) and the once-per-cause readiness (foldPlan).
+// The plan, the work lists, the PASS gate and retirement reach it through passBlockersOf, so they
+// agree at every state. A delivery's own sat_through — the pin's, a whole delivery's count — is the
+// stored row's, asked by the statement that reads the delivery (sittinganswers.go).
 type satThrough struct {
 	through map[string][]int64 // seat -> the openings of the sittings it sat through, ascending
 	short   map[int64]string   // opening -> why the seat did not sit through that sitting
 }
 
 // satThroughOf is each seat's sittings it sat through and why it did not sit through the others, by
-// opening, read off the agent_sitting view (its sat_through). An opening the view holds no row for
-// carries no agent, and is sat through. openings is dispatchLedger's.
-func satThroughOf(win WindowIndex, openings map[string][]int64) satThrough {
-	win.mustViews()
-	rows := make(map[int64]recordsql.AgentSittingRow, len(win.sittings))
-	for _, r := range win.sittings {
-		rows[r.SittingID] = r
-	}
+// opening, compared against the sittings the record holds as not sat through (notSatThrough, the
+// stored sat_through read once on the loader's snapshot). An opening that set does not hold was sat
+// through: one that carries no agent among them. openings is dispatchLedger's.
+func satThroughOf(unsat notSatThrough, openings map[string][]int64) satThrough {
 	out := satThrough{through: map[string][]int64{}, short: map[int64]string{}}
 	for seat, os := range openings {
 		for _, o := range os {
-			r, agent := rows[o]
+			over, short := unsat[o]
 			switch {
-			case !agent || r.SatThrough:
+			case !short:
 				out.through[seat] = append(out.through[seat], o)
-			case r.Over:
+			case over:
 				out.short[o] = shortNeverClosed
 			default:
 				out.short[o] = shortNotClosed

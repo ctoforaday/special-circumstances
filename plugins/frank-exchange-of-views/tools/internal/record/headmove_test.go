@@ -68,3 +68,24 @@ func TestARetireBehindARetiredLensIsNoStaleAreaChange(t *testing.T) {
 		t.Fatalf("the spot-check stamped changes %v, want none", spot.GetChanges())
 	}
 }
+
+// A SPOT-CHECK'S CHANGES ARE STAMPED IN RECORD ORDER, whichever kind of event moved the head. Behind
+// the lens's pin a lane's part moves the head and then blue's edit does: the stamp holds the part
+// first. head_move is read by event type, so the stamp restores the order the changes were recorded
+// in.
+func TestASpotChecksChangesAreStampedInRecordOrder(t *testing.T) {
+	b := retBoard(t).sit(2, evLens).ingest()
+	part := b.head()
+	b.edit("", "# report", "# the report")
+	edit := b.head()
+	if edit <= part {
+		t.Fatalf("the edit (%d) does not follow the part (%d)", edit, part)
+	}
+	spot := &recordpb.SpotCheck{Areas: []string{evLens}, Reason: proto.String("read the changes since the pin")}
+	if err := readSnapshot(b.seed(), func(q recordsql.Querier) error { return stampSpotCheckChanges(q, spot) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := spot.GetChanges(); len(got) != 2 || got[0] != part || got[1] != edit {
+		t.Fatalf("the spot-check stamped changes %v behind pin %v, want [%d %d]", got, spot.GetPins(), part, edit)
+	}
+}

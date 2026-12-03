@@ -243,7 +243,7 @@ func TestAGapsClosureIsItsLastStandingClosingAct(t *testing.T) {
 			}
 
 			// The work list.
-			r, err := workView(s.run)
+			r, err := workView(s.run, "", "")
 			if err != nil {
 				t.Fatal(err)
 			}

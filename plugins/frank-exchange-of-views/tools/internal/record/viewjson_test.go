@@ -71,11 +71,10 @@ func TestDebateJSONMirrorsRenderSections(t *testing.T) {
 	})
 	// A blue seat that recorded nothing in round 2 is simply absent from the record — there is no
 	// empty shard file to write, which is what the call here used to produce.
-	m, err := MergedEvents(mustRun(t, runDir))
+	dj, err := debateView.of(mustRun(t, runDir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dj := DebateJSONOfFamily(NewFamily(nil, m))
 
 	if len(dj.Epochs) != 2 {
 		t.Fatalf("want 2 epochs, got %d: %+v", len(dj.Epochs), dj.Epochs)

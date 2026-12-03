@@ -128,7 +128,7 @@ func TestAPartyThatSatWithoutItsClosingDoesNotHoldTheBench(t *testing.T) {
 	if !hasItem(s, "has sat since the docketing without filing it") {
 		t.Errorf("blue's list no longer names the closing it still owes: %+v", s.Open)
 	}
-	duties := ClosingDuties(mustEvents(t, run))
+	duties := closingDutiesT(t, run)
 	if i := slices.IndexFunc(duties, func(d ClosingDuty) bool { return d.Party == "blue-respond" }); i < 0 || duties[i].State != ClosingMissing {
 		t.Errorf("blue's closing = %+v, want missing", duties)
 	}
@@ -142,7 +142,7 @@ func TestAClosingIsNotOwedOnAClosedGapOrByAMinterTheCastDoesNotSeat(t *testing.T
 		if got := closingOwners(t, run); len(got) != 0 {
 			t.Errorf("a closed gap owes closings from %v", got)
 		}
-		for _, d := range ClosingDuties(mustEvents(t, run)) {
+		for _, d := range closingDutiesT(t, run) {
 			if d.State != ClosingNotOwed || d.NotOwedWhy != closingGapClosed {
 				t.Errorf("%s: %+v, want not owed because the gap closed", d.Party, d)
 			}
@@ -154,7 +154,7 @@ func TestAClosingIsNotOwedOnAClosedGapOrByAMinterTheCastDoesNotSeat(t *testing.T
 		if got := closingOwners(t, run); !slices.Equal(got, []string{"blue-respond"}) {
 			t.Errorf("closings owed by %v, want blue-respond's alone", got)
 		}
-		duties := ClosingDuties(mustEvents(t, run))
+		duties := closingDutiesT(t, run)
 		if len(duties) != 2 || duties[0].State != ClosingNotOwed || duties[0].NotOwedWhy != closingMinterNoLens {
 			t.Errorf("duties = %+v, want the minter's not owed for want of a cast lens", duties)
 		}
@@ -275,6 +275,16 @@ func TestTwoUnruledDocketMotionsOweOneClosingEach(t *testing.T) {
 }
 
 // mustEvents is the run's events and index.
+// closingDutiesT is ClosingDuties over run.
+func closingDutiesT(t *testing.T, run Run) []ClosingDuty {
+	t.Helper()
+	duties, err := ClosingDuties(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return duties
+}
+
 func mustEvents(t *testing.T, run Run) ([]*Event, WindowIndex) {
 	t.Helper()
 	m, err := MergedEvents(run)

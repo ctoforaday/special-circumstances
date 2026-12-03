@@ -95,9 +95,7 @@ func MergedEvents(run Run) (Merged, error) {
 		return Merged{}, err
 	}
 	if db == nil {
-		at := windowIndexOf(nil, nil)
-		at.viewsRead = true
-		return Merged{At: at}, nil
+		return Merged{At: windowIndexOf(nil, nil)}, nil
 	}
 	evs, ws, err := recordsql.Events(db)
 	if err != nil {
@@ -105,9 +103,6 @@ func MergedEvents(run Run) (Merged, error) {
 	}
 	at := windowIndexOf(evs, ws)
 	if at.reach, err = reachingRemovalsOf(db); err != nil {
-		return Merged{}, err
-	}
-	if err := at.readViews(db); err != nil {
 		return Merged{}, err
 	}
 	return Merged{Events: evs, At: at}, nil
