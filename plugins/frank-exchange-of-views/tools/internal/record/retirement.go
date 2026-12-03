@@ -170,10 +170,10 @@ func owedBlocker(b Blocker) string { return string(b.Kind) + " " + b.Subject }
 //     through a sitting opened after the record, which readies it (lensFold.readiness).
 //
 // The work list keeps offering an item after the lens has sat on it; only the debt ends there.
-func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, events []Blocker) map[string][]string {
+func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap, events []Blocker) map[string][]string {
 	out := map[string][]string{}
 	_, openings := dispatchLedger(evs, ids, win)
-	ends := satThroughOf(win, openings)
+	ends := satThroughOf(sa.unsat, openings)
 	minted := map[string]string{}
 	for _, g := range gaps {
 		minted[g.id] = g.mintedBy
@@ -200,7 +200,7 @@ func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, e
 	}
 	// A COMPOSED SOURCE THE VOICE LENS HAS NOT HAD IS ITS DEBT (composedsource.go), once per cause, as
 	// a blocker's is its owner's.
-	for seat, srcs := range composedOwedOf(evs, ids, win, gaps) {
+	for seat, srcs := range composedOwedOf(evs, ids, win, sa, gaps) {
 		out[seat] = append(out[seat], composedNames(srcs)...)
 	}
 	return out
@@ -272,10 +272,10 @@ type StaleArea struct {
 // lensStates folds every cast lens, in cast order. ids are the events' row ids, aligned with evs;
 // head is the report head (0: nothing ingested); fresh is the set of gap ids minted fresh and
 // material now; owes is lensOwesOf, and composed composedOwedOf.
-func lensStates(evs []*Event, ids []int64, win WindowIndex, head int64, fresh map[string]bool, owes map[string][]string, composed map[string][]composedSource) []lensFold {
+func lensStates(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, head int64, fresh map[string]bool, owes map[string][]string, composed map[string][]composedSource) []lensFold {
 	cast := castOfEvents(evs)
 	ds, openings := dispatchLedger(evs, ids, win)
-	ends := satThroughOf(win, openings)
+	ends := satThroughOf(sa.unsat, openings)
 	reads := servedOf(win)
 	whole := map[string]string{}
 	for _, b := range wholeReportOwedBlockers(evs, ids, win) {
@@ -439,12 +439,12 @@ type passLensGate struct {
 	stale  []StaleArea
 }
 
-func passLensGateOf(evs []*Event, ids []int64, win WindowIndex, fresh map[string]bool, owes map[string][]string, composed map[string][]composedSource) passLensGate {
+func passLensGateOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, fresh map[string]bool, owes map[string][]string, composed map[string][]composedSource) passLensGate {
 	g := passLensGate{cast: castOfEvents(evs) != nil, head: reportHeadOf(evs, ids)}
 	if !g.cast {
 		return g
 	}
-	g.lenses = lensStates(evs, ids, win, g.head, fresh, owes, composed)
+	g.lenses = lensStates(evs, ids, win, sa, g.head, fresh, owes, composed)
 	g.stale = staleAreasOf(g.lenses, g.head, borneThroughOf(evs))
 	return g
 }
@@ -478,8 +478,8 @@ func passLensGateOfRun(run Run) (passLensGate, bool, error) {
 		return passLensGate{}, false, err
 	}
 	ids := r.win.IDs(r.evs)
-	owes := lensOwesOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, nil), owedBlockersOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, nil), r.found, r.parts))
-	return passLensGateOf(r.evs, ids, r.win, r.fresh, owes, composedOwedOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, nil))), true, nil
+	owes := lensOwesOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, nil), owedBlockersOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, nil), r.found, r.parts))
+	return passLensGateOf(r.evs, ids, r.win, r.sat, r.fresh, owes, composedOwedOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, nil))), true, nil
 }
 
 // LastReadJSON is a lens's pin as its work view carries it, as of now: the head of its latest

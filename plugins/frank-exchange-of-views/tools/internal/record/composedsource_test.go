@@ -186,7 +186,11 @@ func TestNoVoiceLensNoComposedDebt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if owed := composedOwedOf(evs, win.IDs(evs), win, nil); owed != nil {
+	sa, err := sittingAnswersAt(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if owed := composedOwedOf(evs, win.IDs(evs), win, sa, nil); owed != nil {
 		t.Errorf("a cast with no voice lens owes composed text: %+v", owed)
 	}
 }

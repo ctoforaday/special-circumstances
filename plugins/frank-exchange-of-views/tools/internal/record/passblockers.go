@@ -810,7 +810,7 @@ func blockerGapsOfOpen(gaps []openGap, owed map[string]bool) []blockerGap {
 //
 // TWO SETS OF ARMS. The stream alone answers eventBlockersOf's; the gap arms and the lens arms read
 // the open gaps and the fresh-material set, which are SQL as it stands now.
-func passBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, fresh map[string]bool, found []locatedReading, parts []QuestionPartRow) []Blocker {
+func passBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap, fresh map[string]bool, found []locatedReading, parts []QuestionPartRow) []Blocker {
 	var out []Blocker
 	for _, g := range gaps {
 		if g.material {
@@ -822,10 +822,10 @@ func passBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGa
 			out = append(out, Blocker{Kind: BlockerRemandOwed, Subject: g.id, Owner: g.mintedBy})
 		}
 	}
-	events := owedBlockersOf(evs, ids, win, gaps, found, parts)
+	events := owedBlockersOf(evs, ids, win, sa, gaps, found, parts)
 	out = append(out, events...)
 	out = append(out, gradeMovementOf(evs, ids, win, openSet(gaps)).blockers()...)
-	if lg := passLensGateOf(evs, ids, win, fresh, lensOwesOf(evs, ids, win, gaps, events), composedOwedOf(evs, ids, win, gaps)); lg.cast && lg.head != 0 {
+	if lg := passLensGateOf(evs, ids, win, sa, fresh, lensOwesOf(evs, ids, win, sa, gaps, events), composedOwedOf(evs, ids, win, sa, gaps)); lg.cast && lg.head != 0 {
 		for _, f := range lg.ready() {
 			out = append(out, Blocker{Kind: BlockerLensReady, Subject: f.seat, Owner: f.seat, foldWhy: f.why})
 		}
@@ -999,14 +999,17 @@ func passBlockerReadsAt(q recordsql.Querier) (planReads, error) {
 	if r.remands, err = remandRulingsOf(q); err != nil {
 		return r, err
 	}
-	r.failed, err = failedSittingsAt(q)
+	if r.failed, err = failedSittingsAt(q); err != nil {
+		return r, err
+	}
+	r.sat, err = sittingAnswersAt(q)
 	return r, err
 }
 
 // passBlockersOfReads folds the gate's list from what passBlockerReadsAt read.
 func passBlockersOfReads(r planReads) []Blocker {
 	ids := r.win.IDs(r.evs)
-	return passBlockersOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, remandsOwedOf(r.evs, ids, r.win, r.remands, r.failed)), r.fresh, r.found, r.parts)
+	return passBlockersOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, remandsOwedOf(r.evs, ids, r.win, r.remands, r.failed)), r.fresh, r.found, r.parts)
 }
 
 // requireNoBlockers is the verdict gate: the PASS is refused over every blocker.

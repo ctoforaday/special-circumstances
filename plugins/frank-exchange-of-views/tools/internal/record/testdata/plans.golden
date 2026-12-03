@@ -2147,6 +2147,10 @@
   SCALAR SUBQUERY
     SEARCH events
 
+== stmt 04665a0599cf
+-- SELECT "sitting_id", "next_opening" IS NOT NULL FROM "sitting_state" WHERE NOT "sat_through"
+  SCAN sitting_state USING INDEX sitting_state_not_sat_through
+
 == stmt a439cff5e232
 -- SELECT "sitting_id", "seat_id", "sitting", "epoch", "agent_id" FROM "sitting_state" WHERE "closed" AND NOT "admitted" ORDER BY "sitting_id"
   SCAN sitting_state USING INDEX sitting_state_closed_unadmitted
@@ -2154,11 +2158,6 @@
 == stmt 5eb744a10b1d
 -- SELECT "sitting_id", "seat_id", "sitting", "epoch", "agent_id", "over", "closed", "admitted" FROM "agent_sitting"
   SEARCH s USING INDEX sitting_state_agent (agent_id>?)
-
-== stmt 4b5055aa3a26
--- SELECT "sitting_id", "seat_id", "sitting", "epoch", "agent_id", COALESCE("next_opening", 0), "over", "closed", "admitted", "sat_through" FROM "agent_sitting" ORDER BY "sitting_id"
-  SEARCH s USING INDEX sitting_state_agent (agent_id>?)
-  USE TEMP B-TREE FOR ORDER BY
 
 == stmt 91e1ad0d21d6
 -- SELECT "text", "failure" FROM "report_checkpoint" WHERE "one" = 1

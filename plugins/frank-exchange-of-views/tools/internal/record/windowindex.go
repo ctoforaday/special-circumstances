@@ -35,11 +35,9 @@ type WindowIndex struct {
 	// The whole-record loaders fill it from the same snapshot as the events; nil on a narrowed
 	// index, and on one a test built from bare windows.
 	reach map[int64][]reaching
-	// sittings and deliveries are the agent_sitting and report_delivery views, read by the whole-record
-	// loaders from the same snapshot as the events (readViews); viewsRead says they were. A reader of
-	// either on an index that did not read them panics: a zero there is the same bytes as a seat that
-	// never sat.
-	sittings   []recordsql.AgentSittingRow
+	// deliveries is the report_delivery view, read by the whole-record loaders from the same snapshot
+	// as the events (readViews); viewsRead says it was. A reader of it on an index that did not read
+	// it panics: a zero there is the same bytes as a seat never delivered to.
 	deliveries []recordsql.DeliveryRow
 	viewsRead  bool
 }
@@ -47,9 +45,6 @@ type WindowIndex struct {
 // readViews fills the index's view rows from q.
 func (x *WindowIndex) readViews(q recordsql.Querier) error {
 	var err error
-	if x.sittings, err = recordsql.AgentSittings(q); err != nil {
-		return err
-	}
 	if x.deliveries, err = recordsql.ReportDeliveries(q); err != nil {
 		return err
 	}
@@ -72,7 +67,7 @@ func (x WindowIndex) deliveriesUpTo(upTo int64) []recordsql.DeliveryRow {
 // mustViews panics where the index read no views.
 func (x WindowIndex) mustViews() {
 	if !x.viewsRead {
-		panic("record: a sitting's ends or a delivery were asked of an index that read no views — load the record whole (eventsAt, MergedEvents)")
+		panic("record: a delivery was asked of an index that read no views — load the record whole (eventsAt, MergedEvents)")
 	}
 }
 

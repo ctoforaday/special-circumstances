@@ -642,17 +642,21 @@ func RecordParityAudit(run record.Run) Audit {
 	if err != nil {
 		return Audit{Check: "record-parity", Verdict: "FAIL", Detail: "the record could not be read: " + err.Error()}
 	}
-	return recordParityAt(fam.Events, fam.At, record.AfterTheRun)
+	duties, err := record.ClosingDuties(run)
+	if err != nil {
+		return Audit{Check: "record-parity", Verdict: "FAIL", Detail: "the record could not be read: " + err.Error()}
+	}
+	return recordParityAt(fam.Events, fam.At, duties, record.AfterTheRun)
 }
 
-// recordParityAt is the audit at a stated reading.
+// recordParityAt is the audit at a stated reading, over the run's closing duties
+// (record.ClosingDuties).
 //
 // A SITTING READ AS UNRESOLVED IS NEVER JUDGED. Its missing act may belong to a sitting still in
 // flight, so it is NOT MEASURED, never a finding: with no closed sitting short, the audit is SKIP
 // and names it, and a FAIL names it too. Read after the run, no sitting is unresolved.
-func recordParityAt(evs []*record.Event, win record.WindowIndex, when record.ReadWhen) Audit {
+func recordParityAt(evs []*record.Event, win record.WindowIndex, duties []record.ClosingDuty, when record.ReadWhen) Audit {
 	rows := record.PositionSittings(evs, win, when)
-	duties := record.ClosingDuties(evs, win)
 	if len(rows) == 0 && len(duties) == 0 {
 		return Audit{Check: "record-parity", Verdict: "SKIP", Detail: "no chair sitting and no docketed gap on record"}
 	}

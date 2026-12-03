@@ -1122,6 +1122,8 @@ type workReads struct {
 	remands map[string][]remandRow
 	// failed is every failed sitting (failedSittingsAt), on the list's snapshot.
 	failed []FailedSitting
+	// sat is what the folds take of the stored sittings (sittingAnswersAt), on the list's snapshot.
+	sat sittingAnswers
 	// parts is every question part (questionPartsAt), on the list's snapshot.
 	parts []QuestionPartRow
 	// wholeQuestion is the findings about the question as a whole since its latest split
@@ -1250,7 +1252,10 @@ func workReadsAt(q recordsql.Querier) (workReads, error) {
 	if r.remands, err = remandRulingsOf(q); err != nil {
 		return r, err
 	}
-	r.failed, err = failedSittingsAt(q)
+	if r.failed, err = failedSittingsAt(q); err != nil {
+		return r, err
+	}
+	r.sat, err = sittingAnswersAt(q)
 	return r, err
 }
 
@@ -1572,13 +1577,13 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 	epoch := epochOfSeatOnBoard(evs, win, seatID)
 	w := workJSONOfGaps(gaps, epoch-1, backingOf(evs, win), seatID)
 	if role == "lens" || role == "blue" {
-		w.keepClosingsOf(evs, win, gaps, seatID)
+		w.keepClosingsOf(evs, win, r.sat, gaps, seatID)
 	}
 	params, err := RunParams(run)
 	if err != nil {
 		return WorkJSON{}, err
 	}
-	reads := sittingReads{unverifiable: unverifiableIn(r), blueOut: blueHeldOut(params, win.LastEpoch(evs)), found: r.found, parts: r.parts, wholeQuestion: r.wholeQuestion}
+	reads := sittingReads{unverifiable: unverifiableIn(r), blueOut: blueHeldOut(params, win.LastEpoch(evs)), found: r.found, parts: r.parts, wholeQuestion: r.wholeQuestion, sat: r.sat}
 	w.Sitting = sittingOf(evs, win.IDs(evs), win, gaps, role, seatID, reads)
 	w.sitting = win.LatestSittingOf(seatID)
 	textItems, err := reportTextItems(run, role, seatID, w.Sitting.Open)
@@ -1614,13 +1619,13 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 // keepClosingsOf takes each docketed gap off a party's `open` (ruled by gblock 2026-10-31), and keeps
 // on `closings_owed` the row of each it owes its closing on: the one act left to it there, off the
 // gate's own list of closings.
-func (w *WorkJSON) keepClosingsOf(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID string) {
+func (w *WorkJSON) keepClosingsOf(evs []*Event, win WindowIndex, sa sittingAnswers, gaps []WorkGapState, seatID string) {
 	docketed := map[string]bool{}
 	for _, g := range gaps {
 		docketed[g.ID] = g.Open && g.unruledDocket
 	}
 	owed := map[string]bool{}
-	for _, b := range closingBlockersOf(evs, win.IDs(evs), win, blockerGapsOfStates(gaps)) {
+	for _, b := range closingBlockersOf(evs, win.IDs(evs), win, sa, blockerGapsOfStates(gaps)) {
 		if b.Owner == seatID {
 			owed[b.Subject] = true
 		}

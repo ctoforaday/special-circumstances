@@ -101,10 +101,10 @@ func TestTheLensSittingNowIsNotReadAsFailed(t *testing.T) {
 			t.Errorf("the lens sitting now is told its sitting failed: %q", i.What)
 		}
 	}
-	m := loadedT(t, b.evs...)
+	m, sa := loadedWithAnswersT(t, b.evs...)
 	ids := m.At.IDs(m.Events)
 	_, openings := dispatchLedger(m.Events, ids, m.At)
-	ends := satThroughOf(m.At, openings)
+	ends := satThroughOf(sa.unsat, openings)
 	o := openings[evLens][0]
 	if ends.sat(evLens, o) || ends.short[o] != "has not closed yet" {
 		t.Errorf("the open sitting reads %q, sat through %v — want not closed yet, and not sat through", ends.short[o], ends.sat(evLens, o))
@@ -204,10 +204,10 @@ func TestAFreshMintInASittingThatNeverClosedResetsTheCount(t *testing.T) {
 func TestEachEndOfASittingHasItsOwnAnswer(t *testing.T) {
 	b := retBoard(t).sitHooked(2, evLens, "a1", true)
 	b.sitHooked(2, evLens, "a3", false).sitHooked(2, evLens, "a4", false)
-	m := loadedT(t, b.evs...)
+	m, sa := loadedWithAnswersT(t, b.evs...)
 	ids := m.At.IDs(m.Events)
 	_, openings := dispatchLedger(m.Events, ids, m.At)
-	ends := satThroughOf(m.At, openings)
+	ends := satThroughOf(sa.unsat, openings)
 	os := openings[evLens]
 	if len(os) != 3 {
 		t.Fatalf("fixture: %d sittings of the lens, want 3", len(os))

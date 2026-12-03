@@ -129,6 +129,8 @@ type sittingReads struct {
 	// wholeQuestion: the findings about the question as a whole since its latest split
 	// (wholeQuestionNotesOf), which blue-respond's question item lists.
 	wholeQuestion []string
+	// sat: what the folds take of the stored sittings (sittingAnswersAt), read on the list's snapshot.
+	sat sittingAnswers
 }
 
 // unverifiableFunc says why no check can reach an evidence anchor's sentence in the report as it
@@ -369,7 +371,7 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 		// IT OWES THE REMEDY OF A FAILED CHECK (failedcheck.go): the PASS gate's blocker, cleared when
 		// the anchor leaves the report — by blue's retire of it, or with its sentence by a cut — or by
 		// the fresh check blue's rewrite of the sentence leaves it owed.
-		for _, b := range passBlockersOf(evs, ids, win, blockerGapsOfStates(all), freshMaterialOfStates(all), reads.found, reads.parts) {
+		for _, b := range passBlockersOf(evs, ids, win, reads.sat, blockerGapsOfStates(all), freshMaterialOfStates(all), reads.found, reads.parts) {
 			switch {
 			case b.Kind == BlockerClosingOwed && b.Owner == seatID:
 				s.Open = append(s.Open, b.asItem(b.WorkItem(), true))
@@ -385,7 +387,7 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 		//
 		// A gap's item stands in the gap's place on the board, and an open gap that holds nothing
 		// is listed there too, as work that is not owed.
-		blockers := passBlockersOf(evs, ids, win, blockerGapsOfStates(gaps), freshMaterialOfStates(gaps), reads.found, reads.parts)
+		blockers := passBlockersOf(evs, ids, win, reads.sat, blockerGapsOfStates(gaps), freshMaterialOfStates(gaps), reads.found, reads.parts)
 		// EACH ITEM SAYS WHETHER THE CHAIR CLEARS IT, by the gate's own predicate (ChairOwned), so
 		// the digest counts as the chair's debt only what the chair can clear.
 		hold := func(b Blocker) {
@@ -453,13 +455,13 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 		// item says what a mint in answer would be. It reads the undocketed gaps: a docket motion
 		// standing unruled on the gap holds it off the list until the bench rules, as every other item
 		// on a docketed gap is held.
-		s.Open = append(s.Open, answersRetiredItems(evs, ids, win, gaps, seatID)...)
+		s.Open = append(s.Open, answersRetiredItems(evs, ids, win, reads.sat, gaps, seatID)...)
 		// THE COMPOSED SOURCES THE VOICE LENS HAS NOT HAD (composedsource.go): not blocking, as the audit
 		// is not — finding nothing in them is a legitimate audit — and listed until it sits through a
 		// sitting opened after each, which is when the debt that readied it ends. A docketed gap is the
 		// bench's until it rules, and composedSourcesOf leaves it out.
-		s.Open = append(s.Open, composedItemsOf(evs, ids, win, blockerGapsOfStates(all), seatID)...)
-		for _, b := range passBlockersOf(evs, ids, win, blockerGapsOfStates(all), freshMaterialOfStates(all), reads.found, reads.parts) {
+		s.Open = append(s.Open, composedItemsOf(evs, ids, win, reads.sat, blockerGapsOfStates(all), seatID)...)
+		for _, b := range passBlockersOf(evs, ids, win, reads.sat, blockerGapsOfStates(all), freshMaterialOfStates(all), reads.found, reads.parts) {
 			// AN UNREAD OR UNSOUND CHECK OF ITS IS ITS DEBT UNTIL ITS GAP IS MINTED; from then the item
 			// stays on the list as not owed — blue's remedy clears it, or the lens's own check of the
 			// sentence that holds, if it checks it again. A READING OF ITS THAT FINDS AGAINST IS ITS DEBT
@@ -542,7 +544,7 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 				limited[g.ID] = g.remandLimit
 			}
 		}
-		for _, b := range passBlockersOf(evs, ids, win, blockerGapsOfStates(gaps), freshMaterialOfStates(gaps), reads.found, reads.parts) {
+		for _, b := range passBlockersOf(evs, ids, win, reads.sat, blockerGapsOfStates(gaps), freshMaterialOfStates(gaps), reads.found, reads.parts) {
 			if b.Kind != BlockerUnruledMotion || b.Owner != benchSeat {
 				continue
 			}

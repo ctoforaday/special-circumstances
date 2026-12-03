@@ -26,6 +26,29 @@ func loadedT(t *testing.T, evs ...*Event) Merged {
 	return m
 }
 
+// sittingAnswersT is the folds' answers off run's record (sittingAnswersAt).
+func sittingAnswersT(t *testing.T, run Run) sittingAnswers {
+	t.Helper()
+	sa, err := sittingAnswersAt(recordOf(t, run))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sa
+}
+
+// loadedWithAnswersT is loadedT beside the folds' answers off the same record.
+func loadedWithAnswersT(t *testing.T, evs ...*Event) (Merged, sittingAnswers) {
+	t.Helper()
+	dir := newRun(t)
+	recordtest.Seed(t, dir, evs...)
+	run := mustRun(t, dir)
+	m, err := MergedEvents(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m, sittingAnswersT(t, run)
+}
+
 // loadedFamilyT is loadedT as the family a presenter takes.
 func loadedFamilyT(t *testing.T, gaps []*Gap, evs []*Event) Family {
 	t.Helper()

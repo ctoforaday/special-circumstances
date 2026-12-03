@@ -13,9 +13,60 @@ import (
 // A SITTING'S ENDS AND A SEAT'S DELIVERIES ARE ASKED OF THE STORED ROWS, ONE STATEMENT A QUESTION.
 // The record keeps each sitting's ends (sitting_state) and each completed delivery (seat_delivery) at
 // the write, by trigger; a reader asks the question it has — which sittings failed, how each sitting
-// ended — as a statement over those rows or the views that read them (agent_sitting,
+// ended, which were not sat through — as a statement over those rows or the views that read them (agent_sitting,
 // report_delivery), on the snapshot its events come off. None of these rules is stated here a second
 // time: a statement names the stored column that holds the rule's answer.
+
+// notSatThroughSQL is every sitting its seat did not sit through, with whether it is over — the seat
+// opened a later one. A sitting whose opening names no agent is sat through (sitting_state), so each
+// row here is an agent's.
+const notSatThroughSQL = `SELECT "sitting_id", "next_opening" IS NOT NULL FROM "sitting_state" WHERE NOT "sat_through"`
+
+// notSatThrough is the sittings not sat through, by opening: whether each is over. An opening it
+// does not hold was sat through.
+//
+// ONE READ, COMPARED BY EVERY READER OF "DID THIS SEAT SIT THROUGH A SITTING SINCE" (satThroughOf):
+// each of them asks it once per debt, and the set is the few sittings a run cut short, so the set is
+// read once on the loader's snapshot and each debt's place is compared against it.
+type notSatThrough map[int64]bool
+
+// notSatThroughAt reads the sittings not sat through off q.
+func notSatThroughAt(q recordsql.Querier) (notSatThrough, error) {
+	out := notSatThrough{}
+	if noRecord(q) {
+		return out, nil
+	}
+	rows, err := q.Query(notSatThroughSQL)
+	if err != nil {
+		return nil, fmt.Errorf("asking which sittings were not sat through: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var opening int64
+		var over bool
+		if err := rows.Scan(&opening, &over); err != nil {
+			return nil, fmt.Errorf("asking which sittings were not sat through: %w", err)
+		}
+		out[opening] = over
+	}
+	return out, rows.Err()
+}
+
+// sittingAnswers is what the folds over the whole record take of the stored sittings, each a
+// statement asked on the loader's snapshot beside the stream (sittingAnswersAt).
+type sittingAnswers struct {
+	// unsat is the sittings not sat through (notSatThroughAt), which satThroughOf compares each
+	// opening against.
+	unsat notSatThrough
+}
+
+// sittingAnswersAt reads the folds' answers off q.
+func sittingAnswersAt(q recordsql.Querier) (sittingAnswers, error) {
+	var sa sittingAnswers
+	var err error
+	sa.unsat, err = notSatThroughAt(q)
+	return sa, err
+}
 
 // failedSittingsSQL is every sitting that closed and was never admitted, in the order they opened. A
 // sitting whose opening names no agent is never closed, so each row carries its agent.

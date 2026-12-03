@@ -256,6 +256,8 @@ type planReads struct {
 	// found is every located reading (locatedReadingsAt), on the same snapshot: the reading debt's input.
 	found   []locatedReading
 	remands map[string][]remandRow
+	// sat is what the folds take of the stored sittings (sittingAnswersAt), on the same snapshot.
+	sat sittingAnswers
 	// failed is every failed sitting (failedSittingsAt), on the same snapshot: no turn in an exchange.
 	failed []FailedSitting
 	// parts is every question part (questionPartsAt), on the same snapshot: the question's blockers.
@@ -291,7 +293,10 @@ func planReadsAt(q recordsql.Querier) (planReads, error) {
 	if r.remands, err = remandRulingsOf(q); err != nil {
 		return r, err
 	}
-	r.failed, err = failedSittingsAt(q)
+	if r.failed, err = failedSittingsAt(q); err != nil {
+		return r, err
+	}
+	r.sat, err = sittingAnswersAt(q)
 	return r, err
 }
 
@@ -317,9 +322,9 @@ func foldPlan(params Params, r planReads) Plan {
 	// ended without a complete delivery at the head has no new pin, so it stays ready.
 	ids := win.IDs(evs)
 	dispatches, openings := dispatchLedger(evs, ids, win)
-	ends := satThroughOf(win, openings)
+	ends := satThroughOf(r.sat.unsat, openings)
 	benchOn := benchOccasionSittings(evs, ids, win)
-	folds := lensStates(evs, ids, win, plan.Head, fresh, lensOwesOf(evs, ids, win, blockerGapsOfOpen(r.gaps, nil), owedBlockersOf(evs, ids, win, blockerGapsOfOpen(r.gaps, nil), r.found, r.parts)), composedOwedOf(evs, ids, win, blockerGapsOfOpen(r.gaps, nil)))
+	folds := lensStates(evs, ids, win, r.sat, plan.Head, fresh, lensOwesOf(evs, ids, win, r.sat, blockerGapsOfOpen(r.gaps, nil), owedBlockersOf(evs, ids, win, r.sat, blockerGapsOfOpen(r.gaps, nil), r.found, r.parts)), composedOwedOf(evs, ids, win, r.sat, blockerGapsOfOpen(r.gaps, nil)))
 	plan.StaleAreas = staleAreasOf(folds, plan.Head, borneThroughOf(evs))
 	// THE EPOCH LIMIT IS A TERM OF THE RUN, read like k and kMax: the epoch this sitting opens, and
 	// whether it is the run's last (isFinalEpoch) or the last that dispatches a lens (blueHeldOut).
@@ -418,7 +423,7 @@ func foldPlan(params Params, r planReads) Plan {
 	// awaited. A party that sat since the docketing and filed none is missing: it is not readied again
 	// for it, and the bench rules on the record as it stands.
 	duties := map[string][]ClosingDuty{} // each gap's standing docketing's closings
-	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win)) {
+	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win, r.sat)) {
 		duties[d.GapID] = append(duties[d.GapID], d)
 	}
 	// toBench dockets a gap — at impasse, or for its grade movement: the chair files the motion on
@@ -550,7 +555,7 @@ func foldPlan(params Params, r planReads) Plan {
 	// ready the run ended UNVERIFIED over the citation (the release fuzz's forced-VERIFIED seed). The
 	// owner is ready until it sits through a sitting opened after the cause, and one reason names every
 	// anchor it is readied for.
-	blockers := passBlockersOf(evs, ids, win, blockerGapsOfOpen(gaps, owed), fresh, r.found, r.parts)
+	blockers := passBlockersOf(evs, ids, win, r.sat, blockerGapsOfOpen(gaps, owed), fresh, r.found, r.parts)
 	uncheckedFor := map[string][]string{}
 	var uncheckedOwners []string
 	for _, b := range blockers {
@@ -968,22 +973,18 @@ type satThrough struct {
 }
 
 // satThroughOf is each seat's sittings it sat through and why it did not sit through the others, by
-// opening, read off the agent_sitting view (its sat_through). An opening the view holds no row for
-// carries no agent, and is sat through. openings is dispatchLedger's.
-func satThroughOf(win WindowIndex, openings map[string][]int64) satThrough {
-	win.mustViews()
-	rows := make(map[int64]recordsql.AgentSittingRow, len(win.sittings))
-	for _, r := range win.sittings {
-		rows[r.SittingID] = r
-	}
+// opening, compared against the sittings the record holds as not sat through (notSatThrough, the
+// stored sat_through read once on the loader's snapshot). An opening that set does not hold was sat
+// through: one that carries no agent among them. openings is dispatchLedger's.
+func satThroughOf(unsat notSatThrough, openings map[string][]int64) satThrough {
 	out := satThrough{through: map[string][]int64{}, short: map[int64]string{}}
 	for seat, os := range openings {
 		for _, o := range os {
-			r, agent := rows[o]
+			over, short := unsat[o]
 			switch {
-			case !agent || r.SatThrough:
+			case !short:
 				out.through[seat] = append(out.through[seat], o)
-			case r.Over:
+			case over:
 				out.short[o] = shortNeverClosed
 			default:
 				out.short[o] = shortNotClosed
