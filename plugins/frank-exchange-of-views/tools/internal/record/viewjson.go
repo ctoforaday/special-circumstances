@@ -931,7 +931,7 @@ func synopsis(s string) string {
 // WorkGapState is one gap's answer from the record for the work path: the view's scalar facts
 // (openness, the regrade-overlaid grades, the evidence debt, `closed_by_bench` and `bench_closed_last`)
 // plus the last closer's word, read off the act the view names. The work list walks the gap view in the order
-// BoardJSONOfRun does, so the two agree on membership and order. It is the input SittingOf and
+// BoardJSONOfRun does, so the two agree on membership and order. It is the input sittingOf and
 // availableOf read instead of a folded Board.
 type WorkGapState struct {
 	ID, Class, Location, Problem, CheckKind string
@@ -1025,6 +1025,14 @@ type workReads struct {
 	// found is every located reading (locatedReadingsOn, over the one render), the reading debt's input.
 	found   []locatedReading
 	remands map[string][]remandRow
+	// failed is every failed sitting (failedSittingsAt), on the list's snapshot.
+	failed []FailedSitting
+	// sat is what the folds take of the stored sittings (sittingAnswersAt), on the list's snapshot.
+	sat sittingAnswers
+	// lastRead and delivered are a lens's own list's (workView): its pin as of the read (lastReadAt),
+	// and whether its latest sitting holds its complete delivery (DeliveryThisSitting).
+	lastRead  LastReadJSON
+	delivered bool
 	// parts is every question part (questionPartsAt), on the list's snapshot.
 	parts []QuestionPartRow
 	// wholeQuestion is the gaps minted about the question as a whole since its latest split
@@ -1160,7 +1168,13 @@ func workReadsAt(q recordsql.Querier) (workReads, error) {
 	if err := rows.Err(); err != nil {
 		return r, err
 	}
-	r.remands, err = remandRulingsOf(q)
+	if r.remands, err = remandRulingsOf(q); err != nil {
+		return r, err
+	}
+	if r.failed, err = failedSittingsAt(q); err != nil {
+		return r, err
+	}
+	r.sat, err = sittingAnswersAt(q, r.evs, r.win)
 	return r, err
 }
 
@@ -1201,7 +1215,7 @@ func workGapStatesOf(run Run, r workReads) ([]WorkGapState, error) {
 		return nil, err
 	}
 	ids := r.win.IDs(r.evs)
-	exch := exchangesOf(r.evs, ids, r.win, params, WhileRunning, r.remands)
+	exch := exchangesOf(r.evs, ids, r.win, params, WhileRunning, r.remands, r.failed)
 	open := map[string]bool{}
 	for _, g := range out {
 		open[g.ID] = g.Open
@@ -1304,7 +1318,7 @@ func gapBacking(g WorkGapState, verified map[string]GapBackingJSON) []GapBacking
 // reader is the seat this list is FOR, so `yours_to_close` can be answered rather than derived. It
 // is empty for the oracle's run-wide read (WorkJSONOfRun), which is addressed to nobody.
 func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBackingJSON, reader string) WorkJSON {
-	// Sitting carries its own list, and it is initialised HERE as well as in SittingOf: a WorkJSON
+	// Sitting carries its own list, and it is initialised HERE as well as in sittingOf: a WorkJSON
 	// built without a sitting still marshals one, and a nil there renders `"open": null` — "not
 	// computed" where the truth is "nothing open".
 	out := WorkJSON{Open: []WorkGapJSON{}, ClosingsOwed: []WorkGapJSON{}, Estopped: []EstoppedJSON{}, Sitting: SittingJSON{Open: []Item{}}, Declarations: []DeclarationJSON{}, Relief: []ReliefJSON{}}
@@ -1368,7 +1382,7 @@ func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBacki
 // to its raw walk. The seat-addressed halves (sitting, counterparty) need a role and seat and
 // are added by WorkJSONBytes.
 func WorkJSONOfRun(run Run) (WorkJSON, error) {
-	r, err := workView(run)
+	r, err := workView(run, "", "")
 	if err != nil {
 		return WorkJSON{}, err
 	}
@@ -1453,12 +1467,20 @@ func unverifiableIn(r workReads) unverifiableFunc {
 }
 
 // workView reads the work list's answers on one snapshot of the record (workReadsAt); its callers
-// fold them after the transaction closes.
-func workView(run Run) (workReads, error) {
+// fold them after the transaction closes. For a lens's own list — role "lens", seatID its seat — it
+// also asks what that list says of the lens's deliveries: its last read, and whether its latest
+// sitting holds its delivery.
+func workView(run Run, role, seatID string) (workReads, error) {
 	var r workReads
 	err := readSnapshot(run, func(q recordsql.Querier) error {
 		var err error
-		r, err = workReadsAt(q)
+		if r, err = workReadsAt(q); err != nil || role != "lens" {
+			return err
+		}
+		if r.lastRead, err = lastReadAt(q, r.evs, r.win, seatID); err != nil {
+			return err
+		}
+		_, r.delivered, err = DeliveryThisSitting(q, seatID)
 		return err
 	})
 	return r, err
@@ -1526,7 +1548,7 @@ func epochOfSeatOnBoard(evs []*Event, win WindowIndex, seatID string) int {
 // and the list is folded after that transaction closes (workView).
 func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 	// The stream through the loader (no fold), the gap facts off the view.
-	r, err := workView(run)
+	r, err := workView(run, role, seatID)
 	if err != nil {
 		return WorkJSON{}, err
 	}
@@ -1538,14 +1560,14 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 	epoch := epochOfSeatOnBoard(evs, win, seatID)
 	w := workJSONOfGaps(gaps, epoch-1, backingOf(evs, win), seatID)
 	if role == "lens" || role == "blue" {
-		w.keepClosingsOf(evs, win, gaps, seatID)
+		w.keepClosingsOf(evs, win, r.sat, gaps, seatID)
 	}
 	params, err := RunParams(run)
 	if err != nil {
 		return WorkJSON{}, err
 	}
 	last := win.LastEpoch(evs)
-	reads := sittingReads{unverifiable: unverifiableIn(r), frozen: frozenIn(r), frozenDemand: frozenDemandIn(r), blueOut: blueHeldOut(params, last), closingsOnly: closingsOnlyFor(params, last, role), found: r.found, parts: r.parts, wholeQuestion: r.wholeQuestion}
+	reads := sittingReads{unverifiable: unverifiableIn(r), frozen: frozenIn(r), frozenDemand: frozenDemandIn(r), blueOut: blueHeldOut(params, last), closingsOnly: closingsOnlyFor(params, last, role), found: r.found, parts: r.parts, wholeQuestion: r.wholeQuestion, sat: r.sat, lastRead: r.lastRead, delivered: r.delivered}
 	w.Sitting = sittingOf(evs, win.IDs(evs), win, gaps, role, seatID, reads)
 	w.sitting = win.LatestSittingOf(seatID)
 	textItems, err := reportTextItems(run, role, seatID, w.Sitting.Open)
@@ -1570,13 +1592,13 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 // keepClosingsOf takes each docketed gap off a party's `open` (ruled by gblock 2026-10-31), and keeps
 // on `closings_owed` the row of each it owes its closing on: the one act left to it there, off the
 // gate's own list of closings.
-func (w *WorkJSON) keepClosingsOf(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID string) {
+func (w *WorkJSON) keepClosingsOf(evs []*Event, win WindowIndex, sa sittingAnswers, gaps []WorkGapState, seatID string) {
 	docketed := map[string]bool{}
 	for _, g := range gaps {
 		docketed[g.ID] = g.Open && (g.docketed || g.unruledDocket)
 	}
 	owed := map[string]bool{}
-	for _, b := range closingBlockersOf(evs, win.IDs(evs), win, blockerGapsOfStates(gaps)) {
+	for _, b := range closingBlockersOf(evs, win.IDs(evs), win, sa, blockerGapsOfStates(gaps)) {
 		if b.Owner == seatID {
 			owed[b.Subject] = true
 		}
@@ -1772,18 +1794,6 @@ type DebateServedJSON struct {
 	Whole bool `json:"whole"`
 }
 
-// delivery is the report_delivery row the report read e records.
-func (x WindowIndex) delivery(e *Event) recordsql.DeliveryRow {
-	x.mustViews()
-	id := x.Of(e).ID
-	for _, r := range x.deliveries {
-		if r.EventID == id {
-			return r
-		}
-	}
-	return recordsql.DeliveryRow{}
-}
-
 // DebateKeepJSON is one regrade that kept the grade: the gap, the seat whose regrade it
 // is — the gap's minter — and its reason.
 type DebateKeepJSON struct {
@@ -1813,10 +1823,11 @@ type DebateOpinionJSON struct {
 // DebateJSONOf projects the debate prose per epoch. It takes the EPOCH SKELETON separately from
 // the events, because the epochs come from the WHOLE record — an epoch whose only acts are mints
 // still renders, empty, exactly as it always has — while the events it renders are only the
-// families debateView declares. A caller holding the whole family uses DebateJSONOfFamily.
+// families debateView declares.
 //
-// The archive is the board's, for the count each spot-check is read against.
-func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) DebateJSON {
+// The archive is the board's, for the count each spot-check is read against; served is each report
+// read's row (servedRowsAt), by its event id.
+func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive, served map[int64]DebateServedJSON) DebateJSON {
 	out := DebateJSON{Epochs: []DebateEpochJSON{},
 		Bench: DebateBenchJSON{Halts: []DebateBenchStatementJSON{}, Certifications: []DebateBenchStatementJSON{}}}
 	for _, e := range evs {
@@ -1902,8 +1913,7 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 			if e.GetType() != recordpb.EventType_EVENT_TYPE_REPORT_READ {
 				continue
 			}
-			row := win.delivery(e)
-			rj.Served = append(rj.Served, DebateServedJSON{SeatID: e.GetSeatId(), Head: row.Head, Whole: row.Whole})
+			rj.Served = append(rj.Served, served[win.Of(e).ID])
 		}
 		for _, c := range authorClosings {
 			if cl, ok := recordpb.BodyAs[*recordpb.Closing](c); ok {
@@ -1940,21 +1950,6 @@ func DebateJSONOf(epochs []int, evs []*Event, win WindowIndex, archive Archive) 
 	return out
 }
 
-// DebateJSONOfFamily is DebateJSONOf for a caller holding the WHOLE family (a board's events and
-// gaps, the oracle's walk): the epoch skeleton derives from every event, exactly as the board-shaped
-// signature derived it, and the archive from the family's gaps.
-func DebateJSONOfFamily(f Family) DebateJSON {
-	var epochs []int
-	seen := map[int]bool{}
-	for _, e := range f.Events {
-		if r := f.At.Of(e).Epoch; !seen[r] {
-			seen[r] = true
-			epochs = append(epochs, r)
-		}
-	}
-	return DebateJSONOf(epochs, f.Events, f.At, ArchiveOf(f.Gaps))
-}
-
 // debateView is the structured debate read from the record: the transcript's families, the chair's
 // recorded verdicts each epoch's `verdict` is read from, and the closing acts the archive behind
 // each spot-check is replayed from.
@@ -1967,7 +1962,11 @@ var debateView = declareNarrowedView("debate", func(q recordsql.Querier, evs []*
 	if err != nil {
 		return DebateJSON{}, err
 	}
-	return DebateJSONOf(epochs, evs, win, archive), nil
+	served, err := servedRowsAt(q, evs, win)
+	if err != nil {
+		return DebateJSON{}, err
+	}
+	return DebateJSONOf(epochs, evs, win, archive, served), nil
 },
 	recordpb.EventType_EVENT_TYPE_POSITION,
 	recordpb.EventType_EVENT_TYPE_CLOSING,

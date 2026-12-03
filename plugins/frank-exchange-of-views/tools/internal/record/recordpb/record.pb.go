@@ -4338,9 +4338,10 @@ type SpotCheck struct {
 	// itself recorded "42 edits since 260" over a record holding 4, and nothing could refuse it.
 	//
 	// pins holds, for each of `areas` at the same index, the head of that lens's latest complete
-	// delivery of report text in a sitting it sat through. changes holds the event id of every recorded
-	// change to the report — each blue_edit and report_part, the events that move the head — after
-	// the earliest of those pins, in record order; an area's changes are those after its own pin.
+	// delivery of report text in a sitting it sat through; a delivery outside any sitting counts as sat
+	// through. changes holds the event id of every recorded change to the report — each blue_edit and
+	// report_part, the events that move the head — after the earliest of those pins, in record order;
+	// an area's changes are those after its own pin.
 	// The ids are the record's own, so a migration's replay restamps them rather than translating
 	// them.
 	Pins          []int64 `protobuf:"varint,6,rep,packed,name=pins,proto3" json:"pins,omitempty"`
@@ -7483,8 +7484,8 @@ func (x *Tombstone) GetEnds() bool {
 // context in this sitting, which is what a read through the selectors cannot say.
 //
 // IT IS THE LENS'S PIN. A lens has audited the report at the head of its latest delivery in a sitting
-// it sat through (report_delivery), so a lens whose sitting opened at a head and whose delivery there
-// never completed is still ready at it — the dispatch's own pin is the head the chair asked it to
+// it sat through (report_delivery); a delivery outside any sitting counts as sat through. So a lens
+// whose sitting opened at a head and whose delivery there never completed is still ready at it — the dispatch's own pin is the head the chair asked it to
 // audit, and opening a sitting is not reading.
 type ReportRead struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -8943,7 +8944,7 @@ const file_record_proto_rawDesc = "" +
 	"\aholding\x18\x01 \x01(\tB\x10\x82\xb5\x18\b\x12\x06reason\xc0\xb5\x18\x01H\x00R\aholding\x88\x01\x01\x12\x17\n" +
 	"\agap_ids\x18\x02 \x03(\tR\x06gapIdsB\n" +
 	"\n" +
-	"\b_holding*\x8e0\n" +
+	"\b_holding*\xc80\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12w\n" +
 	"\x13EVENT_TYPE_REGISTER\x10\x01\x1a^\x8a\xb5\x18Za seat took its seat — the first act of any seat, stamping the tool version it ran under\x128\n" +
@@ -8976,8 +8977,8 @@ const file_record_proto_rawDesc = "" +
 	"\x0fEVENT_TYPE_CAST\x10$\x1a\x90\x01\x8a\xb5\x18\x8b\x01the run's admissible seats, written once by setup before any seat registers — what register and the dispatch verb check a seat id against\x12\xbf\x01\n" +
 	"\x13EVENT_TYPE_DISPATCH\x10%\x1a\xa5\x01\x8a\xb5\x18\xa0\x01the chair engaging one party — a seat and the gaps it is engaged on — pinned to the report head it audits; the parties of one chair sitting are one dispatch\x12\xa5\x01\n" +
 	"\x0fEVENT_TYPE_PLAN\x10(\x1a\x8f\x01\x8a\xb5\x18\x8a\x01the plan the chair's dispatch printed, whole — what the chair relays and the workflow dispatches; one per decision, with parties or none\x12\xd8\x01\n" +
-	"\x10EVENT_TYPE_STALE\x10)\x1a\xc1\x01\x8a\xb5\x18\xbc\x01the tool refusing a seat's act on a gap that changed since the seat's sitting opened, having shown the seat what changed — the seat's next act on that gap in this sitting reads from here\x12\x92\x02\n" +
-	"\x16EVENT_TYPE_REPORT_READ\x10+\x1a\xf5\x01\x8a\xb5\x18\xf0\x01the tool handed a delivery's last report-text item into the seat's context; every item of it was cut from the report at `head` — evidence the text was delivered, not that it was read; a lens's latest in a sitting it sat through is its pin\x12\xbe\x02\n" +
+	"\x10EVENT_TYPE_STALE\x10)\x1a\xc1\x01\x8a\xb5\x18\xbc\x01the tool refusing a seat's act on a gap that changed since the seat's sitting opened, having shown the seat what changed — the seat's next act on that gap in this sitting reads from here\x12\xcc\x02\n" +
+	"\x16EVENT_TYPE_REPORT_READ\x10+\x1a\xaf\x02\x8a\xb5\x18\xaa\x02the tool handed a delivery's last report-text item into the seat's context; every item of it was cut from the report at `head` — evidence the text was delivered, not that it was read; a lens's latest in a sitting it sat through is its pin, and a delivery outside any sitting counts as sat through\x12\xbe\x02\n" +
 	"\x1cEVENT_TYPE_ENVELOPE_ADMITTED\x10,\x1a\x9b\x02\x8a\xb5\x18\x96\x02the envelope an agent returned, admitted: the record refused nothing on the seat's work list and the harness accepted the envelope against its schema, so the call ending its sitting succeeded — a closed sitting of a seat whose work arrives as items, with none of these, failed\x12\xd4\x01\n" +
 	"\x18EVENT_TYPE_INQUIRY_CHECK\x10-\x1a\xb5\x01\x8a\xb5\x18\xb0\x01the owning lens's judgement that an inquiry's latest fate is sound as the report's account of it, with the reason it holds — a settled inquiry holds the PASS until one stands\x12\xca\x01\n" +
 	"\x18EVENT_TYPE_QUESTION_PART\x10.\x1a\xab\x01\x8a\xb5\x18\xa6\x01a question part: one part of the question the run was asked, as blue split it, and each coverage recorded on it — covered, not obtained or excluded, with the reason\x12\xbf\x01\n" +

@@ -21,14 +21,15 @@ import (
 // So the same guarantee, on one list: affordances appear, affordances carry Blocks:false, and
 // `complete` reads the blocking items alone.
 func TestAnAffordanceIsListedAndDoesNotBlock(t *testing.T) {
-	b := loadedFamilyT(t, nil, []*Event{
+	dir := newRun(t)
+	recordtest.Seed(t, dir,
 		dispatchBlue(t, "G1"), registers(t, "blue-respond"),
 		recordtest.Event(t, "blue-respond", &recordpb.BlueEdit{Answers: proto.String("G1")}),
 		// What a blue-respond sitting owes for a gap it found open, discharged, so nothing blocks.
 		recordtest.Event(t, "blue-respond", seatLog("nothing in the way")),
 		recordtest.Event(t, "blue-respond", &recordpb.Position{PositionId: proto.String(NewID("position")), Text: proto.String("what the bench is asked to weigh")}),
-	})
-	s := SittingOf(b.Events, b.At.IDs(b.Events), b.At, workStatesOfFamilyT(b), "blue", "blue-respond", nil)
+	)
+	s := sittingOfRunT(t, mustRun(t, dir), "blue", "blue-respond")
 
 	var afforded, blocking int
 	for _, it := range s.Open {

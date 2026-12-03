@@ -195,7 +195,11 @@ func requireExchangedOn(q recordsql.Querier, g string) error {
 	if err != nil {
 		return err
 	}
-	x := exchangeFold(evs, win.IDs(evs), win, WhileRunning, remands)[g]
+	failed, err := failedSittingsAt(q)
+	if err != nil {
+		return err
+	}
+	x := exchangeFold(evs, win.IDs(evs), win, WhileRunning, remands, failed)[g]
 	if x == nil {
 		x = &GapExchanges{GapID: g}
 	}

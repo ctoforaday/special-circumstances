@@ -508,13 +508,13 @@ A stale area is the area of a retired lens whose pin is behind the report head; 
 
 ## report read
 
-A report read is the record's evidence that the tool delivered report text into a seat's context: the tool writes one when it hands a delivery's last item, every item of it cut from the report at its head, and a read through `show report` writes none; it says the text was delivered, not that it was read, and the head of a lens's latest one in a sitting it sat through is its pin, which the lens is readied past.
+A report read is the record's evidence that the tool delivered report text into a seat's context: the tool writes one when it hands a delivery's last item, every item of it cut from the report at its head, and a read through `show report` writes none; it says the text was delivered, not that it was read, and the head of a lens's latest one in a sitting it sat through is its pin, which the lens is readied past; a delivery outside any sitting counts as sat through.
 
 **Delivered to:** lens, chair, bench, operator
 
 **Collisions:**
 
-- **pin (a dispatch's)** — a dispatch's pin is the head the chair engages a party at; a lens's pin is the head of its latest report read in a sitting it sat through, and the lens is ready while the report head is past it
+- **pin (a dispatch's)** — a dispatch's pin is the head the chair engages a party at; a lens's pin is the head of its latest report read in a sitting it sat through — a delivery outside any sitting counts as sat through — and the lens is ready while the report head is past it
 
 ## disposition
 

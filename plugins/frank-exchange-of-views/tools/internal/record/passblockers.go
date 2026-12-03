@@ -478,7 +478,7 @@ var blockerKinds = []blockerKind{
 			for _, b := range bs {
 				why = append(why, b.foldWhy)
 			}
-			return fmt.Sprintf("%d cast lens(es) are ready: %s. A lens is ready when it has never sat or its pin — the head of the latest report text the tool delivered to it, in a sitting it sat through — is behind the head, until three sittings in a row with no fresh material mint, close, reading, computation check or inquiry check retire it — and it is not retired while it owes: something new on a gap it minted since it last sat, a check it owns, the gap about a check of its that read nothing or judged a computation unsound. A sitting that never closed is not a sitting it sat: a delivery in it moves no pin, and it counts toward no retirement; `dispatch next` readies them",
+			return fmt.Sprintf("%d cast lens(es) are ready: %s. A lens is ready when it has never sat or its pin — the head of the latest report text the tool delivered to it, in a sitting it sat through; a delivery outside any sitting counts as sat through — is behind the head, until three sittings in a row with no fresh material mint, close, reading, computation check or inquiry check retire it — and it is not retired while it owes: something new on a gap it minted since it last sat, a check it owns, the gap about a check of its that read nothing or judged a computation unsound. A sitting that never closed is not a sitting it sat: a delivery in it moves no pin, and it counts toward no retirement; `dispatch next` readies them",
 				len(bs), strings.Join(why, "; "))
 		},
 	},
@@ -836,7 +836,7 @@ func blockerGapsOfOpen(gaps []openGap, owed map[string]bool) []blockerGap {
 //
 // TWO SETS OF ARMS. The stream alone answers eventBlockersOf's; the gap arms and the lens arms read
 // the open gaps and the fresh-material set, which are SQL as it stands now.
-func passBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, fresh map[string]bool, found []locatedReading, parts []QuestionPartRow) []Blocker {
+func passBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap, fresh map[string]bool, found []locatedReading, parts []QuestionPartRow) []Blocker {
 	var out []Blocker
 	for _, g := range gaps {
 		if g.material {
@@ -848,10 +848,10 @@ func passBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGa
 			out = append(out, Blocker{Kind: BlockerRemandOwed, Subject: g.id, Owner: g.minter})
 		}
 	}
-	events := owedBlockersOf(evs, ids, win, gaps, found, parts)
+	events := owedBlockersOf(evs, ids, win, sa, gaps, found, parts)
 	out = append(out, events...)
 	out = append(out, gradeMovementOf(evs, ids, win, openSet(gaps)).blockers()...)
-	if lg := passLensGateOf(evs, ids, win, fresh, lensOwesOf(evs, ids, win, gaps, events), composedOwedOf(evs, ids, win, gaps)); lg.cast && lg.head != 0 {
+	if lg := passLensGateOf(evs, ids, win, sa, fresh, lensOwesOf(evs, ids, win, sa, gaps, events), composedOwedOf(evs, ids, win, sa, gaps)); lg.cast && lg.head != 0 {
 		for _, f := range lg.ready() {
 			out = append(out, Blocker{Kind: BlockerLensReady, Subject: f.seat, Owner: f.seat, foldWhy: f.why})
 		}
@@ -879,9 +879,10 @@ func kindRank(k BlockerKind) int {
 // passBlockersOf would hold the PASS while retirement never saw it, and the lens would retire while
 // it owes.
 //
-// IT ANSWERS FOR THE STREAM IT IS HANDED. Asked of a prefix of the record, it says what held a PASS
-// when the record ended there: no arm asks the index for a seat's newest sitting.
-func eventBlockersOf(evs []*Event, ids []int64, win WindowIndex, open map[string]bool, found []locatedReading) []Blocker {
+// THE STREAM'S ARMS ANSWER FOR THE STREAM THEY ARE HANDED; the two delivery arms — an upheld
+// position's audit, a whole delivery owed — answer for the stored deliveries as they stand (sa), read
+// beside the whole stream.
+func eventBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, open map[string]bool, found []locatedReading) []Blocker {
 	var out []Blocker
 	// ids IS evs's events.id, aligned with it — the place dispatchLedger and benchOccasionSittings read
 	// sittings by, and the one a stored sitting is named by — so a blocker's `since` and the
@@ -898,8 +899,8 @@ func eventBlockersOf(evs []*Event, ids []int64, win WindowIndex, open map[string
 	}
 	out = append(out, docketedBlockers(evs, ids)...)
 	out = append(out, unruledMotionBlockers(evs, ids, win)...)
-	out = append(out, upheldPositionBlockers(evs, ids, win)...)
-	out = append(out, wholeReportOwedBlockers(evs, ids, win)...)
+	out = append(out, upheldPositionBlockers(evs, ids, win, sa)...)
+	out = append(out, wholeReportOwedBlockers(evs, win, sa)...)
 	return out
 }
 
@@ -917,27 +918,17 @@ func docketedBlockers(evs []*Event, ids []int64) []Blocker {
 }
 
 // wholeReportOwedBlockers is the gate list's whole_report_owed arm: each cast lens that has opened a
-// sitting and has fewer than two complete deliveries in sittings it sat through (report_delivery),
-// each read off the rows up to the last event of evs. Detail is "first" or "re-read".
-func wholeReportOwedBlockers(evs []*Event, ids []int64, win WindowIndex) []Blocker {
-	cast := castOfEvents(evs)
-	if cast == nil || len(ids) == 0 {
-		return nil
-	}
-	upTo := slices.Max(ids)
-	count := map[string]int{}
-	for _, r := range win.deliveriesUpTo(upTo) {
-		if r.SatThrough {
-			count[r.SeatID]++
-		}
-	}
+// sitting and has had fewer than two complete deliveries in sittings it sat through, a delivery
+// outside any sitting counting as sat through (sittingAnswers.had, hadDeliveriesSQL over
+// report_delivery). Detail is "first" or "re-read".
+func wholeReportOwedBlockers(evs []*Event, win WindowIndex, sa sittingAnswers) []Blocker {
 	var out []Blocker
-	for _, seat := range cast {
-		if seatclass.RoleOfSeat(seat) != "lens" || win.LatestSittingOf(seat) == 0 || count[seat] >= 2 {
+	for _, seat := range castOfEvents(evs) {
+		if seatclass.RoleOfSeat(seat) != "lens" || win.LatestSittingOf(seat) == 0 || sa.had[seat] >= 2 {
 			continue
 		}
 		detail := "first"
-		if count[seat] == 1 {
+		if sa.had[seat] == 1 {
 			detail = "re-read"
 		}
 		out = append(out, Blocker{Kind: BlockerWholeReportOwed, Subject: seat, Owner: seat, Detail: detail})
@@ -1050,14 +1041,20 @@ func passBlockerReadsAt(q recordsql.Querier) (planReads, error) {
 	if r.parts, err = questionPartsAt(q); err != nil {
 		return r, err
 	}
-	r.remands, err = remandRulingsOf(q)
+	if r.remands, err = remandRulingsOf(q); err != nil {
+		return r, err
+	}
+	if r.failed, err = failedSittingsAt(q); err != nil {
+		return r, err
+	}
+	r.sat, err = sittingAnswersAt(q, r.evs, r.win)
 	return r, err
 }
 
 // passBlockersOfReads folds the gate's list from what passBlockerReadsAt read.
 func passBlockersOfReads(r planReads) []Blocker {
 	ids := r.win.IDs(r.evs)
-	return passBlockersOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, remandsOwedOf(r.evs, ids, r.win, r.remands)), r.fresh, r.found, r.parts)
+	return passBlockersOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, remandsOwedOf(r.evs, ids, r.win, r.remands, r.failed)), r.fresh, r.found, r.parts)
 }
 
 // requireNoBlockers is the verdict gate: the PASS is refused over every blocker.

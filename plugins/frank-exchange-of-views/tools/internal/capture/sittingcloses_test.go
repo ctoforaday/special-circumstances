@@ -54,7 +54,7 @@ func TestSittingClosesPassesARunWhoseEndedSittingsClosed(t *testing.T) {
 }
 
 // A RUN WITH NOT ONE CLOSE FAILS: its sittings ended — each seat sat again — and nothing closed any,
-// so FailedSittingsOf reads zero and no lens retires. This is the SubagentStop hook gone silent.
+// so FailedSittings reads zero and no lens retires. This is the SubagentStop hook gone silent.
 func TestSittingClosesFailsARunWithNoClose(t *testing.T) {
 	run := hookSittings(t, []bool{false, false, false, false}, true)
 	a := SittingClosesAudit(run)

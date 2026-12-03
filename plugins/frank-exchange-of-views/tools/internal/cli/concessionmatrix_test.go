@@ -7,7 +7,6 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
-	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/runtest"
 )
 
 // actOnce is runAt with one retry where the gap moved after the seat's sitting opened: the refusal
@@ -97,11 +96,7 @@ func TestEveryConcessionEndsItsDocketingUnruled(t *testing.T) {
 					t.Errorf("proposal %s reads %+v after the concession; want ended", m, got)
 				}
 			}
-			all, err := record.MergedEvents(runtest.Open(t, runDir))
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, duty := range record.ClosingDuties(all.Events, all.At) {
+			for _, duty := range closingDutiesT(t, runDir) {
 				if duty.Docketing == d && (duty.State == record.ClosingAwaited || duty.State == record.ClosingMissing) {
 					t.Errorf("a closing is owed on %s after its concession: %+v", d, duty)
 				}

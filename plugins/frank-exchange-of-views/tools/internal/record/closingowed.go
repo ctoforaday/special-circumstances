@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
@@ -107,10 +108,24 @@ func IsClosingParty(seatID, minter, author string) bool {
 	return seatID == author || (seatID == minter && seatclass.RoleOfSeat(seatID) == "lens")
 }
 
-// ClosingDuties is one row per party per docketing on the record, in the docketings' order, read off
-// the whole stream: the reading capture audits after the run.
-func ClosingDuties(evs []*Event, win WindowIndex) []ClosingDuty {
-	return closingDutiesOf(evs, win.IDs(evs), win)
+// ClosingDuties is one row per party per docketing on the run's record, in the docketings' order,
+// read off the whole stream and the sittings not sat through on one snapshot: the reading capture
+// audits after the run.
+func ClosingDuties(run Run) ([]ClosingDuty, error) {
+	var evs []*Event
+	var win WindowIndex
+	var unsat notSatThrough
+	if err := readSnapshot(run, func(q recordsql.Querier) error {
+		var err error
+		if evs, win, err = eventsAt(q); err != nil {
+			return err
+		}
+		unsat, err = notSatThroughAt(q)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return closingDutiesOf(evs, win.IDs(evs), win, unsat), nil
 }
 
 // closingReads is what every closing duty is read against: the cast, each gap's minter and its
@@ -130,8 +145,9 @@ type closingFiled struct {
 	at        int64
 }
 
-// closingReadsOf reads closingReads off evs and its places ids.
-func closingReadsOf(evs []*Event, ids []int64, win WindowIndex) closingReads {
+// closingReadsOf reads closingReads off evs and its places ids. Of the stored sittings' answers it
+// reads the sittings not sat through and no other, so it takes that set alone.
+func closingReadsOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThrough) closingReads {
 	r := closingReads{cast: castOfEvents(evs), minters: mintersOf(evs), author: authorsOn(evs), closedAt: map[string]int64{}}
 	for i, e := range evs {
 		body, _ := recordpb.Body(e)
@@ -145,7 +161,7 @@ func closingReadsOf(evs []*Event, ids []int64, win WindowIndex) closingReads {
 		}
 	}
 	_, openings := dispatchLedger(evs, ids, win)
-	r.through = satThroughOf(win, openings).through
+	r.through = satThroughOf(unsat, openings).through
 	return r
 }
 
@@ -192,8 +208,8 @@ func (r closingReads) dutiesOn(gapID, docketing string, from, end int64, ruled b
 // closingDutiesOf is ClosingDuties over evs and its places ids: per docketing, its span from its row —
 // for a PROPOSAL docketing from the proposal's filing (L30) — to its ruling, or to the Close that ended
 // it unruled.
-func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex) []ClosingDuty {
-	r := closingReadsOf(evs, ids, win)
+func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThrough) []ClosingDuty {
+	r := closingReadsOf(evs, ids, win, unsat)
 	filed := map[string]int64{}
 	for _, m := range motionsAt(evs, ids, win) {
 		if m != nil && m.Subject == "docket" {
@@ -253,10 +269,10 @@ func standingClosingDuties(duties []ClosingDuty) []ClosingDuty {
 
 // closingBlockersOf is the gate list's closing arm: each party's closing an open gap's standing
 // docketing still lacks — awaited or missing — owned by the party.
-func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap) []Blocker {
+func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap) []Blocker {
 	open := openSet(gaps)
 	var out []Blocker
-	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win)) {
+	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win, sa.unsat)) {
 		if !open[d.GapID] || (d.State != ClosingAwaited && d.State != ClosingMissing) {
 			continue
 		}
@@ -275,8 +291,8 @@ func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blocke
 // (closingBlockersOf), the inquiries' (inquiryBlockersOf), which read the open gaps for the wanting
 // ones, and the question's (partBlockersOf), off parts — the question_part_state view's rows on the
 // same snapshot. A lens owes each one it owns (lensOwesOf).
-func owedBlockersOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, found []locatedReading, parts []QuestionPartRow) []Blocker {
-	out := append(eventBlockersOf(evs, ids, win, openSet(gaps), found), closingBlockersOf(evs, ids, win, gaps)...)
+func owedBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap, found []locatedReading, parts []QuestionPartRow) []Blocker {
+	out := append(eventBlockersOf(evs, ids, win, sa, openSet(gaps), found), closingBlockersOf(evs, ids, win, sa, gaps)...)
 	out = append(out, inquiryBlockersOf(evs, ids, win, gaps)...)
 	return append(out, partBlockersOf(castOfEvents(evs) != nil, parts)...)
 }

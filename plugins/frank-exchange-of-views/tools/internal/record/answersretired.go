@@ -23,7 +23,7 @@ import (
 
 // answersRetiredItems is seatID's items for the closed gaps of gaps it minted whose answers have all
 // left the report, by a retire or a cut. ids are evs's places.
-func answersRetiredItems(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, seatID string) []Item {
+func answersRetiredItems(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []WorkGapState, seatID string) []Item {
 	var held []WorkGapState
 	for _, g := range gaps {
 		if !g.Open && g.AnswersRetiredEvent != 0 && g.MintedBy == seatID {
@@ -34,7 +34,7 @@ func answersRetiredItems(evs []*Event, ids []int64, win WindowIndex, gaps []Work
 		return nil
 	}
 	_, openings := dispatchLedger(evs, ids, win)
-	ends := satThroughOf(win, openings)
+	ends := satThroughOf(sa.unsat, openings)
 	var out []Item
 	for _, g := range held {
 		n := g.AnswersRetiredEvent

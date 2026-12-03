@@ -2,7 +2,6 @@ package record
 
 import (
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 
@@ -42,7 +41,8 @@ import (
 //     bracket, or a register no bracket preceded — including the sittings it is engaged for on its
 //     own gaps.
 //   - ITS PIN IS THE HEAD OF ITS LATEST COMPLETE DELIVERY (reportread.go): the head of the latest
-//     report read the tool recorded in a sitting it sat through. Opening a sitting is not auditing
+//     report read the tool recorded in a sitting it sat through, a delivery outside any sitting
+//     counting as sat through. Opening a sitting is not auditing
 //     the report, and the dispatch's own pin is the head the chair asked it to audit, not one it was
 //     given: a lens whose sitting at the head ended without its delivery complete is still behind
 //     the head, and ready at it, until a delivery completes or it retires.
@@ -66,7 +66,7 @@ type lensFold struct {
 	seat     string
 	barren   int      // trailing barren sittings: no fresh material mint, close, reading or check
 	sittings int      // sittings it sat through
-	pin      int64    // the head of its latest report read in a sitting it sat through (pinOf); 0 when it has none
+	pin      int64    // its pin (PinAt): the head of its latest complete delivery; 0 when it has none
 	owes     []string // what it owes (lensOwesOf), each named
 	composed []string // the composed sources it has not had (composedOwedOf), each named: owes holds them too
 	whole    string   // the whole delivery it is owed (wholeOwedWhat), "" when it has both
@@ -131,7 +131,8 @@ func (f lensFold) readiness(head int64, short string) (bool, string) {
 }
 
 // servedClause is the fold's account of a lens's pin: the head of its latest complete delivery of
-// report text in a sitting it sat through, or that no such sitting holds one.
+// report text in a sitting it sat through — a delivery outside any sitting counts as sat through —
+// or that it has had none.
 func servedClause(pin int64) string {
 	if pin == 0 {
 		return "no sitting it sat through holds a complete delivery of report text"
@@ -171,10 +172,10 @@ func owedBlocker(b Blocker) string { return string(b.Kind) + " " + b.Subject }
 //     through a sitting opened after the record, which readies it (lensFold.readiness).
 //
 // The work list keeps offering an item after the lens has sat on it; only the debt ends there.
-func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, events []Blocker) map[string][]string {
+func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap, events []Blocker) map[string][]string {
 	out := map[string][]string{}
 	_, openings := dispatchLedger(evs, ids, win)
-	ends := satThroughOf(win, openings)
+	ends := satThroughOf(sa.unsat, openings)
 	minted := map[string]string{}
 	for _, g := range gaps {
 		minted[g.id] = g.minter
@@ -201,7 +202,7 @@ func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap, e
 	}
 	// A COMPOSED SOURCE THE VOICE LENS HAS NOT HAD IS ITS DEBT (composedsource.go), once per cause, as
 	// a blocker's is its owner's.
-	for seat, srcs := range composedOwedOf(evs, ids, win, gaps) {
+	for seat, srcs := range composedOwedOf(evs, ids, win, sa, gaps) {
 		out[seat] = append(out[seat], composedNames(srcs)...)
 	}
 	return out
@@ -298,13 +299,12 @@ type StaleArea struct {
 // lensStates folds every cast lens, in cast order. ids are the events' row ids, aligned with evs;
 // head is the report head (0: nothing ingested); fresh is the set of gap ids minted fresh and
 // material now; owes is lensOwesOf, and composed composedOwedOf.
-func lensStates(evs []*Event, ids []int64, win WindowIndex, head int64, fresh map[string]bool, owes map[string][]string, composed map[string][]composedSource) []lensFold {
+func lensStates(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, head int64, fresh map[string]bool, owes map[string][]string, composed map[string][]composedSource) []lensFold {
 	cast := castOfEvents(evs)
 	ds, openings := dispatchLedger(evs, ids, win)
-	ends := satThroughOf(win, openings)
-	reads := servedOf(win)
+	ends := satThroughOf(sa.unsat, openings)
 	whole := map[string]string{}
-	for _, b := range wholeReportOwedBlockers(evs, ids, win) {
+	for _, b := range wholeReportOwedBlockers(evs, win, sa) {
 		whole[b.Owner] = wholeOwedWhat(b)
 	}
 	var out []lensFold
@@ -312,7 +312,7 @@ func lensStates(evs []*Event, ids []int64, win WindowIndex, head int64, fresh ma
 		if seatclass.RoleOfSeat(seat) != "lens" {
 			continue
 		}
-		f := lensFold{seat: seat, owes: owes[seat], composed: composedNames(composed[seat]), pin: pinOf(reads[seat], math.MaxInt64), whole: whole[seat]}
+		f := lensFold{seat: seat, owes: owes[seat], composed: composedNames(composed[seat]), pin: sa.pins[seat], whole: whole[seat]}
 		sat := map[int64]bool{}
 		var sittings []int64
 		var short string // why the sitting of its latest dispatch is not one it sat through; "" when it is
@@ -466,12 +466,12 @@ type passLensGate struct {
 	stale  []StaleArea
 }
 
-func passLensGateOf(evs []*Event, ids []int64, win WindowIndex, fresh map[string]bool, owes map[string][]string, composed map[string][]composedSource) passLensGate {
+func passLensGateOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, fresh map[string]bool, owes map[string][]string, composed map[string][]composedSource) passLensGate {
 	g := passLensGate{cast: castOfEvents(evs) != nil, head: reportHeadOf(evs, ids)}
 	if !g.cast {
 		return g
 	}
-	g.lenses = lensStates(evs, ids, win, g.head, fresh, owes, composed)
+	g.lenses = lensStates(evs, ids, win, sa, g.head, fresh, owes, composed)
 	g.stale = staleAreasOf(g.lenses, g.head, borneThroughOf(evs))
 	return g
 }
@@ -505,58 +505,18 @@ func passLensGateOfRun(run Run) (passLensGate, bool, error) {
 		return passLensGate{}, false, err
 	}
 	ids := r.win.IDs(r.evs)
-	owes := lensOwesOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, nil), owedBlockersOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, nil), r.found, r.parts))
-	return passLensGateOf(r.evs, ids, r.win, r.fresh, owes, composedOwedOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, nil))), true, nil
+	owes := lensOwesOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, nil), owedBlockersOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, nil), r.found, r.parts))
+	return passLensGateOf(r.evs, ids, r.win, r.sat, r.fresh, owes, composedOwedOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, nil))), true, nil
 }
 
 // LastReadJSON is a lens's pin as its work view carries it, as of now: the head of its latest
-// complete delivery of report text — in a sitting it SAT THROUGH that opened before the dispatch it
-// is now sitting for, or in the sitting it is sitting now — beside that dispatch's head. Kind is
+// complete delivery of report text — in a sitting it SAT THROUGH that opened before the one it sits
+// for its latest dispatch, or outside any sitting, or in the sitting it is sitting now (lastReadAt)
+// — beside that dispatch's head. Kind is
 // first | behind | unchanged | served | undispatched: first is a lens no such sitting holds a
 // delivery to; served is a lens whose delivery this sitting is complete, cut at Pin.
 type LastReadJSON struct {
 	Kind string `json:"kind"`
 	Pin  int64  `json:"pin"`
 	Head int64  `json:"head"`
-}
-
-// lastReadOf is NOT the fold's pin, which counts a delivery only once its sitting closes. The lens
-// reads its work view in its current sitting, before and after its delivery completes, and the view
-// answers as of the read: a complete delivery in this sitting is the kind served, never unchanged,
-// which would tell a lens halfway through the audit just delivered to it that it has nothing to
-// audit. D is the latest dispatch naming the seat (the one it sits for, or owes); the pin before
-// this sitting is its deliveries in sittings that opened before D and that it sat through
-// (satThrough), so a sitting that never closed is not a read of the text delivered in it; this
-// sitting is the one it opened for D (sittingFor).
-func lastReadOf(evs []*Event, ids []int64, win WindowIndex, seatID string) LastReadJSON {
-	ds, openings := dispatchLedger(evs, ids, win)
-	var cur *dispatchRow
-	for i := len(ds) - 1; i >= 0; i-- {
-		if ds[i].seat == seatID {
-			cur = &ds[i]
-			break
-		}
-	}
-	if cur == nil {
-		return LastReadJSON{Kind: "undispatched"}
-	}
-	reads := servedOf(win)[seatID]
-	ls := LastReadJSON{Pin: pinOf(reads, cur.at), Head: cur.pin}
-	if now, sitting := sittingFor(openings[seatID], *cur); sitting {
-		for _, r := range reads {
-			if r.opening == now && (ls.Kind == "" || r.head > ls.Pin) {
-				ls.Kind, ls.Pin = "served", r.head
-			}
-		}
-	}
-	switch {
-	case ls.Kind != "":
-	case ls.Pin == 0:
-		ls.Kind = "first"
-	case ls.Pin < cur.pin:
-		ls.Kind = "behind"
-	default:
-		ls.Kind = "unchanged"
-	}
-	return ls
 }

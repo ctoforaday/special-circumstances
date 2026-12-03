@@ -85,11 +85,7 @@ func TestAnAmendEndsItsDocketingAndTheProposalItHoldsUnruled(t *testing.T) {
 					t.Errorf("the amend placed a tombstone on %s: %v", g, r)
 				}
 			}
-			all, err := record.MergedEvents(runtest.Open(t, runDir))
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, duty := range record.ClosingDuties(all.Events, all.At) {
+			for _, duty := range closingDutiesT(t, runDir) {
 				if duty.Docketing == dg && (duty.State == record.ClosingAwaited || duty.State == record.ClosingMissing) {
 					t.Errorf("a closing is owed on %s after the amend ended it: %+v", dg, duty)
 				}
@@ -243,4 +239,14 @@ func aboutGapByOther(t *testing.T, runDir, g string) string {
 		t.Fatal(err)
 	}
 	return g2
+}
+
+// closingDutiesT is the run's closing duties (record.ClosingDuties), failing the test on a read error.
+func closingDutiesT(t *testing.T, runDir string) []record.ClosingDuty {
+	t.Helper()
+	duties, err := record.ClosingDuties(runtest.Open(t, runDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return duties
 }

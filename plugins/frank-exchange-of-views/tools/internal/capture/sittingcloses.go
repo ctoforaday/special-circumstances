@@ -11,7 +11,7 @@ import (
 // (record.AgentSittings): every sitting whose opening carries an agent closes when that agent returns.
 //
 // NOTHING ELSE NOTICES A HOOK THAT STOPPED CLOSING. A sitting with no close has not failed
-// (record.FailedSittingsOf reads closed sittings only), so a run whose every close vanished reports
+// (record.FailedSittings reads closed sittings only), so a run whose every close vanished reports
 // zero failed sittings; no sitting reads sat through, so no lens pin moves and no lens retires, and
 // every gate stays green.
 //

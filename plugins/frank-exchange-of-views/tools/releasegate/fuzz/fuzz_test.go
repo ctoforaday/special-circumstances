@@ -373,7 +373,7 @@ type runner struct {
 	forceBlueFails bool
 	// failedSittings counts the sittings dispatchReturns closed with no admission written, of a
 	// seat whose work arrives as items: the sittings the record must read as failed
-	// (record.FailedSittingsOf), which runOne compares with what the record does read.
+	// (record.FailedSittings), which runOne compares with what the record does read.
 	failedSittings int
 	// runHandle is runDir RESOLVED, filled by the constructor and never written again. It is
 	// the one field mu does not guard, and deliberately so: it is immutable after construction,
@@ -2806,7 +2806,7 @@ const neverClosedPct = 5
 // diedAfterAdmissionPct is the chance a drawn run's sitting whose envelope was admitted is left open
 // after the admission. Live, this shape exists only as a HOST CRASH between the envelope call's
 // PostToolUse and SubagentStop: the record holds the admission and no close, so the sitting reads
-// never closed, and not failed (record.FailedSittingsOf reads closed sittings only).
+// never closed, and not failed (record.FailedSittings reads closed sittings only).
 //
 // THE RESIDUE, ACCEPTED: a crash kills the engine and every concurrent lane with it, and the resumed
 // engine replans without that envelope. This draw keeps the engine running and hands it the envelope,
@@ -2817,7 +2817,7 @@ const diedAfterAdmissionPct = 3
 // and the schema would accept, ends WITHOUT it: the seat ends with text and the Workflow harness gives
 // up on the envelope call. Live, agent() then throws (debate.js's sit() and the harness's parallel()
 // read the throw as a null sitting), the PostToolUse hook writes no admission, and SubagentStop still
-// closes the sitting, so the record reads it as failed (record.FailedSittingsOf). The binding rejects
+// closes the sitting, so the record reads it as failed (record.FailedSittings). The binding rejects
 // the dispatch's promise and puts nothing from the envelope on the record (envelopeOutcome). No
 // seat's envelope is refused in a green sweep, so without this draw runOne's failed-sitting check
 // would compare zero with zero on every run.
@@ -9427,8 +9427,8 @@ var reportExemptions = map[string]string{
 	"docketing":   "the tool putting a gap before the bench — read by gap_state's standing docketing and the docketings fold, carrying the tool's basis and no seat's prose; the bench's ruling of it carries the bench's",
 	// THE HOOKS' FACTS ABOUT A SITTING'S END. Both are written by feov-sitting-write, about a seat
 	// and not by it, and carry no prose; their readers are the record's own folds.
-	"sitting_close":     "the SubagentStop hook's stop of an agent — read by record.satThroughOf (whether a seat sat through a sitting), record.sittingCloserOf (where a sitting ended), record.FailedSittingsOf (whether it failed), record.registeredSitting (the repeat-register refusal), record.OneCloseASitting (its own write guard), record.TranscriptOf (behind record.SeatModels' served model and show diagnostics), record.TranscriptsOf (capture's transcript list), and migrate's replay (migrate/replay.go) and admissionBefore (migrate/admission.go: the sitting an older source's close ends, which it admits), carrying no prose, never rendered",
-	"envelope_admitted": "the PostToolUse hook's admission of a seat's envelope — read by record.FailedSittingsOf, which capture reports and the exchange fold reads (record.noTurnSittingsOf: a failed sitting is no turn), record.OneAdmissionASitting (its own write guard) and migrate's admissionBefore (migrate/admission.go: whether a sitting an older source closed is admitted already), carrying no prose, never rendered",
+	"sitting_close":     "the SubagentStop hook's stop of an agent — read by record.satThroughOf (whether a seat sat through a sitting), record.sittingCloserOf (where a sitting ended), record.FailedSittings (whether it failed), record.registeredSitting (the repeat-register refusal), record.OneCloseASitting (its own write guard), record.TranscriptOf (behind record.SeatModels' served model and show diagnostics), record.TranscriptsOf (capture's transcript list), and migrate's replay (migrate/replay.go) and admissionBefore (migrate/admission.go: the sitting an older source's close ends, which it admits), carrying no prose, never rendered",
+	"envelope_admitted": "the PostToolUse hook's admission of a seat's envelope — read by record.FailedSittings, which capture reports and the exchange fold reads (record.noTurnSittingsOf: a failed sitting is no turn), record.OneAdmissionASitting (its own write guard) and migrate's admissionBefore (migrate/admission.go: whether a sitting an older source closed is admitted already), carrying no prose, never rendered",
 	// Red's independent re-run. The NOTE is its judgement; whether it reproduced is computed
 	// by the tool and rendered beside the computation either way (#343).
 	"reproduce":   "reason",
@@ -10983,7 +10983,11 @@ func forcedTrajectory(t *testing.T, runDir string, result map[string]any) string
 		plans = append(plans, fmt.Sprintf("epoch %d parties[%s] docket%v blockers[%s] pass %v", p.Epoch, strings.Join(parties, " "), p.Docket, strings.Join(blockers, " "), p.PassPermitted))
 	}
 	var failed []string
-	for _, f := range record.FailedSittingsOf(board.At) {
+	failedSittings, err := record.FailedSittings(runtest.Open(t, runDir))
+	if err != nil {
+		return "the record's failed sittings do not read: " + err.Error()
+	}
+	for _, f := range failedSittings {
 		failed = append(failed, fmt.Sprintf("%s#%d@epoch%d", f.SeatID, f.Sitting, f.Epoch))
 	}
 	return fmt.Sprintf("epochs %v, termination %v; failed sittings %v; plans: %s", result["epochs"], result["termination"], failed, strings.Join(plans, " | "))

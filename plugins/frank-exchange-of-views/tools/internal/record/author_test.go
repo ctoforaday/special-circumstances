@@ -79,7 +79,11 @@ func TestTheAuthorIsTheSubjectsAuthor(t *testing.T) {
 			ex := authorStage(t).register("red-chair").dispatch(2, c.author, c.gap).sitClosed(c.author).
 				register("red-chair").dispatch(2, c.raiser, c.gap).sitClosed(c.raiser).register("red-chair").seed()
 			evs, win := mustEvents(t, ex)
-			sittings := gapSittingsOf(evs, win.IDs(evs), win, AfterTheRun, mintersOf(evs))[c.gap]
+			failed, err := FailedSittings(ex)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sittings := gapSittingsOf(evs, win.IDs(evs), win, AfterTheRun, mintersOf(evs), failed)[c.gap]
 			if !slices.ContainsFunc(sittings, func(s partySitting) bool { return !s.red }) {
 				t.Errorf("%s's sitting on %s is not read as the author's: %+v", c.author, c.gap, sittings)
 			}

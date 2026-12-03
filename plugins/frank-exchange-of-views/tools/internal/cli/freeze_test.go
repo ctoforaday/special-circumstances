@@ -6,7 +6,6 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
-	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/runtest"
 )
 
 // THE FREEZE HOLDS EVERY STATEMENT STANDING ON A GAP UNTIL ITS RULING (#1695 §III.B14, L43, L45, L48),
@@ -222,11 +221,7 @@ func TestTheDocketsFirstIsRuledAndALaterBrokenStatementLosesNamingTheRuling(t *t
 		}
 		out, err = answerDocketing(t, runDir, dh, "for-raiser", "--final")
 		heldRefusal(t, "--for-raiser on H, its road broken by G's ruling", out, err, dg, "an earlier ruling broke")
-		all, err := record.MergedEvents(runtest.Open(t, runDir))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, duty := range record.ClosingDuties(all.Events, all.At) {
+		for _, duty := range closingDutiesT(t, runDir) {
 			if duty.Docketing == dh && duty.Party == lensSeat && duty.State != record.ClosingFiled {
 				t.Errorf("the raiser's closing on %s is owed again after G's ruling broke its statement: %+v", dh, duty)
 			}

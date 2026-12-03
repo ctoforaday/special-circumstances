@@ -372,7 +372,7 @@ func TestEveryDocketRulingReaderResolvesItsGapThroughTheDocketing(t *testing.T) 
 				t.Errorf("DocketRulingGap = %q, want G", got)
 			}
 			var led []string
-			for _, ep := range DebateJSONOf([]int{win.Of(evs[len(evs)-1]).Epoch}, evs, win, Archive{}).Epochs {
+			for _, ep := range DebateJSONOf([]int{win.Of(evs[len(evs)-1]).Epoch}, evs, win, Archive{}, nil).Epochs {
 				for _, o := range ep.Lead {
 					led = append(led, o.GapID)
 				}

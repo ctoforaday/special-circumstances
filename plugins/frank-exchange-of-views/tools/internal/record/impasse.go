@@ -144,6 +144,7 @@ func Exchanges(run Run, p Params) (map[string]*GapExchanges, error) {
 	var evs []*Event
 	var win WindowIndex
 	var remands map[string][]remandRow
+	var failed []FailedSitting
 	absent := false
 	if err := readSnapshot(run, func(q recordsql.Querier) error {
 		if absent = noRecord(q); absent {
@@ -153,7 +154,10 @@ func Exchanges(run Run, p Params) (map[string]*GapExchanges, error) {
 		if evs, win, err = eventsAt(q); err != nil {
 			return err
 		}
-		remands, err = remandRulingsOf(q)
+		if remands, err = remandRulingsOf(q); err != nil {
+			return err
+		}
+		failed, err = failedSittingsAt(q)
 		return err
 	}); err != nil {
 		return nil, err
@@ -161,14 +165,15 @@ func Exchanges(run Run, p Params) (map[string]*GapExchanges, error) {
 	if absent {
 		return map[string]*GapExchanges{}, nil
 	}
-	return exchangesOf(evs, win.IDs(evs), win, p, WhileRunning, remands), nil
+	return exchangesOf(evs, win.IDs(evs), win, p, WhileRunning, remands, failed), nil
 }
 
 // exchangesOf is the fold under the run's terms and the bench's remands. It takes when the record
 // is read from its caller: the chair's dispatch plan is its reader, and a plan is computed while the
-// run is running. ids is evs's places; remands is the "remand" view's rows by gap (remandRulingsOf).
-func exchangesOf(evs []*Event, ids []int64, win WindowIndex, p Params, when ReadWhen, remands map[string][]remandRow) map[string]*GapExchanges {
-	out := exchangeFold(evs, ids, win, when, remands)
+// run is running. ids is evs's places; remands is the "remand" view's rows by gap (remandRulingsOf),
+// and failed the record's failed sittings (failedSittingsAt), each read beside the stream.
+func exchangesOf(evs []*Event, ids []int64, win WindowIndex, p Params, when ReadWhen, remands map[string][]remandRow, failed []FailedSitting) map[string]*GapExchanges {
+	out := exchangeFold(evs, ids, win, when, remands, failed)
 	for g, x := range out {
 		ruled := remandSittingsOf(remands[g])
 		x.remandSittings = countedRemands(x.rounds, ruled, x.amended, p)
@@ -237,10 +242,10 @@ func auditSpent(x *GapExchanges, p Params) bool {
 // A SITTING THAT DID NOT FINISH IS NO TURN (noTurnSittingsOf): a failed sitting is not among them.
 // Its seat stays engaged, and the next sitting it opens is the one that answers. The acts it recorded before it ended stay on the record, and the
 // round they fall in reads them as movement like any other.
-func gapSittingsOf(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, minted map[string]string) map[string][]partySitting {
+func gapSittingsOf(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, minted map[string]string, failed []FailedSitting) map[string][]partySitting {
 	dispatches, openings := dispatchLedger(evs, ids, win)
 	closer := sittingCloserOf(evs, ids, win, openings, when)
-	noTurn := noTurnSittingsOf(evs, win)
+	noTurn := noTurnSittingsOf(failed)
 	authorOf := authorsOn(evs)
 	ordinal := map[int64]int{} // an opening's place -> its stored sitting ordinal for its seat
 	for i, e := range evs {
@@ -284,7 +289,7 @@ func gapSittingsOf(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, mi
 // not come, and the round ends with blue's sitting, so a gap blue never answers stalls exchange by
 // exchange. A minter that is no lens has no re-audit to wait on, and blue's sitting ends its round. A
 // lens sitting with no turn come, which only an archived dispatch has, ends nothing.
-func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, remands map[string][]remandRow) map[string]*GapExchanges {
+func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, remands map[string][]remandRow, failed []FailedSitting) map[string]*GapExchanges {
 	minters := mintersOf(evs)
 	minted := map[string]string{}     // gap -> its minter, the lens party of its exchanges
 	mintedAt := map[string]int64{}    // gap -> the place of its mint
@@ -390,7 +395,7 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 		}
 	}
 
-	sittings := gapSittingsOf(evs, ids, win, when, minted)
+	sittings := gapSittingsOf(evs, ids, win, when, minted, failed)
 	turns := lensTurnActsOf(evs, ids, win, acts, sittings, minted, remands)
 	closes := subjectClosesOf(evs, ids)
 	authorOf := authorsOn(evs)

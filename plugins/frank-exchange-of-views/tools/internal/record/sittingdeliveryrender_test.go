@@ -16,16 +16,16 @@ import (
 // through the calls that take a run: which sittings failed, how each sitting ended, the dispatch plan
 // (each lens's readiness, pin and reason, the stale areas, the exchange counts), the PASS gate's list,
 // each lens's last_read and work list, the closing duties, each delivery's row in the debate view,
-// each spot-check's stamped changes, and the exchange fold. The Go folds behind them read the
-// agent_sitting and report_delivery rows the whole-record loaders hold; a fold that changes where it
-// reads them answers here as it did, or the golden moves.
+// each spot-check's stamped changes, and the exchange fold. The readers behind them ask the stored
+// sittings and deliveries (sitting_state, seat_delivery) a statement each; a reader that asks another
+// statement answers here as it did, or the golden moves.
 //
-// NOTHING HERE READS THE LOADED ROWS OR A FOLD THAT TAKES THEM. Every call takes the run and returns
-// what a seat, the engine or capture is handed, so the text is the same whichever statement answers
-// underneath. ClosingDuties is the one exception, behind closingDutiesOfRun.
+// NOTHING HERE READS THE STORED ROWS OR A FOLD THAT TAKES THEIR ANSWERS. Every call takes the run and
+// returns what a seat, the engine or capture is handed, so the text is the same whichever statement
+// answers underneath.
 //
-// WHAT IT COSTS IS WHOLE-RECORD READS, nine a run and one more for each work list, so the family is
-// read once for the cast, the closing duties and the spot-checks.
+// WHAT IT COSTS IS WHOLE-RECORD READS, ten a run and one more for each work list, so the family is
+// read once for the cast and the spot-checks.
 //
 // IT RENDERS THE SEEDED RECORDS ONLY (sittingdeliveryseeded_test.go).
 
@@ -60,11 +60,6 @@ var sittingDeliveryQuestions = []string{qFailed, qNeverClosed, qStillOpen, qClos
 	qLastReadPin, "last_read first", "last_read behind", "last_read unchanged", "last_read served", "last_read undispatched",
 	qWholeOwed, qUpheld, qBlockers, qClosingDuty, qClosingMissing, qClosingRuled, qDelivery, qWholeDelivery, qChangesDelivery,
 	qUnsatDelivery, qNoSitDelivery, qStampedChange, qExchange, qRefused}
-
-// closingDutiesOfRun is ClosingDuties asked of the run, whose family fam is.
-func closingDutiesOfRun(_ record.Run, fam record.Family) []record.ClosingDuty {
-	return record.ClosingDuties(fam.Events, fam.At)
-}
 
 // planLines is the plan, one line for each field and for each element of a field that is a list, in
 // the order the plan declares them: every field it relays, whatever fields it has. Its blockers are
@@ -212,7 +207,7 @@ func sittingDeliveryAnswers(run record.Run, totals map[string]int, inFull bool) 
 		totals[qStaleArea] += len(plan.StaleAreas)
 	}
 
-	// The family, read once: the cast, the closing duties and the spot-checks are its.
+	// The family, read once: the cast and the spot-checks are its.
 	fam, err := record.FamilyOf(run)
 	if err != nil {
 		return "", err
@@ -256,7 +251,10 @@ func sittingDeliveryAnswers(run record.Run, totals map[string]int, inFull bool) 
 	}
 
 	// The closing duties.
-	duties := closingDutiesOfRun(run, fam)
+	duties, err := record.ClosingDuties(run)
+	if err != nil {
+		refused("closing duties", err)
+	}
 	totals[qClosingDuty] += len(duties)
 	for _, d := range duties {
 		state := string(d.State)

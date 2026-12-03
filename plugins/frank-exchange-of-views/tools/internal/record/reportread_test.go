@@ -77,6 +77,36 @@ func TestAReadInASittingThatNeverClosedMovesNoPin(t *testing.T) {
 	}
 }
 
+// A DELIVERY IN A SITTING THE LENS DID NOT SIT THROUGH IS NOT ONE OF ITS TWO WHOLE DELIVERIES. A lens
+// is owed the whole report until it has had two complete deliveries in sittings it sat through: with
+// the first of two in a sitting that never closed it still owes its full re-read, and with both sat
+// through it owes neither.
+func TestADeliveryInASittingThatNeverClosedIsNoWholeDeliveryHad(t *testing.T) {
+	owed := func(closed bool) (detail string, owes bool) {
+		b := retBoard(t).dispatch(2, evLens).bracket(evLens, "a1").served(evLens, 2)
+		if closed {
+			b.stop("a1")
+		}
+		b.dispatch(2, evLens).bracket(evLens, "a2").served(evLens, 2).stop("a2").register("red-chair")
+		bs, err := PassBlockers(b.seed())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, blocker := range bs {
+			if blocker.Kind == BlockerWholeReportOwed && blocker.Subject == evLens {
+				return blocker.Detail, true
+			}
+		}
+		return "", false
+	}
+	if detail, owes := owed(false); !owes || detail != "re-read" {
+		t.Errorf("the first of two deliveries stood in a sitting that never closed: whole_report_owed = %q, owed %v; want the full re-read owed", detail, owes)
+	}
+	if detail, owes := owed(true); owes {
+		t.Errorf("both deliveries stood in sittings the lens sat through, and it is still owed the whole report (%s)", detail)
+	}
+}
+
 // THE REPORT READ IS NOT AN ACT. It is what the tool served, as a stale refusal is what it showed:
 // a sitting holding nothing else recorded nothing, so the log is not asked of it; it is no movement
 // on a gap, so an exchange it falls in is a null turn as before; and it opens no sitting.

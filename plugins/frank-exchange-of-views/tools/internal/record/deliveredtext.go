@@ -50,8 +50,9 @@ func DeliveryThisSitting(q recordsql.Querier, seatID string) (head int64, held b
 var nextDeliveryWholeSQL = `SELECT ` + recordsql.WholeDeliverySQL(`(SELECT COALESCE(MAX("id"), 0) + 1 FROM "events")`, `?1`)
 
 // NextDeliveryWhole is whether a lens's next delivery is the whole report: it has no complete whole
-// delivery and its full re-read in sittings it sat through, or an upheld position named it after its
-// latest delivery. Any other seat's delivery is never the whole report.
+// delivery and its full re-read in sittings it sat through — a delivery outside any sitting counts
+// as sat through — or an upheld position named it after its latest delivery. Any other seat's
+// delivery is never the whole report.
 func NextDeliveryWhole(q recordsql.Querier, seatID string) (bool, error) {
 	if seatclass.RoleOfSeat(seatID) != "lens" {
 		return false, nil
@@ -63,10 +64,14 @@ func NextDeliveryWhole(q recordsql.Querier, seatID string) (bool, error) {
 	return whole, nil
 }
 
-// pinSQL is a seat's pin: the head of its latest delivery in a sitting it sat through.
+// pinSQL is a seat's pin: the head of its latest delivery in a sitting it sat through. A delivery
+// outside any sitting counts as sat through (report_delivery's sat_through). THE ONE STATEMENT OF THE
+// PIN: the lens fold, the spot-check's stamp, the delivery's cut and a lens's last read (pinBeforeSQL)
+// all ask it.
 const pinSQL = `SELECT COALESCE(MAX("head"), 0) FROM "report_delivery" WHERE "seat_id" = ?1 AND "sat_through"`
 
-// PinAt is the seat's pin, 0 where it has had no complete delivery in a sitting it sat through.
+// PinAt is the seat's pin, 0 where it has had no complete delivery in a sitting it sat through nor
+// outside any sitting.
 func PinAt(q recordsql.Querier, seatID string) (int64, error) {
 	var pin int64
 	if err := q.QueryRow(pinSQL, seatID).Scan(&pin); err != nil {

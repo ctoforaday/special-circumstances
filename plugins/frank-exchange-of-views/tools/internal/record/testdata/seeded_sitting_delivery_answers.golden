@@ -495,7 +495,6 @@ act 9: dispatch by red-chair, in sitting 3; red-lens-evidence at pin 4 on []
 act 10: register by red-lens-evidence, in sitting 10
 act 11: register by red-chair, in sitting 11
 --
-blocker lens_ready: subject "red-lens-evidence", owner "red-lens-evidence", detail "", about "", since 0
 blocker whole_report_owed: subject "red-lens-evidence", owner "red-lens-evidence", detail "re-read", about "", since 0
 plan head: 4
 plan parties: {"seat_id":"red-lens-evidence","gap_ids":[]}
@@ -509,13 +508,13 @@ plan max_epochs: 0
 plan epoch: 2
 plan final_sitting: false
 plan epoch_limit_reached: false
-plan blockers: the gate's 2, each as its kind, subject and owner
-plan why: "red-lens-evidence: no sitting it sat through holds a complete delivery of report text, behind head 4 — audits the report (1 sitting(s) in a row with no fresh material mint, close, reading, computation check or inquiry check; it retires at 3 owing nothing, and it owes whole_report_owed red-lens-evidence)"
+plan blockers: the gate's 1, each as its kind, subject and owner
+plan why: "red-lens-evidence: its delivery is at the head (pin 4) — it owes its full re-read, the whole report once more, which readies it at this head"
 plan why: "red-lens-evidence owes its full re-read, the whole report once more — ready at an unmoved head until it has been delivered"
-plan key: "adbc7a1cab9e0c1e"
-last_read red-lens-evidence: first, pin 0, head 4; complete true
+plan key: "35e1f404664c386f"
+last_read red-lens-evidence: unchanged, pin 4, head 4; complete true
   item report_text, about report 4, blocks true: the whole report arrives on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
-  item audit, about report 4, blocks false: audit the report in full — no sitting of yours before this one had it delivered to you, so the whole report arrives on your work list this sitting. Your pin moves when the report text owed to you this sitting has all been delivered on your work list, in a sitting you sit through; a read through `show report` records nothing
+  item nothing_owed, about nothing, blocks false: nothing is owed and nothing is available: this list is complete, not empty — no other projection holds work for you, and ending your turn now is the correct act
 delivery row: epoch 1, red-lens-evidence at head 4, whole true
 
 == a docketed gap: the lens's sitting since never closed, blue sat through one and filed no closing ==

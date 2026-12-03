@@ -25,6 +25,7 @@ func EarlyLensDispatches(run Run) ([]EarlyLensDispatch, error) {
 	var evs []*Event
 	var win WindowIndex
 	var remands map[string][]remandRow
+	var failed []FailedSitting
 	absent := false
 	if err := readSnapshot(run, func(q recordsql.Querier) error {
 		if absent = noRecord(q); absent {
@@ -34,20 +35,23 @@ func EarlyLensDispatches(run Run) ([]EarlyLensDispatch, error) {
 		if evs, win, err = eventsAt(q); err != nil {
 			return err
 		}
-		remands, err = remandRulingsOf(q)
+		if remands, err = remandRulingsOf(q); err != nil {
+			return err
+		}
+		failed, err = failedSittingsAt(q)
 		return err
 	}); err != nil || absent {
 		return nil, err
 	}
-	return earlyLensDispatchesOf(evs, win, remands), nil
+	return earlyLensDispatchesOf(evs, win, remands, failed), nil
 }
 
 // earlyLensDispatchesOf is EarlyLensDispatches over a read stream and the "remand" view's rows.
-func earlyLensDispatchesOf(evs []*Event, win WindowIndex, remands map[string][]remandRow) []EarlyLensDispatch {
+func earlyLensDispatchesOf(evs []*Event, win WindowIndex, remands map[string][]remandRow, failed []FailedSitting) []EarlyLensDispatch {
 	ids := win.IDs(evs)
 	acts, mintedAt := gapActsOf(evs, ids), mintPlaces(evs, ids)
 	minted := mintersOf(evs)
-	turns := lensTurnActsOf(evs, ids, win, acts, gapSittingsOf(evs, ids, win, AfterTheRun, minted), minted, remands)
+	turns := lensTurnActsOf(evs, ids, win, acts, gapSittingsOf(evs, ids, win, AfterTheRun, minted, failed), minted, remands)
 	closes := subjectClosesOf(evs, ids)
 	authorOf := authorsOn(evs)
 	opens := benchAmendPlaces(evs, ids)
@@ -94,6 +98,7 @@ func EarlyDockets(run Run) ([]EarlyDocket, error) {
 	var evs []*Event
 	var win WindowIndex
 	var remands map[string][]remandRow
+	var failed []FailedSitting
 	absent := false
 	if err := readSnapshot(run, func(q recordsql.Querier) error {
 		if absent = noRecord(q); absent {
@@ -103,7 +108,10 @@ func EarlyDockets(run Run) ([]EarlyDocket, error) {
 		if evs, win, err = eventsAt(q); err != nil {
 			return err
 		}
-		remands, err = remandRulingsOf(q)
+		if remands, err = remandRulingsOf(q); err != nil {
+			return err
+		}
+		failed, err = failedSittingsAt(q)
 		return err
 	}); err != nil || absent {
 		return nil, err
@@ -122,7 +130,7 @@ func EarlyDockets(run Run) ([]EarlyDocket, error) {
 				before[g] = append(before[g], r)
 			}
 		}
-		if x := exchangesOf(evs[:i], ids[:i], win, p, WhileRunning, before)[g]; x != nil && (x.lensFirst || x.lensAudit) {
+		if x := exchangesOf(evs[:i], ids[:i], win, p, WhileRunning, before, failed)[g]; x != nil && (x.lensFirst || x.lensAudit) {
 			out = append(out, EarlyDocket{At: ids[i], Docketing: d.GetDocketingId(), GapID: g})
 		}
 	}

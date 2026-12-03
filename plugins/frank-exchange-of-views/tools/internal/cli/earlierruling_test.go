@@ -358,12 +358,8 @@ func freshImpasseAfter(t *testing.T, act func(t *testing.T, runDir, g2, d2 strin
 		t.Fatalf("a fresh impasse on %s wrote %d docketings, want the second", g, len(ds))
 	}
 	fresh := ds[1].GetDocketingId()
-	all, err := record.MergedEvents(runtest.Open(t, runDir))
-	if err != nil {
-		t.Fatal(err)
-	}
 	owed := map[string]bool{}
-	for _, duty := range record.ClosingDuties(all.Events, all.At) {
+	for _, duty := range closingDutiesT(t, runDir) {
 		if duty.Docketing == fresh && duty.State == record.ClosingAwaited {
 			owed[duty.Party] = true
 		}
