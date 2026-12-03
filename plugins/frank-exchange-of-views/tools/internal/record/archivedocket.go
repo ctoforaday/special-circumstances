@@ -29,17 +29,20 @@ func DocketingCauseAt(q recordsql.Querier, gapID string) (recordpb.DocketingCaus
 	return recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, nil
 }
 
-// DocketingStands reports whether docketing id stands on q: written, unruled, and not ended by a
-// Close of its gap (gap_state.standing_docketing). The trigger motion_rule_docket_answers_a_filing
-// refuses a ruling naming any other.
+// DocketingStands reports whether docketing id stands on q: written, unruled, and not ended by an act
+// written after it (Docketing.Standing) — the trigger motion_rule_docket_answers_a_filing's predicate,
+// asked of the docketing itself, not of its gap's newest.
 func DocketingStands(q recordsql.Querier, id string) (bool, error) {
-	var gap string
-	found, err := queryRowAt(q, []any{&gap}, `SELECT "gap_id" FROM "docketing" WHERE "docketing_id" = ?`, id)
-	if err != nil || !found {
+	evs, win, err := eventsAt(q)
+	if err != nil {
 		return false, err
 	}
-	standing, _, err := standingOnGap(q, gap)
-	return standing == id, err
+	for _, d := range docketingsAt(evs, win.IDs(evs)) {
+		if d.ID == id {
+			return d.Standing(), nil
+		}
+	}
+	return false, nil
 }
 
 // GapOpen reports whether gap id is open on q; an unknown gap is not.

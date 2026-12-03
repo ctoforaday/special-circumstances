@@ -267,3 +267,31 @@ func runOf(t *testing.T, name string) record.Run {
 	_, run := migrateArchive(t, name)
 	return run
 }
+
+// NO ARCHIVED RUN HOLDS TWO DOCKETINGS STANDING AT ONCE ON ONE GAP (R9 finding 4, measured 2026-12-03:
+// the 30 archived docket rulings migrate asks DocketingStands of replay identically whether it asks
+// the docketing itself or its gap's newest standing docketing — 16 stand where written, and the 14
+// that do not are wantDocketResidue's ended lists; the migrated records hold 15 docket rulings). The
+// two questions part only where a gap holds two standing docketings, so each archived docketing is
+// written with none standing on its gap.
+func TestNoArchivedGapHoldsTwoStandingDocketings(t *testing.T) {
+	rulings := 0
+	for _, name := range docketCensus(t) {
+		_, _, rs, evs := docketingsOfMigrated(t, name)
+		rulings += len(rs)
+		for i, e := range evs {
+			k, ok := recordpb.BodyAs[*recordpb.Docketing](e)
+			if !ok {
+				continue
+			}
+			for _, d := range record.DocketingsOf(evs[:i]) {
+				if d.GapID == k.GetGapId() && d.Standing() {
+					t.Errorf("%s: docketing %s is written on %s while %s stands there", name, k.GetDocketingId(), d.GapID, d.ID)
+				}
+			}
+		}
+	}
+	if rulings != 15 {
+		t.Errorf("the migrated archives hold %d docket rulings, want the 15 measured", rulings)
+	}
+}
