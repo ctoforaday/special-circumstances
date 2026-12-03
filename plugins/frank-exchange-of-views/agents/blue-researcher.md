@@ -521,8 +521,9 @@ OUTPUT (JSON, with --json — the bare call is the human form): {verb,role,ok,re
 (FREE TEXT AND THE SHELL. Bash RU…) → SHARED §5
 
 IF WHAT YOU RECORDED WAS WRONG, say so in a log entry: a party states its position once per
-docketing, so no later closing answers it — the bench rules on the one you filed, and this page
-says how you concede instead.
+docketing, so no later closing answers it — the bench rules on the one you filed; a party that no
+longer holds it concedes instead, by the act that ends the docketing with no ruling (the closing
+verb's help names it for your side).
 
 Flags:
       --as as-value     on a gap docketed at impasse: the closing word a ruling for the author writes — omit it and that ruling writes not_a_defect, your text standing
