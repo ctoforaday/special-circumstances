@@ -14,7 +14,8 @@ cfg = rt.Config('local-task')
 ctx = rt.SystemContext(config=cfg)
 vm = rt.VmModule.mmap(cfg.vm_instance, os.path.join(md, {'iree_host_f32': 'host.vmfb', 'iree_generic_f32': 'generic.vmfb'}[arm]))
 ctx.add_vm_module(vm)
-fns = [f for f in vm.function_names if not f.startswith('__')]
+# The module also exports a `$async` variant taking wait/signal fences; call the synchronous one.
+fns = [f for f in vm.function_names if not f.startswith('__') and '$' not in f]
 fn = ctx.modules[vm.name][fns[0]]
 print('module', vm.name, 'functions', fns, flush=True)
 
