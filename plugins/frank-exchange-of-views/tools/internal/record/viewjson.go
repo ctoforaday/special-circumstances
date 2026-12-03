@@ -1031,7 +1031,7 @@ func synopsis(s string) string {
 // WorkGapState is one gap's answer from the record for the work path: the view's scalar facts
 // (openness, the regrade-overlaid grades, the evidence debt, `closed_by_bench` and `bench_closed_last`)
 // plus the last closer's word, read off the act the view names. The work list walks the gap view in the order
-// BoardJSONOfRun does, so the two agree on membership and order. It is the input SittingOf and
+// BoardJSONOfRun does, so the two agree on membership and order. It is the input sittingOf and
 // availableOf read instead of a folded Board.
 type WorkGapState struct {
 	ID, Class, Location, Problem, CheckKind string
@@ -1397,7 +1397,7 @@ func gapBacking(g WorkGapState, verified map[string]GapBackingJSON) []GapBacking
 // reader is the seat this list is FOR, so `yours_to_close` can be answered rather than derived. It
 // is empty for the oracle's run-wide read (WorkJSONOfRun), which is addressed to nobody.
 func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBackingJSON, reader string) WorkJSON {
-	// Sitting carries its own list, and it is initialised HERE as well as in SittingOf: a WorkJSON
+	// Sitting carries its own list, and it is initialised HERE as well as in sittingOf: a WorkJSON
 	// built without a sitting still marshals one, and a nil there renders `"open": null` — "not
 	// computed" where the truth is "nothing open".
 	out := WorkJSON{Open: []WorkGapJSON{}, ClosingsOwed: []WorkGapJSON{}, Estopped: []EstoppedJSON{}, Sitting: SittingJSON{Open: []Item{}}, Declarations: []DeclarationJSON{}, Relief: []ReliefJSON{}}

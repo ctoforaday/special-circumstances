@@ -105,15 +105,6 @@ type SittingJSON struct {
 	LastRead *LastReadJSON `json:"last_read,omitempty"`
 }
 
-// SittingOf computes what the given seat still owes on this record — the events carry every
-// act, and the gap rows carry the view's answers (openness, the evidence debt) so no fold decides
-// them a second time (plans/board-as-views.md wave 1c). ids are the events' row ids, aligned with
-// evs: the PASS gate's lens condition compares recorded pins with the report head, both row ids,
-// and the chair's list states that condition from the same fold the gate refuses from.
-func SittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, role, seatID string, found []locatedReading) SittingJSON {
-	return sittingOf(evs, ids, win, gaps, role, seatID, sittingReads{found: found})
-}
-
 // sittingReads is what a seat's list needs beyond the stream and the gap rows to say whether its
 // sitting can clear an item; a zero value reads every item as clearable.
 type sittingReads struct {
@@ -154,8 +145,14 @@ func undocketed(gaps []WorkGapState) []WorkGapState {
 	return out
 }
 
-// sittingOf is SittingOf with the reads WorkOfSeat supplies (sittingReads): an item those reads say
-// the sitting cannot clear is listed, and does not block.
+// sittingOf computes what the given seat still owes on this record — the events carry every act,
+// and the gap rows carry the view's answers (openness, the evidence debt) so no fold decides them a
+// second time (plans/board-as-views.md wave 1c). ids are the events' row ids, aligned with evs: the
+// PASS gate's lens condition compares recorded pins with the report head, both row ids, and the
+// chair's list states that condition from the same fold the gate refuses from. reads is what
+// WorkOfSeat reads beside the stream on its snapshot (sittingReads) — the stored sittings' and
+// deliveries' answers among them: an item those reads say the sitting cannot clear is listed, and
+// does not block.
 func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, role, seatID string, reads sittingReads) SittingJSON {
 	s := SittingJSON{Seat: seatID, Role: role, Open: []Item{}}
 	if role == "lens" {
@@ -611,7 +608,7 @@ func (s SittingJSON) Owed() (owed, board []Item) {
 
 // HoldsPass reports whether this seat's blocking items hold a PASS rather than the end of its
 // turn. The chair's do: its blocking items are the PASS gate's blockers and its verdict, and
-// nothing else (the chair arm of SittingOf), so a chair sitting with a PASS out of view ends with
+// nothing else (the chair arm of sittingOf), so a chair sitting with a PASS out of view ends with
 // them open. Every other seat's blocking items are owed in the sitting that lists them.
 func (s SittingJSON) HoldsPass() bool { return s.Role == "chair" }
 
