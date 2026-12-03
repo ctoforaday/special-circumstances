@@ -516,8 +516,8 @@ func TestARunEndingOnAReadingDebtNamesIt(t *testing.T) {
 }
 
 // A FORCED CHAIN'S CITATIONS ARE THE CHAIN'S (forcedChainCitation): the removal seed's five from blue's
-// cite until the lens's driven sitting, and the reading-debt chain's until its mint; no other
-// citation, and none in a run forced through neither.
+// cite until the lens's driven sitting, the reading-debt chain's until its mint, and the live-answer
+// demand's while its arm drives; no other citation, and none in a run forced through none of them.
 func TestAForcedChainsCitationsAreTheChains(t *testing.T) {
 	removal := readingRemoval{retiredCite: "C-ret", rereadCite: "C-rer", absentCite: "C-abs", anchoredCite: "C-anc", quoted: "C-quo"}
 	five := []string{"C-ret", "C-rer", "C-abs", "C-anc", "C-quo"}
@@ -548,6 +548,25 @@ func TestAForcedChainsCitationsAreTheChains(t *testing.T) {
 	debt.debtChainMinted = true
 	if debt.forcedChainCitation("C-debt") {
 		t.Error("the reading-debt chain's citation is held past its mint")
+	}
+	demand := &runner{forceSourceDemand: true}
+	if demand.forcedChainCitation("C-other") {
+		t.Error("the live-answer demand's run holds a citation before its arm begins")
+	}
+	demand.sourceDemandStage = sourceDemandBegun
+	if !demand.forcedChainCitation("C-other") || !demand.forcedChainCitation("C-arm") {
+		t.Error("the live-answer demand's arm, its citation's label unread, leaves a citation to the drawn drives")
+	}
+	demand.sourceDemandCite = "C-arm"
+	if !demand.forcedChainCitation("C-arm") || demand.forcedChainCitation("C-other") {
+		t.Error("the live-answer demand's arm holds another citation than its own, or leaves its own to the drawn drives")
+	}
+	demand.sourceDemandStage = sourceDemandDriven
+	if demand.forcedChainCitation("C-arm") {
+		t.Error("the live-answer demand's citation is held past its arm")
+	}
+	if r := (&runner{sourceDemandStage: sourceDemandBegun}); r.forcedChainCitation("C-arm") {
+		t.Error("a run not forced through the live-answer demand holds a citation")
 	}
 }
 
