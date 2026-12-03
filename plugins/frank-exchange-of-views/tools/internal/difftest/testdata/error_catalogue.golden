@@ -716,7 +716,7 @@ closing filed for GAP001
 
 ── a second closing on a gap in one sitting
 exit 2
-feov-record: closing: blue-respond has already recorded a closing on "GAP001" this sitting — the record keeps your first one rather than quietly replacing it (a retried write lands on the same key on purpose). The first stands. If it was wrong, say so in a new closing on the gap at your next sitting (a sitting holds one per --id, and this sitting's stands); the record is append-only and both stay visible
+feov-record: closing: blue-respond already filed its closing on GAP001 for MOTION001 (event 63), and a party states its position once per docketing: the bench rules on that closing, and the statement it states holds until the ruling — a statement broken since loses. Nothing was recorded. The first stands. If it was wrong, say so in a log entry: a party states its position once per docketing, so no later closing answers it — the bench rules on the one you filed, and this page says how you concede instead; the record is append-only and both stay visible
 
 ── a lens closing a gap a docket motion stands on
 exit 2

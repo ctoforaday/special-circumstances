@@ -2166,10 +2166,6 @@
 -- SELECT "filing_case" FROM "motion" WHERE "motion_id" = ? ORDER BY "event_id" LIMIT 1
   SEARCH motion USING INDEX sqlite_autoindex_motion_1 (motion_id=?)
 
-== stmt e418ba2e08e9
--- SELECT "gap_id" FROM "docketing" WHERE "docketing_id" = ?
-  SEARCH docketing USING INDEX sqlite_autoindex_docketing_1 (docketing_id=?)
-
 == stmt 7829222011d0
 -- SELECT "gap_id" FROM "gap" WHERE "material"
   SCAN s
@@ -2571,6 +2567,12 @@
 -- SELECT COALESCE("text", '') FROM "report_part" WHERE "event_id" <= ? ORDER BY "event_id"
   SEARCH report_part USING INTEGER PRIMARY KEY (rowid<?)
 
+== stmt 153702645c20
+-- SELECT COALESCE("unruled_docket_filed", "standing_docketing_at", 0), COALESCE("standing_docketing", "unruled_docket_motion", '') FROM "gap" WHERE "gap_id" = ?
+  SEARCH m USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+  SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+
 == stmt c297f2e88434
 -- SELECT COALESCE((SELECT a."result_problem" FROM "amend" a WHERE a."gap_id" = m."gap_id" ORDER BY a."event_id" DESC LIMIT 1), m."problem"), COALESCE(m."about_kind", ''), COALESCE(m."about_ref", ''), COALESCE(m."location", '') FROM "mint" m WHERE m."gap_id" = ? AND m."class" = ?
   SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
@@ -2859,6 +2861,11 @@
 -- SELECT e."epoch" FROM "close" c JOIN "events" e ON e."id" = c."event_id" WHERE c."gap_id" = ? ORDER BY c."event_id"
   SEARCH c USING COVERING INDEX close_gap (gap_id=?)
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
+
+== stmt 2a5125102e82
+-- SELECT e."id" FROM "events" e JOIN "closing" c ON c."event_id" = e."id" WHERE e."seat_id" = ?1 AND c."gap_id" = ?2 AND e."id" > ?3 ORDER BY e."id" LIMIT 1
+  SEARCH e USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
+  SEARCH c USING INTEGER PRIMARY KEY (rowid=?)
 
 == stmt 27b990cf157e
 -- SELECT e."id" FROM "events" e JOIN "closing" c ON c."event_id" = e."id" WHERE e."seat_id" = ?1 AND c."gap_id" = ?2 AND e."sitting_id" IS ?3 ORDER BY e."id" LIMIT 1
