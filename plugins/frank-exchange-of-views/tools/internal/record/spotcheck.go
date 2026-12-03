@@ -82,9 +82,10 @@ func changesAfter(changes []int64, pin int64) []int64 {
 // either is refused: a seat that could state the changes could state 42 over a record holding 4.
 //
 // The pin is the seat's (PinAt): the head of the lens's latest complete delivery of report text in a
-// sitting it sat through, a delivery outside any sitting counting as sat through. A change is an event that moves the report head — a report_part or a
-// blue_edit (the head_move view) — so the changes after a stale area's pin are exactly what moved the
-// head past it. Both are asked of q, the write's transaction.
+// sitting it sat through, a delivery outside any sitting counting as sat through. A change is an
+// event that moves the report head — a report_part or a blue_edit (the head_move view) — so the
+// changes after a stale area's pin are exactly what moved the head past it. Both are asked of q, the
+// write's transaction, and the changes are stamped in record order.
 func stampSpotCheckChanges(q recordsql.Querier, b *recordpb.SpotCheck) error {
 	if len(b.GetPins()) > 0 || len(b.GetChanges()) > 0 {
 		return fmt.Errorf("a spot-check's pins and changes are stamped by the tool from the record — the changes to the report behind each area's pin — and never supplied by a seat; record it without them")

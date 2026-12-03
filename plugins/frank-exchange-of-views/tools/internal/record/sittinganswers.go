@@ -58,7 +58,8 @@ func notSatThroughAt(q recordsql.Querier) (notSatThrough, error) {
 }
 
 // hadDeliveriesSQL is how many complete deliveries a seat has had in sittings it sat through, counted
-// to two: a lens is owed the whole report until it has had two (report_delivery's whole).
+// to two: a lens is owed the whole report until it has had two (report_delivery's whole). A delivery
+// outside any sitting counts as sat through (report_delivery's sat_through).
 const hadDeliveriesSQL = `SELECT COUNT(*) FROM (SELECT 1 FROM "report_delivery" WHERE "seat_id" = ?1 AND "sat_through" LIMIT 2)`
 
 // positionHeardSQL is whether seat ?1 has a complete delivery in a sitting it sat through that
@@ -74,10 +75,9 @@ type sittingAnswers struct {
 	// unsat is the sittings not sat through (notSatThroughAt), which satThroughOf compares each
 	// opening against.
 	unsat notSatThrough
-	// pins is each cast lens's pin (PinAt): the head of its latest complete delivery in a sitting it
-	// sat through, 0 where it has had none.
+	// pins is each cast lens's pin (PinAt), 0 where it has had no delivery that sets one.
 	pins map[string]int64
-	// had is each cast lens's complete deliveries in sittings it sat through, counted to two
+	// had is each cast lens's complete deliveries that count as sat through, counted to two
 	// (hadDeliveriesSQL).
 	had map[string]int
 	// heard is each upheld position that names a lens (upheldLensPositions), by motion id: whether
