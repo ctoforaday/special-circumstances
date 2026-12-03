@@ -25,16 +25,20 @@ import (
 // until it sits through a sitting opened after that record, and its work list hands it each such
 // source in the meantime (composedItemsOf). Narration in an inquiry's reason or method is a
 // report_voice gap about the inquiry, and blue answers it by recording the fate again (fateActsOf).
-// A gap's problem and fix change only by its minter's amend, so narration in another seat's gap is
-// the voice lens's gap on that gap, which the gap's minter answers by amending it — the voice lens's
-// own gap it amends itself, and its own mints it does not owe.
+// A gap's problem and fix change only by an amend — its minter's, or the bench's ruling on a gap about
+// its wording — so narration in another seat's gap is the voice lens's gap on that gap, which the
+// gap's minter answers by amending it — the voice lens's own gap it amends itself, and its own mints
+// it does not owe. An amend that changes a printed cell is the record that put the text there, so it
+// readies the lens again; one that changes only the acceptance check or the prescription prints
+// nothing new, and readies nothing.
 
 // composedSourceAuditor is the lens whose audit of the report covers the composed sections' sources.
 const composedSourceAuditor = "red-lens-voice"
 
-// composedSource is one record whose text a composed section prints: an inquiry's latest fate, or an
-// open gap's mint. at is the events.id of that record, the cause the auditor owes until it sits
-// through a sitting opened after it.
+// composedSource is one record whose text a composed section prints: an inquiry's latest fate, or the
+// record that put an open gap's printed cells there — its mint, or the latest amend that changed one.
+// at is the events.id of that record, the cause the auditor owes until it sits through a sitting
+// opened after it.
 type composedSource struct {
 	subject *ItemSubject
 	at      int64
@@ -47,7 +51,7 @@ type composedSource struct {
 // composedSourcesOf is every composed source on the stream, in record order: each inquiry whose
 // latest record gave a reason or a method — a proposal gives neither, and its question and
 // hypothesis stand as proposed, so no act could answer a gap about their voice — and each gap of
-// open that the auditor did not mint itself.
+// open that the auditor did not mint itself, caused by the record that last changed its printed cells.
 func composedSourcesOf(evs []*Event, ids []int64, win WindowIndex, open []blockerGap) []composedSource {
 	var out []composedSource
 	for _, a := range InquiriesOf(evs, win) {
@@ -66,7 +70,7 @@ func composedSourcesOf(evs []*Event, ids []int64, win WindowIndex, open []blocke
 	// A DOCKETED GAP LEAVES THE PARTIES' LISTS WHILE THE DOCKETING STANDS (gblock 2026-10-31), the voice
 	// lens's composed sources included: it is the bench's while a docketing stands on it, and frozen while
 	// a proposal does (F9); a remand returns it, owed again where the lens has not sat through a sitting
-	// since its mint.
+	// since the record that put its printed cells there.
 	docketed := map[string]bool{}
 	for _, d := range docketingsAt(evs, ids) {
 		if d.Standing() {
@@ -87,32 +91,46 @@ func composedSourcesOf(evs []*Event, ids []int64, win WindowIndex, open []blocke
 			minters[g.id] = a
 		}
 	}
-	// THE PRINTED WORDING IS THE CURRENT VERSION: the latest amend's stamped result, else the mint's.
-	wording := map[string]*recordpb.Amend{}
-	for _, e := range evs {
-		if a, ok := recordpb.BodyAs[*recordpb.Amend](e); ok {
-			wording[a.GetGapId()] = a
-		}
+	// THE PRINTED CELLS ARE THE CURRENT VERSION'S, AND THEIR CAUSE IS THE RECORD THAT LAST CHANGED THEM.
+	// The risk matrix prints anchor.Concise of the problem and of the fix (report.riskMatrix), so an
+	// amend — the minter's or the bench's, whoever's seat wrote it — is the cause where its stamped
+	// result changes either cell; one that changes the acceptance check, the prescription, or a part of
+	// the problem or fix past the printed sentence leaves the cause where it was.
+	type printed struct {
+		minter, gap, problem, fix string
+		at                        int64
 	}
+	var gaps []*printed
+	cur := map[string]*printed{}
 	for i, e := range evs {
-		m, ok := recordpb.BodyAs[*recordpb.Mint](e)
+		if m, ok := recordpb.BodyAs[*recordpb.Mint](e); ok {
+			if minter, ok := minters[m.GetGapId()]; ok {
+				p := &printed{minter: minter, gap: m.GetGapId(), problem: m.GetProblem(), fix: m.GetRequiredFix(), at: ids[i]}
+				gaps = append(gaps, p)
+				cur[p.gap] = p
+			}
+			continue
+		}
+		a, ok := recordpb.BodyAs[*recordpb.Amend](e)
 		if !ok {
 			continue
 		}
-		minter, ok := minters[m.GetGapId()]
-		if !ok {
+		p := cur[a.GetGapId()]
+		if p == nil {
 			continue
 		}
-		problem, fix := m.GetProblem(), m.GetRequiredFix()
-		if a := wording[m.GetGapId()]; a != nil {
-			problem, fix = a.GetResultProblem(), a.GetResultRequiredFix()
+		if anchor.Concise(a.GetResultProblem()) != anchor.Concise(p.problem) || anchor.Concise(a.GetResultRequiredFix()) != anchor.Concise(p.fix) {
+			p.at = ids[i]
 		}
+		p.problem, p.fix = a.GetResultProblem(), a.GetResultRequiredFix()
+	}
+	for _, p := range gaps {
 		out = append(out, composedSource{
-			subject: about(SubjectGap, m.GetGapId()),
-			at:      ids[i],
-			owed:    "the printed problem and fix of gap " + m.GetGapId(),
+			subject: about(SubjectGap, p.gap),
+			at:      p.at,
+			owed:    "the printed problem and fix of gap " + p.gap,
 			what: fmt.Sprintf("gap %s, minted by %s, is open, and the risk matrix prints the first sentence of its problem and of its fix as report text — risk: %q; mitigation: %q",
-				m.GetGapId(), minter, anchor.Concise(problem), anchor.Concise(fix)),
+				p.gap, p.minter, anchor.Concise(p.problem), anchor.Concise(p.fix)),
 		})
 	}
 	slices.SortStableFunc(out, func(a, b composedSource) int { return cmp.Compare(a.at, b.at) })
