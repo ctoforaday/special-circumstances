@@ -65,6 +65,8 @@ HOST_HOME="$HOME"
 HOST_XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOST_HOME/.cache}"
 HOST_XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}"
 HOST_XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOST_HOME/.config}"
+HOST_XDG_DATA_HOME="${XDG_DATA_HOME:-$HOST_HOME/.local/share}"
+HOST_XDG_STATE_HOME="${XDG_STATE_HOME:-}"
 WORKDIR="${WORKDIR:-$HOST_HOME/.claude/scratch/universe}"
 MARKETPLACE_NAME=special-circumstances
 PLUGINS=(prosthetic-conscience frank-exchange-of-views sleeper-service gray-area)
@@ -352,8 +354,8 @@ with os.fdopen(fd, "w") as f:
     json.dump(d, f)
 os.replace(tmp, p)
 EOF
-  ( unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR CLAUDE_CODE_OAUTH_TOKEN
-    cd "$WORKDIR" && claude -p "Reply with the single word ok" --model haiku --max-turns 1 ) >/dev/null 2>&1
+  ( unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR CLAUDE_CODE_OAUTH_TOKEN SC_RELEASE_BASE_URL
+    cd "$WORKDIR" && claude -p "Reply with the single word ok" --model haiku --max-turns 1 </dev/null ) >/dev/null 2>&1
 }
 
 # Called by every command that starts a claude which talks to the model: run, resume, shell.
@@ -372,65 +374,42 @@ lend_access_token() {
   log "subscription access token lent for $left min; the run must finish inside it"
 }
 
-# ANTIGRAVITY EQUIVALENT OF lend_access_token (#1890): never copy refresh_token into a universe.
-# Google OAuth access tokens have ~60 min lifetime and cannot be renewed inside the universe;
-# AGY_TOKEN_MIN_MINUTES (default 15) bounds the minimum remaining lifetime at launch.
-# Renews the host token when under AGY_TOKEN_MIN_MINUTES remain, strips refresh_token fail-closed
-# (asserting no refresh_token key exists anywhere in the output), and cmd_supervise/cmd_shell
-# delete the lent file via an EXIT trap.
+# ANTIGRAVITY EQUIVALENT OF lend_access_token (#1890, #1947): never copy refresh_token into a
+# universe. Delegates planning, cross-process locking, bounded wait/renewal, refresh_token
+# stripping, and cancellation cleanup to the built $WORKDIR/bin/agylend (compiled by `build` from
+# scripts/agylend over shared/testhome). Reads one compact JSON line from agylend over a process
+# substitution pipe (`exec env` keeps getppid()==$$ for Linux PR_SET_PDEATHSIG, and `read` is a
+# builtin so TERM/INT/HUP/KILL to pid or group all interrupt immediately without leaving a token).
 AGY_TOKEN_MIN_MINUTES="${AGY_TOKEN_MIN_MINUTES:-15}"
 lend_agy_access_token() {
   local host_tok="$HOST_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
   local dst_tok="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
   [ -f "$host_tok" ] || die "no $host_tok — sign in with \`agy\` first"
-  local left
-  left="$(python3 - "$host_tok" <<'PY'
-import datetime, json, sys
-d = json.load(open(sys.argv[1]))
-exp = (d.get("token") or {}).get("expiry", "")
-if not exp:
-    print(-1); raise SystemExit(0)
-dt = datetime.datetime.fromisoformat(exp.replace("Z", "+00:00"))
-print(int((dt - datetime.datetime.now(datetime.timezone.utc)).total_seconds() // 60))
-PY
-)"
-  if [ "$left" -lt "$AGY_TOKEN_MIN_MINUTES" ]; then
-    log "antigravity access token has $left min left (< $AGY_TOKEN_MIN_MINUTES): renewing through the host login"
-    ( if [ -n "$HOST_XDG_RUNTIME_DIR" ]; then export XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR"; else unset XDG_RUNTIME_DIR; fi
-      HOME="$HOST_HOME" XDG_CONFIG_HOME="$HOST_HOME/.config" XDG_CACHE_HOME="$HOST_HOME/.cache" XDG_DATA_HOME="$HOST_HOME/.local/share" \
-      agy -p "Reply with ok." --model "$AGY_MODEL" --output-format text --print-timeout 30s ) >/dev/null 2>&1 \
-      || die "failed to renew host antigravity access token"
-    left="$(python3 - "$host_tok" <<'PY'
-import datetime, json, sys
-d = json.load(open(sys.argv[1]))
-dt = datetime.datetime.fromisoformat(d["token"]["expiry"].replace("Z", "+00:00"))
-print(int((dt - datetime.datetime.now(datetime.timezone.utc)).total_seconds() // 60))
-PY
-)"
-  fi
-  [ "$left" -ge "$AGY_TOKEN_MIN_MINUTES" ] || die "antigravity access token still has only $left min after renewal (need >= $AGY_TOKEN_MIN_MINUTES)"
-  mkdir -p "$(dirname "$dst_tok")"
-  python3 - "$host_tok" "$dst_tok" <<'PY' || die "could not write refresh-stripped antigravity token"
-import json, os, sys
-d = json.load(open(sys.argv[1]))
-if not isinstance(d, dict) or not isinstance(d.get("token"), dict) or not d["token"].get("access_token"):
-    raise SystemExit("unexpected antigravity-oauth-token structure")
-d["token"].pop("refresh_token", None)
-def has_refresh(obj):
-    if isinstance(obj, dict):
-        return "refresh_token" in obj or any(has_refresh(v) for v in obj.values())
-    if isinstance(obj, list):
-        return any(has_refresh(v) for v in obj)
-    return False
-if has_refresh(d):
-    raise SystemExit("refresh_token still present after strip")
-tmp = sys.argv[2] + ".tmp"
-fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-with os.fdopen(fd, "w") as f:
-    json.dump(d, f)
-os.replace(tmp, sys.argv[2])
-PY
-  log "antigravity access token lent (refresh_token stripped) for $left min; the run must finish inside it"
+
+  local bin="$WORKDIR/bin/agylend"
+  [ -x "$bin" ] || die "missing $bin — run \`scripts/universe.sh --dir $WORKDIR --harness agy build\` first"
+
+  local tool_env=()
+  [ -z "$HOST_XDG_RUNTIME_DIR" ] && tool_env+=(-u XDG_RUNTIME_DIR)
+  [ -z "$HOST_XDG_STATE_HOME" ] && tool_env+=(-u XDG_STATE_HOME)
+  tool_env+=(
+    HOME="$HOST_HOME"
+    XDG_CONFIG_HOME="$HOST_XDG_CONFIG_HOME"
+    XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME"
+    XDG_DATA_HOME="$HOST_XDG_DATA_HOME"
+  )
+  [ -n "$HOST_XDG_RUNTIME_DIR" ] && tool_env+=(XDG_RUNTIME_DIR="$HOST_XDG_RUNTIME_DIR")
+  [ -n "$HOST_XDG_STATE_HOME" ] && tool_env+=(XDG_STATE_HOME="$HOST_XDG_STATE_HOME")
+
+  local tok=""
+  IFS= read -r tok < <(exec env "${tool_env[@]}" "$bin" \
+    --host-home "$HOST_HOME" \
+    --min-minutes "$AGY_TOKEN_MIN_MINUTES" \
+    --model "$AGY_MODEL" \
+    --parent-pid "$$") || die "failed to lend antigravity access token"
+  [ -n "$tok" ] || die "agylend returned empty antigravity access token"
+  mkdir -p "$(dirname "$dst_tok")" || die "could not create $(dirname "$dst_tok")"
+  ( umask 077; printf '%s\n' "$tok" > "$dst_tok" ) || die "could not write $dst_tok"
 }
 
 # A SEAT'S IDENTITY AND RUN MUST NOT LEAK IN FROM THE PARENT. A shell that has FEOV_RUN set —
@@ -569,6 +548,21 @@ PY
   # Keep Go build/module cache and native helper cache under HOST_HOME so isolated HOME=agy builds reuse them.
   export GOCACHE="${GOCACHE:-$HOST_HOME/.cache/go-build}"
   export GOMODCACHE="${GOMODCACHE:-$HOST_HOME/go/pkg/mod}"
+
+  if [ "$HARNESS" = "agy" ] || [ -d "$REPO/scripts/agylend" ]; then
+    local agylend_dir="$WORKDIR/bin"
+    local agylend_bin="$agylend_dir/agylend"
+    local agylend_tmp="$agylend_bin.tmp.$$"
+    mkdir -p "$agylend_dir" || die "could not create $agylend_dir for agylend build"
+    if ! env -u GOOS -u GOARCH -u GOFLAGS -u GOWORK \
+         HOME="$HOST_HOME" XDG_CACHE_HOME="$HOST_XDG_CACHE_HOME" \
+         GOCACHE="$GOCACHE" GOMODCACHE="$GOMODCACHE" \
+         go -C "$REPO/scripts" build -buildvcs=false -o "$agylend_tmp" ./agylend; then
+      rm -f "$agylend_tmp"
+      die "failed to build scripts/agylend"
+    fi
+    mv -f "$agylend_tmp" "$agylend_bin" || { rm -f "$agylend_tmp"; die "failed to install built scripts/agylend"; }
+  fi
 
   local first_tools
   first_tools="$(find "$REPO/plugins" -maxdepth 2 -type d -name tools -print -quit 2>/dev/null)"
