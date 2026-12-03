@@ -10817,9 +10817,10 @@ func (r *runner) owesNaming(seatID, standing string) (bool, error) {
 // AN ENVELOPE THE RECORD REFUSES IS ANSWERED AND OFFERED AGAIN, as the hook makes a live seat do:
 // another seat's act can land after the drive's last pass — blue's cite or computation while the anchor's
 // owner sits is that sitting's to check, a sibling lens's close of the gap that held an inquiry wanting
-// the inquiry owner's — so a lens clears what it now owes and offers the envelope
-// again, at most four times, as a parallel blue can place more than once. The check that decides is
-// the last one, with nothing of the seat's own between it and the envelope.
+// the inquiry owner's, or the gap that held a question part wanting the part owner's — so a lens
+// clears what it now owes and offers the envelope again, at most four times, as a parallel blue can
+// place more than once. The check that decides is the last one, with nothing of the seat's own
+// between it and the envelope.
 //
 // A REFUSAL OVER NOTHING BUT READING DEBTS THE SITTING LEAVES IS ANSWERED BY NO PASS, and ends the
 // sitting at the check that reads it (refusedOverLeftDebt): each check returns the record's last
@@ -10833,6 +10834,11 @@ func (r *runner) envelopeEnds(seatID string) bool {
 		// AN INQUIRY A SIBLING'S ACT LEFT UNCHECKED: a lens sitting alongside closed or regraded the gap
 		// that held it wanting after the owner's pass, and the owner's list now offers its check.
 		r.checkInquiries(seatID)
+		// A QUESTION PART LIKEWISE: the gap that held it wanting closed under its owner's sitting, after
+		// the owner's pass at the parts. The owner alone, as any other lens's call draws its refusal.
+		if seatID == record.QuestionPartOwner() {
+			r.checkQuestionParts(seatID)
+		}
 		refusal, left, err = r.refusedOverLeftDebt(seatID)
 	}
 	switch {
