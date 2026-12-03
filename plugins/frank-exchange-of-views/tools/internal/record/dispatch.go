@@ -424,7 +424,7 @@ func foldPlan(params Params, r planReads) Plan {
 	// awaited. A party that sat since the docketing and filed none is missing: it is not readied again
 	// for it, and the bench rules on the record as it stands.
 	duties := map[string][]ClosingDuty{} // each gap's standing docketing's closings
-	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win, r.sat)) {
+	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win, r.sat.unsat)) {
 		duties[d.GapID] = append(duties[d.GapID], d)
 	}
 	// toBench dockets a gap — at impasse, or for its grade movement: the chair files the motion on

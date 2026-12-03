@@ -102,22 +102,23 @@ func IsClosingParty(seatID, mintedBy string) bool {
 func ClosingDuties(run Run) ([]ClosingDuty, error) {
 	var evs []*Event
 	var win WindowIndex
-	var sa sittingAnswers
+	var unsat notSatThrough
 	if err := readSnapshot(run, func(q recordsql.Querier) error {
 		var err error
 		if evs, win, err = eventsAt(q); err != nil {
 			return err
 		}
-		sa.unsat, err = notSatThroughAt(q)
+		unsat, err = notSatThroughAt(q)
 		return err
 	}); err != nil {
 		return nil, err
 	}
-	return closingDutiesOf(evs, win.IDs(evs), win, sa), nil
+	return closingDutiesOf(evs, win.IDs(evs), win, unsat), nil
 }
 
-// closingDutiesOf is ClosingDuties over evs and its places ids.
-func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers) []ClosingDuty {
+// closingDutiesOf is ClosingDuties over evs and its places ids. Of the stored sittings' answers it
+// reads the sittings not sat through and no other, so it takes that set alone.
+func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThrough) []ClosingDuty {
 	cast := castOfEvents(evs)
 	minter := map[string]string{}
 	closedAt := map[string]int64{}
@@ -147,7 +148,7 @@ func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswe
 		}
 	}
 	_, openings := dispatchLedger(evs, ids, win)
-	ends := satThroughOf(sa.unsat, openings)
+	ends := satThroughOf(unsat, openings)
 	var out []ClosingDuty
 	for _, m := range motionsAt(evs, ids, win) {
 		if m == nil || m.Subject != "docket" || m.GapID == "" {
@@ -208,7 +209,7 @@ func standingClosingDuties(duties []ClosingDuty) []ClosingDuty {
 func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap) []Blocker {
 	open := openSet(gaps)
 	var out []Blocker
-	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win, sa)) {
+	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win, sa.unsat)) {
 		if !open[d.GapID] || (d.State != ClosingAwaited && d.State != ClosingMissing) {
 			continue
 		}
