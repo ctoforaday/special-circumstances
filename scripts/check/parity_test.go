@@ -169,8 +169,10 @@ func TestEveryModuleCIBuildsIsDeclared(t *testing.T) {
 // The -race scopes are NOT uniform across modules, and encoding them wrongly would claim
 // coverage CI does not have. feov-record's scope is the shipped binaries' import graph (every directory under cmd/), and two
 // workflows read it: the pull-request gate hands the target to racescope, which races the tests
-// in that graph that start goroutines; the nightly races the graph whole. What this test holds
-// together is the TARGET each derives from, and which workflow carries which form — the
+// in that graph that start goroutines; the nightly races the graph whole, but for what the
+// migration tool alone links (nightlyRaceWithout). What this test holds
+// together is the TARGET each derives from, the one binary the nightly leaves out of its roots
+// and the pull-request gate does not, and which workflow carries which form — the
 // whole-graph line appearing in hooks.yml, or the tool line in the nightly, is the two having
 // been swapped or copied.
 func TestRaceScopesMatchTheWorkflow(t *testing.T) {
@@ -214,6 +216,22 @@ func TestRaceScopesMatchTheWorkflow(t *testing.T) {
 	}
 	if strings.Contains(nightly, "go run ./racescope") {
 		t.Errorf("%s runs racescope; the nightly exists for what racescope cannot see", nightlyRacePath)
+	}
+	// THE ONE BINARY LEFT OUT, in the nightly and nowhere else: the workflow drops it from the
+	// graph's roots, refuses a set that leaves nothing out, and the pull-request gate's scope
+	// holds every binary.
+	without := "grep -v '" + strings.TrimPrefix(nightlyRaceWithout, ".") + "$'"
+	if !strings.Contains(nightly, "go list "+target+" | "+without) {
+		t.Errorf("%s does not drop %s from the roots of its import graph (%q), and gates.go says it does", nightlyRacePath, nightlyRaceWithout, without)
+	}
+	if !strings.Contains(nightly, `test -n "$left"`) {
+		t.Errorf("%s no longer refuses an exclusion that leaves nothing out", nightlyRacePath)
+	}
+	if strings.Contains(feov, strings.TrimPrefix(nightlyRaceWithout, "./")+"$") {
+		t.Errorf("the feov-record job leaves %s out of its race scope; only %s does", nightlyRaceWithout, nightlyRacePath)
+	}
+	if _, err := os.Stat(filepath.Join(repoRoot(t), "plugins/frank-exchange-of-views/tools", nightlyRaceWithout)); err != nil {
+		t.Errorf("nightlyRaceWithout names %s, which is no directory of the module: %v", nightlyRaceWithout, err)
 	}
 	// scripts GAINED a -race leg when its concurrency became real: golden/interrupt.go guards
 	// signal state with a mutex against its interrupt handler, which puts a file back. The
