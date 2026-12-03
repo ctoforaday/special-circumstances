@@ -691,6 +691,7 @@ func renewHostAgyTokenContext(ctx context.Context, hostHome, model string) error
 
 	env := renewHostAgyEnv(os.Environ(), hostHome)
 	errCh := make(chan error, 1)
+	var stderr bytes.Buffer
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
@@ -698,13 +699,30 @@ func renewHostAgyTokenContext(ctx context.Context, hostHome, model string) error
 		cmd := exec.CommandContext(turnCtx, agyBin, "-p", "Reply with ok.", "--model", model, "--output-format", "text", "--print-timeout", "30s")
 		cmd.Dir = hostHome
 		cmd.Env = env
+		cmd.Stderr = &stderr
 		configureHostAgyCmd(cmd, agyRenewKillGrace)
 		errCh <- cmd.Run()
 	}()
 	if err := <-errCh; err != nil {
+		// agy says why a turn failed (a retired model, a spent quota) on stderr; without it an
+		// exit status is all the caller sees.
+		if why := agyRenewStderrTail(stderr.Bytes()); why != "" {
+			return fmt.Errorf("host `agy -p` renewal failed: %w: %s", err, why)
+		}
 		return fmt.Errorf("host `agy -p` renewal failed: %w", err)
 	}
 	return nil
+}
+
+// agyRenewStderrMax bounds how much of agy's stderr a renewal failure quotes.
+const agyRenewStderrMax = 1024
+
+// agyRenewStderrTail is the last agyRenewStderrMax bytes of agy's stderr, trimmed, on one line.
+func agyRenewStderrTail(b []byte) string {
+	if len(b) > agyRenewStderrMax {
+		b = b[len(b)-agyRenewStderrMax:]
+	}
+	return strings.Join(strings.Fields(string(b)), " ")
 }
 
 func buildStrippedAgyToken(hostHome string, minLifetime time.Duration) (time.Time, string, []byte, error) {
