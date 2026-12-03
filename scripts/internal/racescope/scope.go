@@ -8,7 +8,8 @@ import (
 
 // Scope returns the module path of dir and the module-local packages in target's import graph,
 // in `go list -deps` order — the same derivation race-nightly.yml performs with `go list -deps |
-// grep`, so neither carrier holds a copy the other could drift from. The module path comes from
+// grep` before it leaves one binary out of the roots, so neither carrier holds a copy the other
+// could drift from. The module path comes from
 // the module itself (`go list -m`), not a constant here.
 //
 // AN EMPTY SCOPE IS AN ERROR, NEVER AN EMPTY GATE. `go test -race` with no packages would test

@@ -34,7 +34,8 @@
 // # What it does not see
 //
 // A start reached only through a function value or an interface, and a library call that is
-// not a row of the table. `.github/workflows/race-nightly.yml` races the whole graph for those.
+// not a row of the table. `.github/workflows/race-nightly.yml` races the whole graph for those,
+// but for the packages the migration tool alone links.
 package main
 
 import (

@@ -72,6 +72,14 @@ const workflowPath = ".github/workflows/hooks.yml"
 // red would be indistinguishable from the standing one.
 const nightlyRacePath = ".github/workflows/race-nightly.yml"
 
+// nightlyRaceWithout is the one shipped binary whose own packages the nightly's whole-graph race
+// leaves out: the migration tool. It is one process, run once by hand over a database nothing
+// else holds, and its code starts no goroutine, so the detector has nothing of its own to find
+// there, while its archive replays ran within a minute of the bound and past it. The workflow
+// drops the binary from the graph's roots and races what the others link; the pull-request gate
+// (racescope) keeps the whole graph, and races a goroutine start that appears in the tool.
+const nightlyRaceWithout = "./cmd/feov-migrate"
+
 // kind groups a gate by what it is, so the report can be read at a glance and so parity can
 // compare like with like.
 type kind string
@@ -163,7 +171,8 @@ var modules = []struct{ dir, ciJob string }{
 //
 // What that derivation cannot see — a start reached only through a function value, a library
 // call its table does not list — is raced by `.github/workflows/race-nightly.yml`, which runs
-// the whole graph once a day. feov-record:race-nightly below declares it.
+// the whole graph once a day, but for the migration tool's own packages (nightlyRaceWithout).
+// feov-record:race-nightly below declares it.
 //
 // The module's harness packages (releasegate/fuzz, testbuild, difftest) are outside the graph:
 // what they do with their concurrency is SPAWN the real binary, which no race detector
@@ -334,12 +343,13 @@ func gateSet() []gate {
 		gate{id: "archiverun-write", kind: kindTool, dir: "plugins/frank-exchange-of-views/tools", args: []string{"run", "./devcmd/archiverun", "-write"}, ciJob: "archive-rerun",
 			skip: "the measurement: the archive-rerun job runs it on workflow_dispatch and uploads the outcomes file it writes, which is committed from that artifact",
 			why:  "the outcomes the nightly check compares against are measured, never forecast"},
-		// The whole graph under the detector, once a day, in a workflow of its own. Declared so
+		// The whole graph under the detector but for nightlyRaceWithout's own packages, once a
+		// day, in a workflow of its own. Declared so
 		// the report says what the pull-request gate leaves to it.
 		gate{id: "feov-record:race-nightly", kind: kindRace, dir: "plugins/frank-exchange-of-views/tools",
 			args:  []string{"test", "-race", noCache, raceTimeout, depsScopePrefix + "./cmd/..."},
 			ciJob: "race-nightly",
-			skip:  "the whole import graph under -race is 15-45 minutes on this box; " + nightlyRacePath + " runs it on a schedule and on dispatch",
+			skip:  "the whole import graph under -race is 15-45 minutes on this box; " + nightlyRacePath + " runs it on a schedule and on dispatch, without what " + nightlyRaceWithout + " alone links",
 			why:   "a goroutine started through a function value, or by a library call racescope's table does not list, is raced here and nowhere else"},
 		gate{id: "qlty", kind: kindExtern, dir: ".", ciJob: "qlty", needsBase: true,
 			skip: "qlty is not a dependency of this repo; CI installs it. Run it there, or install qlty locally.",
