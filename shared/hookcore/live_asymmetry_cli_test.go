@@ -358,22 +358,7 @@ func asymBashOAuthTokenStrippingAgy(t *testing.T) {
 
 // --- Row 24: thinking-summaries-persistence ---
 
-func asymThinkingSummariesPersistenceClaude(t *testing.T) {
-	cw := newClaudeWorld(t)
-	// Use opus so Claude actually reasons and emits a thinking content block; haiku skips
-	// thinking on short prompts, which would make an empty-summary assertion vacuous.
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, cw.bin, "-p",
-		"Find the smallest integer n > 100 such that n, n+2, and n+6 are all prime. Check candidates carefully, then output only n.",
-		"--model", "opus", "--dangerously-skip-permissions")
-	cmd.Dir = cw.work
-	cmd.Env = liveTestEnv(t, cw.home, "CLAUDE_PLUGIN_DATA="+cw.pluginData, cw.oauthEnv)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("claude -p --model opus failed: %v\n%s", err, out)
-	}
-	tr := findClaudeTranscript(t, cw.home)
-	var sawThinkingBlock, sawSignature bool
+func inspectClaudeThinkingTranscript(tr string) (sawBlock, sawSig bool, nonEmptyThinking string) {
 	for _, line := range strings.Split(tr, "\n") {
 		var rec struct {
 			Message struct {
@@ -388,16 +373,95 @@ func asymThinkingSummariesPersistenceClaude(t *testing.T) {
 			continue
 		}
 		for _, c := range rec.Message.Content {
-			if c.Type == "thinking" {
-				sawThinkingBlock = true
-				if c.Signature != "" {
-					sawSignature = true
-				}
-				if strings.TrimSpace(c.Thinking) != "" {
-					t.Fatalf("ASSUMPTION CHANGED: Claude Code now persists non-empty thinking summaries by default without showThinkingSummaries=true (doctor/capture.go warning may be obsolete): %q", c.Thinking)
-				}
+			if c.Type != "thinking" {
+				continue
+			}
+			sawBlock = true
+			if c.Signature != "" {
+				sawSig = true
+			}
+			if nonEmptyThinking == "" && strings.TrimSpace(c.Thinking) != "" {
+				nonEmptyThinking = c.Thinking
 			}
 		}
+	}
+	return sawBlock, sawSig, nonEmptyThinking
+}
+
+func TestInspectClaudeThinkingTranscript(t *testing.T) {
+	cases := []struct {
+		name      string
+		tr        string
+		wantBlock bool
+		wantSig   bool
+		wantText  string
+	}{
+		{
+			name:      "empty_thinking_with_signature",
+			tr:        "not-json\n" + `{"message":{"content":[{"type":"thinking","thinking":"","signature":"sig123"},{"type":"text","text":"227"}]}}`,
+			wantBlock: true,
+			wantSig:   true,
+			wantText:  "",
+		},
+		{
+			name:      "whitespace_thinking_treated_as_empty",
+			tr:        `{"message":{"content":[{"type":"thinking","thinking":"  \n\t ","signature":"sig123"}]}}`,
+			wantBlock: true,
+			wantSig:   true,
+			wantText:  "",
+		},
+		{
+			name:      "non_empty_thinking_detected",
+			tr:        `{"message":{"content":[{"type":"thinking","thinking":"Checking 227, 229, 233.","signature":"sig123"}]}}`,
+			wantBlock: true,
+			wantSig:   true,
+			wantText:  "Checking 227, 229, 233.",
+		},
+		{
+			name:      "no_thinking_block",
+			tr:        `{"message":{"content":[{"type":"text","text":"227"}]}}`,
+			wantBlock: false,
+			wantSig:   false,
+			wantText:  "",
+		},
+		{
+			name:      "thinking_block_without_signature",
+			tr:        `{"message":{"content":[{"type":"thinking","thinking":"","signature":""}]}}`,
+			wantBlock: true,
+			wantSig:   false,
+			wantText:  "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotBlock, gotSig, gotText := inspectClaudeThinkingTranscript(tc.tr)
+			if gotBlock != tc.wantBlock || gotSig != tc.wantSig || gotText != tc.wantText {
+				t.Fatalf("inspectClaudeThinkingTranscript = (%v, %v, %q), want (%v, %v, %q)",
+					gotBlock, gotSig, gotText, tc.wantBlock, tc.wantSig, tc.wantText)
+			}
+		})
+	}
+}
+
+func asymThinkingSummariesPersistenceClaude(t *testing.T) {
+	cw := newClaudeWorld(t)
+	// Use opus with --effort max and --tools "" on a multi-candidate prime-triple search
+	// (n > 200 -> 227) so adaptive thinking on opus reliably emits a thinking block without
+	// delegating to Bash; skipping reasoning would make an empty-summary assertion vacuous.
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, cw.bin, "-p",
+		"Find the smallest integer n > 200 such that n, n+2, and n+6 are all prime. Check candidates carefully, then output only n.",
+		"--model", "opus", "--effort", "max", "--tools", "", "--dangerously-skip-permissions")
+	cmd.Dir = cw.work
+	cmd.Env = liveTestEnv(t, cw.home, "CLAUDE_PLUGIN_DATA="+cw.pluginData, cw.oauthEnv)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("claude -p --model opus --effort max failed: %v\n%s", err, out)
+	}
+	tr := findClaudeTranscript(t, cw.home)
+	sawThinkingBlock, sawSignature, nonEmptyThinking := inspectClaudeThinkingTranscript(tr)
+	if nonEmptyThinking != "" {
+		t.Fatalf("ASSUMPTION CHANGED: Claude Code now persists non-empty thinking summaries by default without showThinkingSummaries=true (doctor/capture.go warning may be obsolete): %q", nonEmptyThinking)
 	}
 	if !sawThinkingBlock || !sawSignature {
 		t.Fatalf("positive control failed: Claude opus transcript carried no thinking block with signature (sawBlock=%v sawSig=%v)", sawThinkingBlock, sawSignature)
