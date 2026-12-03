@@ -200,8 +200,9 @@ func TestAClosingOnAnInquiryKindTakesNoText(t *testing.T) {
 	}
 }
 
-// A DOCKETING READS THE CLOSINGS OF ITS OWN SPAN: the first each party files after it opens, and none
-// filed for an earlier docketing, or after its ruling.
+// A DOCKETING READS THE CLOSINGS OF ITS OWN SPAN: the one each party files after it opens — a second
+// is refused (TestAPartysSecondClosingOnADocketingIsRefused) — and none filed for an earlier
+// docketing, or after its ruling.
 func TestADocketingReadsTheClosingsOfItsSpan(t *testing.T) {
 	runDir, gap, first := positionsRun(t)
 	road := func(with string) []string { return []string{"--quote", acceptS + ".", "--new", with} }
@@ -224,7 +225,12 @@ func TestADocketingReadsTheClosingsOfItsSpan(t *testing.T) {
 		}
 	}
 	states("Costs fell.", "moot")
-	states("Costs held.", "defect_accepted")
+	asSeat(t, runDir, lensSeat, "register")
+	asSeat(t, runDir, blueSeat, "register")
+	out, err := redStates(t, runDir, gap, road("Costs held.")...)
+	heldRefusal(t, "the raiser's second closing", out, err, "once per docketing")
+	out, err = blueStates(t, runDir, gap, "defect_accepted")
+	heldRefusal(t, "the author's second closing", out, err, "once per docketing")
 	reads(first, "Costs fell.", recordpb.Disposition_DISPOSITION_MOOT)
 	conveneBench(t, runDir, gap)
 	if out, err := answerDocketing(t, runDir, first, "remand", "--direction", "a reproduction"); err != nil {

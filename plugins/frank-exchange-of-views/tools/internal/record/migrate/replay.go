@@ -451,6 +451,15 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 			if drop, err := refusedArgument(batch.Querier(), body, seatID); err != nil {
 				return nil, err
 			} else if drop {
+				// A PARTY'S SECOND CLOSING ON ONE DOCKETING (record.RestatedClosing) is listed: the
+				// record holds the first, which the bench ruled on.
+				if c, ok := body.(*recordpb.Closing); ok {
+					if _, _, restated, err := record.RestatedClosing(batch.Querier(), seatID, c.GetGapId()); err != nil {
+						return nil, err
+					} else if restated {
+						res.Dockets.RestatedClosings = append(res.Dockets.RestatedClosings, old.ID)
+					}
+				}
 				continue
 			}
 			// A MINT WHOSE CHECK KIND NO CITATION OR COMPUTATION CAN MEET TAKES `document` (§III.B8; lead
@@ -927,6 +936,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 	d := &res.Dockets
 	d.Opinions, d.PartyDockets = statedIDs(d.Opinions), statedIDs(d.PartyDockets)
 	d.EndedRulings, d.BenchRegrades, d.SpotChecks, d.InquiryChecks = statedIDs(d.EndedRulings), statedIDs(d.BenchRegrades), statedIDs(d.SpotChecks), statedIDs(d.InquiryChecks)
+	d.RestatedClosings = statedIDs(d.RestatedClosings)
 	return res, nil
 }
 

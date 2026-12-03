@@ -290,6 +290,9 @@ type DocketResidue struct {
 	// InquiryChecks is each inquiry check whose inquiry only gaps the bench's dropped closes had closed
 	// hold wanting on the migrated record, which refuses a check while one stands.
 	InquiryChecks []int64 `json:"inquiry_checks"`
+	// RestatedClosings is each closing a party filed on a docketing or proposal it had already argued:
+	// a party states its position once per docketing (record.RestatedClosing).
+	RestatedClosings []int64 `json:"restated_closings"`
 }
 
 // ReasonAnswer is one archived edit and the gap migrate wrote as its answer.

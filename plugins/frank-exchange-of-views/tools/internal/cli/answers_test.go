@@ -125,7 +125,7 @@ const (
 	rowPosition     = "a new position at your next sitting (a sitting holds one, and this sitting's stands)"
 	rowSpotCheck    = "a new spot-check at your next sitting (a sitting holds one, and this sitting's stands)"
 	rowVerdict      = "a log entry: a PASS ends the debate, so no chair sitting follows it and no act answers it"
-	rowClosing      = "a new closing on the gap at your next sitting (a sitting holds one per --id, and this sitting's stands)"
+	rowClosing      = "a log entry: a party states its position once per docketing, so no later closing answers it — the bench rules on the one you filed, and this page says how you concede instead"
 	rowRegrade      = "a new regrade at your next sitting, while the gap is open (a sitting holds one per --id, and this sitting's stands)"
 	rowAmend        = "a new amend at your next sitting, while the gap is open (a sitting holds one per --id, and this sitting's stands)"
 	rowVerify       = "a new verification of the citation at your next sitting (a sitting holds one per --anchor, and this sitting's stands)"
@@ -202,6 +202,17 @@ func answerDrives() []answerDrive {
 			d.admitted("the next sitting's", seatID, ahead(args, "--reason", "the first was wrong")...)
 		}
 	}
+	// oncePerDocketing files an act a docketing holds one of: the repeat is refused in the sitting
+	// and at the next, each ending with the row, and the row's log entry lands.
+	oncePerDocketing := func(row, seatID string, args ...string) func(d drive) {
+		return func(d drive) {
+			d.admitted("the first", seatID, ahead(args, "--reason", "the first")...)
+			d.endsWithRow(d.refused("a second in the sitting", seatID, ahead(args, "--reason", "the second")...), row)
+			d.nextSitting(seatID)
+			d.endsWithRow(d.refused("the next sitting's", seatID, ahead(args, "--reason", "the first was wrong")...), row)
+			d.admitted("the row's log entry", seatID, "log", "--type", "defect", "--reason", "my closing's statement no longer holds")
+		}
+	}
 	return []answerDrive{
 		{name: "position, the chair", row: rowPosition, helps: []string{"chair position"},
 			drive: oncePerSitting(rowPosition, "red-chair", "position")},
@@ -232,11 +243,11 @@ func answerDrives() []answerDrive {
 		// A CLOSING ARGUES A DOCKETING, so each drive dockets G1 first.
 		{name: "closing, the lens", row: rowClosing, helps: []string{"lens closing"}, drive: func(d drive) {
 			d.docketMotion("docket G1", "blue-respond")
-			oncePerSitting(rowClosing, lensSeat, "closing", "--id", "G1", "--no-text")(d)
+			oncePerDocketing(rowClosing, lensSeat, "closing", "--id", "G1", "--no-text")(d)
 		}},
 		{name: "closing, blue", row: rowClosing, helps: []string{"blue closing"}, drive: func(d drive) {
 			d.docketMotion("docket G1", "blue-respond")
-			oncePerSitting(rowClosing, "blue-respond", "closing", "--id", "G1")(d)
+			oncePerDocketing(rowClosing, "blue-respond", "closing", "--id", "G1")(d)
 		}},
 		{name: "regrade", row: rowRegrade, helps: []string{"lens regrade"}, drive: func(d drive) {
 			oncePerSitting(rowRegrade, lensSeat, "regrade", "--id", "G1", "--severity", "high")(d)

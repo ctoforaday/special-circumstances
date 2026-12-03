@@ -52,7 +52,7 @@ func docketingsOfMigrated(t *testing.T, name string) (*migration.Manifest, []arc
 
 // docketResidue is the stated residue a run's manifest carries, per list (migration.DocketResidue).
 type docketResidue struct {
-	opinions, party, ended, benchRegrades, spotChecks, inquiryChecks []int64
+	opinions, party, ended, benchRegrades, spotChecks, inquiryChecks, restatedClosings []int64
 }
 
 // wantDocketResidue is the measured residue of Translations 3 and 4 per run (probe of 2026-11-22,
@@ -61,7 +61,8 @@ type docketResidue struct {
 // ruling after it stands (m28 589, 659; m32 483; m35 582) or is lost with it (m29 576); a
 // spot-check of a gap such a close left open is written as no event (is-91-prime-a 163, wave-b 626).
 // m37's rulings 744 and 745 are of the docketings on G-8405d5e1 and G-584d152f, which the Amend
-// Translation 7 writes for each one's supersede link ended first.
+// Translation 7 writes for each one's supersede link ended first. No archived party filed a second
+// closing on one docketing (record.RestatedClosing; measured 2026-12-03 over every archive: none).
 var wantDocketResidue = map[string]docketResidue{
 	"2026-08-22_is-7-prime-run2.tar.gz":            {opinions: []int64{149, 150, 151, 152, 153, 154, 155}},
 	"2026-08-22_is-7-prime.tar.gz":                 {opinions: []int64{147, 148}},
@@ -129,6 +130,7 @@ func TestAnArchivedDocketBecomesADocketing(t *testing.T) {
 			{"bench regrades", res.Dockets.BenchRegrades, want.benchRegrades},
 			{"spot-checks", res.Dockets.SpotChecks, want.spotChecks},
 			{"inquiry checks", res.Dockets.InquiryChecks, want.inquiryChecks},
+			{"restated closings", res.Dockets.RestatedClosings, want.restatedClosings},
 		} {
 			if l.got == nil {
 				t.Errorf("%s: the manifest's %s list is null, not a stated list", name, l.what)
@@ -182,7 +184,7 @@ func TestAnArchivedDocketBecomesADocketing(t *testing.T) {
 	}
 	t.Logf("written as no event: %v; docketings written: %d", total, total["docketings"])
 	for what, want := range map[string]int{"opinions": 41, "party dockets": 34, "ended rulings": 14,
-		"bench regrades": 3, "spot-checks": 7, "inquiry checks": 1, "docketings": 31} {
+		"bench regrades": 3, "spot-checks": 7, "inquiry checks": 1, "restated closings": 0, "docketings": 31} {
 		if total[what] != want {
 			t.Errorf("census: %s %d, want %d", what, total[what], want)
 		}

@@ -1909,8 +1909,37 @@ func closingPartyRefusal(q recordsql.Querier, gapID, seatID string) error {
 				"A closing is owed once the gap is docketed — your work list names each one you owe — and while the dispute runs, your argument is in your acts on the gap",
 			gapID)
 	}
-	return nil
+	first, by, found, err := RestatedClosing(q, seatID, gapID)
+	if err != nil || !found {
+		return err
+	}
+	return feov.Errorf(feov.Conflict,
+		"%s already filed its closing on %s for %s (event %d), and a party states its position once per docketing: the bench rules on that closing, and the statement it states holds until the ruling — a statement broken since loses. Nothing was recorded. %s",
+		seatID, gapID, by, first, SupersedingAnswer(seatID, recordpb.EventType_EVENT_TYPE_CLOSING, &recordpb.Closing{GapId: &gapID}))
 }
+
+// RestatedClosing is seatID's closing on gapID filed since the span of what stands on the gap opened —
+// its event and the docketing or proposal it argues — found false where seatID has filed none there,
+// or nothing stands. A STATEMENT IS NOT RESTATED (§III.B4: "its side does not restate"): each party
+// files one closing per docketing, which the bench rules on, the freeze holds and the author's accept
+// takes, so a second one is refused (closingPartyRefusal) and every reader reads the one. The span opens
+// at the docketing's row, and for a docketing holding a proposal at the proposal's filing (L30): the
+// closing filed in the raiser's window is its first. migrate lists the archived closing it refuses for
+// this (DocketResidue.RestatedClosings).
+func RestatedClosing(q recordsql.Querier, seatID, gapID string) (first int64, by string, found bool, err error) {
+	var from int64
+	if found, err = queryRowAt(q, []any{&from, &by}, `SELECT COALESCE("unruled_docket_filed", "standing_docketing_at", 0), COALESCE("standing_docketing", "unruled_docket_motion", '') FROM "gap" WHERE "gap_id" = ?`, gapID); err != nil || !found || from == 0 {
+		return 0, "", false, err
+	}
+	found, err = queryRowAt(q, []any{&first}, firstClosingInSpanSQL, seatID, gapID, from)
+	return first, by, found, err
+}
+
+// firstClosingInSpanSQL is the seat's first closing on a gap filed after a docketing's span opened
+// (?3, the span's opening place), or no row.
+const firstClosingInSpanSQL = `SELECT e."id" FROM "events" e JOIN "closing" c ON c."event_id" = e."id"
+     WHERE e."seat_id" = ?1 AND c."gap_id" = ?2 AND e."id" > ?3
+     ORDER BY e."id" LIMIT 1`
 
 // reasonBlank is what Mint's (check) trims before it calls a reason empty — space, tab, LF, CR, its
 // `char(9, 10, 13)` — so the write and the database refuse the same reasons

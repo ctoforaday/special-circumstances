@@ -196,8 +196,8 @@ func TestReplayDeterminism(t *testing.T) {
 		}
 		// The tour's repeats reach the once-per-sitting refusals: a tour in which none was refused
 		// has stopped filing the second act, and the check above then holds nothing.
-		if repeatRefused < 5 {
-			t.Errorf("the act tour's repeats were refused %d time(s) for a second act in the sitting, want at least 5 (position ×2, closing ×2, spot-check, regrade)", repeatRefused)
+		if repeatRefused < 4 {
+			t.Errorf("the act tour's repeats were refused %d time(s) for a second act in the sitting, want at least 4 (position ×2, spot-check, regrade)", repeatRefused)
 		}
 		for _, a := range append(append([]fuzzArm{}, fuzzArms...), tourArms...) {
 			t.Logf("%-28s landed %2d/%-2d", a.name, landed[a.name], drawn[a.name])
@@ -499,8 +499,8 @@ var fuzzArms = []fuzzArm{
 // tourArms are the recording verbs the random sequences rarely land, each with the prerequisites
 // it needs: one per verb, on a seat whose tree has it — the lens's close, regrade and reproduce, and
 // the logic lens's inquiry check;
-// the chair's position; the parties' closing on the docketed GAP002 — its minter's and
-// blue-respond's; the bench's declare, certify, halt and outcome.
+// the chair's position; the bench's declare, certify, halt and outcome. The parties' closings on the
+// docketed GAP002 are the prologue's: a docketing holds one of each.
 // Every arm files its act and then files it AGAIN: where a sitting holds one of the act the repeat
 // is refused, and the refusal names the act that answers the first.
 //
@@ -519,17 +519,9 @@ var tourArms = []fuzzArm{
 			return []string{"--quote", "A claim sits under S2.", "--dir", "{RUN}/fuzz-computation", "--reason", t, "--", "node", "fuzz-computation.js"}
 		}, nil),
 	tourArm("chair position", []string{"red-chair"}, []string{"position"}, reasonOnly, nil),
-	// A CLOSING IS A PARTY'S, ON A DOCKETING: GAP002 is before the bench from the prologue, minted
-	// by the evidence lens.
-	// Each in a sitting of its own: the prologue's closings fill the prologue's sittings.
-	tourArm("blue closing", []string{"blue-respond"}, []string{"closing"}, func(t string) []string { return []string{"--id", "GAP002", "--reason", t} },
-		func(name string) []cmd {
-			return []cmd{fuzzStep(name+" · setup", []string{"register"}, "blue-respond")}
-		}),
-	tourArm("lens closing", []string{"red-lens-evidence"}, []string{"closing"}, func(t string) []string { return []string{"--id", "GAP002", "--reason", t, "--no-text"} },
-		func(name string) []cmd {
-			return []cmd{fuzzStep(name+" · setup", []string{"register"}, "red-lens-evidence")}
-		}),
+	// NO CLOSING ARM: a party states its position once per docketing, and the prologue's closings are
+	// GAP002's two, so every closing a tour arm filed on it would be refused (record.RestatedClosing);
+	// the error catalogue holds that refusal.
 	tourArm("log", []string{"red-lens-evidence", "red-chair", "blue-respond", "judge"}, []string{"log"},
 		func(t string) []string { return []string{"--type", "defect", "--reason", t} }, nil),
 	// A SPOT-CHECK STANDS ON A STALE AREA'S DELIVERED CHANGES: the drive retires the voice lens behind
@@ -541,7 +533,7 @@ var tourArms = []fuzzArm{
 		func(t string) []string { return []string{"--id", "GAP001", "--severity", "high", "--reason", t} }, nil),
 
 	// THE BENCH RULES WHAT A DISPATCH CONVENES IT TO RULE, on the parties' statements: both parties filed
-	// their closings on GAP002 above and sit again, the chair's next sitting dispatches the bench, and
+	// their closings on GAP002 in the prologue and sit again, the chair's next sitting dispatches the bench, and
 	// the bench registers for the docket.
 	tourArm("bench motion docket rule", []string{"judge"}, []string{"motion", "docket", "rule"},
 		func(t string) []string {

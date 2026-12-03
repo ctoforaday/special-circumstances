@@ -322,7 +322,7 @@ Flags:
 $ feov-record closing --help
 your closing argument on a docketed gap of yours, with your text — owed once per docketing, before the bench rules it
 
-It renders as a ### RAISER CLOSING section in the epoch it is filed in, one entry per docketed gap. Each gap you are a party to that is docketed — as its raiser, the lens that minted it, or as its author, the lens whose gap it is about — owes one closing from you, as does a gap of yours a proposal stands on in your window, filed after the docketing (or the proposal) and before the bench's ruling; the bench sits on the gap once both parties — the raiser and the author, blue-respond on every gap but one about a lens's gap — have each filed, and your work list names each closing you owe. A gap docketed for grade movement owes no closing from either party: the bench keeps or restores the moved grades on the record's grades alone. A gap you are no party to is not yours to argue, and is refused.
+It renders as a ### RAISER CLOSING section in the epoch it is filed in, one entry per docketed gap. Each gap you are a party to that is docketed — as its raiser, the lens that minted it, or as its author, the lens whose gap it is about — owes one closing from you, as does a gap of yours a proposal stands on in your window, filed after the docketing (or the proposal) and before the bench's ruling; the bench sits on the gap once both parties — the raiser and the author, blue-respond on every gap but one about a lens's gap — have each filed, and your work list names each closing you owe. A gap docketed for grade movement owes no closing from either party: the bench keeps or restores the moved grades on the record's grades alone. A gap you are no party to is not yours to argue, and is refused. YOU STATE YOUR POSITION ONCE PER DOCKETING: a second closing of yours on the docketing or proposal you have argued is refused, naming the first, and a statement that stops applying is not restated — it loses.
 
 YOU MAY CONCEDE INSTEAD OF ARGUING, which ends the docketing with no ruling, so the closing is owed no longer. As the raiser: your close of the gap, under every cause, or your regrade or close that takes the proposal the docketing holds. As the author, at impasse or on your own proposal: your amend or regrade that takes the raiser's statement of your gap. Under grade movement the raiser's close alone concedes.
 
@@ -344,8 +344,9 @@ OUTPUT (JSON, with --json — the bare call is the human form): {verb,role,ok,re
 
 (FREE TEXT AND THE SHELL. Bash RU…) → SHARED §5
 
-IF WHAT YOU RECORDED WAS WRONG, say so in a new closing on the gap at your next sitting (a sitting
-holds one per --id, and this sitting's stands).
+IF WHAT YOU RECORDED WAS WRONG, say so in a log entry: a party states its position once per
+docketing, so no later closing answers it — the bench rules on the one you filed, and this page
+says how you concede instead.
 
 Flags:
       --acceptance-check string   on a gap about a gap: the acceptance check that gap should state, in the mint's sense
