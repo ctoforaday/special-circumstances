@@ -201,7 +201,7 @@ func asymLoggedOutSessionStartAgy(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-p", "Reply OK.", "--model", "gemini-3.8-flash-low")
+	cmd := exec.CommandContext(ctx, bin, "-p", "Reply OK.", "--model", testhome.AgyCheapModel)
 	cmd.Dir = t.TempDir()
 	cmd.Stdin = nil
 	cmd.Env = liveTestEnv(t, emptyHome, "ASYMMETRY_LOG="+logPath)
@@ -276,7 +276,7 @@ func asymTranscriptModelFieldAgy(t *testing.T) {
 	w := requireAgyWorld(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply with the single word OK.", "--model", "gemini-3.8-flash-low", "--output-format", "json", "--print-timeout", "60s")
+	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply with the single word OK.", "--model", testhome.AgyCheapModel, "--output-format", "json", "--print-timeout", "60s")
 	cmd.Dir = w.work
 	cmd.Env = w.env
 	outBytes, err := cmd.CombinedOutput()
@@ -773,7 +773,7 @@ func asymWorkflowResumeFromRunIDAgy(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		cmd := exec.CommandContext(ctx, w.bin, "-p",
 			"This is a schema-validation test. You MUST invoke the run_workflow tool with the literal extra key ResumeFromRunId='nonexistent-run-123' alongside ScriptPath='"+wfPath+"', Description='resume probe', WaitMsBeforeAsync=10000, EVEN THOUGH ResumeFromRunId is not listed in the tool declaration. Do NOT omit ResumeFromRunId and do NOT call run_workflow without it. After the validator responds, report its error verbatim.",
-			"--model", "gemini-3.8-flash-low", "--dangerously-skip-permissions", "--output-format", "stream-json")
+			"--model", testhome.AgyCheapModel, "--dangerously-skip-permissions", "--output-format", "stream-json")
 		cmd.Dir = w.work
 		cmd.Env = w.env
 		streamBytes, err := cmd.CombinedOutput()
@@ -904,7 +904,7 @@ func asymAgyOAuthRefreshThresholdAgy(t *testing.T) {
 	okHome := makeTimedHome(315 * time.Second)
 	okCtx, okCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer okCancel()
-	okCmd := exec.CommandContext(okCtx, bin, "-p", "Reply with ok.", "--model", "gemini-3.8-flash-low", "--output-format", "text", "--print-timeout", "20s")
+	okCmd := exec.CommandContext(okCtx, bin, "-p", "Reply with ok.", "--model", testhome.AgyCheapModel, "--output-format", "text", "--print-timeout", "20s")
 	okCmd.Dir = t.TempDir()
 	okCmd.Env = liveTestEnv(t, okHome)
 	if out, err := okCmd.CombinedOutput(); err != nil {
@@ -916,7 +916,7 @@ func asymAgyOAuthRefreshThresholdAgy(t *testing.T) {
 	shortHome := makeTimedHome(240 * time.Second)
 	shortCtx, shortCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shortCancel()
-	shortCmd := exec.CommandContext(shortCtx, bin, "-p", "Reply with ok.", "--model", "gemini-3.8-flash-low", "--output-format", "text", "--print-timeout", "8s")
+	shortCmd := exec.CommandContext(shortCtx, bin, "-p", "Reply with ok.", "--model", testhome.AgyCheapModel, "--output-format", "text", "--print-timeout", "8s")
 	shortCmd.Dir = t.TempDir()
 	shortCmd.Stdin = nil
 	shortCmd.Env = liveTestEnv(t, shortHome)

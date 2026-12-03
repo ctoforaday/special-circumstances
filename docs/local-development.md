@@ -301,10 +301,10 @@ and `DefaultAgyMinTokenLifetime` = `agy`'s 5-minute refresh cliff + 10-minute te
 `StageAgyAccessToken` auto-renews under a cross-process lock via one host turn when `<= 4m55s` remain,
 waits down to `4m55s` before renewing when within 90 seconds (`(4m55s, 6m25s]`), and fails fast with
 `ErrAgyTokenWaitTooLong` in `(6m25s, 15m)` without running a futile host turn (manual renewal with
-`agy -p ok --model gemini-3.8-flash-low` in your real HOME refreshes only when `< 5m` remain; renew
+`agy -p ok --model gemini-4-hydrogen-low` in your real HOME refreshes only when `< 5m` remain; renew
 Claude with `claude auth login` or `claude -p "Reply with the single word ok" --model haiku --max-turns 1`
 in your real HOME). Under `HOOKCORE_LIVE=1`, missing binaries and missing or unrenewable
-credentials fail closed rather than skipping. Run them on `gemini-3.8-flash-low`, a few turns at a
+credentials fail closed rather than skipping. Run them on `gemini-4-hydrogen-low`, a few turns at a
 time. Run them after a change to hookcore's Antigravity paths, to a plugin's root `hooks.json`, or
 to `telepathy send`/`agy-provision`/`agy-wake`, and after an agy upgrade. A model-driven assertion can miss on one run,
 so a single red is a reason to read the test's log before it is a verdict.

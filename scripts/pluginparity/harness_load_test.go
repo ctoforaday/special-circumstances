@@ -662,7 +662,7 @@ func TestLiveBothCLIsInstantiateAgentsWithValidTools(t *testing.T) {
 		home := seedAgyHome(t)
 		installEach(t, home, agy, repo, plugins)
 		for _, agent := range []string{"probe", "plan-auditor", "blue-lane"} {
-			out := run(t, home, agy, "-p", "Reply with the single word OK.", "--agent", agent, "--model", "gemini-3.8-flash-low", "--output-format", "text")
+			out := run(t, home, agy, "-p", "Reply with the single word OK.", "--agent", agent, "--model", testhome.AgyCheapModel, "--output-format", "text")
 			if strings.Contains(out, "not found in registry") {
 				t.Errorf("agy -p --agent %s reported missing tool:\n%s", agent, out)
 			}
@@ -687,7 +687,7 @@ func TestLiveBothCLIsInstantiateAgentsWithValidTools(t *testing.T) {
 		installEach(t, home, agy, broken, plugins)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, agy, "-p", "Reply OK.", "--agent", "probe", "--model", "gemini-3.8-flash-low", "--output-format", "text")
+		cmd := exec.CommandContext(ctx, agy, "-p", "Reply OK.", "--agent", "probe", "--model", testhome.AgyCheapModel, "--output-format", "text")
 		cmd.Env = isolatedEnv(t, home)
 		cmd.Dir = home
 		out, err := cmd.CombinedOutput()

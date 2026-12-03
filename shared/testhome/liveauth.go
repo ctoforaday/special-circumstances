@@ -38,6 +38,11 @@ const AgyTestRuntimeBudget = 10 * time.Minute
 // agy's 5m OAuth cliff.
 const DefaultAgyMinTokenLifetime = AgyRefreshThreshold + AgyTestRuntimeBudget
 
+// AgyCheapModel is the model a cheap `agy -p` turn runs on: the host token-renewal turn, agylend's
+// default, and every live test turn that needs a reply rather than a particular model's behaviour.
+// Running those turns on a low tier keeps them off the quota of dearer models.
+const AgyCheapModel = "gemini-4-hydrogen-low"
+
 // DefaultClaudeMinTokenLifetime is the minimum remaining validity required before lending a host
 // Claude OAuth access token via CLAUDE_CODE_OAUTH_TOKEN (#1890), kept independent of Antigravity's
 // refresh threshold.
@@ -524,7 +529,7 @@ func resolveAgyAccessTokenContext(
 			if cerr := ctx.Err(); cerr != nil {
 				return cerr
 			}
-			return fmt.Errorf("testhome: host Antigravity access token needed renewal (%v), and automatic renewal failed (run `agy -p ok --model gemini-3.8-flash-low` in your real HOME): %w", err2, rerr)
+			return fmt.Errorf("testhome: host Antigravity access token needed renewal (%v), and automatic renewal failed (run `agy -p ok --model %s` in your real HOME): %w", err2, AgyCheapModel, rerr)
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -676,7 +681,7 @@ func renewHostAgyTokenContext(ctx context.Context, hostHome, model string) error
 		return fmt.Errorf("agy not found on PATH: %w", err)
 	}
 	if model == "" {
-		model = "gemini-3.8-flash-low"
+		model = AgyCheapModel
 	}
 	turnCtx, cancel := context.WithTimeout(ctx, agyRenewTimeout)
 	defer cancel()
@@ -731,8 +736,8 @@ func buildStrippedAgyToken(hostHome string, minLifetime time.Duration) (time.Tim
 	}
 	left := exp.Sub(nowAgyRenewFn())
 	if NeedsRenewal(left, minLifetime) {
-		return exp, srcTok, nil, fmt.Errorf("%w: %s expires in %s (need >= %s; `agy -p ok --model gemini-3.8-flash-low` refreshes only below %s remaining)",
-			errAgyTokenShort, srcTok, left.Round(time.Second), minLifetime, AgyRefreshThreshold)
+		return exp, srcTok, nil, fmt.Errorf("%w: %s expires in %s (need >= %s; `agy -p ok --model %s` refreshes only below %s remaining)",
+			errAgyTokenShort, srcTok, left.Round(time.Second), minLifetime, AgyCheapModel, AgyRefreshThreshold)
 	}
 
 	// Build a minimal staged token carrying only what agy needs to authenticate with the access
