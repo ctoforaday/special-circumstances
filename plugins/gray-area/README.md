@@ -70,7 +70,8 @@ write it at once. The daemon's token reaches no hook, MCP server or agent shell,
 it from `$XDG_CONFIG_HOME/gray-area/antigravity-daemon.env`, which the human provisions with
 `telepathy agy-provision` (a systemd drop-in, and a restart that ends every running turn). The
 same drop-in runs `telepathy agy-wake` after each daemon start, which wakes every conversation with
-mail waiting. A message not woken prints the cause, when the daemon started and when the
+mail waiting, except one whose mailbox already holds two unread wakes: its turns fail before they read
+anything, so it is named instead, and only a new `send` wakes it. A message not woken prints the cause, when the daemon started and when the
 conversation last recorded a step; `telepathy agents` lists every conversation with mail its client
 has not read. The holder check sees only `send`'s own pid namespace and this host's locks: from a
 container sharing Antigravity's data with the host, a holder on the host is invisible, and so is a

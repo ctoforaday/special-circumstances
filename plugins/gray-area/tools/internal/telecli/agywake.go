@@ -24,7 +24,7 @@ func newAgyWakeCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agy-wake",
 		Short: "wake every Antigravity daemon conversation with mail waiting (systemd runs it at each daemon start)",
-		Long: `Starts a turn, through Antigravity's remote-control daemon, in every conversation
+		Long: fmt.Sprintf(`Starts a turn, through Antigravity's remote-control daemon, in every conversation
 under the CLI daemon root (~/.gemini/antigravity-cli) whose mailbox holds a message
 from an agent or a shell that its client has not read; the turn reads the mailbox
 first. The drop-in telepathy agy-provision writes runs it after each daemon start,
@@ -37,6 +37,11 @@ port, then sends each such conversation the wake message telepathy send uses,
 unless another process holds it (that holder's next turn reads the mailbox). It
 does not wake for agy's own notices, for earlier wake messages, or for a message
 whose file is missing or does not parse: none of those is mail an agent is owed.
+Nor does it wake a conversation whose mailbox already holds %d unread wake messages:
+a turn reads the mailbox first, its wake with it, so wakes left unread are turns
+that failed before they read anything, as a conversation does whose model or tools
+agy no longer resolves. It names that conversation instead; a message telepathy
+send queues for it still wakes it.
 Every request is cut to the time left of a 60-second bound, at most 5 seconds each,
 and the probes of the daemon's ports run at once, because systemd stops the daemon
 when a start command outlives the start timeout; the local reads (systemctl, /proc,
@@ -48,8 +53,10 @@ daemon's journal) and exits 0 whatever it found, so it never fails the daemon's
 start.
 
 WHAT IT CANNOT TELL YOU. That a woken turn ran: a wake answered 200 says only that
-the daemon took it. It keeps no record between runs, so every daemon start wakes
-every conversation still holding unread mail, however old.`,
+the daemon took it. Its only record between runs is the wakes left unread, so a
+conversation holding unread mail is woken at each daemon start until %d of its wakes
+stand unread, and a wake the daemon's stop cut before its turn read the mailbox
+counts among them.`, peer.MaxUnreadWakes, peer.MaxUnreadWakes),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if tokenFile != "" {
@@ -112,6 +119,10 @@ func runAgyWake(env *Env, log io.Writer) {
 	}
 	for _, c := range waiting {
 		if c.Messages-c.Unreadable <= 0 {
+			continue
+		}
+		if c.Wakes >= peer.MaxUnreadWakes {
+			say("not woken %s: %d earlier wakes are still unread, so its turns fail before they read the mailbox", c.Conversation, c.Wakes)
 			continue
 		}
 		if left() <= 0 {
