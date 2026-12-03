@@ -160,31 +160,34 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 		return Positions{}, false, err
 	}
 	ids := win.IDs(evs)
-	var d *Docketing
 	for _, k := range docketingsAt(evs, ids) {
 		if k.ID == id {
-			d = k
+			p, err := positionsOf(q, evs, ids, win, k)
+			return p, err == nil, err
 		}
 	}
-	if d == nil {
-		return Positions{}, false, nil
-	}
+	return Positions{}, false, nil
+}
+
+// positionsOf is docketing d's positions on q's record, read off evs — q's events — its places ids and
+// win: a reader asking for several docketings' replays the record once (standingRoadsAt).
+func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex, d *Docketing) (Positions, error) {
 	p := Positions{ID: d.ID, GapID: d.GapID, MotionID: d.MotionID, Cause: d.Cause, Ruled: d.Ruled(), at: d.at}
 	var about sql.NullString
 	if _, err := queryRowAt(q, []any{&p.GapOpen, &about}, `SELECT "open", "about_kind" FROM "gap" WHERE "gap_id" = ?`, d.GapID); err != nil {
-		return p, false, err
+		return p, err
 	}
 	p.AboutKind = about.String
 	var ref sql.NullString
 	if _, err := queryRowAt(q, []any{&ref}, `SELECT "about_ref" FROM "mint" WHERE "gap_id" = ?`, d.GapID); err != nil {
-		return p, false, err
+		return p, err
 	}
 	p.AboutRef = ref.String
 	from := d.at
 	if d.MotionID != "" {
 		dp, found, err := docketProposalAt(q, d.MotionID)
 		if err != nil {
-			return p, false, err
+			return p, err
 		}
 		if found {
 			p.Act = StoredAct(dp.Motion)
@@ -250,7 +253,7 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 		gm := gradeMovementOf(evs[:restoreTo], ids[:restoreTo], win, map[string]bool{d.GapID: true})
 		p.Restoring = gm.restoring(d.GapID, "")
 	}
-	return p, true, nil
+	return p, nil
 }
 
 // benchActGap is the docketed gap a bench edit, retire, regrade or amend applies a statement on: the gap

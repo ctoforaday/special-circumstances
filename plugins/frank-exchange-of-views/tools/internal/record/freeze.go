@@ -51,8 +51,8 @@ func standingRoadsAt(q recordsql.Querier) ([]Road, error) {
 		if !k.Standing() {
 			continue
 		}
-		p, found, err := positionsAt(q, k.ID)
-		if err != nil || !found {
+		p, err := positionsOf(q, evs, ids, win, k)
+		if err != nil {
 			return nil, err
 		}
 		seen[k.GapID] = true
