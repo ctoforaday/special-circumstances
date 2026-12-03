@@ -47,7 +47,8 @@ cmd() { # arm threads input-stem output
     tract_int8) echo "$W/bin/embtract" "$I8" "$i" "$o" "$t" ;;
     tract_wasm_f32) echo "$W/bin/wasmhost" "$W/bin/embtract.wasm" "$F32" "$i" "$o" "$t" ;;
     tract_wasm_int8) echo "$W/bin/wasmhost" "$W/bin/embtract.wasm" "$I8" "$i" "$o" "$t" ;;
-    ct2_*) echo "$PY" -I "$S/py/ct2.py" run "$M/ct2" $a "$i" "$o" "$t" ;;
+    # CTranslate2 runs its intra-op threads through OpenMP, which the exported OMP_NUM_THREADS=1 would cap.
+    ct2_*) echo env OMP_NUM_THREADS=$t "$PY" -I "$S/py/ct2.py" run "$M/ct2" $a "$i" "$o" "$t" ;;
     litert_*) echo "$W/venv-litert/bin/python" -I "$S/py/litert.py" run "$M/litert" $a "$i" "$o" "$t" ;;
     et_*) echo "$W/venv-et/bin/python" -I "$S/py/et.py" run "$M/et" $a "$i" "$o" "$t" ;;
     iree_*) echo "$W/venv-iree/bin/python" -I "$S/py/ireearm.py" run "$M/iree" $a "$i" "$o" "$t" ;;
