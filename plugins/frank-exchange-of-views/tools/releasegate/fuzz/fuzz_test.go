@@ -924,9 +924,13 @@ type runner struct {
 	// sitting at a time.
 	forceMintBare, mintBareCited, mintBareDriving bool
 	// forceSourceDemand drives forcedSourceDemand on sourceDemandSeed's run, once; sourceDemandStage is
-	// how far it reached, sourceDemandDriven where it drove every step.
-	forceSourceDemand bool
-	sourceDemandStage string
+	// how far it reached, sourceDemandDriven where it drove every step. sourceDemandCite is the citation
+	// blue's half placed, "" until the arm has read its label; afterTheDemandCiteLands is called
+	// between the cite's landing and that read: a test's seam for the lens sitting alongside.
+	forceSourceDemand       bool
+	sourceDemandStage       string
+	sourceDemandCite        string
+	afterTheDemandCiteLands func()
 	// forceLifecycle drives forcedLifecycle on lifecycleSeed's run, once; lifecycleStage is how far it
 	// reached, lifecycleDriven where it drove every step, and lifecycleLeftOpen the gap its reaching
 	// retire left open for the next plan to engage its lens on.
@@ -3632,8 +3636,8 @@ func (r *runner) forcedChainComputation(anchor string) bool {
 
 // forcedChainCitation is whether anchor is a citation a forced chain placed and still acts on by its id
 // at a later sitting: the reading-debt chain's (chainCitation), and readingRemovalSeed's five until its
-// lens's driven sitting (driveRemovalMints), and sourceDemandSeed's until its arm is driven
-// (sourceDemandCitation). The drawn drives leave such a citation alone — no drawn
+// lens's driven sitting (driveRemovalMints) — or within the sitting that placed it, while other lenses
+// sit alongside: sourceDemandSeed's, held by heldForTheSourceDemand. The drawn drives leave such a citation alone — no drawn
 // reading or `--cites` takes it (someCitation, citationToVerify), no drawn gap names it (aboutAnchor),
 // no drawn retire names it (drawnRetireAnchor), and its owed check reads it `supports`, never
 // `unreachable` — since each of those can end with blue retiring it or a gap standing about it, and
@@ -3643,11 +3647,14 @@ func (r *runner) forcedChainCitation(anchor string) bool {
 	if anchor == "" {
 		return false
 	}
-	if anchor == r.chainCitation() || r.sourceDemandCitation(anchor) || slices.ContainsFunc([]string{"cite", "arm0", "arm1", "arm2"}, func(k string) bool { return r.partyID(k) == anchor }) {
+	if anchor == r.chainCitation() || slices.ContainsFunc([]string{"cite", "arm0", "arm1", "arm2"}, func(k string) bool { return r.partyID(k) == anchor }) {
 		return true
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.heldForTheSourceDemand(anchor) {
+		return true
+	}
 	if !r.forceReadingRemoval || r.removal.stage == removalDriven {
 		return false
 	}
@@ -4406,9 +4413,9 @@ func (r *runner) answerFailed(seatID string) {
 		if r.limitArmAnchor(b.Subject) {
 			continue
 		}
-		if b.Kind == record.BlockerFailedCheck && b.CheckState() == record.CheckUnread && b.Owner == seatID && b.AnsweredBy() != "" && open[b.AnsweredBy()] &&
+		if b.Kind == record.BlockerFailedCheck && b.CheckState() == record.CheckUnread && b.Owner == seatID && carriedOpen(b, open) &&
 			r.coin(50) && r.firstThisSitting(seatID, b.Subject) {
-			// A READING THAT READS NOTHING AGAIN, while the gap carrying the first is open, is refused.
+			// A READING THAT READS NOTHING AGAIN, while a gap carrying the first is open, is refused.
 			r.do("verify", seatID).set("--anchor", b.Subject).set("--as", "unreachable").set("--confidence", pick(r.rng, verifyConfidence)).
 				set("--reason", "fuzz: the source is still unreadable").refuse(feov.Conflict)
 			r.mu.Lock()
@@ -4421,9 +4428,9 @@ func (r *runner) answerFailed(seatID string) {
 			as := r.judgement()
 			a := r.do("reproduce", seatID).set("--anchor", b.Subject).set("--as", as).
 				set("--reason", "fuzz: judged the sentence its gap carried again")
-			// AN UNSOUND JUDGEMENT OF THE SAME SENTENCE, WHILE ITS GAP IS OPEN, IS REFUSED: the gap
-			// already carries it, and no second gap is owed.
-			if as == "unsound" && open[b.AnsweredBy()] {
+			// AN UNSOUND JUDGEMENT OF THE SAME SENTENCE, WHILE A GAP CARRYING IT IS OPEN, IS REFUSED: the
+			// gap already carries it, and no second gap is owed.
+			if as == "unsound" && carriedOpen(b, open) {
 				a.refuse(feov.Conflict)
 				r.mu.Lock()
 				r.unsoundRepeats++
@@ -5166,9 +5173,18 @@ func (r *runner) changeLogJoins(gap, anchor string) bool {
 	return false
 }
 
+// carriedOpen reports whether a gap that carries failed check b is open: the state in which the record
+// refuses the check's seat the same failed check again. EVERY CARRIER, as the record ranges them
+// (record.requireNotARepeatFailedCheck): the seat's first gap about the anchor answers the check, and
+// a later one of its own about the same anchor carries it too, so a first carrier closed before the
+// check landed leaves the refusal standing over the second.
+func carriedOpen(b record.Blocker, open map[string]bool) bool {
+	return slices.ContainsFunc(b.Carriers(), func(g string) bool { return open[g] })
+}
+
 // ownUnreadGapOpen is whether citation anchor stands on a failed check seatID's reading left — no
-// reading of the work since its sentence last changed — carried by the gap seatID minted about it,
-// still open: the state in which a second unreadable reading of seatID's is refused.
+// reading of the work since its sentence last changed — carried by a gap seatID minted about it,
+// still open (carriedOpen): the state in which a second unreadable reading of seatID's is refused.
 func (r *runner) ownUnreadGapOpen(seatID, anchor string) bool {
 	bs, err := record.PassBlockers(r.run())
 	if err != nil {
@@ -5180,7 +5196,7 @@ func (r *runner) ownUnreadGapOpen(seatID, anchor string) bool {
 		open[g] = true
 	}
 	for _, b := range bs {
-		if b.Kind == record.BlockerFailedCheck && b.CheckState() == record.CheckUnread && b.Subject == anchor && b.Owner == seatID && open[b.AnsweredBy()] {
+		if b.Kind == record.BlockerFailedCheck && b.CheckState() == record.CheckUnread && b.Subject == anchor && b.Owner == seatID && carriedOpen(b, open) {
 			return true
 		}
 	}
@@ -11217,9 +11233,10 @@ func (r *runner) owesNaming(seatID, standing string) (bool, error) {
 // AN ENVELOPE THE RECORD REFUSES IS ANSWERED AND OFFERED AGAIN, as the hook makes a live seat do:
 // another seat's act can land after the drive's last pass — blue's cite or computation while the anchor's
 // owner sits is that sitting's to check, a sibling lens's close of the gap that held an inquiry wanting
-// the inquiry owner's — so a lens clears what it now owes and offers the envelope
-// again, at most four times, as a parallel blue can place more than once. The check that decides is
-// the last one, with nothing of the seat's own between it and the envelope.
+// the inquiry owner's, or the gap that held a question part wanting the part owner's — so a lens
+// clears what it now owes and offers the envelope again, at most four times, as a parallel blue can
+// place more than once. The check that decides is the last one, with nothing of the seat's own
+// between it and the envelope.
 //
 // A REFUSAL OVER NOTHING BUT READING DEBTS THE SITTING LEAVES IS ANSWERED BY NO PASS, and ends the
 // sitting at the check that reads it (refusedOverLeftDebt): each check returns the record's last
@@ -11235,11 +11252,14 @@ func (r *runner) envelopeEnds(seatID string) bool {
 			continue
 		}
 		r.answerFailed(seatID)
-		// AN INQUIRY OR A QUESTION PART A SIBLING'S ACT LEFT UNCHECKED: a lens sitting alongside closed or
-		// regraded the gap that held it wanting after the owner's pass, and the owner's list now offers
-		// its check.
+		// AN INQUIRY A SIBLING'S ACT LEFT UNCHECKED: a lens sitting alongside closed or regraded the gap
+		// that held it wanting after the owner's pass, and the owner's list now offers its check.
 		r.checkInquiries(seatID)
-		r.checkQuestionParts(seatID)
+		// A QUESTION PART LIKEWISE: the gap that held it wanting closed under its owner's sitting, after
+		// the owner's pass at the parts. The owner alone, as any other lens's call draws its refusal.
+		if seatID == record.QuestionPartOwner() {
+			r.checkQuestionParts(seatID)
+		}
 		refusal, left, err = r.refusedOverLeftDebt(seatID)
 	}
 	switch {

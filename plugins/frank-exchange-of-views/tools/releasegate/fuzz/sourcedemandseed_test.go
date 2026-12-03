@@ -19,15 +19,33 @@ import (
 // close finds the demand met. MEASURED on eb4166e16: zero such closes refused across 40 runs.
 
 // sourceDemandOpen is the open question blue's half of the forced arm writes its claim after, and
-// sourceDemandClaim the claim: a sentence no other drive quotes, so neither of the arm's gaps meets
-// another gap of its class on its sentence.
+// sourceDemandClaim the claim: a sentence no other drive quotes, and whose citation no drawn drive
+// takes while the arm drives (heldForTheSourceDemand), so neither of the arm's gaps meets another gap
+// of its class on its sentence.
 const (
 	sourceDemandOpen  = "Whether the trend outlasts the sample"
 	sourceDemandClaim = "Whether the sourced claim holds"
 )
 
-// sourceDemandDriven is sourceDemandStage once forcedSourceDemand has driven every step.
-const sourceDemandDriven = "driven"
+// sourceDemandBegun is sourceDemandStage while forcedSourceDemand drives its steps, and
+// sourceDemandDriven once it has driven every one.
+const (
+	sourceDemandBegun  = "begun"
+	sourceDemandDriven = "driven"
+)
+
+// heldForTheSourceDemand is whether anchor is the forced arm's to act on: while the arm drives its
+// steps, the citation blue's half placed — and, until the arm has read that citation's label, every
+// citation, since the arm cannot yet tell its own from another. Called with r.mu held.
+//
+// THE ARM RUNS INSIDE A LENS SITTING, WITH THE OTHER LENSES SITTING ALONGSIDE, and its lens mints about
+// the citation on its refuting reading. A sibling's drawn cross-arm drive (crossArmMints) that takes
+// the citation first mints a claim_contradicts_source gap quoting its sentence, and the record then
+// refuses the arm's mint: one gap per class and subject. CI run 46211402647 (seed 18).
+func (r *runner) heldForTheSourceDemand(anchor string) bool {
+	return r.forceSourceDemand && r.sourceDemandStage == sourceDemandBegun &&
+		(r.sourceDemandCite == "" || anchor == r.sourceDemandCite)
+}
 
 // forcedSourceDemand is sourceDemandSeed's arm, at the citation owner's first sitting, before any act
 // of its own: blue adds sourceDemandClaim; the lens mints a `source` gap on it and closes it with nothing
@@ -40,7 +58,7 @@ func (r *runner) forcedSourceDemand(seatID string) {
 	r.mu.Lock()
 	due := r.forceSourceDemand && seatID == citationOwner && r.sourceDemandStage == ""
 	if due {
-		r.sourceDemandStage = "begun"
+		r.sourceDemandStage = sourceDemandBegun
 	}
 	r.mu.Unlock()
 	if !due {
@@ -86,9 +104,15 @@ func (r *runner) driveSourceDemand(seatID string) string {
 			Label string `json:"label"`
 		} `json:"result"`
 	}
+	if r.afterTheDemandCiteLands != nil {
+		r.afterTheDemandCiteLands()
+	}
 	if !ok || json.Unmarshal([]byte(strings.TrimSpace(cited)), &label) != nil || label.Result.Label == "" {
 		return "blue's cite --answers " + id + " was refused or named no label: " + firstLine(cited)
 	}
+	r.mu.Lock()
+	r.sourceDemandCite = label.Result.Label
+	r.mu.Unlock()
 	r.countLifecycle(func(c *lifecycleCounts) { c.sourceAnswers++ })
 	if _, ok := r.admit("close", "--seat-id", seatID, "--id", id, "--as", "repaired", "--reason", "fuzz: the citation answers it",
 		"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec"); !ok {
@@ -104,22 +128,6 @@ func (r *runner) driveSourceDemand(seatID string) string {
 		return "the close of source gap " + g + ", minted about the citation on the reading, with nothing answering it was not refused by its live-answer demand"
 	}
 	return sourceDemandDriven
-}
-
-// sourceDemandCitation is whether anchor is a citation sitting in sourceDemandClaim while the arm is
-// being driven: from blue's cite to the owner's reading-mint about it, another lens sitting alongside
-// leaves it alone, since its claim_contradicts_source gap there is the one gap of its class and the
-// owner's mint is refused naming it (CI run 46652615376, seed 18: red-lens-logic's cross-arm drive). Read
-// off the sentence the report holds the anchor in, which stands from the moment the cite does.
-func (r *runner) sourceDemandCitation(anchor string) bool {
-	r.mu.Lock()
-	driving := r.forceSourceDemand && r.sourceDemandStage == "begun"
-	r.mu.Unlock()
-	if !driving {
-		return false
-	}
-	cur, err := record.RenderRun(r.run())
-	return err == nil && strings.Contains(citedSentence(cur, anchor), sourceDemandClaim)
 }
 
 // demandRefused is whether closer's close of gap id, driven by demandCloseRefused, was counted as
@@ -202,11 +210,53 @@ func TestTheSourceDemandSeedDrivesBothRefusals(t *testing.T) {
 	})
 }
 
+// A SIBLING LENS'S DRAWN DRIVE LEAVES THE ARM'S CITATION ALONE WHILE THE ARM DRIVES: the cross-arm drive
+// of a lens sitting alongside asks for a citation between blue's cite and the citation owner's reading
+// of it, where a sweep's concurrent lenses land it at will. It is offered none, and the arm drives both
+// refusals; once the arm is driven the citation is any drive's.
+func TestASiblingsDrawnDriveLeavesTheSourceDemandsCitationAlone(t *testing.T) {
+	const sibling = "red-lens-architecture"
+	r := stagedRunner(t)
+	r.forceSourceDemand = true
+	if err := r.stagePart(lanePartText("blue-lane-1") + "\n" + lanePartText("blue-lane-2") + "\n" + lanePartText("blue-lane-3")); err != nil {
+		t.Fatalf("record the lanes' parts: %v", err)
+	}
+	r.synthesize("blue-synthesize")
+	r.sit("lens", sibling)
+	if r.actErr != "" {
+		t.Fatalf("the synthesis and the sibling's sitting: %s", r.actErr)
+	}
+	landed, taken := false, ""
+	r.afterTheDemandCiteLands = func() {
+		landed = true
+		if taken = r.someCitation(); taken != "" {
+			// What crossArmMints drives on the citation it drew: the quote mint on its sentence.
+			r.crossArmChain(sibling, taken, 2)
+		}
+	}
+	r.envelopeFor(citationOwner, "")
+	r.mu.Lock()
+	msg, cite := r.sourceDemandForcedErr(), r.sourceDemandCite
+	r.mu.Unlock()
+	if !landed || cite == "" {
+		t.Fatalf("the arm never reached blue's cite (landed %v, citation %q): %s", landed, cite, r.actErr)
+	}
+	if taken != "" {
+		t.Errorf("the sibling's drawn drive was offered citation %s while the arm drove", taken)
+	}
+	if msg != "" || r.actErr != "" {
+		t.Errorf("with a sibling's drive landing under it the arm reached %q: %s", msg, r.actErr)
+	}
+	if b, ok := r.board(); !ok || !slices.Contains(r.liveCitations(b), cite) {
+		t.Errorf("the arm is driven and its citation %s is still held from the drawn drives", cite)
+	}
+}
+
 // THE ARM'S CITATION IS NO DRAWN DRIVE'S WHILE THE ARM IS DRIVEN (CI run 46652615376, seed 18): the lenses
-// sit concurrently, and one whose cross-arm drive took it raised the one gap of its class there first. A
-// lens sitting between blue's cite and the owner's mint draws no citation but another, its own gap is
-// never about it, and once the arm is driven the citation is drawn like any other. A lens that mints about
-// it anyway leaves the owner's refuting reading owing nothing: the gap standing on the citation holds it.
+// sit concurrently, and one whose cross-arm drive took it raised the one gap of its class there first.
+// While the arm drives, the drawn pool holds no such citation (heldForTheSourceDemand); once the arm is
+// driven the citation is drawn like any other. A lens that mints about it anyway leaves the owner's
+// refuting reading owing nothing: the gap standing on the citation holds it.
 func TestTheSourceDemandCitationIsNoDrawnDrives(t *testing.T) {
 	r := stagedRunner(t)
 	if err := r.stagePart(lanePartText("blue-lane-1") + "\n" + lanePartText("blue-lane-2") + "\n" + lanePartText("blue-lane-3")); err != nil {
@@ -233,7 +283,7 @@ func TestTheSourceDemandCitationIsNoDrawnDrives(t *testing.T) {
 	for _, c := range []struct {
 		stage string
 		want  bool
-	}{{"", true}, {"begun", false}, {sourceDemandDriven, true}} {
+	}{{"", true}, {sourceDemandBegun, false}, {sourceDemandDriven, true}} {
 		if r.sourceDemandStage = c.stage; drawn() != c.want || r.forcedChainCitation(cite) == c.want {
 			t.Errorf("at stage %q the citation is drawn %t, want %t", c.stage, !c.want, c.want)
 		}

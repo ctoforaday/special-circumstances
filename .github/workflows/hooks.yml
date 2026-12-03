@@ -909,7 +909,8 @@ jobs:
       # that skipped, and every start it proved.
       #
       # What that derivation cannot see — a start reached only through a function value, a
-      # library call its table does not list — race-nightly.yml races once a day, whole graph.
+      # library call its table does not list — race-nightly.yml races once a day, whole graph but
+      # for the migration tool's own packages.
       #
       # The module's test-only packages (releasegate/fuzz, testbuild, difftest, goldentest, the
       # probe/hook shims) are outside the graph: they spend their concurrency SPAWNING the real
