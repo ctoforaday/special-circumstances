@@ -102,8 +102,8 @@ build_litert() {
     litert-torch==0.10.0 ai-edge-litert==2.3.0 ai-edge-quantizer==0.10.1 litert-converter==0.5.0 torchao==0.18.0 numpy==2.5.4
   "$W/venv-litert/bin/python" -I "$S/py/litert.py" export "$HF" "$W/models/litert"
   local sp; sp=$(sitepkg "$W/venv-litert")
-  note_size litert_f32 "$(size "$W/models/litert/gte-small.tflite")" "$(size "$sp/ai_edge_litert")" "ai-edge-litert python package"
-  note_size litert_int8 "$(size "$W/models/litert/gte-small.dyn8.tflite")" "$(size "$sp/ai_edge_litert")" "ai-edge-litert python package"
+  note_size litert_f32 "$(size "$W/models/litert/gte-small.512.tflite")" "$(size "$sp/ai_edge_litert")" "ai-edge-litert python package; model is one of 8 length buckets"
+  note_size litert_int8 "$(size "$W/models/litert/gte-small.512.dyn8.tflite")" "$(size "$sp/ai_edge_litert")" "ai-edge-litert python package; model is one of 8 length buckets"
 }
 
 build_executorch() {
