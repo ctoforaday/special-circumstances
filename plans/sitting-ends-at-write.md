@@ -194,6 +194,16 @@ The debate JSON's `served` (`viewjson.go:1933-1936, :2105`) stays and reads `rep
 | S3 | sat-through is a statement | the `sittings` field, `AgentSittingRow`, `recordsql.AgentSittings` | — |
 | S4 | deliveries and the pin are statements; ruling 3 | `servedOf`, `pinOf`, `deliveriesUpTo`, `delivery`, the `deliveries` field, `viewsRead`, `mustViews`, `readViews`, `ReportDeliveries` | — |
 
+> **As built (S2–S4, PR #1988, 14d3c373f) — where this section, §III.3 and §V 8 differ, this note holds.**
+> - S2, S3 and S4 landed as ONE pull request (owner's ruling, 2026-11-29), with no DDL change; the epoch stays 85.
+> - The statements live in `record/sittinganswers.go`. The lens fold's answers (each cast lens's pin and its count of whole deliveries, each upheld position's audit) are asked once per load and travel as `sittingAnswers` on the plan's, the gate's and the work list's reads. `served` is asked once per report read, in the debate view only. A lens's last read is asked where its work list is read.
+> - Two reads are ordered in Go so that no statement sorts in a temp b-tree: agent sittings, and the head moves after a pin.
+> - `closingDutiesOf` takes the not-sat-through set alone; `ClosingDuties` takes the run and reads the stream and the set on one snapshot.
+> - Beyond the table's deletions: `lastReadOf`, `deliveredIn`, `WindowIndex.delivery`, `recordsql.DeliveryRow`, `DebateJSONOfFamily`, `SittingOf`. Added: `FailedSittingsWithEvents` (capture reads the failed sittings and the events it names them by on one snapshot), `upheldLensPositions`, and four tests that each fail under a mutation of one statement (`TestALensLastReadIsPlacedByTheSittingItOpenedForItsDispatch`, `TestADeliveryInASittingThatNeverClosedIsNoWholeDeliveryHad`, `TestAnUpheldPositionIsHeardOnlyInASittingOpenedAfterItsRuling`, `TestASpotChecksChangesAreStampedInRecordOrder`).
+> - The whole-delivery blocker has no as-of bound: no shipped caller hands the gate's fold a prefix of the record.
+> - §V 8 ran on the working branch's overlay (ae04dfa56) against all 41 archived runs: zero diff on the pull request's head, and red with the not-sat-through statement inverted. The overlay never landed and its branch is deleted (Q5).
+> - Found and left for their own rulings: #1985 (a lens seated again for the same dispatch reads its own delivery as no read), #1986 (a blocking `report_text` item beside `nothing_owed`).
+
 T1 does not depend on the table and ships first. S1's carriers: `requirements.json`, `recordpb/schema_gen.go`, `recordsql/testdata/schema.epoch.json`, `schema.sql`, `cmd/feov-migrate/testdata/help.golden`, `record/testdata/plans.golden`, `record/testdata/shapes.golden`; and the statements of the stored-projection roster below, which no gate reads. No pull request leaves a dual rule: S1 deletes the view bodies with the tables' arrival, and each of S2–S4 deletes the fold it replaces.
 
 **The stored-projection roster's statements.** `sitting_state` and `seat_delivery` join `demand_lineage` and `gap_state`. Swept on origin/main 5f0911494, tests and `testdata/` apart: `git grep -nIiE 'stored projection|gap_state.{0,80}demand_lineage|demand_lineage.{0,80}gap_state'` and `git grep -nI 'gap_dirty\|gap_flush\|GapStateDDL\|DemandLineageDDL'`. Property: every statement of the roster is a row here, with its pull request.
