@@ -2588,6 +2588,13 @@
   SEARCH p USING INDEX seat_delivery_seat (seat_id=?)
   SEARCH s USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 
+== stmt b99f36dcc0cf
+-- SELECT COALESCE(a."result_problem", m."problem"), COALESCE(a."result_required_fix", m."required_fix"), COALESCE(a."result_acceptance_check", m."acceptance_check") FROM "mint" m LEFT JOIN "amend" a ON a."event_id" = (SELECT max(a2."event_id") FROM "amend" a2 WHERE a2."gap_id" = m."gap_id" AND a2."event_id" < ?) WHERE m."gap_id" = ?
+  SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+  SEARCH a USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+  CORRELATED SCALAR SUBQUERY
+    SEARCH a2 USING COVERING INDEX amend_gap (gap_id=? AND event_id<?)
+
 == stmt dab1f36faa8e
 -- SELECT COALESCE(a."result_problem", m."problem"), COALESCE(a."result_required_fix", m."required_fix"), COALESCE(a."result_acceptance_check", m."acceptance_check"), m."location", CASE WHEN a."event_id" IS NULL THEN m."fix_new" ELSE a."result_fix_new" END, CASE WHEN a."event_id" IS NULL THEN m."fix_basis" ELSE a."result_fix_basis" END FROM "mint" m LEFT JOIN "amend" a ON a."event_id" = (SELECT max(a2."event_id") FROM "amend" a2 WHERE a2."gap_id" = m."gap_id") WHERE m."gap_id" = ?
   SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
