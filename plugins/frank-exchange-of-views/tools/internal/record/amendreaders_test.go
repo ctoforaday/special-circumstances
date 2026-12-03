@@ -119,7 +119,7 @@ func TestAStatementIsCarriedByTheCurrentWordingFieldByField(t *testing.T) {
 		func(s *string) *recordpb.Closing { return &recordpb.Closing{AcceptanceCheck: s} },
 	} {
 		for i, want := range []bool{false, false, true} {
-			got, err := gapCarriesStatementAt(db, "G1", of(proto.String(fmt.Sprintf("%s %d", wordingNames[k], i))))
+			got, _, err := gapCarriesPartsAt(db, "G1", of(proto.String(fmt.Sprintf("%s %d", wordingNames[k], i))), 0)
 			if err != nil || got != want {
 				t.Errorf("a statement of %q reads carried %v (%v), want %v", fmt.Sprintf("%s %d", wordingNames[k], i), got, err, want)
 			}

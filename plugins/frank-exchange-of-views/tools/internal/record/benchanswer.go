@@ -371,24 +371,19 @@ func requireBenchAnswerApplied(q recordsql.Querier, r *recordpb.MotionRule) erro
 }
 
 // requireGapStatementApplied is the for-raiser answer's check on a gap about a gap G′ (§III.B0): the
-// bench's acts are exactly the raiser's statement written on G′ — an amend naming each wording field
-// the closing states, at its bytes, where it states one; a regrade naming each axis it states, at its
-// grade, where it states one — each answering the docketed gap. Where G′ already carries the
-// statement (its author took it before the docketing was ruled), the answer applies nothing more.
+// bench's acts are exactly the parts of the raiser's statement G′ did not already carry, written on
+// G′ — an amend naming each wording field the closing states, at its bytes, where G′ did not carry
+// that wording; a regrade naming each axis it states, at its grade, where G′ did not carry those
+// grades — each answering the docketed gap. A part G′ carried — its author took it, or the statement
+// restates what G′ holds — is applied by nothing, and a statement G′ carries whole by no act at all.
 func requireGapStatementApplied(q recordsql.Querier, p Positions, texts []benchAct) error {
 	r := p.Road
-	wantAmend, wantRegrade := closingWording(r), closingGrades(r)
-	if len(texts) == 0 {
-		held, err := gapCarriesStatementAt(q, p.AboutRef, r)
-		if err != nil || held {
-			return err
-		}
-	}
 	var amends, regrades int
+	var amendAt int64
 	for _, a := range texts {
 		switch b := a.body.(type) {
 		case *recordpb.Amend:
-			amends++
+			amends, amendAt = amends+1, a.at
 			if b.GetGapId() != p.AboutRef || !sameStrPtr(b.Problem, r.Problem) || !sameStrPtr(b.RequiredFix, r.RequiredFix) ||
 				!sameStrPtr(b.AcceptanceCheck, r.AcceptanceCheck) || b.FixNew != nil {
 				return feov.Errorf(feov.Validation, "the bench's amend at event %d is not the wording %s's raiser states for gap %s: exactly the fields its closing states, at its bytes. Nothing was recorded", a.at, p.GapID, p.AboutRef)
@@ -402,10 +397,28 @@ func requireGapStatementApplied(q recordsql.Querier, p Positions, texts []benchA
 			return feov.Errorf(feov.Validation, "the raiser's statement on %s is gap %s's wording or grades, and the bench's act at event %d is neither its amend nor its regrade. Nothing was recorded", p.GapID, p.AboutRef, a.at)
 		}
 	}
-	if (amends == 1) != wantAmend || (regrades == 1) != wantRegrade || amends > 1 || regrades > 1 {
-		return feov.Errorf(feov.Validation, "--for-raiser applies %s's statement on gap %s as the bench's amend of its wording and regrade of its grades — one of each the statement names, before the ruling — and the record holds %d amend(s) and %d regrade(s). Nothing was recorded", p.GapID, p.AboutRef, amends, regrades)
+	// WHAT G′ CARRIED BEFORE THE BENCH'S ACTS: read now, a part no bench act wrote is as it was; the
+	// wording an amend wrote is read as it stood before that amend; grades a bench regrade wrote were
+	// not carried, since the bench's regrade moves an axis or is refused (requireRegradeWithinBenchLock).
+	wording, grades, err := gapCarriesPartsAt(q, p.AboutRef, r, amendAt)
+	if err != nil {
+		return err
+	}
+	grades = grades && regrades == 0
+	wantAmend, wantRegrade := closingWording(r) && !wording, closingGrades(r) && !grades
+	if amends > 1 || regrades > 1 || (amends == 1) != wantAmend || (regrades == 1) != wantRegrade {
+		return feov.Errorf(feov.Validation, "--for-raiser applies %s's statement on gap %s as the bench's amend of the wording and regrade of the grades it states that %s does not already carry — here %d amend and %d regrade — and the record holds %d amend(s) and %d regrade(s). Nothing was recorded",
+			p.GapID, p.AboutRef, p.AboutRef, b2i(wantAmend), b2i(wantRegrade), amends, regrades)
 	}
 	return nil
+}
+
+// b2i is 1 for true, 0 for false: a count of one act wanted.
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // sameStrPtr reports whether two optional strings are both absent or both the same bytes.
@@ -413,22 +426,33 @@ func sameStrPtr(a, b *string) bool {
 	return (a == nil) == (b == nil) && (a == nil || *a == *b)
 }
 
-// gapCarriesStatementAt reports whether gap g already carries closing c's statement on q's record:
-// each wording field it states is g's current one, and each axis it states g's current grade.
-func gapCarriesStatementAt(q recordsql.Querier, g string, c *recordpb.Closing) (bool, error) {
+// gapCarriesPartsAt reports which parts of closing c's statement gap g carries on q's record: the
+// wording, where each wording field c states is g's — as it stood before event before, where before is
+// not 0, else its current one; the grades, where each axis c states is g's current grade. A part c
+// states nothing of is carried.
+func gapCarriesPartsAt(q recordsql.Querier, g string, c *recordpb.Closing, before int64) (wording, grades bool, err error) {
 	var problem, fix, check, sev, lik, imp, cx sql.NullString
 	found, err := queryRowAt(q, []any{&problem, &fix, &check, &sev, &lik, &imp, &cx},
 		`SELECT "current_problem", "current_required_fix", "current_acceptance_check",
 		        "current_severity", "current_likelihood", "current_impact", "current_complexity_cost" FROM "gap" WHERE "gap_id" = ?`, g)
 	if err != nil || !found {
-		return false, err
+		return false, false, err
 	}
+	if before != 0 {
+		if _, err := queryRowAt(q, []any{&problem, &fix, &check},
+			`SELECT COALESCE(a."result_problem", m."problem"), COALESCE(a."result_required_fix", m."required_fix"), COALESCE(a."result_acceptance_check", m."acceptance_check")
+			   FROM "mint" m LEFT JOIN "amend" a ON a."event_id" = (SELECT max(a2."event_id") FROM "amend" a2 WHERE a2."gap_id" = m."gap_id" AND a2."event_id" < ?)
+			  WHERE m."gap_id" = ?`, before, g); err != nil {
+			return false, false, err
+		}
+	}
+	wording, grades = true, true
 	for _, f := range []struct {
 		want *string
 		have sql.NullString
 	}{{c.Problem, problem}, {c.RequiredFix, fix}, {c.AcceptanceCheck, check}} {
 		if f.want != nil && *f.want != f.have.String {
-			return false, nil
+			wording = false
 		}
 	}
 	for _, f := range []struct {
@@ -436,10 +460,10 @@ func gapCarriesStatementAt(q recordsql.Querier, g string, c *recordpb.Closing) (
 		have sql.NullString
 	}{{c.Severity, sev}, {c.Likelihood, lik}, {c.Impact, imp}, {c.ComplexityCost, cx}} {
 		if f.want != nil && recordpb.Word(*f.want) != f.have.String {
-			return false, nil
+			grades = false
 		}
 	}
-	return true, nil
+	return wording, grades, nil
 }
 
 // requireRoadApplied is the for-raiser answer's check that the bench's act is the raiser's road:
@@ -594,14 +618,15 @@ func (l *Landing) AboutGap(gapID string) (bool, error) {
 	return kind.String == recordpb.Word(recordpb.AboutKind_ABOUT_KIND_GAP), nil
 }
 
-// GapCarriesStatement is gapCarriesStatementAt asked of run's record.
-func GapCarriesStatement(run Run, g string, c *recordpb.Closing) (held bool, err error) {
+// GapCarriesParts is gapCarriesPartsAt asked of run's record as it stands: which parts of closing
+// c's statement gap g carries — its wording, its grades.
+func GapCarriesParts(run Run, g string, c *recordpb.Closing) (wording, grades bool, err error) {
 	err = readSnapshot(run, func(q recordsql.Querier) error {
 		if noRecord(q) {
 			return nil
 		}
-		held, err = gapCarriesStatementAt(q, g, c)
+		wording, grades, err = gapCarriesPartsAt(q, g, c, 0)
 		return err
 	})
-	return held, err
+	return wording, grades, err
 }

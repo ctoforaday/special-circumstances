@@ -116,7 +116,8 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 	// and the recorded edits a red text is looked for in.
 	if db, err := openRunForRead(run); err == nil && db != nil {
 		_ = requireAcceptedAsFiled(db, "G1", "M2", "", nil)
-		_, _ = gapCarriesStatementAt(db, "G1", &recordpb.Closing{})
+		_, _, _ = gapCarriesPartsAt(db, "G1", &recordpb.Closing{}, 0)
+		_, _, _ = gapCarriesPartsAt(db, "G1", &recordpb.Closing{}, 1)
 		_, _ = editSpansAt(db)
 	}
 

@@ -36,7 +36,7 @@ var docketAnswers = []struct {
 // docketRuleSays is what the docket ruling's page teaches.
 const docketRuleSays = "A DOCKETING PUTS TWO STATEMENTS BEFORE YOU, EACH STATED BY ITS PARTY, AND YOU CHOOSE BETWEEN THEM. Name the docketing with --id (your work list names it, with its cause and basis), and answer with exactly one of its pair — `--for-raiser | --for-author`; `--keep | --restore` at grade movement — or `--remand`. " +
 	"THE TWO PARTIES are the gap's raiser, the lens that minted it, and the author of what it is about: blue, or, on a gap about a lens's gap, the lens that minted that one. Each states what it holds in the closing it owes on the docketing: the raiser its text — the span of the report it quotes, ending at the gap's marker (on a gap about a section, within its heading or its opening block), and what it becomes, or the retire of the anchor the gap is about, or, on a gap about a gap, that gap's wording, its grades, or both — and the author its closing word. A held proposal is its filer's statement; the gap's grades are the other side's against a regrade proposal; at grade movement the moved grades stand against the recorded ones. " +
-	"THE TOOL APPLIES THE STATEMENT OF THE SIDE YOU NAME, in your ruling's transaction, and writes no word, grade or text of yours: the raiser's text as blue's `edit --accept` applies a prescription, or its wording and grades as your amend and regrade of the gap it is about, and the gap closes `repaired`; the author's word, or `not_a_defect` where its closing states none — what the gap is about stands as it is; a proposal as filed — a close with its word, a regrade at its grades; the restored grades on --restore. " +
+	"THE TOOL APPLIES THE STATEMENT OF THE SIDE YOU NAME, in your ruling's transaction, and writes no word, grade or text of yours: the raiser's text as blue's `edit --accept` applies a prescription, or its wording and grades as your amend and regrade of the gap it is about — each part that gap does not already carry — and the gap closes `repaired`; the author's word, or `not_a_defect` where its closing states none — what the gap is about stands as it is; a proposal as filed — a close with its word, a regrade at its grades; the restored grades on --restore. " +
 	"A SIDE WINS ONLY BY WHAT IT STATED: siding with the raiser where its closing states no text — none filed, `--no-text`, or a gap about an inquiry, the question or a part of it, or a section assembly composes — is refused naming what is missing, and you answer for the other side or remand." +
 	"\n\nA PARTY MAY CONCEDE BEFORE YOU RULE: the raiser by closing the gap or taking the proposal the docketing holds, the author by taking the raiser's statement — at grade movement, the raiser's close alone. The concession ends the docketing with no ruling: it is off your work list, you owe it nothing, and a ruling of it is refused. Your amend of a gap, which a ruling for the raiser of a gap about it applies, ends what stands on the amended gap the same way." +
 	"\n\nYOU RULE THE DOCKET ONE DOCKETING AT A TIME, IN THE ORDER IT WAS WRITTEN, ACROSS THE WHOLE RUN: a ruling of any but the docket's first is refused naming the first, and each ruling stands on the one before — a statement an earlier ruling's applied text broke is refused naming that ruling, and you answer for the other side or remand. " +
@@ -248,26 +248,26 @@ func applyText(s seat.Context, run record.Run, p record.Positions, ruling record
 }
 
 // applyGapStatement writes the raiser's statement on a gap about a gap G′ as the bench's acts, then the
-// ruling (§III.B0's last row): its amend of G′'s wording where the statement names one, and its regrade
-// of G′'s grades where it names any, each answering the docketed gap. G′ keeps its id and its minter;
-// the amend ends what stands on G′ unruled, as any amend of it does. Where G′ already carries the
-// statement — its author took it — the answer writes its ruling alone.
+// ruling (§III.B0's last row): its amend of G′'s wording where the statement names one G′ does not
+// carry, and its regrade of G′'s grades where it names grades G′ does not carry, each answering the
+// docketed gap. G′ keeps its id and its minter; the amend ends what stands on G′ unruled, as any amend
+// of it does. A part G′ already carries — its author took it, or the statement restates what G′
+// holds — is written by no act, and where G′ carries the whole statement the answer writes its ruling
+// alone.
 func applyGapStatement(s seat.Context, run record.Run, p record.Positions, ruling record.Act, opinion string) error {
-	held, err := record.GapCarriesStatement(run, p.AboutRef, p.Road)
+	wording, grades, err := record.GapCarriesParts(run, p.AboutRef, p.Road)
 	if err != nil {
 		return err
 	}
 	var acts []record.Act
-	if !held {
-		r := p.Road
-		if r.Problem != nil || r.RequiredFix != nil || r.AcceptanceCheck != nil {
-			acts = append(acts, record.Act{Body: &recordpb.Amend{GapId: proto.String(p.AboutRef), Problem: r.Problem, RequiredFix: r.RequiredFix,
-				AcceptanceCheck: r.AcceptanceCheck, Basis: proto.String(opinion), Answers: proto.String(p.GapID)}})
-		}
-		if r.Severity != nil || r.Likelihood != nil || r.Impact != nil || r.ComplexityCost != nil {
-			acts = append(acts, record.Act{Body: &recordpb.Regrade{GapId: proto.String(p.AboutRef), Severity: r.Severity, Likelihood: r.Likelihood,
-				Impact: r.Impact, ComplexityCost: r.ComplexityCost, Basis: proto.String(opinion), Answers: proto.String(p.GapID)}})
-		}
+	r := p.Road
+	if !wording && (r.Problem != nil || r.RequiredFix != nil || r.AcceptanceCheck != nil) {
+		acts = append(acts, record.Act{Body: &recordpb.Amend{GapId: proto.String(p.AboutRef), Problem: r.Problem, RequiredFix: r.RequiredFix,
+			AcceptanceCheck: r.AcceptanceCheck, Basis: proto.String(opinion), Answers: proto.String(p.GapID)}})
+	}
+	if !grades && (r.Severity != nil || r.Likelihood != nil || r.Impact != nil || r.ComplexityCost != nil) {
+		acts = append(acts, record.Act{Body: &recordpb.Regrade{GapId: proto.String(p.AboutRef), Severity: r.Severity, Likelihood: r.Likelihood,
+			Impact: r.Impact, ComplexityCost: r.ComplexityCost, Basis: proto.String(opinion), Answers: proto.String(p.GapID)}})
 	}
 	_, err = record.AppendActs(s.Identity(), append(acts, ruling)...)
 	return err
