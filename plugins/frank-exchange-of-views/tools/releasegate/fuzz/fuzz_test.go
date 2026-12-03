@@ -892,9 +892,13 @@ type runner struct {
 	// sitting at a time.
 	forceMintBare, mintBareCited, mintBareDriving bool
 	// forceSourceDemand drives forcedSourceDemand on sourceDemandSeed's run, once; sourceDemandStage is
-	// how far it reached, sourceDemandDriven where it drove every step.
-	forceSourceDemand bool
-	sourceDemandStage string
+	// how far it reached, sourceDemandDriven where it drove every step. sourceDemandCite is the citation
+	// blue's half placed, "" until the arm has read its label; afterTheDemandCiteLands is called
+	// between the cite's landing and that read: a test's seam for the lens sitting alongside.
+	forceSourceDemand       bool
+	sourceDemandStage       string
+	sourceDemandCite        string
+	afterTheDemandCiteLands func()
 	// forceLifecycle drives forcedLifecycle on lifecycleSeed's run, once; lifecycleStage is how far it
 	// reached, lifecycleDriven where it drove every step, and lifecycleLeftOpen the gap its reaching
 	// retire left open for the next plan to engage its lens on.
@@ -3370,7 +3374,8 @@ func (r *runner) forcedChainComputation(anchor string) bool {
 
 // forcedChainCitation is whether anchor is a citation a forced chain placed and still acts on by its id
 // at a later sitting: the reading-debt chain's (chainCitation), and readingRemovalSeed's five until its
-// lens's driven sitting (driveRemovalMints). The drawn drives leave such a citation alone — no drawn
+// lens's driven sitting (driveRemovalMints) — or within the sitting that placed it, while other lenses
+// sit alongside: sourceDemandSeed's, held by heldForTheSourceDemand. The drawn drives leave such a citation alone — no drawn
 // reading or `--cites` takes it (someCitation, citationToVerify), no drawn gap names it (aboutAnchor),
 // no drawn retire names it (drawnRetireAnchor), and its owed check reads it `supports`, never
 // `unreachable` — since each of those can end with blue retiring it or a gap standing about it, and
@@ -3385,6 +3390,9 @@ func (r *runner) forcedChainCitation(anchor string) bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.heldForTheSourceDemand(anchor) {
+		return true
+	}
 	if !r.forceReadingRemoval || r.removal.stage == removalDriven {
 		return false
 	}
