@@ -41,14 +41,15 @@ summ = {'cpu': cpu, 'arms': {}}
 for a in arms:
     t1 = [x['per_s'] for x in out[a].get('t1', [])]
     good = [x for x in t1 if x is not None]
-    med = statistics.median(good) if len(good) == 3 else None
+    med = statistics.median(good) if good else None  # fewer than 3 rounds is marked in the table
     t4 = [x['per_s'] for x in out[a].get('t4', [])]
     f = fid.get(a, {})
     exits = [x['exit'] for ph in out[a].values() for x in ph]
     fmt = lambda v: 'NO-RESULT' if v is None else f'{v:.2f}'
     sz = sizes.get(a)
     mb = lambda b: f'{b / 1e6:.1f}'
-    print(f"| {a} | {INPUT.get(a, 'ids')} | {fmt(med)} | {' / '.join(fmt(x) for x in t1)} | {fmt(t4[0] if t4 else None)} | "
+    medtxt = fmt(med) + (f' ({len(good)} of 3 rounds)' if med is not None and len(good) < 3 else '')
+    print(f"| {a} | {INPUT.get(a, 'ids')} | {medtxt} | {' / '.join(fmt(x) for x in t1)} | {fmt(t4[0] if t4 else None)} | "
           f"{f.get('mean', float('nan')):.5f} | {f.get('p05', float('nan')):.5f} | {f.get('min', float('nan')):.5f} | "
           f"{SCHEME.get(a, '')} | {mb(sz[0]) if sz else ''} | {mb(sz[1]) if sz else ''} | {exits} |")
     summ['arms'][a] = {'t1': t1, 't1_median': med, 't4': t4, 'fidelity': f, 'exits': exits,

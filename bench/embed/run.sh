@@ -55,13 +55,23 @@ cmd() { # arm threads input-stem output
   esac
 }
 
+# An arm whose first one-thread round takes longer than SLOW_S seconds skips its other speed rounds
+# (exit 125, SKIPPED), so one slow kernel path cannot push the job past its time limit; its fidelity still runs.
+SLOW_S=300; SLOW=" "
 run() { # phase round arm threads input-stem output
-  local ph=$1 r=$2 a=$3 t=$4 i=$5 o=$6 log="$R/runs/$1-r$2-$3-t$4.log" u0 st line
+  local ph=$1 r=$2 a=$3 t=$4 i=$5 o=$6 log="$R/runs/$1-r$2-$3-t$4.log" u0 st line t0 dt
   u0=$(cut -d' ' -f1-3 /proc/loadavg)
+  if [ "$ph" != fid ] && [[ $SLOW == *" $a "* ]]; then
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$ph" "$r" "$a" "$t" 125 "$u0" "SKIPPED: t1 round 1 took over ${SLOW_S}s" | tee -a "$R/runs.tsv"
+    return
+  fi
+  t0=$(date +%s)
   timeout $ARM_TIMEOUT $(cmd "$a" "$t" "$i" "$o") > "$log" 2>&1; st=$?
+  dt=$(( $(date +%s) - t0 ))
+  [ "$ph$r" = t11 ] && [ $dt -gt $SLOW_S ] && SLOW+="$a "
   line=$(grep -E 'per_s=' "$log" | tail -1)
   [ -n "$line" ] || line="NO-RESULT: $(tail -3 "$log" | tr '\n' ' ')"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$ph" "$r" "$a" "$t" "$st" "$u0" "$line" | tee -a "$R/runs.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$ph" "$r" "$a" "$t" "$st" "$u0" "$line wall=${dt}s" | tee -a "$R/runs.tsv"
 }
 
 printf 'phase\tround\tarm\tthreads\texit\tload_before\tresult\n' > "$R/runs.tsv"
