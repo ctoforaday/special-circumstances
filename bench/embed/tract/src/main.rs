@@ -25,7 +25,8 @@ fn main() -> TractResult<()> {
     let threads = { let _ = threads; 1usize };
 
     let t0 = Instant::now();
-    let model = tract_onnx::onnx().with_ignore_output_shapes(true).model_for_path(&a[1])?;
+    // The graphs state symbolic batch and sequence shapes in outputs and value_info; batch is fixed at 1 here.
+    let model = tract_onnx::onnx().with_ignore_output_shapes(true).with_ignore_value_info(true).model_for_path(&a[1])?;
     let s = model.sym("S");
     let plan = model
         .with_input_fact(0, i64::fact(dims!(1, s.clone())).into())?
