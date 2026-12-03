@@ -534,6 +534,14 @@ func foldPlan(params Params, r planReads) Plan {
 	for _, b := range moved.blockers() {
 		movedBlocker[b.Subject] = b
 	}
+	// THE DOCKET'S FIRST: the gap of the earliest docketing standing, the one the bench rules next.
+	docketFirst := ""
+	for _, d := range docketingsAt(evs, ids) {
+		if d.Standing() {
+			docketFirst = d.GapID
+			break
+		}
+	}
 	for _, g := range gaps {
 		x := exch[g.id]
 		if x == nil {
@@ -544,13 +552,21 @@ func foldPlan(params Params, r planReads) Plan {
 		switch route {
 		case routeBench:
 			// A DOCKETING PUTS THE GAP BEFORE THE BENCH, whatever wrote it: impasse, grade movement or a
-			// proposal its minter did not accept. It stands until the bench rules it or a party concedes, PASS is refused
-			// while it stands, and a bench that sat for it and ruled nothing is not re-readied — the run
-			// cannot end in a verdict while it stands.
+			// proposal its minter did not accept. It stands until the bench rules it or a party concedes, and
+			// PASS is refused while it stands. The bench rules only the docket's first, so a first the bench
+			// sat for and left unruled would hold every docketing behind it to the terminal sitting: the
+			// first is readied again once per chair sitting (benchSatThisSitting), and a docketing that is not
+			// the first, sat for and unruled, waits until it is.
 			stated[g.docketing] = true
 			if benchSatFor(dispatches, benchOn, g.id, g.docketedAt) {
-				plan.Why = append(plan.Why, fmt.Sprintf("%s: docketing %s stands unruled and the bench has sat since it was written — one bench sitting per docketing, so this gap is not re-readied; the run cannot end in a verdict while it stands", g.id, g.docketing))
-				continue
+				if g.id != docketFirst {
+					plan.Why = append(plan.Why, fmt.Sprintf("%s: docketing %s stands unruled and the bench has sat since it was written — it is not the docket's first, so this gap is not readied again until it is; the run cannot end in a verdict while it stands", g.id, g.docketing))
+					continue
+				}
+				if benchSatThisSitting(dispatches, benchOn, g.id, g.docketedAt, openings[chairSeat]) {
+					plan.Why = append(plan.Why, fmt.Sprintf("%s: docketing %s stands unruled, the docket's first, and the bench has sat for it in this chair sitting — it is readied again at the chair's next sitting; the run cannot end in a verdict while it stands", g.id, g.docketing))
+					continue
+				}
 			}
 			if docketedThisSitting(openings[chairSeat], g.docketedAt) {
 				plan.Docket = append(plan.Docket, g.id)
@@ -784,8 +800,9 @@ func foldPlan(params Params, r planReads) Plan {
 	}
 	// THE READY RUN (the docket order, §III.B4): the bench rules the run's docketings one at a time, in
 	// the order written, so the dispatch convenes it on the docket's first and each next ready, up to
-	// the first that is not — its closings awaited, or a bench that sat for it and left it unruled. A
-	// ready docketing behind that one waits for it. The docketings this plan writes join the docket's
+	// the first that is not — its closings awaited, or a bench that sat for it and left it unruled (the
+	// first itself only within the chair sitting the bench sat in). A ready docketing behind that one
+	// waits for it. The docketings this plan writes join the docket's
 	// tail in the plan's order.
 	var inOrder []string
 	for _, d := range docketingsAt(evs, ids) {
@@ -974,7 +991,8 @@ func HeardInTime(subj recordpb.MotionSubject) Guard {
 // record cannot derive.
 //
 // The bench was ready for a docketing or a motion when it had not had the sitting dispatch convenes it
-// for — benchSatFor for a docketing, a petition sitting for a petition — and no ruling changes that: the
+// for — benchSatFor for a docketing, a petition sitting for a petition, and for the docket's first the
+// sitting of the chair's last (benchSatThisSitting) — and no ruling changes that: the
 // sittings the engine convenes at the exit answer no dispatch and state neither occasion. A motion
 // the bench had already sat for and left readied nobody, so its ruling at the exit moves nothing
 // here. A ruling counts when it follows the chair's last sitting opening; at the limit nobody is
@@ -1003,12 +1021,23 @@ func epochLimitHeldTheBench(params Params, r planReads) bool {
 			}
 		}
 	}
-	// A docketing the bench ruled at the exit without the sitting the dispatch convenes for it.
+	// A docketing the bench ruled at the exit that it was ready for at the chair's last sitting: one
+	// it had not had the sitting the dispatch convenes for it, or the docket's first there, which the
+	// plan readies again at each chair sitting that has not had its bench sitting for it
+	// (benchSatThisSitting).
+	lastChair := int64(0)
+	if o := openings[chairSeat]; len(o) > 0 {
+		lastChair = o[len(o)-1]
+	}
+	firstSeen := false
 	for _, d := range docketingsAt(evs, ids) {
+		standingThere := d.at < lastChair && (d.ruled == 0 || d.ruled > lastChair) && (d.ended == 0 || d.ended > lastChair)
+		first := standingThere && !firstSeen
+		firstSeen = firstSeen || standingThere
 		if _, chairSatSince := firstAfter(openings[chairSeat], d.ruled); chairSatSince {
 			continue
 		}
-		if !benchSatFor(dispatches, benchOn, d.GapID, d.at) {
+		if !benchSatFor(dispatches, benchOn, d.GapID, d.at) || (first && !benchSatThisSitting(dispatches, benchOn, d.GapID, d.at, openings[chairSeat])) {
 			return true
 		}
 	}
@@ -1628,6 +1657,20 @@ func docketedThisSitting(chairRegisters []int64, at int64) bool {
 	return len(chairRegisters) > 0 && at > chairRegisters[len(chairRegisters)-1]
 }
 
+// benchSatThisSitting reports whether the bench has had its sitting for the docketing standing on
+// gapID, written at docketedAt, within the chair's current sitting — benchSatFor, counting only the
+// dispatches written after the chair's latest sitting opened. The docket's first, sat for and left
+// unruled, is readied again at each chair sitting that has not had its bench sitting for it, so a
+// bench that rules nothing is convened on it once per chair sitting, and the run's epoch limit bounds
+// how often.
+func benchSatThisSitting(dispatches []dispatchRow, on map[recordpb.Occasion][]int64, gapID string, docketedAt int64, chairRegisters []int64) bool {
+	since := docketedAt
+	if len(chairRegisters) > 0 {
+		since = max(since, chairRegisters[len(chairRegisters)-1])
+	}
+	return benchSatFor(dispatches, on, gapID, since)
+}
+
 // benchSatOnOccasionSince reports whether the bench opened a sitting of the occasion after at — off
 // the same register ledger, and the same place sequence, as benchSatFor.
 func benchSatOnOccasionSince(on map[recordpb.Occasion][]int64, occ recordpb.Occasion, at int64) bool {
@@ -1639,8 +1682,9 @@ func benchSatOnOccasionSince(on map[recordpb.Occasion][]int64, occ recordpb.Occa
 // written at docketedAt (the gap view's `standing_docketing_at`) — one bench sitting per docketing. A
 // sitting counts for it when the bench OPENED it AFTER BOTH a dispatch engaging it on the gap and the
 // docketing: for a dispatch naming gapID written after the docketing, the first docket sitting opened
-// after that dispatch. A bench that sat for a docketing and ruled nothing is not re-readied for it; a
-// docketing the bench has not sat since is a new one.
+// after that dispatch. A bench that sat for a docketing and ruled nothing is not readied for it again
+// unless it is the docket's first, and that once per chair sitting (benchSatThisSitting); a docketing
+// the bench has not sat since is a new one.
 //
 // THE SITTING THAT COUNTS IS A DOCKET SITTING: a hearing the bench sat answers no docketing.
 func benchSatFor(dispatches []dispatchRow, on map[recordpb.Occasion][]int64, gapID string, docketedAt int64) bool {

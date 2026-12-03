@@ -155,7 +155,7 @@ func TestEveryDocketingDutyIsKeyedOnTheDocketing(t *testing.T) {
 		}
 	})
 
-	t.Run("benchSatFor: one bench sitting per docketing", func(t *testing.T) {
+	t.Run("benchSatFor: the docket's first, once per chair sitting", func(t *testing.T) {
 		runDir, d := impasseDocketed(t)
 		for _, seat := range []string{"blue-respond", lens} {
 			asSeat(t, runDir, seat, "register")
@@ -166,9 +166,12 @@ func TestEveryDocketingDutyIsKeyedOnTheDocketing(t *testing.T) {
 			t.Fatalf("plan = %+v, want the bench readied on docketing %s", plan, d)
 		}
 		asSeat(t, runDir, "judge", "register", "--occasion", "docket") // sits, and rules nothing
+		if plan, err := record.PlanDispatch(runtest.Open(t, runDir)); err != nil || slices.ContainsFunc(plan.Parties, func(p record.Party) bool { return p.SeatID == "judge" }) {
+			t.Errorf("plan = %+v (%v): the bench is readied again on docketing %s in the chair sitting it sat for it in", plan, err, d)
+		}
 		asSeat(t, runDir, "red-chair", "register")
-		if plan := planOf(t, asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")); slices.ContainsFunc(plan.Parties, func(p record.Party) bool { return p.SeatID == "judge" }) {
-			t.Errorf("plan = %+v: the bench is readied again on docketing %s it has sat for", plan, d)
+		if plan := planOf(t, asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")); !slices.ContainsFunc(plan.Parties, func(p record.Party) bool { return p.SeatID == "judge" }) {
+			t.Errorf("plan = %+v: the bench is not readied again at the chair's next sitting on docketing %s, the docket's first", plan, d)
 		}
 	})
 

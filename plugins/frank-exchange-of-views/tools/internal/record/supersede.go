@@ -84,7 +84,7 @@ var superseders = map[supersederKey]superseder{
 		"which stands as its lens made it, and a defect still in the report is a new gap of the lens that finds it"},
 	// A CLOSING IS NOT RESTATED (record.RestatedClosing): a party states its position once per
 	// docketing, so no later closing answers it, at any sitting.
-	{typ: recordpb.EventType_EVENT_TYPE_CLOSING}: {whole: "a log entry: a party states its position once per docketing, so no later closing answers it — the bench rules on the one you filed, and this page says how you concede instead"},
+	{typ: recordpb.EventType_EVENT_TYPE_CLOSING}: {whole: "a log entry: a party states its position once per docketing, so no later closing answers it — the bench rules on the one you filed; a party that no longer holds it concedes instead, by the act that ends the docketing with no ruling (the closing verb's help names it for your side)"},
 	{typ: recordpb.EventType_EVENT_TYPE_DECLARE}: {act: "a new declaration", own: true},
 	{typ: recordpb.EventType_EVENT_TYPE_HALT}:    {act: "a new halt", own: true},
 	{typ: recordpb.EventType_EVENT_TYPE_LOG}:     {act: "a new log entry", own: true},

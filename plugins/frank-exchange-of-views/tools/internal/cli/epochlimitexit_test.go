@@ -194,6 +194,43 @@ func TestTheEpochLimitOutcomeSurvivesTheBenchRulingAtTheExit(t *testing.T) {
 			},
 			nil, record.BlockerDocketed, true,
 			func(t *testing.T, runDir, motionID string) { ruleProposalDocketing(t, runDir, motionID) }},
+		// THE DOCKET'S FIRST THE BENCH SAT FOR AND LEFT IS READIED AGAIN AT EACH CHAIR SITTING (R9
+		// finding 3), so it holds the limit as one the bench never sat for does: the bench sits on it at
+		// epochs 4 and 5 and rules nothing, the final plan holds it, and the terminal bench's ruling is
+		// the limit's. A DOCKETED GAP TAKES NO PROPOSAL (L38) in the bench's open sitting either: the
+		// chair's proposal is refused naming the docketing, and records nothing.
+		{"the docket's first the bench sat for and left, readied again to the final sitting", true,
+			func(t *testing.T, runDir string) string {
+				return proposeClose(t, runDir, blueSeat, limitGap, "not_a_defect", "not converging, and the bench's to settle")
+			},
+			func(t *testing.T, runDir, _ string) {
+				argue(t, runDir)
+				windowEnds(t, runDir, "red-lens-evidence")
+				for e := 4; e < 6; e++ {
+					if e > 4 {
+						asSeat(t, runDir, "red-chair", "register")
+					}
+					plan := planOf(t, asSeat(t, runDir, "red-chair", "dispatch", "next", "--json"))
+					if len(plan.Parties) != 1 || plan.Parties[0].SeatID != "judge" || !slices.Equal(plan.Parties[0].GapIDs, []string{limitGap}) {
+						t.Fatalf("the plan at epoch %d of 6 = %+v, want the bench on the docket's first, %s", e, plan, limitGap)
+					}
+					asSeat(t, runDir, "judge", "register", "--occasion", "docket") // sits, and rules nothing
+					if e == 4 {
+						d := lastDocketing(t, runDir, limitGap).GetDocketingId()
+						before := motionsOnRecord(t, runDir)
+						if out, err := runAt(t, closeProposalArgs(runDir, blueSeat, limitGap, "not_a_defect", "filed with the bench already sitting")...); err == nil ||
+							!strings.Contains(err.Error()+out, "docketing "+d+" stands on it") || !strings.Contains(err.Error()+out, "no proposal is filed on a docketed gap") {
+							t.Fatalf("a second proposal on %s while its docketing stands = %v %q, want refused naming %s", limitGap, err, out, d)
+						}
+						if after := motionsOnRecord(t, runDir); after != before {
+							t.Fatalf("the refused proposal left %d motion(s), want %d", after, before)
+						}
+					}
+				}
+				asSeat(t, runDir, "red-chair", "register")
+			},
+			nil, record.BlockerDocketed, true,
+			func(t *testing.T, runDir, motionID string) { ruleProposalDocketing(t, runDir, motionID) }},
 		// Blue is held out of the last epoch that dispatches a lens and files nothing there, so its
 		// petition is filed at epoch 4, and the epoch between passes before the final sitting.
 		{"a petition the bench denies", false, filePetition,
@@ -383,11 +420,11 @@ func denyPetition(t *testing.T, runDir, motionID string) {
 	asSeat(t, runDir, "judge", "motion", "petition", "rule", "--id", motionID, "--as", "denied", "--reason", "the source is in the cache")
 }
 
-// A MOTION THE BENCH HAD ALREADY SAT FOR READIED NOBODY AT THE LAST SITTING, so the run was not at
+// A PETITION THE BENCH HAD ALREADY HEARD READIED NOBODY AT THE LAST SITTING, so the run was not at
 // its epoch limit there, and ruling it at the exit does not put it there: the record derives no
-// terminal state, CEILING is refused, and UNVERIFIED is the word the bench may assert. A docket and
-// a petition each have their own sitting; and a motion filed into the bench's open sitting and
-// ruled there was ruled before the chair's last sitting, so it is no ruling of the exit either.
+// terminal state, CEILING is refused, and UNVERIFIED is the word the bench may assert. A docketing the
+// bench sat for and left is not such a motion: the docket's first is readied again at each chair
+// sitting (TestTheEpochLimitOutcomeSurvivesTheBenchRulingAtTheExit holds it to the limit).
 func TestAMotionTheBenchLeftUnruledIsNotTheEpochLimit(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -400,31 +437,6 @@ func TestAMotionTheBenchLeftUnruledIsNotTheEpochLimit(t *testing.T) {
 		// petition are filed at epoch 4, and the epoch between passes before the final sitting.
 		limit int
 	}{
-		{"a docketing the bench sat for and ruled nothing", true, "docket",
-			func(t *testing.T, runDir string) string {
-				return proposeClose(t, runDir, blueSeat, limitGap, "not_a_defect", "not converging, and the bench's to settle")
-			},
-			func(*testing.T, string) {},
-			func(t *testing.T, runDir, motionID string) { ruleProposalDocketing(t, runDir, motionID) }, 6},
-		{"a docketing left while a second proposal on its gap is refused in the sitting", true, "docket",
-			func(t *testing.T, runDir string) string {
-				return proposeClose(t, runDir, blueSeat, limitGap, "not_a_defect", "not converging, and the bench's to settle")
-			},
-			func(t *testing.T, runDir string) {
-				// A DOCKETED GAP TAKES NO PROPOSAL (L38), so nothing reaches the bench's open sitting
-				// beside the docketing it leaves: the chair's proposal is refused naming it, and records
-				// nothing.
-				d := lastDocketing(t, runDir, limitGap).GetDocketingId()
-				before := motionsOnRecord(t, runDir)
-				if out, err := runAt(t, closeProposalArgs(runDir, blueSeat, limitGap, "not_a_defect", "filed with the bench already sitting")...); err == nil ||
-					!strings.Contains(err.Error()+out, "docketing "+d+" stands on it") || !strings.Contains(err.Error()+out, "no proposal is filed on a docketed gap") {
-					t.Fatalf("a second proposal on %s while its docketing stands = %v %q, want refused naming %s", limitGap, err, out, d)
-				}
-				if after := motionsOnRecord(t, runDir); after != before {
-					t.Fatalf("the refused proposal left %d motion(s), want %d", after, before)
-				}
-			},
-			func(t *testing.T, runDir, motionID string) { ruleProposalDocketing(t, runDir, motionID) }, 6},
 		{"a petition the bench heard and left", false, "petition", filePetition, func(*testing.T, string) {}, denyPetition, 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

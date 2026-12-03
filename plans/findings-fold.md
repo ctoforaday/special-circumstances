@@ -652,9 +652,10 @@ it:
   run's first unruled, so `requireBenchHeld` (judgeAct; measurement (6)) refuses any other, naming the first; each
   ruling, concession or ending amend moves the first on, within the sitting. The terminal and assembly sittings rule the rest in
   order, the register first docketing each standing proposal at the end, so `requireBenchMotionsRuled` and
-  `benchsitting.go:76-80`'s exit contract hold as built. A first the bench left unruled, or whose closings are not
-  in, holds the rest to a later sitting (`benchSatFor`: to the terminal sitting), where no raiser statement applies
-  (`lensSitsAfter`), stated.
+  `benchsitting.go:76-80`'s exit contract hold as built. A first whose closings are not in holds the rest to a later
+  sitting. A first the bench sat for and left unruled is readied again once per chair sitting (`benchSatThisSitting`,
+  lead call F-REREADY), and one behind it, sat for and left, waits until it is the first; the epoch limit bounds the
+  repeats, and a first the terminal bench rules at the exit holds the limit (`epochLimitHeldTheBench`).
 - **What the bench is handed** (R1, the plan's rule for the opening end; gblock 2026-11-26, a ruling stands on the
   parties' statements): the bench's work list holds no report text, so its opening end hands the head of its queue
   as every single-seat configuration's does — at dispatch, the docket sitting it was dispatched for. `TestTheOpeningEndHandsTheHeadOfTheQueueAndNeverReportText` and
@@ -1316,6 +1317,7 @@ Each is the lead's, disclosed with what flips; the spec above is written under i
 | F-WHOLE | Ship the amend ahead of the rest of Part B? | no: it stays whole with Part B, whose exchange and freeze carry its turn and lock (audit p14's value case) | a split PR deleting the chain first |
 | F-AMEND-FIELDS | Which of a gap's fields may an amend move? | `problem`, `required_fix`, `acceptance_check`, `fix_new` (with its stamped `fix_basis`); not class (ruled), `about_*`, location or check kind: the subject and class are what the one-gap rule, tombstones, the freeze and the evidence demand key on ("lock the anchor"), and a defect elsewhere is a new gap; archived: 17 of §II.4's 35 own-seat links move one and drop (Translation 7) | location (and `about_*`) amendable, re-keying every subject reader, and those 10 links translating |
 | F-HO-CONCEDE | A lens author's concession where no raiser sitting that admits a close follows (the held-out epoch) | the residue, stated (§III.B4): D ended, G2 open holding the PASS | a re-docketing or a terminal ruling for it |
+| F-REREADY | A docket's first the bench sat for and left unruled: held to the terminal sitting, or readied again? (the lead, 2026-12-03, from R9's code review, finding 3) | readied again once per chair sitting; a docketing behind it, sat for and left, waits until it is the first (`benchSatThisSitting`; `epochLimitHeldTheBench` counts the first at the exit) | §III.B4's docket order; the first stalls every docketing behind it until the terminal sitting, which rules each on closings no later exchange answered |
 | F-CUT | Does gblock's 2026-11-25 cut rule cut a Part B mechanism? | none: blue's proposals mirror the raiser's offer of text (R0: 10, minter accepts 0); the heading anchor's rarity is its missing mechanism (12 section gaps) | cut blue's proposals and/or section anchoring, the asymmetry stated |
 
 ### Rulings carried

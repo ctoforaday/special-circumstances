@@ -321,7 +321,7 @@ test('CEILING: the reason names each kind of STANDING_CLAUSES once, in table ord
 })
 
 test('UNVERIFIED: nobody ready, neither PASS nor CEILING — the plan\'s reasons are the account', async () => {
-  const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([], { why: ['G-00000001: docketing D-00000001 stands unruled and the bench has sat since it was written — one bench sitting per docketing, so this gap is not re-readied; the run cannot end in a verdict while it stands'], blockers: [blocker('M-00000001', 'judge')] }) })] }))
+  const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([], { why: ['G-00000001: docketing D-00000001 stands unruled and the bench has sat since it was written — it is not the docket\'s first, so this gap is not readied again until it is; the run cannot end in a verdict while it stands'], blockers: [blocker('M-00000001', 'judge')] }) })] }))
   const out = await world.run(script, ARGS)
   assert.equal(out.verdict, 'UNVERIFIED')
   assert.deepEqual(out.termination, { pass_permitted: false, ceiling: false, epoch_limit_reached: false, no_progress: null, seat_stop: null, read_stop: null })
@@ -343,7 +343,7 @@ test('UNVERIFIED with no terminal sitting: the plan\'s reasons stand unqualified
 // outcome the assembly sitting records.
 test('the return states no reason of the last plan\'s, however the run ended', async () => {
   const ruled = plan([], { ceiling: true, epoch_limit_reached: true, max_epochs: 1,
-    why: ['G-00000001: docketing D-00000001 stands unruled and the bench has sat since it was written — one bench sitting per docketing, so this gap is not re-readied; the run cannot end in a verdict while it stands'],
+    why: ['G-00000001: docketing D-00000001 stands unruled and the bench has sat since it was written — it is not the docket\'s first, so this gap is not readied again until it is; the run cannot end in a verdict while it stands'],
     blockers: [blocker('M-00000001', 'judge')] })
   const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: ruled })] }))
   const out = await world.run(script, ARGS)

@@ -46,8 +46,9 @@ func TestTheBenchRulesOnlyTheDocketsFirst(t *testing.T) {
 // THE DISPATCH CONVENES THE BENCH ON THE DOCKET'S READY RUN: its first, and each next whose closings
 // are in, up to the first that is not. G's docketing is first and awaits its closings; H's has both. The
 // chair's plan readies no bench, and says H waits behind G. Once G's closings are in, the plan convenes
-// the bench on G and H, in that order. A bench that sits for the run and rules nothing is not readied
-// again for G, and H, behind it, waits too.
+// the bench on G and H, in that order. A bench that sits for the run and rules nothing is readied again
+// at the chair's next sitting on G alone, the docket's first: H, sat for and not the first, waits
+// behind it (R9 finding 3; TestTheDocketsFirstIsReadiedAgainOncePerSitting holds the rest).
 func TestTheDispatchConvenesTheBenchOnTheReadyRun(t *testing.T) {
 	runDir := acceptRun(t)
 	g, err := mintQuote(t, runDir, "G", acceptS+".")
@@ -96,7 +97,7 @@ func TestTheDispatchConvenesTheBenchOnTheReadyRun(t *testing.T) {
 		t.Fatalf("the bench is convened on %v, want the ready run [%s %s]:\n%s", gaps, g, h, strings.Join(why, "\n"))
 	}
 	asSeat(t, runDir, "judge", "register", "--occasion", "docket")
-	if gaps, why := benchGaps(); gaps != nil {
-		t.Errorf("the bench is readied again on %v after a sitting that ruled nothing:\n%s", gaps, strings.Join(why, "\n"))
+	if gaps, why := benchGaps(); !slices.Equal(gaps, []string{g}) {
+		t.Errorf("the bench is convened on %v after a sitting that ruled nothing, want the docket's first alone, [%s]:\n%s", gaps, g, strings.Join(why, "\n"))
 	}
 }

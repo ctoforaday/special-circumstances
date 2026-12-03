@@ -90,11 +90,20 @@ func TestDispatchReadiesTheSeatThatOwesEachBlocker(t *testing.T) {
 				benchDispatch(2, []string{"G1"}).
 				benchRegister(recordpb.Occasion_OCCASION_PETITION).add(benchSeat, petitionRuling("M2"))
 		}, want{benchSeat, true, []string{"G1"}, "G1: docketed and unruled — the bench is ready", nil}},
-		{"a docketing the bench has sat for is not re-readied", func(b *stage) {
+		// THE DOCKET'S FIRST IS READIED AGAIN AT THE CHAIR'S NEXT SITTING (R9 finding 3): the bench rules
+		// only the first, so a first it sat for and left would hold the docket to the terminal sitting. A
+		// docketing behind it, sat for and left, is not readied again until it is the first.
+		{"the docket's first the bench has sat for is readied again at the chair's next sitting", func(b *stage) {
 			b.mint(evLens, "G1", "high").docketMotion("blue-respond", "D1", "G1").
 				closing(evLens, "G1").closing("blue-respond", "G1").
 				dispatch(2, benchSeat, "G1").benchRegister(recordpb.Occasion_OCCASION_DOCKET)
-		}, want{benchSeat, false, nil, "one bench sitting per docketing, so this gap is not re-readied", nil}},
+		}, want{benchSeat, true, []string{"G1"}, "G1: docketed and unruled — the bench is ready", nil}},
+		{"a docketing the bench has sat for behind the docket's first is not readied again", func(b *stage) {
+			b.mint(evLens, "G1", "high").mint(evLens, "G2", "high").
+				docketMotion("blue-respond", "D1", "G1").docketMotion("blue-respond", "D2", "G2").
+				closing(evLens, "G1").closing("blue-respond", "G1").closing(evLens, "G2").closing("blue-respond", "G2").
+				dispatch(2, benchSeat, "G1", "G2").benchRegister(recordpb.Occasion_OCCASION_DOCKET)
+		}, want{benchSeat, true, []string{"G1"}, "G2: docketing D2 stands unruled and the bench has sat since it was written — it is not the docket's first", nil}},
 		// A READING THAT FINDS AGAINST IS ITS READER'S DEBT (readingDebtsOf): the reader is readied to
 		// mint the gap on it or read again; blue is readied by the gap, never by the debt.
 		{"a reading debt readies its reader", func(b *stage) {

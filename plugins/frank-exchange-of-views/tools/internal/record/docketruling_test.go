@@ -22,7 +22,7 @@ func docketRule(docketing, opinion string) *recordpb.MotionRule {
 
 const (
 	benchReady   = "G1: docketed and unruled — the bench is ready"
-	benchSatIdle = "G1: docketing %s stands unruled and the bench has sat since it was written — one bench sitting per docketing, so this gap is not re-readied"
+	benchSatIdle = "G1: docketing %s stands unruled, the docket's first, and the bench has sat for it in this chair sitting — it is readied again at the chair's next sitting"
 )
 
 // argued files G1's two closings: blue's in its sitting, and the evidence lens's in one of its own.
@@ -46,7 +46,7 @@ func docketBoard(t *testing.T, run Run) (Plan, map[string][]string) {
 	return plan, engaged
 }
 
-// A DOCKETING STANDS UNRULED UNTIL THE BENCH RULES IT, AND THE BENCH SITS ONCE PER DOCKETING. The
+// A DOCKETING STANDS UNRULED UNTIL THE BENCH RULES IT, AND THE BENCH SITS ONCE PER CHAIR SITTING. The
 // dispatch dockets G1 as D1; the chair dispatches the bench for it; what the bench does in its sitting
 // and what the dispatch writes next varies by arm. Every arm drives the real `dispatch judge [G1]` step
 // before the bench sits — the step the first fixture skipped, which is why `last == 0` hid the
@@ -65,11 +65,14 @@ func docketBoard(t *testing.T, run Run) (Plan, map[string][]string) {
 //     (#1201) — "another seat dispatched after the docketing".
 //
 // "sat for it" is the control for the key: the bench dispatched after D2 has sat for it, under any
-// key. Blue and the lens are engaged in no arm: the gap is the bench's while a docketing stands.
+// key, and within that chair sitting is not readied again; D2, the docket's first, is readied again at
+// the chair's next sitting — "sat for it, at the chair's next sitting" (R9 finding 3). Blue and the
+// lens are engaged in no arm: the gap is the bench's while a docketing stands.
 func TestADocketStandsUnruledPerMotionAndReadiesTheBenchOncePerDocketing(t *testing.T) {
 	type arm struct {
 		name    string
 		sitting func(t *testing.T, run Run) // the bench's sitting after `dispatch judge [G1]` with D1 standing, and what the dispatch writes
+		same    bool                        // the plan is read in the chair sitting the arm's last dispatch was written in
 		judge   []string                    // the gaps the bench is engaged on
 		reason  string                      // the plan's line for G1
 	}
@@ -89,13 +92,13 @@ func TestADocketStandsUnruledPerMotionAndReadiesTheBenchOncePerDocketing(t *test
 		{"left as written", func(t *testing.T, run Run) {
 			ruleD1(t, sit(t, run, "judge"))
 			docketD2(t, run)
-		}, []string{"G1"}, benchReady},
+		}, false, []string{"G1"}, benchReady},
 		{"another seat dispatched after the docketing", func(t *testing.T, run Run) {
 			ruleD1(t, sit(t, run, "judge"))
 			docketD2(t, run)
 			mustAppend(t, sit(t, run, "red-chair"), &recordpb.Dispatch{Pin: proto.Int64(2), SeatId: proto.String(evLens), GapIds: []string{"G1"}})
 			sit(t, run, "judge")
-		}, []string{"G1"}, benchReady},
+		}, false, []string{"G1"}, benchReady},
 		{"ruled twice", func(t *testing.T, run Run) {
 			judge := sit(t, run, "judge")
 			mustAppend(t, judge, docketRule("D1", "first"))
@@ -103,7 +106,7 @@ func TestADocketStandsUnruledPerMotionAndReadiesTheBenchOncePerDocketing(t *test
 				t.Fatal("the write admitted a second ruling of D1")
 			}
 			docketD2(t, run)
-		}, []string{"G1"}, benchReady},
+		}, false, []string{"G1"}, benchReady},
 		// THE ROW CONVENES THE SITTING FOR A DOCKETING IT FOLLOWS (benchSatFor, docketHeld): D2, written
 		// after the dispatch that readied the bench, is not held by the sitting that row convened, which
 		// neither rules it nor counts as its sitting — the bench is readied again for it.
@@ -111,13 +114,19 @@ func TestADocketStandsUnruledPerMotionAndReadiesTheBenchOncePerDocketing(t *test
 			ruleD1(t, sit(t, run, "judge"))
 			docketD2(t, run)
 			sit(t, run, "judge")
-		}, []string{"G1"}, benchReady},
+		}, false, []string{"G1"}, benchReady},
 		{"sat for it", func(t *testing.T, run Run) {
 			ruleD1(t, sit(t, run, "judge"))
 			docketD2(t, run)
 			mustAppend(t, sit(t, run, "red-chair"), &recordpb.Dispatch{Pin: proto.Int64(2), SeatId: proto.String("judge"), GapIds: []string{"G1"}})
 			sit(t, run, "judge")
-		}, nil, fmt.Sprintf(benchSatIdle, "D2")},
+		}, true, nil, fmt.Sprintf(benchSatIdle, "D2")},
+		{"sat for it, at the chair's next sitting", func(t *testing.T, run Run) {
+			ruleD1(t, sit(t, run, "judge"))
+			docketD2(t, run)
+			mustAppend(t, sit(t, run, "red-chair"), &recordpb.Dispatch{Pin: proto.Int64(2), SeatId: proto.String("judge"), GapIds: []string{"G1"}})
+			sit(t, run, "judge")
+		}, false, []string{"G1"}, benchReady},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			run := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingest().
@@ -130,7 +139,9 @@ func TestADocketStandsUnruledPerMotionAndReadiesTheBenchOncePerDocketing(t *test
 			argued(t, run, sit(t, run, "blue-respond"))
 			mustAppend(t, sit(t, run, "red-chair"), &recordpb.Dispatch{Pin: proto.Int64(2), SeatId: proto.String("judge"), GapIds: []string{"G1"}})
 			tc.sitting(t, run)
-			sit(t, run, "red-chair")
+			if !tc.same {
+				sit(t, run, "red-chair")
+			}
 
 			plan, engaged := docketBoard(t, run)
 			if got := engaged["judge"]; strings.Join(got, ",") != strings.Join(tc.judge, ",") {
