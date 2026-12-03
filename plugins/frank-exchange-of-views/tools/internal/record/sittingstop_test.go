@@ -24,7 +24,7 @@ func (b *stage) stop(agent string) *stage {
 }
 
 // fails is that agent returning WITHOUT its envelope: the sitting_close alone, which is a failed
-// sitting (FailedSittingsOf).
+// sitting (FailedSittings).
 func (b *stage) fails(agent string) *stage {
 	return b.add(HarnessSeat, &recordpb.SittingClose{AgentId: proto.String(agent)})
 }
@@ -264,10 +264,14 @@ func TestTheEndOfTheRecordClosesASittingOnlyAfterTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := m.At.IDs(m.Events)
-	if g := exchangesOf(m.Events, ids, m.At, DefaultParams, WhileRunning, nil)["G1"]; g == nil || g.Exchanges != 0 || g.Unresolved != 2 {
+	failed, err := failedSittingsAt(recordOf(t, run))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := exchangesOf(m.Events, ids, m.At, DefaultParams, WhileRunning, nil, failed)["G1"]; g == nil || g.Exchanges != 0 || g.Unresolved != 2 {
 		t.Errorf("while running: G1 = %+v, want nothing counted and both sittings unresolved", g)
 	}
-	if g := exchangesOf(m.Events, ids, m.At, DefaultParams, AfterTheRun, nil)["G1"]; g == nil || g.Exchanges != 1 || g.Unresolved != 0 {
+	if g := exchangesOf(m.Events, ids, m.At, DefaultParams, AfterTheRun, nil, failed)["G1"]; g == nil || g.Exchanges != 1 || g.Unresolved != 0 {
 		t.Errorf("after the run: G1 = %+v, want the one exchange the end of the record closes, nothing unresolved", g)
 	}
 	if ss := BlueSittings(m.Events, m.At, WhileRunning); len(ss) != 1 || !ss[0].Unresolved {

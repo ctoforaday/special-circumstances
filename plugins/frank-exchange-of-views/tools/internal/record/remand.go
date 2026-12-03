@@ -149,9 +149,9 @@ func latestRemandOwed(rounds []exchangeRound, sittings []int64) bool {
 // stream's exchanges and the "remand" view's rows — what the PASS gate's list reads where it holds
 // no run terms, which the question does not need: whether blue has acted in an exchange since a
 // ruling is the same under every k.
-func remandsOwedOf(evs []*Event, ids []int64, win WindowIndex, remands map[string][]remandRow) map[string]bool {
+func remandsOwedOf(evs []*Event, ids []int64, win WindowIndex, remands map[string][]remandRow, failed []FailedSitting) map[string]bool {
 	out := map[string]bool{}
-	for g, x := range exchangeFold(evs, ids, win, WhileRunning, remands) {
+	for g, x := range exchangeFold(evs, ids, win, WhileRunning, remands, failed) {
 		if latestRemandOwed(x.rounds, remandSittingsOf(remands[g])) {
 			out[g] = true
 		}
@@ -224,7 +224,11 @@ func requireRemandWithinLimit(w writeView, seatID, motionID string) error {
 	if err != nil {
 		return err
 	}
-	x := exchangesOf(evs, win.IDs(evs), win, p, WhileRunning, remands)[gapID]
+	failed, err := failedSittingsAt(w.q)
+	if err != nil {
+		return err
+	}
+	x := exchangesOf(evs, win.IDs(evs), win, p, WhileRunning, remands, failed)[gapID]
 	at, past := remandPastLimit(x, remands[gapID], win.LatestSittingOf(seatID))
 	if !past {
 		return nil

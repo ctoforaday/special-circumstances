@@ -176,10 +176,10 @@ func LivenessAudit(run record.Run, now time.Time) Audit {
 
 // engineStop is the error the engine stopped the run on, as the lead recorded it — the latest
 // `failure` entry under the harness seat, which is the stop as fields (`engine-stopped`) — where no
-// seat opened a sitting after it, with the sittings that failed (record.FailedSittingsOf) named
-// after it; "" when the record holds no stop, or a resume sat past it.
+// seat opened a sitting after it, with the sittings that failed (record.FailedSittingsWithEvents)
+// named after it; "" when the record holds no stop, or a resume sat past it.
 func engineStop(run record.Run) (string, error) {
-	m, err := record.MergedEvents(run)
+	failed, m, err := record.FailedSittingsWithEvents(run)
 	if err != nil {
 		return "", err
 	}
@@ -197,7 +197,6 @@ func engineStop(run record.Run) (string, error) {
 		return "", nil
 	}
 	text := m.Events[stop].GetLog().GetText()
-	failed := record.FailedSittingsOf(m.At)
 	if len(failed) == 0 {
 		return text, nil
 	}

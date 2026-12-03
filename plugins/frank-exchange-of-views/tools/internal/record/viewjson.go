@@ -1120,6 +1120,8 @@ type workReads struct {
 	// found is every located reading (locatedReadingsOn, over the one render), the reading debt's input.
 	found   []locatedReading
 	remands map[string][]remandRow
+	// failed is every failed sitting (failedSittingsAt), on the list's snapshot.
+	failed []FailedSitting
 	// parts is every question part (questionPartsAt), on the list's snapshot.
 	parts []QuestionPartRow
 	// wholeQuestion is the findings about the question as a whole since its latest split
@@ -1245,7 +1247,10 @@ func workReadsAt(q recordsql.Querier) (workReads, error) {
 	if err := rows.Err(); err != nil {
 		return r, err
 	}
-	r.remands, err = remandRulingsOf(q)
+	if r.remands, err = remandRulingsOf(q); err != nil {
+		return r, err
+	}
+	r.failed, err = failedSittingsAt(q)
 	return r, err
 }
 
@@ -1283,7 +1288,7 @@ func workGapStatesOf(run Run, r workReads) ([]WorkGapState, error) {
 		return nil, err
 	}
 	ids := r.win.IDs(r.evs)
-	exch := exchangesOf(r.evs, ids, r.win, params, WhileRunning, r.remands)
+	exch := exchangesOf(r.evs, ids, r.win, params, WhileRunning, r.remands, r.failed)
 	open := map[string]bool{}
 	for _, g := range out {
 		open[g.ID] = g.Open

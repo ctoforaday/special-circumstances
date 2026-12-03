@@ -124,11 +124,9 @@ func TestAnyToolCallHandsALensItsReportText(t *testing.T) {
 	if len(reads) != 1 || reads[0].seat != lensSeat || reads[0].sitting == 0 {
 		t.Fatalf("reads = %+v, want the lens's one delivery, in its sitting, completed by its Read and WebSearch calls", reads)
 	}
-	m, err := record.MergedEvents(runtest.Open(t, runDir))
-	if err != nil {
+	if s, err := record.AgentSittings(runtest.Open(t, runDir)); err != nil {
 		t.Fatal(err)
-	}
-	if s := record.AgentSittingsOf(m.At); len(s) != 1 || s[0].SeatID != lensSeat {
+	} else if len(s) != 1 || s[0].SeatID != lensSeat {
 		t.Fatalf("the record holds sittings %+v, want the lens's one, which the delivery is in", s)
 	}
 

@@ -996,14 +996,17 @@ func passBlockerReadsAt(q recordsql.Querier) (planReads, error) {
 	if r.parts, err = questionPartsAt(q); err != nil {
 		return r, err
 	}
-	r.remands, err = remandRulingsOf(q)
+	if r.remands, err = remandRulingsOf(q); err != nil {
+		return r, err
+	}
+	r.failed, err = failedSittingsAt(q)
 	return r, err
 }
 
 // passBlockersOfReads folds the gate's list from what passBlockerReadsAt read.
 func passBlockersOfReads(r planReads) []Blocker {
 	ids := r.win.IDs(r.evs)
-	return passBlockersOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, remandsOwedOf(r.evs, ids, r.win, r.remands)), r.fresh, r.found, r.parts)
+	return passBlockersOf(r.evs, ids, r.win, blockerGapsOfOpen(r.gaps, remandsOwedOf(r.evs, ids, r.win, r.remands, r.failed)), r.fresh, r.found, r.parts)
 }
 
 // requireNoBlockers is the verdict gate: the PASS is refused over every blocker.

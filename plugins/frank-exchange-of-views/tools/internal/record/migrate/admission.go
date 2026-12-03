@@ -32,7 +32,7 @@ func predatesAdmission(src Source) bool {
 // or nil where none is owed.
 //
 // A RECORD WRITTEN BEFORE ENVELOPES WERE RECORDED AS ADMITTED HOLDS NONE, and every closed sitting of a
-// seat whose work arrives as items would read as failed (record.FailedSittingsOf). So each such
+// seat whose work arrives as items would read as failed (record.FailedSittings). So each such
 // sitting is admitted at its close: the one the close's agent opened last on the migrated record, of
 // a seat whose work arrives as items, not yet admitted. It is written just before the close, under
 // the close's stamp, as the hook writes it — under the harness, keyed to the agent.

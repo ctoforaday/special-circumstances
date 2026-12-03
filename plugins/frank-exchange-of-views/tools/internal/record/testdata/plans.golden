@@ -2147,6 +2147,14 @@
   SCALAR SUBQUERY
     SEARCH events
 
+== stmt a439cff5e232
+-- SELECT "sitting_id", "seat_id", "sitting", "epoch", "agent_id" FROM "sitting_state" WHERE "closed" AND NOT "admitted" ORDER BY "sitting_id"
+  SCAN sitting_state USING INDEX sitting_state_closed_unadmitted
+
+== stmt 5eb744a10b1d
+-- SELECT "sitting_id", "seat_id", "sitting", "epoch", "agent_id", "over", "closed", "admitted" FROM "agent_sitting"
+  SEARCH s USING INDEX sitting_state_agent (agent_id>?)
+
 == stmt 4b5055aa3a26
 -- SELECT "sitting_id", "seat_id", "sitting", "epoch", "agent_id", COALESCE("next_opening", 0), "over", "closed", "admitted", "sat_through" FROM "agent_sitting" ORDER BY "sitting_id"
   SEARCH s USING INDEX sitting_state_agent (agent_id>?)

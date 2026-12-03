@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
-	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
 )
 
 // OneAdmissionASitting is the guard on an envelope_admitted: a sitting ends once, so its envelope is
@@ -51,33 +51,33 @@ type FailedSitting struct {
 	SittingID int64 `json:"sitting_id"`
 }
 
-// FailedSittings is every failed sitting on the run's record, in the order they opened.
+// FailedSittings is every failed sitting on the run's record, in the order they opened
+// (failedSittingsAt).
 func FailedSittings(run Run) ([]FailedSitting, error) {
-	m, err := MergedEvents(run)
-	if err != nil {
-		return nil, err
-	}
-	return FailedSittingsOf(m.At), nil
+	var out []FailedSitting
+	err := readSnapshot(run, func(q recordsql.Querier) error {
+		var err error
+		out, err = failedSittingsAt(q)
+		return err
+	})
+	return out, err
 }
 
-// FailedSittingsOf IS THE ONE ANSWER TO "DID THIS SITTING FAIL", read off the record's own facts
-// (the agent_sitting view AgentSittingsOf reads): a sitting of a seat whose work arrives as items that closed and was never
-// admitted.
-//
-// A SITTING NOT YET CLOSED HAS NOT FAILED: it may be in flight. An opening with no agent — a headless
-// seat, a register no hook reached — can never be joined to a close, so it is not read here at all,
-// and neither is a seat whose work never arrives as items (WorkArrivesAsItems): the frontier, a lane
-// and the synthesizer return no envelope the gate asks about.
-func FailedSittingsOf(win WindowIndex) []FailedSitting {
-	var out []FailedSitting
-	win.mustViews()
-	for _, s := range win.sittings {
-		if !s.Closed || s.Admitted || !WorkArrivesAsItems(seatclass.RoleOfSeat(s.SeatID), s.SeatID) {
-			continue
+// FailedSittingsWithEvents is FailedSittings beside the record they were read off, on one snapshot:
+// the read of a caller that names each failed sitting's own events (its tool defects, the stop it
+// follows).
+func FailedSittingsWithEvents(run Run) ([]FailedSitting, Merged, error) {
+	var failed []FailedSitting
+	var m Merged
+	err := readSnapshot(run, func(q recordsql.Querier) error {
+		var err error
+		if m.Events, m.At, err = eventsAt(q); err != nil {
+			return err
 		}
-		out = append(out, FailedSitting{SeatID: s.SeatID, Sitting: s.Sitting, Epoch: s.Epoch, AgentID: s.AgentID, SittingID: s.SittingID})
-	}
-	return out
+		failed, err = failedSittingsAt(q)
+		return err
+	})
+	return failed, m, err
 }
 
 // ToolDefectsIn is the text of every (TOOL, DEFECT) log row stored in the sitting sittingID, in record
@@ -108,15 +108,15 @@ type seatSitting struct {
 }
 
 // noTurnSittingsOf is each sitting that did not finish what it was dispatched for, as the record holds
-// it: a failed sitting (FailedSittingsOf), which closed with no envelope admitted — a seat stopped at
-// its agent definition's maxTurns among them, since the client ends it before the call returning its
-// envelope. It is not a turn in an exchange (gapSittingsOf): its silence on a gap is no judgement on
-// it (ruled by gblock 2026-11-11). What bounds a seat whose sittings keep failing is the
-// failed-sitting bound — a lens retires, and the engine stops the run on blue's or the chair's
-// failures in a row — never the gap's limits.
-func noTurnSittingsOf(evs []*Event, win WindowIndex) map[seatSitting]bool {
+// it: a failed sitting (failedSittingsAt, read by the loader beside the stream), which closed with no
+// envelope admitted — a seat stopped at its agent definition's maxTurns among them, since the client
+// ends it before the call returning its envelope. It is not a turn in an exchange (gapSittingsOf):
+// its silence on a gap is no judgement on it (ruled by gblock 2026-11-11). What bounds a seat whose
+// sittings keep failing is the failed-sitting bound — a lens retires, and the engine stops the run on
+// blue's or the chair's failures in a row — never the gap's limits.
+func noTurnSittingsOf(failed []FailedSitting) map[seatSitting]bool {
 	out := map[seatSitting]bool{}
-	for _, f := range FailedSittingsOf(win) {
+	for _, f := range failed {
 		out[seatSitting{f.SeatID, f.Sitting}] = true
 	}
 	return out
@@ -140,33 +140,13 @@ type AgentSitting struct {
 }
 
 // AgentSittings is every sitting on the run's record whose opening carries an agent, in the order
-// they opened.
+// they opened (agentSittingsAt).
 func AgentSittings(run Run) ([]AgentSitting, error) {
-	m, err := MergedEvents(run)
-	if err != nil {
-		return nil, err
-	}
-	return AgentSittingsOf(m.At), nil
-}
-
-// AgentSittingsOf is each sitting opened under an agent, with its ends, read off the agent_sitting
-// view — the one statement of the join of a sitting to its ends:
-//
-//   - the event that OPENED the sitting names the agent that sat it (the hook's bracket, or a
-//     register no bracket preceded);
-//   - a sitting_close of that agent says the agent returned;
-//   - an envelope_admitted of that agent says the call that ends the sitting succeeded;
-//   - a later opening of the same seat, with or without an agent, says the sitting is over.
-//
-// A close and an admission belong to the agent's latest opening before them. An opening with no
-// agent can never be joined to a close, so it is not a row here; it still ends the seat's sitting
-// before it.
-func AgentSittingsOf(win WindowIndex) []AgentSitting {
-	win.mustViews()
-	out := make([]AgentSitting, len(win.sittings))
-	for i, r := range win.sittings {
-		out[i] = AgentSitting{SeatID: r.SeatID, Sitting: r.Sitting, Epoch: r.Epoch, AgentID: r.AgentID,
-			Closed: r.Closed, Admitted: r.Admitted, Over: r.Over}
-	}
-	return out
+	var out []AgentSitting
+	err := readSnapshot(run, func(q recordsql.Querier) error {
+		var err error
+		out, err = agentSittingsAt(q)
+		return err
+	})
+	return out, err
 }

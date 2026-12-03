@@ -150,7 +150,11 @@ func requirePositionHearing(w writeView, seatID, positionID string, h *recordpb.
 	if err != nil {
 		return err
 	}
-	exch := exchangesOf(evs, win.IDs(evs), win, p, WhileRunning, remands)
+	failed, err := failedSittingsAt(w.q)
+	if err != nil {
+		return err
+	}
+	exch := exchangesOf(evs, win.IDs(evs), win, p, WhileRunning, remands, failed)
 	for _, g := range gaps {
 		if at, past := remandPastLimit(exch[g], remands[g], win.LatestSittingOf(seatID)); past {
 			return feov.Errorf(feov.Conflict,

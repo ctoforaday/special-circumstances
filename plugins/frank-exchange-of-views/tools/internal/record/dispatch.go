@@ -256,6 +256,8 @@ type planReads struct {
 	// found is every located reading (locatedReadingsAt), on the same snapshot: the reading debt's input.
 	found   []locatedReading
 	remands map[string][]remandRow
+	// failed is every failed sitting (failedSittingsAt), on the same snapshot: no turn in an exchange.
+	failed []FailedSitting
 	// parts is every question part (questionPartsAt), on the same snapshot: the question's blockers.
 	parts []QuestionPartRow
 }
@@ -286,7 +288,10 @@ func planReadsAt(q recordsql.Querier) (planReads, error) {
 	if r.parts, err = questionPartsAt(q); err != nil {
 		return r, err
 	}
-	r.remands, err = remandRulingsOf(q)
+	if r.remands, err = remandRulingsOf(q); err != nil {
+		return r, err
+	}
+	r.failed, err = failedSittingsAt(q)
 	return r, err
 }
 
@@ -349,7 +354,7 @@ func foldPlan(params Params, r planReads) Plan {
 
 	// Source 2 and 3: the open gaps, with their materiality, their exchanges and their docket.
 	gaps := r.gaps
-	exch := exchangesOf(evs, ids, win, params, WhileRunning, r.remands)
+	exch := exchangesOf(evs, ids, win, params, WhileRunning, r.remands, r.failed)
 	statedMotion := map[string]bool{} // the docket motions a gap's reason below already names
 	// debate readies the parties the route engages on a gap (partiesOnRoute): the lens sits before blue
 	// in an epoch, so readied sooner it audits an answer that does not exist yet. It reports which.
