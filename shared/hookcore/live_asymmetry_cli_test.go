@@ -67,12 +67,16 @@ func asymStandaloneWakeRouteAgy(t *testing.T) {
 	script := `set -e
 canary_hit="$(grep -rlF "WAKE_SCAN_CANARY_88" "$HOME/.gemini" 2>/dev/null | head -n 1 || true)"
 addr_hit="$(grep -rlF "$ANTIGRAVITY_LS_ADDRESS" "$HOME/.gemini" 2>/dev/null | head -n 1 || true)"
+port="${ANTIGRAVITY_LS_ADDRESS##*:}"
+port_hit="$(grep -rlF --exclude='cli*.log' "$port" "$HOME/.gemini" 2>/dev/null | head -n 1 || true)"
 tok_hit="$(grep -rlF "$ANTIGRAVITY_CSRF_TOKEN" "$HOME/.gemini" 2>/dev/null | head -n 1 || true)"
-printf 'HAS_ADDR=%s\nHAS_TOK=%s\nCANARY_FILE=%s\nADDR_FILE=%s\nTOK_FILE=%s\n' \
+printf 'HAS_ADDR=%s\nHAS_TOK=%s\nPORT=%s\nCANARY_FILE=%s\nADDR_FILE=%s\nPORT_FILE=%s\nTOK_FILE=%s\n' \
   "$([ -n "$ANTIGRAVITY_LS_ADDRESS" ] && echo yes || echo no)" \
   "$([ -n "$ANTIGRAVITY_CSRF_TOKEN" ] && echo yes || echo no)" \
+  "$port" \
   "$canary_hit" \
   "$addr_hit" \
+  "$port_hit" \
   "$tok_hit" > "` + reportFile + `"`
 	scriptPath := filepath.Join(w.work, "probe.sh")
 	if err := os.WriteFile(scriptPath, []byte(script+"\n"), 0o755); err != nil {
@@ -93,11 +97,14 @@ printf 'HAS_ADDR=%s\nHAS_TOK=%s\nCANARY_FILE=%s\nADDR_FILE=%s\nTOK_FILE=%s\n' \
 	if kv["HAS_ADDR"] != "yes" || kv["HAS_TOK"] != "yes" {
 		t.Fatalf("positive control failed: live standalone agy shell lacked wake env vars:\n%s", string(raw))
 	}
+	if kv["PORT"] == "" || kv["PORT"] == kv["HAS_ADDR"] || strings.Contains(kv["PORT"], ":") {
+		t.Fatalf("positive control failed: could not isolate bare port from ANTIGRAVITY_LS_ADDRESS:\n%s", string(raw))
+	}
 	if kv["CANARY_FILE"] != canaryFile {
 		t.Fatalf("positive control failed: $HOME/.gemini scan did not find planted canary %q (got %q):\n%s", canaryFile, kv["CANARY_FILE"], string(raw))
 	}
-	if kv["ADDR_FILE"] != "" || kv["TOK_FILE"] != "" {
-		t.Fatalf("ASSUMPTION CHANGED: standalone agy now advertises wake credentials on disk under ~/.gemini (addr_file=%q tok_file=%q)", kv["ADDR_FILE"], kv["TOK_FILE"])
+	if kv["ADDR_FILE"] != "" || kv["TOK_FILE"] != "" || kv["PORT_FILE"] != "" {
+		t.Fatalf("ASSUMPTION CHANGED: standalone agy now advertises wake credentials or port on disk under ~/.gemini (addr_file=%q port_file=%q tok_file=%q)", kv["ADDR_FILE"], kv["PORT_FILE"], kv["TOK_FILE"])
 	}
 }
 
@@ -207,6 +214,28 @@ func asymLoggedOutSessionStartAgy(t *testing.T) {
 	}
 	if evs := readAsymmetryEventsIfExists(t, logPath); len(evs) != 0 {
 		t.Fatalf("ASSUMPTION CHANGED: logged-out agy -p now fires SessionStart without OAuth (%+v); scripts/installshape can verify agy hooks directly", evs)
+	}
+
+	// Authenticated control in the exact same HOME/plugin layout: once OAuth is staged, the
+	// identical plugin fires SessionStart normally.
+	if err := testhome.StageAgyAccessToken(emptyHome); err != nil {
+		t.Fatalf("stage agy access token for authenticated control: %v", err)
+	}
+	settings := filepath.Join(emptyHome, ".gemini", "antigravity-cli", "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"toolPermission":"always-proceed"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	authCtx, authCancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer authCancel()
+	authCmd := exec.CommandContext(authCtx, bin, "-p", "Reply OK.", "--model", "gemini-3.8-flash-low", "--print-timeout", "60s")
+	authCmd.Dir = t.TempDir()
+	authCmd.Env = liveTestEnv(t, emptyHome, "ASYMMETRY_LOG="+logPath)
+	if authOut, authErr := authCmd.CombinedOutput(); authErr != nil {
+		t.Fatalf("positive control failed: authenticated agy -p in same home failed: %v\n%s", authErr, authOut)
+	}
+	authEvs := readAsymmetryEvents(t, logPath)
+	if len(authEvs) == 0 || authEvs[0].Event != "SessionStart" {
+		t.Fatalf("positive control failed: authenticated control did not fire SessionStart; events=%+v", authEvs)
 	}
 }
 
