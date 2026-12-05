@@ -273,6 +273,10 @@ func printWakeOff(out io.Writer, env *Env) {
 		fmt.Fprintln(out, "  that is where agy's install of telepathy belongs: install gray-area into Antigravity again, and the next daemon start runs it")
 		return
 	}
+	if _, err := os.Stat(env.AgyTelepathy); err != nil {
+		fmt.Fprintf(out, "  agy's install of telepathy is not at %s either: install gray-area into Antigravity again, then the human runs %s agy-provision, which writes the drop-in with that path, and restarts the daemon\n", env.AgyTelepathy, selfPath())
+		return
+	}
 	fmt.Fprintf(out, "  agy's install of telepathy is at %s: the human runs %s agy-provision, which writes the drop-in with that path, then restarts the daemon\n", env.AgyTelepathy, selfPath())
 }
 
