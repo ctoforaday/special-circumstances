@@ -3,6 +3,7 @@ package telecli
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,6 +37,9 @@ func TestNoRipgrepNamesSQLByPath(t *testing.T) {
 
 // EVERY TRANSCRIPT GONE: the search refuses and names the verb that still answers, by path.
 func TestSearchWithEveryTranscriptGoneNamesSQLByPath(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep is not installed, so `search` cannot be exercised here — a skipped assertion, not a passing one")
+	}
 	h := newHarness(t)
 	if err := os.RemoveAll(h.projects); err != nil {
 		t.Fatal(err)
