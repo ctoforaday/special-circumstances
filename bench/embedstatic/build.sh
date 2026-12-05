@@ -223,6 +223,9 @@ EOS
     EXTRA+=(-DTFLITE_HOST_TOOLS_DIR="$W/flatc")
   fi
   CXXF="-D_USE_MATH_DEFINES -ffunction-sections -fdata-sections"; [ "$SYSNAME" = Darwin ] && CXXF="$CXXF -fno-cxx-modules"
+  # musl declares _XOPEN_VERSION 700, so flatbuffers' util.h picks its locale-independent strtoll_l path, which
+  # musl lacks (run 47491885862): the plain strtoll path instead.
+  [ "$SYSNAME" = Linux ] && CXXF="$CXXF -DFLATBUFFERS_LOCALE_INDEPENDENT=0"
   "$CMAKE" -S "$P" -B "$B" -G "Unix Makefiles" "${DEFS[@]}" "${EXTRA[@]}" \
     -DCMAKE_SYSTEM_NAME="$SYSNAME" -DCMAKE_SYSTEM_PROCESSOR="$PROC" \
     -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_ASM_COMPILER="$CC" \
