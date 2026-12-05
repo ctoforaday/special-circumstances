@@ -95,7 +95,15 @@ else
   submodule_pinned "$S/ct2" third_party/ruy https://github.com/google/ruy.git
   submodule_pinned "$S/ct2" third_party/spdlog https://github.com/gabime/spdlog.git
   submodule_pinned "$S/ct2" third_party/cpu_features https://github.com/google/cpu_features.git
-  submodule_pinned "$S/ct2/third_party/ruy" third_party/cpuinfo https://github.com/pytorch/cpuinfo.git
+  if [ "$TARGET" = windows-arm64 ]; then
+    # ruy's recorded cpuinfo (082deffc) has no Windows-on-Arm sources, so cpuinfo_isa is never defined and the link
+    # fails (run 47496648102: LNK2019 cpuinfo_isa in ruy::CpuInfo::NeonDotprod). The cpuinfo LiteRT pins (8ce83db,
+    # which built and ran on windows-arm64 in run 47496648102) takes its place on this target only.
+    rm -rf "$S/ct2/third_party/ruy/third_party/cpuinfo"
+    fetch_git cpuinfo "$S/ct2/third_party/ruy/third_party/cpuinfo"
+  else
+    submodule_pinned "$S/ct2/third_party/ruy" third_party/cpuinfo https://github.com/pytorch/cpuinfo.git
+  fi
   ENGINE_DIR=$S/ct2; ENGINE_TARGET=ctranslate2; ENGINE_DEF=ENGINE_CT2
   # Ruy is CTranslate2's only static GEMM backend on every target (int8 and float32): no MKL, no oneDNN, no OpenMP.
   DEFS+=(-DBUILD_SHARED_LIBS=OFF -DWITH_MKL=OFF -DWITH_DNNL=OFF -DWITH_OPENBLAS=OFF -DWITH_ACCELERATE=OFF -DWITH_RUY=ON
@@ -237,6 +245,9 @@ EOS
   # XNNPACK's runtime.c calls clock_gettime under -std=c99/c11, where musl declares it only with a feature-test
   # macro (run 47492394724); glibc builds get the same declarations by default.
   [ "$SYSNAME" = Linux ] && CF="$CF -D_GNU_SOURCE"
+  # spdlog (CTranslate2) calls fstat64/struct stat64, which musl declares only under _LARGEFILE64_SOURCE
+  # (run 47496648102). Added for ct2 only, so the LiteRT builds already measured keep their flags.
+  [ "$SYSNAME" = Linux ] && [ "$ENG" = ct2 ] && { CF="$CF -D_LARGEFILE64_SOURCE"; CXXF="$CXXF -D_LARGEFILE64_SOURCE"; }
   "$CMAKE" -S "$P" -B "$B" -G "Unix Makefiles" "${DEFS[@]}" "${EXTRA[@]}" \
     -DCMAKE_SYSTEM_NAME="$SYSNAME" -DCMAKE_SYSTEM_PROCESSOR="$PROC" \
     -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_ASM_COMPILER="$CC" \

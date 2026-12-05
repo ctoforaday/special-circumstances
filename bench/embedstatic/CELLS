@@ -1,8 +1,4 @@
 # Cells this push builds and runs: <engine> <target>. Attempts per cell are counted in RESULT.md.
-litert darwin-arm64
-litert windows-arm64
 ct2 linux-amd64
 ct2 linux-arm64
-ct2 darwin-arm64
-ct2 windows-amd64
 ct2 windows-arm64
