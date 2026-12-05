@@ -2577,12 +2577,6 @@
 -- SELECT COALESCE("text", '') FROM "report_part" WHERE "event_id" <= ? ORDER BY "event_id"
   SEARCH report_part USING INTEGER PRIMARY KEY (rowid<?)
 
-== stmt 153702645c20
--- SELECT COALESCE("unruled_docket_filed", "standing_docketing_at", 0), COALESCE("standing_docketing", "unruled_docket_motion", '') FROM "gap" WHERE "gap_id" = ?
-  SEARCH m USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
-  SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-
 == stmt c297f2e88434
 -- SELECT COALESCE((SELECT a."result_problem" FROM "amend" a WHERE a."gap_id" = m."gap_id" ORDER BY a."event_id" DESC LIMIT 1), m."problem"), COALESCE(m."about_kind", ''), COALESCE(m."about_ref", ''), COALESCE(m."location", '') FROM "mint" m WHERE m."gap_id" = ? AND m."class" = ?
   SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
@@ -2699,6 +2693,52 @@
 == stmt 5c99c3b8890b
 -- SELECT DISTINCT type FROM events
   SCAN events USING COVERING INDEX events_type
+
+== stmt a3d97098d609
+-- SELECT EXISTS (SELECT 1 FROM "docketing" dk WHERE dk."docketing_id" = ?1 AND NOT EXISTS (SELECT 1 FROM "motion_rule_docket" rd WHERE rd."docketing_id" = dk."docketing_id") AND NOT (EXISTS (SELECT 1 FROM "close" c WHERE c."gap_id" = dk."gap_id" AND c."event_id" > dk."event_id" AND c."carried_from" IS NULL) OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = dk."motion_id" AND ra."event_id" > dk."event_id") OR (dk."cause" <> 'grade_movement' AND EXISTS (SELECT 1 FROM "amend" xa WHERE xa."gap_id" = dk."gap_id" AND xa."event_id" > dk."event_id")) OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id")) OR EXISTS (SELECT 1 FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id")) OR EXISTS (SELECT 1 FROM "regrade" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id")) OR EXISTS (SELECT 1 FROM "amend" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id"))))
+  SCAN CONSTANT ROW
+  SCALAR SUBQUERY
+    SEARCH dk USING INDEX sqlite_autoindex_docketing_1 (docketing_id=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH rd USING COVERING INDEX sqlite_autoindex_motion_rule_docket_1 (docketing_id=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH c USING INDEX close_gap (gap_id=? AND rowid>?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH ra USING COVERING INDEX regrade_accepts (accepts=? AND rowid>?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH xa USING COVERING INDEX amend_gap (gap_id=? AND event_id>?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH am USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+        CORRELATED SCALAR SUBQUERY
+          SEARCH ag USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+          SEARCH ae USING INTEGER PRIMARY KEY (rowid=?)
+      SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH am USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+        CORRELATED SCALAR SUBQUERY
+          SEARCH ag USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+          SEARCH ae USING INTEGER PRIMARY KEY (rowid=?)
+      SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH am USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+        CORRELATED SCALAR SUBQUERY
+          SEARCH ag USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+          SEARCH ae USING INTEGER PRIMARY KEY (rowid=?)
+      SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH am USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+        CORRELATED SCALAR SUBQUERY
+          SEARCH ag USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+          SEARCH ae USING INTEGER PRIMARY KEY (rowid=?)
+      SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
 
 == stmt ed71b2425200
 -- SELECT EXISTS (SELECT 1 FROM "gap_dirty")
