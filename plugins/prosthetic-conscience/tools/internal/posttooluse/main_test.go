@@ -2,6 +2,7 @@ package posttooluse
 
 import (
 	"bytes"
+	"encoding/json"
 	"github.com/ctoforaday/special-circumstances/shared/hookfailures"
 	"github.com/ctoforaday/special-circumstances/shared/testhome"
 	"io"
@@ -144,6 +145,70 @@ func TestRealUnitsKeepTheirOwnMatchers(t *testing.T) {
 		if !u.Applies(hookunit.NewCtx("PostToolUse", []byte(`{"tool_name":"Edit"}`), "/p", noon, testRecorder())) {
 			t.Errorf("%s refused an Edit call", u.Name)
 		}
+	}
+}
+
+func TestAntigravityPostToolUsePromotedBashErrorStrikesAndQueuesFeedback(t *testing.T) {
+	proj := t.TempDir()
+	pluginData := t.TempDir()
+	t.Setenv("PLUGIN_DATA", pluginData)
+
+	firePTU := func(payload []byte) int {
+		t.Helper()
+		var o, e bytes.Buffer
+		return run(nil, bytes.NewReader(payload), &o, &e, proj, noon, nil)
+	}
+
+	okPayload, _ := json.Marshal(map[string]any{
+		"hookEventName":  "PostToolUse",
+		"conversationId": "conv-ptu-1",
+		"cwd":            proj,
+		"toolCall": map[string]any{
+			"name": "run_command",
+			"args": map[string]any{"CommandLine": "echo ok"},
+		},
+		"error":  "",
+		"result": "Command output:\nok\r\n",
+	})
+	for i := 0; i < 3; i++ {
+		if code := firePTU(okPayload); code != 0 {
+			t.Fatalf("exit-0 PostToolUse run %d returned %d", i+1, code)
+		}
+	}
+	pendingPath := filepath.Join(pluginData, "pending_conv-ptu-1.jsonl")
+	if _, err := os.Stat(pendingPath); !os.IsNotExist(err) {
+		t.Fatalf("exit-0 calls queued unexpected pending feedback at %s", pendingPath)
+	}
+
+	failPayload, _ := json.Marshal(map[string]any{
+		"hookEventName":  "PostToolUse",
+		"conversationId": "conv-ptu-1",
+		"cwd":            proj,
+		"toolCall": map[string]any{
+			"name": "run_command",
+			"args": map[string]any{"CommandLine": "go test ./..."},
+		},
+		"error":  "",
+		"result": "Command exited with code 2.\n\nCommand output:\nfail\r\n",
+	})
+	for i := 0; i < 2; i++ {
+		if code := firePTU(failPayload); code != 0 {
+			t.Fatalf("failing PostToolUse strike %d returned %d", i+1, code)
+		}
+		if _, err := os.Stat(pendingPath); !os.IsNotExist(err) {
+			t.Fatalf("strike %d tripped prematurely", i+1)
+		}
+	}
+	if code := firePTU(failPayload); code != 0 {
+		t.Fatalf("failing PostToolUse strike 3 returned %d", code)
+	}
+	raw, err := os.ReadFile(pendingPath)
+	if err != nil {
+		t.Fatalf("read queued pending feedback on strike 3: %v", err)
+	}
+	got := string(raw)
+	if !strings.Contains(got, "anti-spinning:") || !strings.Contains(got, "Exit code 2") {
+		t.Fatalf("queued feedback missing anti-spinning / Exit code 2: %s", got)
 	}
 }
 

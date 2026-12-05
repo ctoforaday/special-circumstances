@@ -192,7 +192,7 @@ type errString string
 
 func (e errString) Error() string { return string(e) }
 
-func TestPreInvocationDrainsFailedRunCommandsIntoStrikesAndFlushesPending(t *testing.T) {
+func TestPreInvocationDoesNotRunSessionStartUnitsAndFlushesPending(t *testing.T) {
 	t.Cleanup(func() { ensure = hookfailures.Ensure })
 	ensure = func(string) (string, error) { return "", nil }
 
@@ -203,26 +203,10 @@ func TestPreInvocationDrainsFailedRunCommandsIntoStrikesAndFlushesPending(t *tes
 	// Queue a pending feedback message (as sc-posttooluse does on Antigravity).
 	hookcore.QueueSay(pluginData, "conv-preinv-1", "QUEUED_SAY_MSG")
 
-	// Write a transcript with 3 failing run_command calls of the same command so the 3-strike
-	// rule trips on PreInvocation.
-	tp := filepath.Join(t.TempDir(), "transcript_full.jsonl")
-	tr := strings.Join([]string{
-		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"go test ./..."}}]}`,
-		`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Command exited with code 1.\n\nCommand output:\nFAIL\n"}`,
-		`{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"go test ./..."}}]}`,
-		`{"step_index":4,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Command exited with code 1.\n\nCommand output:\nFAIL\n"}`,
-		`{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"go test ./..."}}]}`,
-		`{"step_index":6,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Command exited with code 1.\n\nCommand output:\nFAIL\n"}`,
-	}, "\n") + "\n"
-	if err := os.WriteFile(tp, []byte(tr), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
 	payload, _ := json.Marshal(map[string]any{
 		"hookEventName":  "PreInvocation",
 		"conversationId": "conv-preinv-1",
 		"cwd":            proj,
-		"transcriptPath": tp,
 		"invocationNum":  1,
 	})
 	var stdout, stderr bytes.Buffer
@@ -244,9 +228,6 @@ func TestPreInvocationDrainsFailedRunCommandsIntoStrikesAndFlushesPending(t *tes
 	outStr := stdout.String()
 	if !strings.Contains(outStr, "QUEUED_SAY_MSG") {
 		t.Errorf("PreInvocation did not flush queued Say: %s", outStr)
-	}
-	if !strings.Contains(outStr, "anti-spinning:") || !strings.Contains(outStr, "failed 3 times") {
-		t.Errorf("PreInvocation did not trip 3-strike warning from drained run_command failures: %s", outStr)
 	}
 }
 
@@ -398,130 +379,6 @@ func TestAntigravityPreInvocationCheckpointRestoreCases(t *testing.T) {
 		out, _ := fireAgy(t, proj, "PreInvocation", "conv-midturn", 1, units)
 		if cpCalls != 0 || strings.Contains(out, "CHECKPOINT_RESTORED_BODY") {
 			t.Fatalf("mid-turn PreInvocation(1) ran checkpoint-restore: cpCalls=%d out=%s", cpCalls, out)
-		}
-	})
-
-	// 6. Unrecognized Bash GENERIC prose records stageFailedStepDrain scoped to the conversation,
-	// a peer conversation's clean drain does NOT clear it, and the same conversation's clean drain DOES clear it.
-	t.Run("DrainErrorRecordedScopedAndCleared", func(t *testing.T) {
-		proj := t.TempDir()
-		pluginData := t.TempDir()
-		t.Setenv("PLUGIN_DATA", pluginData)
-		t.Setenv("XDG_STATE_HOME", t.TempDir())
-		hostProcessID = func() string { return "6006:11111" }
-
-		tpA := filepath.Join(t.TempDir(), "a.jsonl")
-		trBad := `{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"false"}}]}` + "\n" +
-			`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","content":"unrecognized bash format\n"}` + "\n"
-		if err := os.WriteFile(tpA, []byte(trBad), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		tpB := filepath.Join(t.TempDir(), "b.jsonl")
-		if err := os.WriteFile(tpB, []byte(`{"step_index":1,"source":"MODEL","type":"GENERIC","status":"DONE","content":"ok\n"}`+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		readFailures := func() string {
-			p, err := hookfailures.Path("prosthetic-conscience")
-			if err != nil {
-				t.Fatal(err)
-			}
-			b, _ := os.ReadFile(p)
-			return string(b)
-		}
-		fire := func(conv, tp string) string {
-			payload, _ := json.Marshal(map[string]any{
-				"hookEventName":  "PreInvocation",
-				"conversationId": conv,
-				"cwd":            proj,
-				"transcriptPath": tp,
-				"invocationNum":  1,
-			})
-			var stdout, stderr bytes.Buffer
-			code := run([]string{"-event", "PreInvocation"}, bytes.NewReader(payload), &stdout, &stderr, proj, time.Now(), nil)
-			if code != 0 {
-				t.Fatalf("PreInvocation exit %d", code)
-			}
-			return stderr.String()
-		}
-
-		if errOut := fire("conv-drain-A", tpA); !strings.Contains(errOut, "failed-step drain:") {
-			t.Fatalf("drain error not recorded on stderr: %s", errOut)
-		}
-		if f := readFailures(); !strings.Contains(f, string(hookcore.StageFailedStepDrain().Stage)) || !strings.Contains(f, "conv-drain-A") || !strings.Contains(f, `"expires_after"`) {
-			t.Fatalf("failures.json missing TTL-scoped StageFailedStepDrain for conv-drain-A: %s", f)
-		}
-		// Peer conversation clean drain must NOT clear conv-drain-A's entry.
-		fire("conv-drain-B", tpB)
-		if f := readFailures(); !strings.Contains(f, "conv-drain-A") {
-			t.Fatalf("peer conv-drain-B cleared conv-drain-A's failure entry: %s", f)
-		}
-		// Clean drain before being shown marks Recovered (does not silently drop); Stop shows it
-		// ONCE as recovered ("has since worked", NOT "failing since") and drops it immediately.
-		fire("conv-drain-A", tpA)
-		if f := readFailures(); !strings.Contains(f, "conv-drain-A") || !strings.Contains(f, `"recovered"`) {
-			t.Fatalf("un-announced StageFailedStepDrain should be marked recovered, not dropped: %s", f)
-		}
-		showRec := hookfailures.New("prosthetic-conscience", "sc-stop", "Stop", time.Now(), &bytes.Buffer{})
-		if msg := showRec.Settle(); !strings.Contains(msg, "conv-drain-A") || !strings.Contains(msg, "has since worked") || strings.Contains(msg, "failing since") {
-			t.Fatalf("Stop Settle for recovered entry = %q, want 'has since worked' without 'failing since'", msg)
-		}
-		if f := readFailures(); strings.Contains(f, "conv-drain-A") {
-			t.Fatalf("recovered entry survived its one-time Stop announcement: %s", f)
-		}
-	})
-
-	// 7. Hook-unmarshal failures NEVER strike (neither Read nor run_command), record
-	// hookcore.StageHookUnmarshal with TTL, and clear on next clean drain after being shown.
-	t.Run("HookUnmarshalNeverStrikesAndRecordsAndClearsStage", func(t *testing.T) {
-		proj := t.TempDir()
-		t.Setenv("PLUGIN_DATA", t.TempDir())
-		t.Setenv("XDG_STATE_HOME", t.TempDir())
-		hostProcessID = func() string { return "7007:22222" }
-
-		tpBash := filepath.Join(t.TempDir(), "bash.jsonl")
-		trBash := strings.Join([]string{
-			`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"go test"}}]}`,
-			`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"ERROR","error":"failed to unmarshal","content":"Encountered error in step execution: failed to unmarshal result from hook jsonhook__sc_PreToolUse\n"}`,
-			`{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"go test"}}]}`,
-			`{"step_index":4,"source":"MODEL","type":"GENERIC","status":"ERROR","error":"failed to unmarshal","content":"Encountered error in step execution: failed to unmarshal result from hook jsonhook__sc_PreToolUse\n"}`,
-			`{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"go test"}}]}`,
-			`{"step_index":6,"source":"MODEL","type":"GENERIC","status":"ERROR","error":"failed to unmarshal","content":"Encountered error in step execution: failed to unmarshal result from hook jsonhook__sc_PreToolUse\n"}`,
-		}, "\n") + "\n"
-		if err := os.WriteFile(tpBash, []byte(trBash), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		payload, _ := json.Marshal(map[string]any{
-			"hookEventName":  "PreInvocation",
-			"conversationId": "conv-hook-bash",
-			"cwd":            proj,
-			"transcriptPath": tpBash,
-			"invocationNum":  1,
-		})
-		var stdout, stderr bytes.Buffer
-		if code := run([]string{"-event", "PreInvocation"}, bytes.NewReader(payload), &stdout, &stderr, proj, time.Now(), nil); code != 0 {
-			t.Fatalf("PreInvocation exit %d", code)
-		}
-		if strings.Contains(stdout.String(), "anti-spinning:") {
-			t.Fatalf("HookError must NEVER trip anti-spinning (even with a run_command): %s", stdout.String())
-		}
-		p, err := hookfailures.Path("prosthetic-conscience")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if fb, _ := os.ReadFile(p); !strings.Contains(string(fb), string(hookcore.StageHookUnmarshal().Stage)) || !strings.Contains(string(fb), `"expires_after"`) {
-			t.Fatalf("failures.json missing TTL StageHookUnmarshal: %s", string(fb))
-		}
-		// Show on Stop, then next clean PreInvocation clears StageHookUnmarshal.
-		showRec := hookfailures.New("prosthetic-conscience", "sc-stop", "Stop", time.Now(), &bytes.Buffer{})
-		_ = showRec.Settle()
-		stdout.Reset()
-		stderr.Reset()
-		if code := run([]string{"-event", "PreInvocation"}, bytes.NewReader(payload), &stdout, &stderr, proj, time.Now(), nil); code != 0 {
-			t.Fatalf("PreInvocation clean exit %d", code)
-		}
-		if fb, _ := os.ReadFile(p); strings.Contains(string(fb), string(hookcore.StageHookUnmarshal().Stage)) {
-			t.Fatalf("clean PreInvocation did not clear StageHookUnmarshal after being shown: %s", string(fb))
 		}
 	})
 }

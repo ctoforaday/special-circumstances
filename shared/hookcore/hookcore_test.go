@@ -1120,3 +1120,56 @@ func TestIsTurnStartPreInvocation(t *testing.T) {
 		})
 	}
 }
+
+func TestReadAntigravityPostToolUsePromotesBashResultError(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload string
+		wantErr string
+	}{
+		{
+			name:    "non-zero exit with output promotes to Exit code header",
+			payload: `{"conversationId":"c1","rootConversationId":"root1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"exit 2"}},"error":"","result":"Command exited with code 2.\n\nCommand output:\nASYM_FAIL_PROBE\r\n"}`,
+			wantErr: "Exit code 2\nASYM_FAIL_PROBE",
+		},
+		{
+			name:    "non-zero exit with lowercase header and no output",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"exit 127"}},"error":"","result":"The command exited with code 127."}`,
+			wantErr: "Exit code 127",
+		},
+		{
+			name:    "exit 0 produces empty ToolError even if stdout mentions exit code",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"echo ok"}},"error":"","result":"Command output:\nCommand exited with code 2.\r\n"}`,
+			wantErr: "",
+		},
+		{
+			name:    "explicit exit 0 line produces empty ToolError",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"true"}},"error":"","result":"Command exited with code 0.\n\nCommand output:\nok\r\n"}`,
+			wantErr: "",
+		},
+		{
+			name:    "background task result produces empty ToolError",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"sleep 10"}},"error":"","result":"Tool is running as a background task.\nCommand output:\n"}`,
+			wantErr: "",
+		},
+		{
+			name:    "non-empty wire error takes precedence over result",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"exit 2"}},"error":"explicit wire failure","result":"Command exited with code 2.\n\nCommand output:\nignored\r\n"}`,
+			wantErr: "explicit wire failure",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := Read("PostToolUse", strings.NewReader(tc.payload))
+			if req.Engine != EngineAntigravity {
+				t.Fatalf("Engine = %v, want EngineAntigravity", req.Engine)
+			}
+			if req.ToolName != "Bash" {
+				t.Fatalf("ToolName = %q, want Bash", req.ToolName)
+			}
+			if req.ToolError != tc.wantErr {
+				t.Errorf("ToolError = %q, want %q", req.ToolError, tc.wantErr)
+			}
+		})
+	}
+}

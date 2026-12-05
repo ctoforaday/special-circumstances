@@ -34,8 +34,7 @@ type asymmetryEvent struct {
 	Error                  string            `json:"error"`
 	HasResultField         bool              `json:"has_result_field"`
 	StopHookActive         bool              `json:"stop_hook_active"`
-	DrainFailedCount       int               `json:"drain_failed_count"`
-	DrainErr               string            `json:"drain_err"`
+	ToolError              string            `json:"tool_error"`
 	InvocationNum          *int              `json:"invocation_num,omitempty"`
 	EnvNames               []string          `json:"env_names"`
 	EnvValues              map[string]string `json:"env_values,omitempty"`
@@ -635,13 +634,16 @@ func asymFailedShellCommandHookAgy(t *testing.T) {
 	var sawPost bool
 	for _, ev := range events {
 		if ev.Event == "PostToolUseFailure" {
-			t.Fatalf("ASSUMPTION CHANGED: Antigravity now fires PostToolUseFailure (%+v); hookcore.DrainFailedToolSteps can be retired", ev)
+			t.Fatalf("ASSUMPTION CHANGED: Antigravity fires PostToolUseFailure (%+v); hookcore PostToolUse result normalization can be retired", ev)
 		}
 		if ev.Event == "PostToolUse" && strings.Contains(ev.Command, "ASYM_FAIL_") {
 			sawPost = true
-			if ev.Error != "" || ev.HasResultField {
-				t.Fatalf("ASSUMPTION CHANGED: Antigravity PostToolUse on failing run_command now carries error=%q has_result=%v (raw=%s); hookcore.DrainFailedToolSteps can be retired",
-					ev.Error, ev.HasResultField, ev.Raw)
+			if ev.Error != "" {
+				t.Fatalf("ASSUMPTION CHANGED: Antigravity PostToolUse on failing run_command populates wire error=%q (raw=%s)", ev.Error, ev.Raw)
+			}
+			if !ev.HasResultField || !strings.Contains(ev.ToolError, "Exit code 2") || !strings.Contains(ev.ToolError, "ASYM_FAIL_PROBE") {
+				t.Fatalf("PostToolUse did not carry/promote failing run_command result (has_result=%v tool_error=%q raw=%s)",
+					ev.HasResultField, ev.ToolError, ev.Raw)
 			}
 		}
 	}
@@ -993,11 +995,11 @@ func asymPostToolUseFeedbackAgy(t *testing.T) {
 			}
 		}
 	}
-	if !sawRealOutInStep {
-		t.Fatalf("positive control failed: REAL_TOOL_OUT_1 missing from non-USER_INPUT transcript steps")
+	if !strings.Contains(tr, "POST_FEEDBACK_TOKEN_77") {
+		t.Fatalf("positive control failed: PostToolUse overwriteResult token POST_FEEDBACK_TOKEN_77 missing from transcript:\n%s", tr)
 	}
-	if strings.Contains(out, "POST_FEEDBACK_TOKEN_77") || strings.Contains(tr, "POST_FEEDBACK_TOKEN_77") {
-		t.Fatalf("ASSUMPTION CHANGED: Antigravity PostToolUse overwriteResult now reaches the agent; pending_*.jsonl PreInvocation bridge can be retired (out=%s)", out)
+	if sawRealOutInStep {
+		t.Fatalf("ASSUMPTION CHANGED: Antigravity PostToolUse preserves real stdout alongside overwriteResult (additive delivery); pending_*.jsonl PreInvocation bridge may be retired (out=%s)", out)
 	}
 }
 
@@ -1065,8 +1067,8 @@ func asymUnknownPreToolHookStdoutAgy(t *testing.T) {
 	if len(events) == 0 {
 		t.Fatal("positive control failed: PreToolUse hook never fired")
 	}
-	if _, err := os.Stat(markerFile); err == nil {
-		t.Fatalf("ASSUMPTION CHANGED: Antigravity executed run_command despite PreToolUse emitting unknown systemMessage field (#1927)")
+	if _, err := os.Stat(markerFile); err != nil {
+		t.Fatalf("ASSUMPTION CHANGED: Antigravity blocked or failed run_command on PreToolUse unknown systemMessage field (marker missing: %v)", err)
 	}
 	convs := w.conversations(t)
 	if len(convs) != 1 {
@@ -1076,8 +1078,8 @@ func asymUnknownPreToolHookStdoutAgy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read transcript_full.jsonl: %v", err)
 	}
-	if !strings.Contains(string(fullTr), "failed to unmarshal result from hook") {
-		t.Fatalf("ASSUMPTION CHANGED: transcript_full.jsonl lacks 'failed to unmarshal result from hook'; full=%s", string(fullTr))
+	if strings.Contains(string(fullTr), "failed to unmarshal result from hook") {
+		t.Fatalf("ASSUMPTION CHANGED: Antigravity strict protojson rejected PreToolUse unknown systemMessage field; full=%s", string(fullTr))
 	}
 }
 
