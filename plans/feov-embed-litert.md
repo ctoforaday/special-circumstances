@@ -46,7 +46,7 @@ The naive alternatives, and what this plan beats each by:
 | Model bytes | 33,844,232 per arch, two exports | same | 34,309,153 | **36,159,384, one file for every arch** |
 
 **What it costs:**
-- A new C++ dependency tree of 13 pinned repositories (`bench/embedstatic/PINS.txt` on `e477c87e4`), against ONNX
+- A new C++ dependency tree of 12 pinned repositories (LiteRT, TensorFlow and 10 dependencies: `bench/embedstatic/PINS.txt` on `e477c87e4`, records at lines 5–6 and 10–19; line 22 is CTranslate2, not part of this build), against ONNX
   Runtime's one tarball plus Boost.MP11 and a Python wheel. Each is one more repository that can vanish the way
   `onnxruntime` did (R4, fork K6).
 - A conversion toolchain from PyPI (torch, litert-torch, ai-edge-quantizer, transformers) for the model, during an open
@@ -77,8 +77,8 @@ S1–S10 of `plans/native-helpers.md` stand. This plan holds `feov-embed` to the
 - **E4.** S6 on linux-amd64, linux-arm64 and darwin-arm64 in `native-run`: 5 chunks/s on `len200.jsonl` and a cold
   query within 1.5 s (`vecembed/realhelper_test.go:28-33`). The cold query on the one-file model is **unmeasured**
   (R2).
-- **E5.** Every signature the helper serves runs through the XNNPACK delegate: at startup the helper refuses, as a
-  named handshake error, a model in which any signature's execution plan is not the measured one delegate node plus
+- **E5.** Every signature the helper serves runs through the XNNPACK delegate: at startup the helper refuses, by
+  exiting with its reason on stderr before the handshake (Go reports `helper-crashed` with that stderr), a model in which any signature's execution plan is not the measured one delegate node plus
   builtin remainder (§III.B.2). A builtin fallback returns plausible vectors slowly; it must never pass silently.
 - **E6.** `NATIVE_HELPERS_PAUSED` is empty or gone (fork K1), feov-embed's six tests are back in `NATIVE_RUN_MUST_PASS`,
   and the release job's `dist` step accepts a FEOV tag.
@@ -93,7 +93,7 @@ agent's.
   - **Recommended: delete it** in the PR that unpauses `feov-embed` (Part B). With the list empty it is code that no
     configuration reaches: a `native-scope` filter, a `Require` skip, a `dist` refusal and their tests, all guarding an
     empty string. History holds it; an upstream that vanishes again is answered the way #1903 answered this one.
-  - Keep it, emptied: one variable to set the next time a pinned upstream disappears (R4 makes that likelier: 13
+  - Keep it, emptied: one variable to set the next time a pinned upstream disappears (R4 makes that likelier: 12
     repositories instead of 3 downloads). Its tests keep running against a synthetic list.
 - **K2. The conversion toolchain during the supply-chain incident: convert now with hash-pinned PyPI inputs, or wait?**
   - **Recommended: convert now**, every Python input pinned by sha256 (`pip install --require-hashes` against a lock
@@ -110,6 +110,12 @@ agent's.
     tests. Nothing else uses the per-arch form (`feov-ocr`'s `ASSETS` is empty). Cost: `fetch-bin.sh` is generated into
     three plugins' `hooks/`, so the change reaches every plugin's hook script, re-arms the release fuzz path filter
     (§V.5), and needs the live harness tests only if hookcore's Antigravity paths move (they do not).
+    - FEOV's own `fetch-bin.sh` ships in the same plugin version as its `ASSETS`, so the two always agree. The other
+      reader is cross-plugin: `sc-doctor` (prosthetic-conscience) reads FEOV's installed `ASSETS`.
+    - An installed older `sc-doctor` takes the line's `<GOARCH>=` field as the export (`doctor/main.go:142-150`), so an
+      arch-less line gives it an empty export. It then cannot name or fetch the model for `--fix`.
+    - The recommended option therefore needs a prosthetic-conscience release alongside the FEOV release that carries
+      it; releases are gblock's call.
   - Keep the grammar and write `gte-small.int8.tflite amd64=gte-small.int8.tflite arm64=gte-small.int8.tflite`. Less
     churn now, and a per-arch mechanism with no per-arch user stays in five readers.
 - **K4. S5's bar: keep 0.984 / 0.966, or raise it to the new engine's measured values?**
@@ -118,13 +124,20 @@ agent's.
     LiteRT build that lost 15 times its current error before saying anything.
   - Keep 0.984 / 0.966: the retrieval-quality result that justified 8-bit (SciFact, NFCorpus, 2026-11-04) was measured
     at that fidelity, so anything above it is already good enough for search.
-- **K5. S6 on x64 without AVX-512: accept the margin, or move the bar's targets?**
-  - **Recommended: accept**, and record the drawn CPU in the S6 log line as today (`cpuDesc()`,
-    `vecembed/cpu_test.go:14-18`). LiteRT clears 5.0 there by 8–12% (5.4–5.6), and GitHub's linux-amd64 runners drew
-    AVX-512 parts in every LiteRT run (Xeon 6975P-C, EPYC 9V74 with AVX-512 exposed). A red S6 on an AVX2-only draw is
-    then a real finding about users on such CPUs, which the ONNX helper served at 7.1.
-  - Hold S6 per CPU class (a lower bar where AVX-512 is absent), which turns the regression into a documented bar.
-- **K6. Upstream availability: mirror the 13 pinned sources, or accept the risk?**
+- **K5. S6 on x64 without AVX-512: keep one bar, or hold S6 per CPU class?** GitHub's x64 runners do hand out
+  AVX2-only parts. bench2's debug run 47102259872 drew an EPYC 7763 and an EPYC 9V74 with AVX-512 not exposed, and
+  measured LiteRT int8 (8-file form) at 5.4–5.6 there. embed-static's windows-amd64 leg drew an EPYC 7763 and measured
+  4.83. The one-file model has never run on that class (U8). `TestEmbedSpeedMeetsS6` returns to
+  `NATIVE_RUN_MUST_PASS` (B.7), so on linux-amd64 an 8–12% margin over 5.0 on a CPU class the runner pool does serve
+  is a release-blocking red whenever noise or the one-file form costs more than that margin.
+  - **Recommended: keep 5.0 on every draw, and log the drawn CPU** (`cpuDesc()`, `vecembed/cpu_test.go:14-18`). A red
+    on an AVX2-only draw is a true statement that users on such CPUs get under 5/s; the ONNX helper served them 7.1.
+    It goes to gblock as a finding, not to a re-run. §V.4 measures the one-file model on such a draw before Part B
+    leaves draft, by re-running native-run until linux-amd64 draws one, or on the windows-amd64 leg, which drew one
+    in the bench.
+  - Hold S6 per CPU class: 5.0 where AVX-512 is present, and a lower measured bar (about 4.5) where it is absent. This
+    makes the regression a documented bar instead of a possible red.
+- **K6. Upstream availability: mirror the 12 pinned sources, or accept the risk?**
   - **Recommended: accept now, mirror later if it recurs.** The sources are fetched by commit, so a mirror cannot
     substitute content; the risk is availability only, and a mirror is one more one-time release to maintain.
   - Mirror now: a one-time release on this repository holding a `git archive` tarball per pinned commit, each pinned
@@ -153,9 +166,16 @@ agent's.
   (`scripts/check/gates.go:335` says the same). Part B edits `build.sh` once either way, to delete ONNX Runtime.
   - **Recommended: split.** Part B moves the LiteRT build into `native/feov-embed/build.sh`. `native/build.sh` keeps
     the shared toolchain and dispatch, and it sources the helper's script. `nativesrc.Inputs` is unchanged: the new file
-    is under `native/feov-embed/**`. The OCR goldens move once, in Part B, and a later LiteRT, XNNPACK or model pin bump
-    leaves OCR untouched. Today such a bump re-reads every cached page.
-  - Edit in place. That is less structure, but every future `feov-embed` build change re-keys OCR.
+    is under `native/feov-embed/**`. The OCR goldens move once, in Part B. A later change to the LiteRT build recipe (a flag, a
+    workaround, a new target fix) then leaves OCR untouched. In place, every such edit to `build.sh` re-reads every
+    cached page. A pin bump in `native/feov-embed/PINS.txt` touches only `feov-embed` either way.
+  - Edit in place. That is less structure, but every future `feov-embed` build-recipe change re-keys OCR.
+  - Either way, Part B's goldens refresh in two passes, because `TestCorpusGoldens` is in `NATIVE_RUN_MUST_PASS`
+    (`hooks.yml:404`):
+    1. The PR's first `native-run` is red on `TestCorpusGoldens`, by design.
+    2. Commit line 1 of each golden from that run's `corpus-readings-<target>` artifacts (`hooks.yml:487-491`), after
+       checking that each differs from main on line 1 only.
+    3. Re-run: green.
 
 ## II. Technical Context
 
@@ -179,7 +199,7 @@ agent's.
   | ruy | `3286a34c…` |
   | XNNPACK | `d89ef666…` |
 
-  Full commits are in `bench/embedstatic/PINS.txt` on `e477c87e4`, lines 4–17.
+  Full commits are in `bench/embedstatic/PINS.txt` on `e477c87e4`, records at lines 5–6 and 10–19 (line 22, CTranslate2, is not part of this build).
 - **Options** (bench `build.sh` on `e477c87e4`, `:87-92`):
   - `TFLITE_ENABLE_XNNPACK=ON`, with GPU, NNAPI, external delegate, install and benchmark off.
   - On Windows: `TFLITE_ENABLE_MMAP=OFF` and `ABSL_MSVC_STATIC_RUNTIME=ON`.
@@ -310,7 +330,7 @@ scripts/internal/staticproof/  [MODIFY] feov-embed's PE allowlist and size comme
   | `:155-172` | `ort_check_fetches`; its rule moves into the LiteRT build as `check_fetches` |
   | `:174-301` | the Windows MSVC ONNX Runtime branch |
   | `:523-640` | the zig ONNX Runtime build, including `ort_patch`, the mlas patch, the darwin ONNX patches `:561-602`, and the static-library merge `:628-638` |
-  | `:642-673` | the darwin `.tbd` stubs, except what LiteRT's link needs. Measure by link; the bench's darwin link needed none of them beyond `-dead_strip` |
+  | `:642-673` | the darwin `.tbd` stubs for libresolv and Security, if LiteRT's link does not need them (measure by link). The CoreFoundation shim stays: LiteRT's abseil cctz needs it. The bench carries the same `CFTimeZone.h` shim and a six-symbol `CoreFoundation.tbd` (bench `build.sh:185-218`), and its darwin binary imports CoreFoundation and libSystem (`embed-static/runs/47496648102/runlogs/run-darwin-arm64/run-darwin-arm64/imports-litert.txt`). It moves into the LiteRT build with main's shim at `:572-596` |
   | `:675-701` | `-lonnxruntime_static` in the compile and link |
   | `:57-58` | the comment naming ONNX Runtime's intermediates |
 
@@ -363,18 +383,21 @@ changes:
    - Eager allocation is what was measured: RSS 257–303 MB.
    - Its startup cost against S6's 1.5 s cold query is unmeasured (U2). If the cold query fails, the fallback is
      lazy per-signature delegation, which is a design change: back to gblock with numbers.
-3. **Refuse a model that is not the measured one, at startup, as a handshake error with a named reason** (E5). For
-   each signature:
+3. **At startup, refuse a model that is not the measured one: write the reason to stderr and exit non-zero before
+   answering the handshake** (E5). For each signature:
    - exactly two inputs, named `input_ids` and `attention_mask`, rank 2, shape `[1, L]`, type int32 or int64;
    - one output, `last_hidden_state`, float32 `[1, L, 384]`;
    - the signature lengths L, read from the input tensors' dims, never parsed from the key string, form a strictly
      increasing set whose largest is 512 = `MaxIDs`;
    - the subgraph's execution plan holds exactly one XNNPACK delegate node and 6 builtin nodes. This is what every
-     bench run logged for all 8 lengths on all five targets (`litert-shrink/RESULT.md`: "1 XNNPACK + 6 builtin of 672
-     nodes").
+     bench run logged for all 8 lengths: on all five targets for the 8-file form (`embed-static/RESULT.md`, grid,
+     "backend"), and on the three measured targets for the one-file form (`litert-shrink/RESULT.md`: "1 XNNPACK + 6
+     builtin of 672 nodes").
 
-   The startup failure reaches Go as the helper exiting before the handshake, which `nativehelper` already reports as
-   a named, loud error (`plans/native-helpers.md` §III.1.3). It never comes back as an empty or degraded result.
+   Go reports the exit as `helper-crashed` on the handshake op, carrying the exit status and the stderr tail. The
+   frame read that finds the stream ended reaps the process and returns `ErrCrashed` with `Exit` and `Stderr`
+   (`nativehelper/client.go:405-412`; `errors.go:17-18`). The reason reaches the caller by name. It never comes back
+   as an empty or degraded result.
 4. **Per text.**
    - n = the ids' length. Use the smallest signature with L ≥ n.
    - If n is greater than 512, return an op error naming n. The helper never truncates; Go already did.
@@ -391,7 +414,7 @@ changes:
   - `:12` `onnxruntime-1.31.1.tar.gz`
   - `:13-14` both `.ort` exports
 - **Add:**
-  - the 13 source commits;
+  - the 12 source commits;
   - one record `<sha256> gte-small.int8.tflite https://github.com/ctoforaday/special-circumstances/releases/download/model-gte-small-litert-v1/gte-small.int8.tflite`.
 - **One grammar.** main's readers parse `<sha256> <file> <url>`:
   - `nativesrc.readPins`, `nativesrc.go:129-149`
@@ -426,7 +449,7 @@ Under the recommended deletion, every line #1903 added goes (`gh pr diff 1903`, 
 |---|---|
 | `hooks.yml:36-42` | the env block and its comment |
 | `nativehelper/require.go` | `:9-11` `EnvPaused`, `:22-31` its doc bullet, `:44-49` the skip case |
-| `nativehelper/client_test.go:552-553`, `:563`, `:570-572` | the two paused cases and their env filtering |
+| `nativehelper/client_test.go:547` (the `paused` field), `:556-557`, `:563`, `:570-572` | the two paused cases and their env filtering |
 | `releaseassets/releaseassets.go:143-166` | `EnvPaused`, `Unpaused` |
 | `releaseassets/main.go:76`, `:104-121` | the `pausedList` parameter and its print |
 | `releaseassets/paused_test.go` | the whole file |
@@ -476,7 +499,7 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
     recommendation. Under keep, it asserts one export for both arches.
   - `TestInstallHelpersStagesEachExportUnderItsInstalledName` (`releaseassets/installhelpers_test.go:62-98`) follows
     the real `ASSETS`.
-  - S5's constants (`realhelper_test.go:28-29`) follow K4.
+  - S5's constants (`realhelper_test.go:29-30`) follow K4.
 - **New tests:**
   - `TestNoPinNamesMicrosoft` (E1).
   - Helper-start refusals (E5): a model with a signature missing `attention_mask`, and one with an out-of-order
@@ -512,23 +535,145 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
 
 ### Consumer census
 
-Run on `1ca13dc5d` from the repository root. Every hit was read. Each count is the whole output, not a page.
+Each command was run from the repository root on this branch (`plan/feov-embed-litert`, based on `1ca13dc5d`), so the
+plan's own lines appear and are excluded from the dispositions. The script is
+`~/.claude/scratch/litert-plan/census.sh`, and its output follows verbatim. Every listed site was read; the
+disposition of each is in §III.B.1–B.8.
 
-| Group | Command | Count | Disposition |
-|---|---|---|---|
-| ONNX text | `git grep -n -i 'onnx' -- . ':!run-archive' ':!plans/historical'` | 83 lines | build.sh 32 DELETE (B.1)<br>feov-embed/PINS.txt 3 DELETE (B.3)<br>main.cpp 4 MODIFY (B.2)<br>ops.config 8 DELETE<br>hooks.yml 1 (`:38`) per K1<br>nativesrc_test.go 1, cpu_test.go 1, installshape/release_test.go 1 MODIFY (B.8)<br>plans/README.md 2 MODIFY<br>plans/native-helpers.md 15 and plans/vector-search.md 15 UNCHANGED (records; status line on native-helpers.md) |
-| Model carriers | `git grep -n -E 'gte-small\.int8\|model-gte-small\|\.ort\b' -- . ':!run-archive' ':!plans/historical'` | 102 lines | Real-model carriers MODIFY (B.3, B.4, B.8):<br>ASSETS:1, PINS.txt:13-14<br>main.cpp 5<br>digest_gen.go:8<br>nativedigest/main_test.go:136-137<br>realhelper_test.go:56, :62<br>vecembed_test.go:298<br>installhelpers_test.go (5)<br>Generic per-arch fixtures follow K3:<br>nativedigest/main_test.go:155-156<br>client_test.go:251, 257, 273, 282<br>nativesrc_test.go 6<br>dist_test.go 8<br>doctor/native_fix_test.go 15<br>Plans: 48 lines UNCHANGED |
-| Pause | `git grep -n 'NATIVE_HELPERS_PAUSED\|EnvPaused\|Unpaused\|pausedList' -- scripts .github plugins` | 7 files | B.5 |
-| Operator set | `git grep -n 'ops\.config'` | 7 lines | build.sh:221, :619 DELETE with their regions<br>plans 5 UNCHANGED |
-| Pin readers | `git grep -n 'PINS\.txt' -- scripts plugins/*/tools plugins/frank-exchange-of-views/native .github` | — | Readers of the record grammar: nativesrc.go:129-149, dist.go:62-106, build.sh:79-108; each learns the `git` record (B.3) |
-| Per-arch readers | `git grep -n 'ASSETS' -- scripts plugins .github` | — | The nine sites in B.4 |
-| Cache identity | `git grep -n 'ModelID' -- plugins/frank-exchange-of-views/tools` | — | vecembed.go:75-77 producer<br>hybridsearch/cache.go:146-176 comparer<br>fetchcache/sourcevectors.go:88-118, :390-434 users<br>UNCHANGED; re-keyed by digest |
-| OCR identity coupling | `nativesrc.go:65-67` + `tessocr.go:68-75` | 65 goldens | Line 1 regenerates once (K9) |
+```
+$ git grep -n -i onnx -- . ":!run-archive" ":!plans/historical" | cut -d: -f1 | sort | uniq -c
+      1 .github/workflows/hooks.yml
+      3 plans/README.md
+     35 plans/feov-embed-litert.md
+     15 plans/native-helpers.md
+     15 plans/vector-search.md
+     32 plugins/frank-exchange-of-views/native/build.sh
+      3 plugins/frank-exchange-of-views/native/feov-embed/PINS.txt
+      4 plugins/frank-exchange-of-views/native/feov-embed/main.cpp
+      8 plugins/frank-exchange-of-views/native/feov-embed/ops.config
+      1 plugins/frank-exchange-of-views/tools/internal/nativehelper/nativesrc/nativesrc_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/vecembed/cpu_test.go
+      1 scripts/installshape/release_test.go
+```
 
-The two counts marked "—" are enumerations whose sites were read and are listed in §III. The table gives their
-disposition, not a line count. Their full output is in `~/.claude/scratch/litert-plan/census.md` §2–§9. The
-`.ort\b` pattern's unescaped form matches `import`/`port` in `shared/hookcore/live_asymmetry_cli_test.go`; the
-escaped form above has no hits there.
+The `onnx` hits:
+
+- DELETE: `build.sh` 32 (B.1), `feov-embed/PINS.txt` 3 (B.3), `ops.config` 8.
+- MODIFY: `main.cpp` 4 (B.2); `nativesrc_test.go` 1, `cpu_test.go` 1 and `scripts/installshape/release_test.go:7`
+  (B.8).
+- `hooks.yml:38` follows K1.
+- `plans/README.md`: MODIFY the two existing rows; the third hit is this plan's new row.
+- UNCHANGED, as records: `plans/native-helpers.md` (a status line only) and `plans/vector-search.md`.
+
+```
+$ git grep -n -E "gte-small\.int8|model-gte-small|\.ort\b" -- . ":!run-archive" ":!plans/historical" | cut -d: -f1 | sort | uniq -c
+      2 plans/README.md
+     15 plans/feov-embed-litert.md
+     13 plans/native-helpers.md
+     34 plans/vector-search.md
+      1 plugins/frank-exchange-of-views/native/feov-embed/ASSETS
+      2 plugins/frank-exchange-of-views/native/feov-embed/PINS.txt
+      5 plugins/frank-exchange-of-views/native/feov-embed/main.cpp
+      4 plugins/frank-exchange-of-views/tools/devcmd/nativedigest/main_test.go
+      4 plugins/frank-exchange-of-views/tools/internal/nativehelper/client_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/nativehelper/digest_gen.go
+      6 plugins/frank-exchange-of-views/tools/internal/nativehelper/nativesrc/nativesrc_test.go
+      2 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/vecembed/vecembed_test.go
+     15 plugins/prosthetic-conscience/tools/internal/doctor/native_fix_test.go
+      8 scripts/releaseassets/dist_test.go
+      5 scripts/releaseassets/installhelpers_test.go
+
+$ git grep -n -E "NATIVE_HELPERS_PAUSED|EnvPaused|Unpaused|pausedList" -- scripts .github plugins | cut -d: -f1 | sort | uniq -c
+      1 .github/workflows/hooks.yml
+      2 plugins/frank-exchange-of-views/tools/internal/nativehelper/client_test.go
+      5 plugins/frank-exchange-of-views/tools/internal/nativehelper/require.go
+      6 scripts/releaseassets/main.go
+      5 scripts/releaseassets/paused_test.go
+      5 scripts/releaseassets/releaseassets.go
+
+$ git grep -n "ops\.config" -- . ":!run-archive" ":!plans/historical"
+plans/feov-embed-litert.md:292:  feov-embed/ops.config        [DELETE] ONNX Runtime's reduced operator set; LiteRT regis
+plans/feov-embed-litert.md:519:| ONNX text | `git grep -n -i 'onnx' -- . ':!run-archive' ':!plans/historical'` | 83 line
+plans/native-helpers.md:288:  feov-embed/…      (Part 3)                     [NEW] main.cpp, ops.config
+plans/native-helpers.md:805:**The helper:** `native/feov-embed/` holds the ONNX Runtime reduced operator set (`ops.confi
+plans/vector-search.md:8:3. **Thin C++ native helper executable (`feov-embed`)**: per `plans/native-helpers.md` Part 3, 
+plans/vector-search.md:85:- **Location**: `plugins/frank-exchange-of-views/native/feov-embed/` holding `main.cpp`, `ops.
+plans/vector-search.md:397:  - `ops.config` **[NEW]**: reduced operator configuration for `gte-small` int8 (`ortstatic/R
+plugins/frank-exchange-of-views/native/build.sh:221:			--include_ops_by_config "$NATIVE_DIR/feov-embed/ops.config" \
+plugins/frank-exchange-of-views/native/build.sh:619:			--include_ops_by_config "$NATIVE_DIR/feov-embed/ops.config" \
+
+$ git grep -l "PINS\.txt" -- scripts .github "plugins/*/tools" "plugins/*/hooks" plugins/frank-exchange-of-views/native ":!*.md"
+plugins/frank-exchange-of-views/native/build.sh
+scripts/check/gates.go
+scripts/releaseassets/dist.go
+scripts/releaseassets/dist_test.go
+scripts/universe.sh
+
+$ git grep -l -E "native/\*/ASSETS|/ASSETS\b|\"ASSETS\"" -- scripts .github plugins ":!*.md"
+.github/workflows/hooks.yml
+plugins/frank-exchange-of-views/hooks/fetch-bin.sh
+plugins/frank-exchange-of-views/native/build.sh
+plugins/frank-exchange-of-views/tools/devcmd/nativedigest/main.go
+plugins/frank-exchange-of-views/tools/devcmd/nativedigest/main_test.go
+plugins/frank-exchange-of-views/tools/internal/nativehelper/nativesrc/nativesrc.go
+plugins/frank-exchange-of-views/tools/internal/nativehelper/nativesrc/nativesrc_test.go
+plugins/gray-area/hooks/fetch-bin.sh
+plugins/prosthetic-conscience/hooks/fetch-bin.sh
+plugins/prosthetic-conscience/tools/internal/doctor/fetchbin_contract_test.go
+plugins/prosthetic-conscience/tools/internal/doctor/main.go
+plugins/prosthetic-conscience/tools/internal/doctor/native_fix_test.go
+scripts/fetchbingen/fetch-bin.sh
+scripts/installshape/release_test.go
+scripts/internal/staticproof/size_test.go
+scripts/releaseassets/dist.go
+scripts/releaseassets/dist_test.go
+scripts/releaseassets/releaseassets.go
+scripts/releaseassets/scope_test.go
+scripts/universe.sh
+scripts/universetest/local_release_test.go
+
+$ git grep -n -E "\bModelID(For)?\(" -- plugins/frank-exchange-of-views/tools | cut -d: -f1 | sort | uniq -c
+      4 plugins/frank-exchange-of-views/tools/internal/fetchcache/sourcevectors.go
+      3 plugins/frank-exchange-of-views/tools/internal/fetchcache/sourcevectors_test.go
+      3 plugins/frank-exchange-of-views/tools/internal/hybridsearch/cache_test.go
+      5 plugins/frank-exchange-of-views/tools/internal/vecembed/vecembed.go
+      4 plugins/frank-exchange-of-views/tools/internal/vecembed/vecembed_test.go
+```
+
+- **Model names.**
+  - Real-model carriers, MODIFY (B.3, B.4, B.8):
+    - `ASSETS:1`, `PINS.txt:13-14`, `main.cpp` (5), `digest_gen.go:8`;
+    - `nativedigest/main_test.go:136-137`, `realhelper_test.go:56,62`, `vecembed_test.go:298`;
+    - `installhelpers_test.go`, which reads the real `ASSETS`.
+  - Generic per-arch fixtures, which follow K3:
+    - `nativedigest/main_test.go:155-156`, `client_test.go:251,257,273,282`;
+    - `nativesrc_test.go`, `dist_test.go`, `doctor/native_fix_test.go`.
+  - The plan hits are records.
+- **Pause.** All six files are B.5, and they are #1903's additions. `gh pr diff 1903` touches seven files; the seventh
+  is `scope_test.go`, whose three `""` arguments carry no name the pattern matches (`scope_test.go:87,112,117`).
+- **`ops.config`.** `build.sh:221` and `:619` go with their regions; the plan hits are records.
+- **`PINS.txt` readers.** A second command was needed, because the first one's pathspec missed the tools trees:
+  `git grep -l 'PINS\.txt' -- scripts .github plugins ':!*.md'` lists 11 files:
+  - `build.sh`, `nativedigest/main_test.go`, `nativehelper/client.go`, `digest_gen.go`;
+  - `nativesrc.go`, `nativesrc_test.go`, `tessocr/engine_test.go`;
+  - `scripts/check/gates.go`, `releaseassets/dist.go`, `dist_test.go`, `scripts/universe.sh`.
+
+  The grammar readers that learn the `git` record (B.3) are `nativesrc.go:129-149`, `dist.go:62-106` and
+  `build.sh:79-108`. The rest name the file or read `feov-ocr`'s pins, and are UNCHANGED.
+- **`ASSETS` readers.** The nine sites in B.4, plus tests and contract tests that follow K3:
+  - `fetchbin_contract_test.go`, `installshape/release_test.go`, `staticproof/size_test.go`;
+  - `scope_test.go`, `universetest/local_release_test.go`;
+  - `releaseassets.go`'s `FindHelpers`, the helper predicate, which is UNCHANGED.
+- **`ModelID`.** UNCHANGED: the digest re-keys every one. Only the comment at `vecembed.go:71-74` changes (B.8). The
+  sites:
+  - producer: `vecembed.go:75-77`;
+  - users: `sourcevectors.go:88-118` and `:390-434`;
+  - comparer: `hybridsearch/cache.go:146-176`.
+- **OCR identity coupling** is not a grep: `nativesrc.go:65-67` with `tessocr.go:68-75`. Line 1 of the 65 goldens
+  changes (K9).
+- The full census, one row per site with its line range, is `~/.claude/scratch/litert-plan/census.md`. It is a
+  read-only sweep made for this plan, and its ranges were checked against the tree.
 
 ## IV. Risk & Mitigation
 
@@ -536,10 +681,10 @@ L × I is likelihood × impact.
 
 | # | Risk | L × I | Mitigation |
 |---|---|---|---|
-| R1 | S6 fails on an AVX2-only x64 draw, where LiteRT does 5.4–5.6 against 5.0. Users on such CPUs get about 0.75× the ONNX helper's speed | M × M | K5; the drawn CPU is in every S6 log line (`cpuDesc`); native-run's S6 is the gate (§V.4) |
+| R1 | S6 goes red on an AVX2-only x64 draw, which GitHub's pool does serve (EPYC 7763), where LiteRT's 8-file form did 5.4–5.6 against 5.0 and the one-file form is unmeasured (U8). It blocks a release, because S6 is must-pass. Users on such CPUs get about 0.75× the ONNX helper's speed | H × M | K5 decides keep-one-bar or per-class; §V.4 measures the one-file form on such a draw before Part B leaves draft; the drawn CPU is in every S6 log line (`cpuDesc`) |
 | R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query | M × M | §V.3 measures it before Part B merges; lazy per-signature delegation is the named fallback, ruled by gblock (B.2.2) |
 | R3 | A tampered PyPI or Hugging Face input alters the model during the open incident | L × H | Hash lock and HF sha256 (K2, A.1); S5 against the pre-incident `ref_gte.npy` on every target; the verifying flatbuffer load (B.2.1) |
-| R4 | One of 13 upstream repositories disappears, as onnxruntime did | L × H | Fetch by commit, so content cannot be swapped; K6 (mirror) as the response; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
+| R4 | One of 12 upstream repositories disappears, as onnxruntime did | L × H | Fetch by commit, so content cannot be swapped; K6 (mirror) as the response; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
 | R5 | The merged model was never run on Windows (U1) | M × M | A.2 runs it on all five before the release is created; native-run runs it again on every leg |
 | R6 | Two conversions differ, so the model cannot be rebuilt and the one-time release is load-bearing | H × L | F10's pattern: sha256 pinned, tag matches no trigger, never re-tagged; a deleted release fails native-build's download loudly (as `plans/native-helpers.md` R12) |
 | R7 | A builtin fallback (delegate not applied, or a new op XNNPACK refuses) runs silently slower with different numerics | M × M | E5 startup refusal on the exact plan shape; the knob test (B.8) |
@@ -576,6 +721,8 @@ Each check names what re-arms it.
    - Job: `native-run` on the PR's head, all five legs plus the windows-amd64 servercore container (`hooks.yml:494-545`).
    - Expected: every `NATIVE_RUN_MUST_PASS` name passed, including the six restored ones. The step's must-pass check
      (`:451-485`, list read at `:466-468`) is the check.
+   - U8: read the drawn CPU from each S6 log line. Until one x64 leg has drawn an AVX2-only part, re-run
+     native-run; windows-amd64 drew an EPYC 7763 in the bench. The figure goes to gblock for K5.
    - What it proves: S5 on 300 real texts against `ref_gte.npy`; S6 on 100 real 200-word chunks; the deadline at
      16 × 512 ids; the handshake model sha equal to the pin.
    - Re-armed by: `native/**`, `internal/vecembed/**`, `internal/nativehelper/**`, `hooks.yml` (`releaseassets/native.go:74-87`).
@@ -617,3 +764,5 @@ Each check names what re-arms it.
   §V.5.
 - **U6.** The URLs of LiteRT's 3–4 hash-checked configure downloads were not saved. Covered by §V.6.
 - **U7.** The recipe change to named signature inputs (A.1) is unmeasured. Covered by §V.1.
+- **U8.** The one-file model's speed on an AVX2-only x64 CPU (EPYC 7763, or 9V74 without AVX-512) was never
+  measured. The 8-file form did 5.4–5.6 there. Covered by §V.4 (K5).
