@@ -361,7 +361,7 @@ func validateStrictAgyStdout(t *testing.T, event, stdout string) {
 		if err := dec.Decode(&res); err != nil {
 			t.Errorf("%s stdout failed strict .exa.hooks_pb schema: %v\nstdout: %s", event, err, s)
 		}
-	case "PreToolUse", "PreTool":
+	case "PreToolUse":
 		var res struct {
 			Decision   string         `json:"decision"`
 			Reason     string         `json:"reason"`
@@ -371,7 +371,7 @@ func validateStrictAgyStdout(t *testing.T, event, stdout string) {
 		if err := dec.Decode(&res); err != nil {
 			t.Errorf("%s stdout failed strict .exa.hooks_pb.PreToolHookResult schema: %v\nstdout: %s", event, err, s)
 		}
-	case "PostToolUse", "PostTool":
+	case "PostToolUse":
 		var res struct{}
 		if err := dec.Decode(&res); err != nil {
 			t.Errorf("%s stdout failed strict .exa.hooks_pb.PostToolHookResult schema: %v\nstdout: %s", event, err, s)
@@ -428,12 +428,12 @@ func TestAntigravityHooksResolveAndHonourStrictProtojsonContract(t *testing.T) {
 
 			// 2. Runs against built binary with agy 1.5.4-1.5.6 payload and satisfies strict .exa.hooks_pb schema
 			payload := marshal(t, map[string]any{
-				"hookEventName":       event,
-				"conversationId":      "conv-agy-1873",
-				"cwd":                 project,
-				"workspacePaths":      []string{project},
-				"invocationNum":       0,
-				"continuation_active": false,
+				"hookEventName":      event,
+				"conversationId":     "conv-agy-1873",
+				"cwd":                project,
+				"workspacePaths":     []string{project},
+				"invocationNum":      0,
+				"continuationActive": false,
 				"toolCall": map[string]any{
 					"id":   "call_1873",
 					"name": "run_command",

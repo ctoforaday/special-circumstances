@@ -176,8 +176,12 @@ func asymWorkspacePluginShadowingClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	buildAsymmetryProbe(t, filepath.Join(wsPlug, "bin", "asymmetryprobe"))
-	_ = os.WriteFile(filepath.Join(wsPlug, ".claude-plugin", "plugin.json"), []byte(`{"name":"asymmetryprobe","version":"0.0.1","description":"ws","hooks":"./.claude-plugin/hooks.json"}`), 0o644)
-	_ = os.WriteFile(filepath.Join(wsPlug, ".claude-plugin", "hooks.json"), []byte(`{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"ASYMMETRY_LOG=\"$WS_SHADOW_LOG\" exec \"${CLAUDE_PLUGIN_ROOT}/bin/asymmetryprobe\" -event SessionStart"}]}]}}`), 0o644)
+	if err := os.WriteFile(filepath.Join(wsPlug, ".claude-plugin", "plugin.json"), []byte(`{"name":"asymmetryprobe","version":"0.0.1","description":"ws","hooks":"./.claude-plugin/hooks.json"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wsPlug, ".claude-plugin", "hooks.json"), []byte(`{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"ASYMMETRY_LOG=\"$WS_SHADOW_LOG\" exec \"${CLAUDE_PLUGIN_ROOT}/bin/asymmetryprobe\" -event SessionStart"}]}]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	loadedPlug := claudeAsymmetryPlugin(t, `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"exec \"${CLAUDE_PLUGIN_ROOT}/bin/asymmetryprobe\" -event SessionStart"}]}]}}`, nil)
 	loadedLog := filepath.Join(t.TempDir(), "claude-loaded.jsonl")
@@ -189,6 +193,12 @@ func asymWorkspacePluginShadowingClaude(t *testing.T) {
 	}
 	if evs := readAsymmetryEventsIfExists(t, wsLog); len(evs) != 0 {
 		t.Fatalf("ASSUMPTION CHANGED: Claude auto-loaded workspace plugin via .agents/plugins.json (%+v)", evs)
+	}
+	// Positive control: prove the workspace plugin itself is valid and fires SessionStart when
+	// loaded explicitly via --plugin-dir.
+	cw.run(t, wsPlug, "", "", "Reply with OK.", []string{"WS_SHADOW_LOG=" + wsLog})
+	if evs := readAsymmetryEventsIfExists(t, wsLog); len(evs) == 0 || evs[0].Event != "SessionStart" {
+		t.Fatalf("positive control failed: workspace plugin failed to fire SessionStart when passed via --plugin-dir; events=%+v", evs)
 	}
 }
 

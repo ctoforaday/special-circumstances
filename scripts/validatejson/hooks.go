@@ -52,8 +52,8 @@ func isAntigravityPluginHooks(p string) bool {
 }
 
 var agyAllowedEvents = keySet(
-	"SessionStart", "PreInvocation", "PreTool", "PreToolUse",
-	"PostTool", "PostToolUse", "PostInvocation", "Stop",
+	"SessionStart", "PreInvocation", "PreToolUse",
+	"PostToolUse", "PostInvocation", "Stop",
 )
 
 func antigravityHookKeyProblems(b []byte) []string {
@@ -84,11 +84,12 @@ func antigravityHookKeyProblems(b []byte) []string {
 			for i, item := range list {
 				at := fmt.Sprintf("group %q event %q[%d]", groupName, ev, i)
 				switch ev {
-				case "PreTool", "PreToolUse", "PostTool", "PostToolUse":
+				case "PreToolUse", "PostToolUse":
 					if _, hasHooks := item["hooks"]; !hasHooks {
-						if _, hasCmd := item["command"]; !hasCmd {
-							out = append(out, at+": tool hook entry must specify 'hooks' or 'command'")
-						}
+						out = append(out, at+": tool hook entry must specify 'hooks'")
+					}
+					if _, hasCmd := item["command"]; hasCmd {
+						out = append(out, at+": tool hook entry must put 'command' inside 'hooks', not at the entry level")
 					}
 				default:
 					if _, hasCmd := item["command"]; !hasCmd {

@@ -361,14 +361,15 @@ func staleness(head string, since func(string) (int, bool)) string {
 	return fmt.Sprintf("written %d commits ago on this branch (%s)", n, head)
 }
 
-// THE DIGEST CANNOT CARRY THE FULL GAUGE, and this is a payload fact rather than a
-// choice. SessionStart's stdin is {session_id, cwd, hook_event_name, source} — MEASURED,
-// hook-surface-spike.md §9e correction 3 — with no transcript_path. Turns and growth both need the
-// transcript, so at this event they cannot be computed at all.
+// THE DIGEST CANNOT CARRY THE FULL GAUGE on a fresh startup: while SessionStart stdin carries
+// `transcript_path` (pinned by `gray-area-capture`), on a new session that transcript file has
+// not yet received any completed assistant turns on disk (`ENOENT` / empty), so turns and token
+// growth ride the seal record written by the sealing events rather than reading the transcript at
+// SessionStart.
 //
 // What the digest can say about age, it already says: staleness() renders the branch
 // measure, which needs only git. The remaining two ride the seal record instead, where
-// the sealing events do carry a transcript path.
+// the sealing events see the populated transcript.
 //
 // Deriving the transcript path from session_id and cwd was considered and refused: that
 // recovers a path by assembling a string, which is the shape this suite is named after,

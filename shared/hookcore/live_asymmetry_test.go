@@ -17,25 +17,32 @@ import (
 )
 
 type asymmetryEvent struct {
-	Event                 string            `json:"event"`
-	HookEventName         string            `json:"hook_event_name"`
-	Engine                string            `json:"engine"`
-	SessionID             string            `json:"session_id"`
-	AgentID               string            `json:"agent_id"`
-	AgentType             string            `json:"agent_type"`
-	ToolName              string            `json:"tool_name"`
-	RawToolName           string            `json:"raw_tool_name"`
-	Command               string            `json:"command"`
-	Source                string            `json:"source"`
-	Error                 string            `json:"error"`
-	HasResultField        bool              `json:"has_result_field"`
-	InvocationNum         *int              `json:"invocation_num,omitempty"`
-	EnvNames              []string          `json:"env_names"`
-	EnvValues             map[string]string `json:"env_values,omitempty"`
-	ClaudeSessionFiles    []string          `json:"claude_session_files"`
-	ClaudeSessionPayloads map[string]string `json:"claude_session_payloads"`
-	CWD                   string            `json:"cwd"`
-	Raw                   string            `json:"raw"`
+	Event                  string            `json:"event"`
+	HookEventName          string            `json:"hook_event_name"`
+	Engine                 string            `json:"engine"`
+	SessionID              string            `json:"session_id"`
+	AgentID                string            `json:"agent_id"`
+	AgentType              string            `json:"agent_type"`
+	TranscriptPath         string            `json:"transcript_path"`
+	AgentTranscriptPath    string            `json:"agent_transcript_path"`
+	TranscriptExistsAtHook bool              `json:"transcript_exists_at_hook"`
+	TranscriptSizeAtHook   int64             `json:"transcript_size_at_hook"`
+	ToolName               string            `json:"tool_name"`
+	RawToolName            string            `json:"raw_tool_name"`
+	Command                string            `json:"command"`
+	Source                 string            `json:"source"`
+	Error                  string            `json:"error"`
+	HasResultField         bool              `json:"has_result_field"`
+	StopHookActive         bool              `json:"stop_hook_active"`
+	DrainFailedCount       int               `json:"drain_failed_count"`
+	DrainErr               string            `json:"drain_err"`
+	InvocationNum          *int              `json:"invocation_num,omitempty"`
+	EnvNames               []string          `json:"env_names"`
+	EnvValues              map[string]string `json:"env_values,omitempty"`
+	ClaudeSessionFiles     []string          `json:"claude_session_files"`
+	ClaudeSessionPayloads  map[string]string `json:"claude_session_payloads"`
+	CWD                    string            `json:"cwd"`
+	Raw                    string            `json:"raw"`
 }
 
 func liveAsymmetryEnabled() bool {
@@ -593,7 +600,7 @@ func asymFailedShellCommandHookAgy(t *testing.T) {
   "PostToolUseFailure":[{"matcher":"run_command","hooks":[{"command":"./bin/asymmetryprobe -event PostToolUseFailure"}]}]}}`)
 	logPath := filepath.Join(t.TempDir(), "agy-fail.jsonl")
 
-	w.run(t, "", "Run the exact shell command `echo ASYM_FAIL_PROBE && exit 2` via run_command. After it finishes, reply with DONE.", "ASYMMETRY_LOG="+logPath)
+	w.run(t, "", "Run the exact shell command `printf 'ASYM_FAIL_%s\\n' PROBE && exit 2` via run_command. After it finishes, reply with DONE.", "ASYMMETRY_LOG="+logPath)
 	convs := w.conversations(t)
 	if len(convs) != 1 {
 		t.Fatalf("want 1 conversation, got %v", convs)
@@ -616,10 +623,7 @@ func asymFailedShellCommandHookAgy(t *testing.T) {
 			sawProbeOutput = true
 		}
 		if (step.ExitCode != nil && *step.ExitCode == 2) ||
-			(step.Type == "GENERIC" && strings.Contains(step.Content, "Command exited with code 2.")) ||
-			strings.Contains(blob, "exit code 2") ||
-			strings.Contains(blob, "Exit code: 2") ||
-			strings.Contains(blob, "exit status 2") {
+			(step.Type == "GENERIC" && strings.Contains(step.Content, "Command exited with code 2.")) {
 			sawExit2 = true
 		}
 	}
@@ -633,7 +637,7 @@ func asymFailedShellCommandHookAgy(t *testing.T) {
 		if ev.Event == "PostToolUseFailure" {
 			t.Fatalf("ASSUMPTION CHANGED: Antigravity now fires PostToolUseFailure (%+v); hookcore.DrainFailedToolSteps can be retired", ev)
 		}
-		if ev.Event == "PostToolUse" && strings.Contains(ev.Command, "ASYM_FAIL_PROBE") {
+		if ev.Event == "PostToolUse" && strings.Contains(ev.Command, "ASYM_FAIL_") {
 			sawPost = true
 			if ev.Error != "" || ev.HasResultField {
 				t.Fatalf("ASSUMPTION CHANGED: Antigravity PostToolUse on failing run_command now carries error=%q has_result=%v (raw=%s); hookcore.DrainFailedToolSteps can be retired",
@@ -813,6 +817,33 @@ print("WF_RESULT:" + json.dumps(res))
 	if strings.Contains(out, "OVERWRITTEN_BY_PRETOOLUSE") {
 		t.Fatalf("ASSUMPTION CHANGED: Antigravity now honors PreToolUse overwrite on finish (out=%s); debate.py can switch to hook-based envelope stamping", out)
 	}
+	convs := w.conversations(t)
+	if len(convs) == 0 {
+		t.Fatal("expected at least 1 conversation")
+	}
+	logs := readAgyCLILogs(w.home)
+	if strings.Contains(logs, "failed to unmarshal result from hook") {
+		t.Fatalf("positive control failed: Antigravity PreToolUse finish overwrite triggered hook unmarshal failure in CLI logs:\nlogs=%s", logs)
+	}
+	for _, conv := range convs {
+		fullTr, err := os.ReadFile(filepath.Join(w.home, ".gemini", "antigravity-cli", "brain", conv, ".system_generated", "logs", "transcript_full.jsonl"))
+		if err != nil {
+			t.Fatalf("read transcript_full.jsonl for %s: %v", conv, err)
+		}
+		if strings.Contains(string(fullTr), "failed to unmarshal result from hook") {
+			t.Fatalf("positive control failed: Antigravity PreToolUse finish overwrite triggered hook unmarshal failure in %s:\nfull=%s", conv, string(fullTr))
+		}
+	}
+
+	// Positive control on the same overwrite wire shape: PreToolUse overwrite DOES rewrite run_command.
+	ctrlLog := filepath.Join(t.TempDir(), "agy-overwrite-ctrl.jsonl")
+	ctrlOut := w.run(t, "",
+		"Run the exact shell command `echo ORIGINAL_CMD_UNCHANGED` via run_command and report its output verbatim.",
+		"ASYMMETRY_LOG="+ctrlLog,
+		"ASYMMETRY_OVERWRITE_RUN_CMD=printf 'RUN_CMD_%s\\n' OVERWRITTEN_99")
+	if !strings.Contains(ctrlOut, "RUN_CMD_OVERWRITTEN_99") {
+		t.Fatalf("positive control failed: PreToolUse overwrite wire format did not rewrite run_command on Antigravity; out=%s", ctrlOut)
+	}
 }
 
 // --- Row 10: system-message-metadata-panic ---
@@ -920,7 +951,7 @@ func asymPostToolUseFeedbackAgy(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "agy-postfb.jsonl")
 
 	out := w.run(t, "",
-		"Run the exact shell command `echo REAL_TOOL_OUT_1` via run_command and repeat everything you observed from the tool result verbatim.",
+		"Run the exact shell command `printf 'REAL_TOOL_%s\\n' OUT_1` via run_command and repeat everything you observed from the tool result verbatim.",
 		"ASYMMETRY_LOG="+logPath,
 		"ASYMMETRY_EMIT_EVENT=PostToolUse",
 		`ASYMMETRY_EMIT_RAW={"overwriteResult":"POST_FEEDBACK_TOKEN_77"}`)
@@ -928,18 +959,26 @@ func asymPostToolUseFeedbackAgy(t *testing.T) {
 	events := readAsymmetryEvents(t, logPath)
 	var sawPost bool
 	for _, ev := range events {
-		if ev.Event == "PostToolUse" && strings.Contains(ev.Command, "REAL_TOOL_OUT_1") {
+		if ev.Event == "PostToolUse" && strings.Contains(ev.Command, "REAL_TOOL_") {
 			sawPost = true
 		}
 	}
 	if !sawPost {
-		t.Fatalf("positive control failed: PostToolUse never fired for REAL_TOOL_OUT_1; events=%+v", events)
+		t.Fatalf("positive control failed: PostToolUse never fired for printf command; events=%+v", events)
 	}
 	convs := w.conversations(t)
 	if len(convs) != 1 {
 		t.Fatalf("want 1 conversation, got %v", convs)
 	}
 	tr := w.transcript(t, convs[0])
+	fullTr, err := os.ReadFile(filepath.Join(w.home, ".gemini", "antigravity-cli", "brain", convs[0], ".system_generated", "logs", "transcript_full.jsonl"))
+	if err != nil {
+		t.Fatalf("read transcript_full.jsonl: %v", err)
+	}
+	logs := readAgyCLILogs(w.home)
+	if strings.Contains(string(fullTr), "failed to unmarshal result from hook") || strings.Contains(logs, "failed to unmarshal result from hook") {
+		t.Fatalf("positive control failed: PostToolUse overwriteResult caused hook unmarshal failure:\nfull=%s\nlogs=%s", string(fullTr), logs)
+	}
 	var sawRealOutInStep bool
 	for _, line := range strings.Split(tr, "\n") {
 		var step struct {

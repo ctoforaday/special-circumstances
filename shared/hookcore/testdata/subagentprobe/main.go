@@ -64,7 +64,7 @@ func main() {
 		}
 	case "SubagentStart":
 		resp.AdditionalContext = "CHILD_SAY_OK"
-	case "PreToolUse", "PreTool":
+	case "PreToolUse":
 		switch req.RawToolName {
 		case "invoke_subagent":
 			updated := make(map[string]any, len(req.RawToolInput)+1)
@@ -79,7 +79,7 @@ func main() {
 			resp.UpdatedInput = updated
 			resp.Say = "HOOK_MODEL_OVERWRITE_CLAUDE"
 		}
-	case "PostToolUse", "PostTool":
+	case "PostToolUse":
 		if strings.Contains(req.Command, "CHILD_FEEDBACK_CANARY") {
 			resp.Feedback = "CHILD_QUEUE_OK"
 		}
