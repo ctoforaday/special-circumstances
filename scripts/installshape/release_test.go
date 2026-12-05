@@ -33,7 +33,7 @@ import (
 type plugin struct {
 	name, version string
 	cmds          []string          // tools/cmd/* — one binary each
-	installed     map[string]string // bin/<installed name> → release asset name, for this host
+	installed     map[string]string // libexec/<installed name> → release asset name, for this host
 }
 
 func (p plugin) tag(version string) string { return p.name + "--v" + version }
@@ -100,7 +100,7 @@ type release struct {
 	revision string                       // the build stamp the Go binaries carry, as buildid.Revision reads it
 }
 
-// assetSum is the sha256 of the asset installed as bin/<name> from tag.
+// assetSum is the sha256 of the asset installed as libexec/<name> from tag.
 func (r *release) assetSum(p plugin, tag, name string) string {
 	return r.sums[tag][p.installed[name]]
 }

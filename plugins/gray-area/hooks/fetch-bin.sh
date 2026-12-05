@@ -2,8 +2,8 @@
 # shellcheck shell=sh
 # fetch-bin.sh installs this plugin's hook binaries from the plugin's own GitHub release.
 #
-# A plugin install copies text, never binaries, so every new cache version starts with a bin/
-# that holds only .gitkeep. Each hook's guard runs this script when its binary is missing:
+# A plugin install copies text, never binaries, so every new cache version starts with no
+# libexec/. Each hook's guard runs this script when its binary is missing:
 #
 #   sh fetch-bin.sh hook <Event>   start a background fetch unless one is running, and tell the
 #                                  human when <Event> is one whose message Claude Code displays
@@ -14,7 +14,7 @@
 # The release is the tag <name>--v<version>, both read from .claude-plugin/plugin.json — never
 # "latest", which is whichever plugin tagged most recently. Every file is checked against the
 # release's SHA256SUMS before it is made executable. State lives in ${CLAUDE_PLUGIN_ROOT}/.fetch/,
-# never in bin/, so nothing that lists bin/ mistakes it for a binary; .fetch/installed holds the
+# never in libexec/, so nothing that lists libexec/ mistakes it for a binary; .fetch/installed holds the
 # TAG a successful install came from, and is what `ensure` compares against plugin.json.
 #
 # `hook` always exits 0 and never waits on the network: a guard must not fail or slow a tool call.
@@ -22,7 +22,7 @@
 ROOT=${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}}
 SELF=$0
 
-# A DEVELOPMENT CHECKOUT IS NEVER HEALED: its bin/ holds what `go build` made from the tree, and a
+# A DEVELOPMENT CHECKOUT IS NEVER HEALED: its libexec/ holds what `go build` made from the tree, and a
 # release fetched over it would run hooks the tree does not contain. A checkout is plugins/<name>/
 # under a repository root holding both the marketplace manifest and scripts/. tools/go.mod marks
 # nothing: every installed plugin carries it. An installed root's ../../ is the marketplace's cache
@@ -157,16 +157,16 @@ up_to_date() {
 	case "$(uname -s 2>/dev/null)" in MINGW* | MSYS* | CYGWIN*) ext=.exe ;; esac
 	for d in "$ROOT"/tools/cmd/*/; do
 		[ -d "$d" ] || continue
-		[ -x "$ROOT/bin/$(basename "$d")$ext" ] || return 1
+		[ -x "$ROOT/libexec/$(basename "$d")$ext" ] || return 1
 	done
 	for a in "$ROOT"/native/*/ASSETS; do
 		[ -f "$a" ] || continue
 		h=$(basename "$(dirname "$a")")
-		[ -x "$ROOT/bin/$h$ext" ] || return 1
+		[ -x "$ROOT/libexec/$h$ext" ] || return 1
 		while read -r file rest || [ -n "$file" ]; do
 			[ -n "$file" ] || continue
 			case "$file" in \#*) continue ;; esac
-			[ -f "$ROOT/bin/$file" ] || return 1
+			[ -f "$ROOT/libexec/$file" ] || return 1
 		done <"$a"
 	done
 	return 0
@@ -275,7 +275,7 @@ fetch() {
 	for d in "$ROOT"/tools/cmd/*/; do
 		[ -d "$d" ] || continue
 		n=$(basename "$d")
-		if [ "$stale" = 1 ] || [ ! -x "$ROOT/bin/$n$ext" ]; then
+		if [ "$stale" = 1 ] || [ ! -x "$ROOT/libexec/$n$ext" ]; then
 			missing="$missing $n"
 			printf '1 %s %s %s\n' "${n}_${os}_${arch}${ext}" "$n$ext" "$n" >>"$TMP/tasks"
 		fi
@@ -283,7 +283,7 @@ fetch() {
 	for a in "$ROOT"/native/*/ASSETS; do
 		[ -f "$a" ] || continue
 		h=$(basename "$(dirname "$a")")
-		if [ "$stale" = 1 ] || [ ! -x "$ROOT/bin/$h$ext" ]; then
+		if [ "$stale" = 1 ] || [ ! -x "$ROOT/libexec/$h$ext" ]; then
 			missing="$missing $h"
 			printf '1 %s %s %s\n' "${h}_${os}_${arch}${ext}" "$h$ext" "$h" >>"$TMP/tasks"
 		fi
@@ -301,7 +301,7 @@ fetch() {
 				esac
 			done
 			[ -n "$arch_asset" ] || fail "$file has no asset for $arch"
-			if [ "$stale" = 1 ] || [ ! -f "$ROOT/bin/$file" ]; then
+			if [ "$stale" = 1 ] || [ ! -f "$ROOT/libexec/$file" ]; then
 				missing="$missing $file"
 				printf '0 %s %s %s\n' "$arch_asset" "$file" "$file" >>"$TMP/tasks"
 			fi
@@ -314,7 +314,7 @@ fetch() {
 
 	curl -fsSL --retry 2 --connect-timeout 20 --max-time 600 -o "$TMP/SHA256SUMS" "$BASE_URL/$tag/SHA256SUMS" ||
 		fail "release $tag has no SHA256SUMS yet, or the network is unreachable"
-	# Verify every asset before installing any, so bin/ never holds part of a failed fetch.
+	# Verify every asset before installing any, so libexec/ never holds part of a failed fetch.
 	while read -r is_exec a dest name; do
 		want=$(awk -v a="$a" '$2 == a || $2 == "*" a { print $1; exit }' "$TMP/SHA256SUMS")
 		[ -n "$want" ] || fail "release $tag has no $a"
@@ -322,13 +322,13 @@ fetch() {
 		got=$($sum "$TMP/$a" | awk '{ print $1 }')
 		[ "$got" = "$want" ] || fail "checksum mismatch for $a from release $tag"
 	done <"$TMP/tasks"
-	mkdir -p "$ROOT/bin" || fail "cannot create $ROOT/bin"
+	mkdir -p "$ROOT/libexec" || fail "cannot create $ROOT/libexec"
 	while read -r is_exec a dest name; do
 		if [ "$is_exec" = 1 ]; then
-			chmod 0755 "$TMP/$a" || fail "cannot install $name into $ROOT/bin"
+			chmod 0755 "$TMP/$a" || fail "cannot install $name into $ROOT/libexec"
 		fi
-		if ! mv -f "$TMP/$a" "$ROOT/bin/$dest"; then
-			fail "cannot install $name into $ROOT/bin"
+		if ! mv -f "$TMP/$a" "$ROOT/libexec/$dest"; then
+			fail "cannot install $name into $ROOT/libexec"
 		fi
 	done <"$TMP/tasks"
 	rm -f "$STATE/failed"

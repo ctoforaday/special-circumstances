@@ -88,7 +88,7 @@ func AssetName(name, goos, goarch string) string {
 }
 
 // binariesOf lists every command under a plugin root's tools/cmd, native helpers under
-// native/*/ASSETS, and their extra asset lines, plus whether each exists in bin/.
+// native/*/ASSETS, and their extra asset lines, plus whether each exists in libexec/.
 func binariesOf(root, plugin, version string) []binStatus {
 	var out []binStatus
 	if entries, err := os.ReadDir(filepath.Join(root, "tools", "cmd")); err == nil {
@@ -348,7 +348,7 @@ func table(tools []toolchain.Status, bins []binStatus) string {
 
 // binPath is where a binStatus's executable lives, matching binariesOf.
 func binPath(b binStatus) string {
-	return filepath.Join(b.Root, "bin", b.file())
+	return filepath.Join(b.Root, execDir, b.file())
 }
 
 // stampVerdict computes the staleness of one binary against its reference commit.
@@ -606,8 +606,8 @@ func siblingRequirements(root string) []pluginReq {
 }
 
 // danceWarnings computes update-dance state from observable cache facts: a newer version
-// dir than the one running means the dance is mid-flight; a newest dir with an empty bin/
-// is the empty-bin window (the 0.7.0 crash-storm class). Deterministic verdicts, not
+// dir than the one running means the dance is mid-flight; a newest dir missing release files in
+// libexec/ is the empty-libexec window (the 0.7.0 crash-storm class). Deterministic verdicts, not
 // remembered rituals. Only applies to versioned marketplace caches.
 func danceWarnings(root string) []string {
 	if !isSemver(filepath.Base(root)) {
@@ -621,8 +621,8 @@ func danceWarnings(root string) []string {
 		out = append(out, fmt.Sprintf("DANCE INCOMPLETE: this doctor runs from %s but the cache holds %s — finish the dance (/plugin update -> /reload-plugins -> /reload-skills -> doctor --fix).", current, newest))
 	}
 	if newest != "" {
-		// Counted against tools/cmd, never read off the directory: bin/ always holds .gitkeep, so
-		// "bin/ is empty" was false on every real install and this warning could not fire.
+		// Counted against tools/cmd and native/*/ASSETS, never read off the directory: a libexec/
+		// holding some files is as broken as an absent one when the file a hook runs is missing.
 		newRoot := filepath.Join(pluginDir, newest)
 		bins := binariesOf(newRoot, filepath.Base(pluginDir), newest)
 		missing := 0
@@ -632,7 +632,7 @@ func danceWarnings(root string) []string {
 			}
 		}
 		if missing > 0 {
-			msg := fmt.Sprintf("EMPTY-BIN WINDOW: cache %s is missing %d of its %d release files — ", newest, missing, len(bins))
+			msg := fmt.Sprintf("EMPTY-LIBEXEC WINDOW: cache %s is missing %d of its %d release files — ", newest, missing, len(bins))
 			if cause, err := os.ReadFile(filepath.Join(newRoot, ".fetch", "failed")); err == nil {
 				msg += fmt.Sprintf("the hooks' fetch failed (%s); doctor --fix installs them.", strings.TrimSpace(string(cause)))
 			} else if _, err := os.Stat(filepath.Join(newRoot, ".fetch", "lock")); err == nil {
@@ -717,7 +717,7 @@ func describeFetchFailure(tag, ghOutput string) string {
 }
 
 // fetchRelease downloads the CI-built asset for this platform, verifies its
-// checksum against the release SHA256SUMS, and installs it into bin/.
+// checksum against the release SHA256SUMS, and installs it into libexec/.
 func fetchRelease(b binStatus) error {
 	if baseURL := os.Getenv("SC_RELEASE_BASE_URL"); baseURL != "" {
 		cmd := exec.Command("sh", filepath.Join(b.Root, "hooks", "fetch-bin.sh"), "fetch")
@@ -780,7 +780,7 @@ func fetchRelease(b binStatus) error {
 // buildFromSource is the local-toolchain boundary: the dev-convenience fallback when
 // no release asset can be fetched. It returns the build output for the report.
 func buildFromSource(b binStatus) (string, error) {
-	out := filepath.Join(b.Root, "bin", b.Name+buildid.ExeName(""))
+	out := filepath.Join(b.Root, execDir, b.Name+buildid.ExeName(""))
 	cmd := exec.Command("go", "build", "-C", filepath.Join(b.Root, "tools"), "-o", out, "./cmd/"+b.Name)
 	msg, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(msg)), err
@@ -862,10 +862,10 @@ func fixWith(bins []binStatus, fetch func(binStatus) error, build func(binStatus
 			}
 			if os.Getenv("SC_RELEASE_BASE_URL") != "" {
 				report = append(report, fmt.Sprintf("%s: fetch failed (%v) — place %s into %s manually",
-					b.Name, fetchErr, asset, filepath.Join(b.Root, "bin")))
+					b.Name, fetchErr, asset, filepath.Join(b.Root, execDir)))
 			} else {
 				report = append(report, fmt.Sprintf("%s: fetch failed (%v) and Go not found — install gh or Go, or place %s into %s manually",
-					b.Name, fetchErr, asset, filepath.Join(b.Root, "bin")))
+					b.Name, fetchErr, asset, filepath.Join(b.Root, execDir)))
 			}
 		}
 	}
@@ -874,7 +874,7 @@ func fixWith(bins []binStatus, fetch func(binStatus) error, build func(binStatus
 }
 
 // resolveRoot picks the plugin root: the -root flag wins, then CLAUDE_PLUGIN_ROOT /
-// PLUGIN_ROOT, then the binary's own grandparent (bin/sc-doctor -> plugin root),
+// PLUGIN_ROOT, then the binary's own grandparent (libexec/sc-doctor -> plugin root),
 // then Antigravity's ~/.gemini/config/plugins/prosthetic-conscience when running
 // under an Antigravity agent session. executable is a parameter so the fallback
 // is reachable in a test.
@@ -950,6 +950,9 @@ func run(args []string, stdout io.Writer, envRoot string, executable func() (str
 		for _, line := range fixFn(bins) {
 			fmt.Fprintln(stdout, line)
 		}
+		for _, line := range removeStrayBinDirs(root) {
+			fmt.Fprintln(stdout, line)
+		}
 		bins = allBins() // re-probe
 	}
 
@@ -976,6 +979,7 @@ func run(args []string, stdout io.Writer, envRoot string, executable func() (str
 	obligations := toolchain.MergeStrictest(suite...)
 
 	warnings := danceWarnings(root)
+	warnings = append(warnings, strayBinWarnings(root)...)
 	warnings = append(warnings, agyContentWarnings(root)...)
 	// Configuration the BOX carries, not the cache: gray-area capturing trajectories with
 	// reasoning switched off is a degraded capture that reads as a complete one. See

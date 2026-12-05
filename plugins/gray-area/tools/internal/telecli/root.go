@@ -34,9 +34,8 @@ import (
 )
 
 // selfPath is this binary's path, the way every command it prints for someone to run names it. A
-// bare 'telepathy' is resolved by the reader's PATH, which today holds the plugin's bin/ folder on
-// both harnesses, and reaches another install's copy, or nothing, wherever it does not; the path is
-// right under either layout.
+// bare 'telepathy' is resolved by the reader's PATH, which holds no plugin's folder on either
+// harness, so it reaches another install's copy or nothing; the path is right.
 //
 // The boundary: a sentence that sends the reader to a verb — to run it, or to read what it prints —
 // names the verb by this path. A sentence where telepathy, or one of its verbs, is the subject of a
@@ -111,7 +110,7 @@ func Defaults() Env {
 		e.ProjectsDir = filepath.Join(home, ".claude", "projects")
 		e.SessionsDir = filepath.Join(home, ".claude", "sessions")
 		e.DaemonRoot = filepath.Join(home, ".gemini", "antigravity-cli")
-		e.AgyTelepathy = filepath.Join(home, ".gemini", "config", "plugins", "gray-area", "bin", "telepathy")
+		e.AgyTelepathy = filepath.Join(home, ".gemini", "config", "plugins", "gray-area", "libexec", "telepathy")
 	}
 	if dir := configDir(); dir != "" {
 		e.TokenFile = peer.DaemonTokenFile(dir)

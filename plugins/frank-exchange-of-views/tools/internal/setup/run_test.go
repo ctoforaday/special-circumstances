@@ -46,7 +46,7 @@ func runCfg(t *testing.T, exec ExecFunc) (Config, string) {
 	//
 	// The manifest carries the epoch this binary compiles in, so the fixture tracks the
 	// binary instead of pinning a number somebody would have to move by hand.
-	binDir := filepath.Join(home, "plugin", "bin")
+	binDir := filepath.Join(home, "plugin", "libexec")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestSkewedBinaryRefusesEvenWithoutBinDirOptIn(t *testing.T) {
 // itself would have closed the issue and fixed nothing.
 func TestTheExpectedVersionComesFromTheManifestNotTheRunningBinary(t *testing.T) {
 	root := t.TempDir()
-	binDir := filepath.Join(root, "bin")
+	binDir := filepath.Join(root, "libexec")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -54,12 +54,12 @@ func TestOfAppendsExeOnWindows(t *testing.T) {
 // a file name, and is quoted.
 func TestWord(t *testing.T) {
 	for _, tc := range []struct{ goos, in, want string }{
-		{"windows", `C:\Users\u\.claude\plugins\cache\sc\gray-area\0.23.0\bin\telepathy.exe`, "C:/Users/u/.claude/plugins/cache/sc/gray-area/0.23.0/bin/telepathy.exe"},
+		{"windows", `C:\Users\u\.claude\plugins\cache\sc\gray-area\0.23.0\libexec\telepathy.exe`, "C:/Users/u/.claude/plugins/cache/sc/gray-area/0.23.0/libexec/telepathy.exe"},
 		{"windows", `C:\Users\First Last\p\telepathy.exe`, "'C:/Users/First Last/p/telepathy.exe'"},
 		{"windows", `C:\Users\o'brien\p\telepathy.exe`, `'C:/Users/o'\''brien/p/telepathy.exe'`},
 		{"windows", `\\server\share\p\telepathy.exe`, "//server/share/p/telepathy.exe"},
 		{"linux", `/home/u/a\b/telepathy`, `'/home/u/a\b/telepathy'`},
-		{"linux", "/home/u/.claude/plugins/cache/sc/gray-area/0.23.0/bin/telepathy", "/home/u/.claude/plugins/cache/sc/gray-area/0.23.0/bin/telepathy"},
+		{"linux", "/home/u/.claude/plugins/cache/sc/gray-area/0.23.0/libexec/telepathy", "/home/u/.claude/plugins/cache/sc/gray-area/0.23.0/libexec/telepathy"},
 	} {
 		if got := word(tc.in, tc.goos); got != tc.want {
 			t.Errorf("word(%q, %s) = %q, want %q", tc.in, tc.goos, got, tc.want)

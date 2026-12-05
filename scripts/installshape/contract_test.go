@@ -8,11 +8,11 @@ package installshape
 // it installs the suite through the real clients, lets a no-login session hand each hook its
 // CLAUDE_PLUGIN_ROOT, and checks every reader against THAT root, never against a path it computed:
 //
-//	(i)   every hooks.json command of every plugin runs its binary from that root's bin/;
-//	(ii)  after SessionStart that bin/ holds this PR's release bytes, and no other plugin tree
+//	(i)   every hooks.json command of every plugin runs its binary from that root's libexec/;
+//	(ii)  after SessionStart that libexec/ holds this PR's release bytes, and no other plugin tree
 //	      changed;
 //	(iii) sc-doctor, run as the doctor skill runs it, reads that root and its siblings;
-//	(iv)  feov-record setup's binDir is that root's bin/;
+//	(iv)  feov-record setup's binDir is that root's libexec/;
 //	(v)   the hook stamp a registration would carry comes from that root's PreToolUse hook.
 //
 // Shapes: a git-subdir source from a file:// repository (with an upgrade leg that leaves two
@@ -289,7 +289,7 @@ func (s *suite) agyShape(t *testing.T) {
 
 // --- the checks every shape runs ---
 
-// check fires the session that fills bin/ and runs (ii), (iii), (iv), (v) and then (i).
+// check fires the session that fills libexec/ and runs (ii), (iii), (iv), (v) and then (i).
 func (r *shapeRun) check() {
 	r.t.Helper()
 	before := snapshot(r.t, r.base)
@@ -460,33 +460,30 @@ func (r *shapeRun) unchangedElsewhere(before, after map[string]string) {
 	}
 }
 
-// releaseBytes is (ii): the loaded root's bin/ is exactly this PR's release for this host.
+// releaseBytes is (ii): the loaded root's libexec/ is exactly this PR's release for this host.
 func (r *shapeRun) releaseBytes(p plugin) {
 	r.t.Helper()
 	root := r.roots[p.name]
 	tag := p.tag(p.version)
-	entries, err := os.ReadDir(filepath.Join(root, "bin"))
+	entries, err := os.ReadDir(filepath.Join(root, "libexec"))
 	if err != nil {
-		r.errorf("(ii) %s's root %s has no bin/: %v", p.name, root, err)
+		r.errorf("(ii) %s's root %s has no libexec/: %v", p.name, root, err)
 		return
 	}
 	seen := map[string]bool{}
 	for _, e := range entries {
-		if e.Name() == ".gitkeep" {
-			continue
-		}
 		seen[e.Name()] = true
 		if _, ok := p.installed[e.Name()]; !ok {
-			r.errorf("(ii) %s's root %s holds bin/%s, which the release does not ship", p.name, root, e.Name())
+			r.errorf("(ii) %s's root %s holds libexec/%s, which the release does not ship", p.name, root, e.Name())
 			continue
 		}
-		if got, want := fileSum(r.t, filepath.Join(root, "bin", e.Name())), r.s.rel.assetSum(p, tag, e.Name()); got != want {
-			r.errorf("(ii) %s's root %s: bin/%s is not this PR's release asset %s/%s", p.name, root, e.Name(), tag, p.installed[e.Name()])
+		if got, want := fileSum(r.t, filepath.Join(root, "libexec", e.Name())), r.s.rel.assetSum(p, tag, e.Name()); got != want {
+			r.errorf("(ii) %s's root %s: libexec/%s is not this PR's release asset %s/%s", p.name, root, e.Name(), tag, p.installed[e.Name()])
 		}
 	}
 	for name := range p.installed {
 		if !seen[name] {
-			r.errorf("(ii) %s's root %s lacks bin/%s after SessionStart", p.name, root, name)
+			r.errorf("(ii) %s's root %s lacks libexec/%s after SessionStart", p.name, root, name)
 		}
 	}
 }
@@ -494,7 +491,7 @@ func (r *shapeRun) releaseBytes(p plugin) {
 // doctor is (iii): sc-doctor, run from the loaded prosthetic-conscience root as the doctor skill
 // runs it — no CLAUDE_PLUGIN_ROOT in its environment — lists every binary of every plugin as
 // present. Every tree it could read instead lacks one: the host-cache decoy and the upgrade
-// leg's old version had one removed, and a directory source's cache copy has an empty bin/.
+// leg's old version had one removed, and a directory source's cache copy has an empty libexec/.
 func (r *shapeRun) doctor() {
 	r.t.Helper()
 	root, ok := r.roots["prosthetic-conscience"]
@@ -502,7 +499,7 @@ func (r *shapeRun) doctor() {
 		r.errorf("(iii) no prosthetic-conscience root was observed, so sc-doctor cannot be run from it")
 		return
 	}
-	res := r.b.exec(r.b.work, r.b.env(), "", 2*time.Minute, filepath.Join(root, "bin", "sc-doctor"))
+	res := r.b.exec(r.b.work, r.b.env(), "", 2*time.Minute, filepath.Join(root, "libexec", "sc-doctor"))
 	if res.code != 0 {
 		r.errorf("(iii) sc-doctor exited %d\n%s%s", res.code, res.stdout, res.stderr)
 		return
@@ -532,7 +529,7 @@ func (r *shapeRun) doctor() {
 	}
 }
 
-// setup is (iv): feov-record setup, run from the loaded FEOV root's bin/, prints that bin/ as the
+// setup is (iv): feov-record setup, run from the loaded FEOV root's libexec/, prints that libexec/ as the
 // workflow's binDir. It returns the project and session the run was set up in, for (v).
 func (r *shapeRun) setup() (project, session string) {
 	r.t.Helper()
@@ -546,7 +543,7 @@ func (r *shapeRun) setup() (project, session string) {
 	git(r.t, project, "commit", "-q", "--allow-empty", "-m", "project")
 	session = "installshape-" + strings.ReplaceAll(r.t.Name(), "/", "-")
 	res := r.b.exec(project, r.b.env("CLAUDE_CODE_SESSION_ID="+session), "", 2*time.Minute,
-		filepath.Join(root, "bin", "feov-record"), "setup", filepath.Join(project, "research", "installshape"), "--seat-id", "operator",
+		filepath.Join(root, "libexec", "feov-record"), "setup", filepath.Join(project, "research", "installshape"), "--seat-id", "operator",
 		"--topic", "installshape", "--bulk", "haiku", "--judgment", "haiku", "--skip-model-check")
 	if res.code != 0 {
 		r.fatalf("(iv) feov-record setup from %s refused (exit %d)\n%s%s", root, res.code, res.stdout, res.stderr)
@@ -561,7 +558,7 @@ func (r *shapeRun) setup() (project, session string) {
 	if binDir == "" {
 		r.fatalf("(iv) feov-record setup printed no binDir line\n%s", res.stdout)
 	}
-	if want := filepath.Join(root, "bin"); !samePath(binDir, want) {
+	if want := filepath.Join(root, "libexec"); !samePath(binDir, want) {
 		r.errorf("(iv) feov-record setup's binDir is %s, not the loaded root's %s", binDir, want)
 	}
 	return project, session
@@ -614,7 +611,7 @@ func (r *shapeRun) hookStamp(project, session string) {
 	}
 }
 
-// hooksResolve is (i). Every root's bin/ and fetch-bin.sh become tripwires; then, for Claude, a
+// hooksResolve is (i). Every root's libexec/ and fetch-bin.sh become tripwires; then, for Claude, a
 // session fires its hooks once more, and every hooks.json command of every plugin is driven with
 // the root the client handed over. Each command must run exactly one file, and that file must lie
 // in its own plugin's loaded root. A guard that falls through to `fetch-bin.sh hook` did not find

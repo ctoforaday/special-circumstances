@@ -6,7 +6,19 @@ Trajectory evidence for [Special Circumstances](../../README.md): **what a sessi
 
 Named for the GCU *Gray Area* (*Excession*) — the Culture's mind-reader, the ship that establishes what happened by reading directly, and is shunned by other Minds for doing it. The capability is necessary and distasteful at once, and the name is meant to keep that uncomfortable.
 
-**Status: Phase 5 — capture, a reader, and one adjudication.** The plugin records where each seat's trajectory is; `gray-area tools` lists what a seat actually invoked; and `gray-area checkpoint` puts a sealed checkpoint's validation-loop claims against what the session actually ran. It still concludes nothing on its own — every row cites both documents so a reader can check it.
+**Status: Phase 5 — capture, a reader, and one adjudication.** The plugin records where each seat's trajectory is; its `tools` verb lists what a seat actually invoked; and its `checkpoint` verb puts a sealed checkpoint's validation-loop claims against what the session actually ran. It still concludes nothing on its own — every row cites both documents so a reader can check it.
+
+## Running it
+
+The binaries run by path from the plugin's `libexec/`; nothing puts them on PATH. Set `GA` to that
+folder in your shell and the commands below run as written:
+
+```sh
+GA=~/.claude/plugins/cache/special-circumstances/gray-area/<version>/libexec   # Claude Code
+GA=~/.gemini/config/plugins/gray-area/libexec                                  # Antigravity
+```
+
+An agent runs them through this plugin's skills, which name the path themselves.
 
 ## What it does today
 
@@ -23,7 +35,7 @@ That replaces the thing every existing consumer of this data does by hand: sweep
 ## Reading a trajectory
 
 ```
-gray-area tools <transcript.jsonl> [-binary <name>] [-json]
+$GA/gray-area tools <transcript.jsonl> [-binary <name>] [-json]
 ```
 
 Lists every tool invocation as `file:line uuid seat tool target` — so a reader quotes the line, not the tool's opinion of it. An event that cannot be cited is **never emitted**; it is counted and reported as suppressed. If any line failed to parse, the tool warns that the listing is over a *subset*, because an answer over part of the record that reads like an answer over all of it is the failure this exists to prevent.
@@ -48,15 +60,15 @@ The manifest answers *where is this session's trajectory*. **`telepathy`** answe
 every agent on the box — Gray Area is the ship, and telepathy is what it does:
 
 ```
-telepathy agents              who is running, in which worktree, doing what — after a restart, what it cut off — and which Antigravity conversations have mail waiting
-telepathy touched <path>      is anyone else acting on this file
-telepathy session <id>        one session's calls and errors, by tool
-telepathy search <term>        search every local transcript: who, when, where, and the text
-telepathy sql '<SELECT …>'    read-only, over v_session / v_action / v_word / v_thought / v_skip / v_transcript
-telepathy backfill            read the existing corpus in; safe to repeat
-telepathy send <id> <msg>     deliver a message to a Claude Code or Antigravity session
-telepathy agy-provision       the human runs it: gives the Antigravity daemon the token send wakes it with
-telepathy agy-wake            systemd runs it at each daemon start: wakes conversations with mail waiting
+$GA/telepathy agents              who is running, in which worktree, doing what — after a restart, what it cut off — and which Antigravity conversations have mail waiting
+$GA/telepathy touched <path>      is anyone else acting on this file
+$GA/telepathy session <id>        one session's calls and errors, by tool
+$GA/telepathy search <term>        search every local transcript: who, when, where, and the text
+$GA/telepathy sql '<SELECT …>'    read-only, over v_session / v_action / v_word / v_thought / v_skip / v_transcript
+$GA/telepathy backfill            read the existing corpus in; safe to repeat
+$GA/telepathy send <id> <msg>     deliver a message to a Claude Code or Antigravity session
+$GA/telepathy agy-provision       the human runs it: gives the Antigravity daemon the token send wakes it with
+$GA/telepathy agy-wake            systemd runs it at each daemon start: wakes conversations with mail waiting
 ```
 
 `send` reaches a Claude Code session through its inbox socket. An Antigravity message always goes
@@ -68,10 +80,10 @@ but the daemon holding the conversation (`presence/<id>.lock`, or `conversations
 language server sent a message for a conversation another process holds adopts it, and the two then
 write it at once. The daemon's token reaches no hook, MCP server or agent shell, so the daemon gets
 it from `~/.config/gray-area/antigravity-daemon.env`, which the human provisions with
-`telepathy agy-provision` (a systemd drop-in, and a restart that ends every running turn). The
-same drop-in runs `telepathy agy-wake` after each daemon start, which wakes every conversation with
+`$GA/telepathy agy-provision` (a systemd drop-in, and a restart that ends every running turn). The
+same drop-in runs Antigravity's own `~/.gemini/config/plugins/gray-area/libexec/telepathy agy-wake` after each daemon start, which wakes every conversation with
 mail waiting. A message not woken prints the cause, when the daemon started and when the
-conversation last recorded a step; `telepathy agents` lists every conversation with mail its client
+conversation last recorded a step; `$GA/telepathy agents` lists every conversation with mail its client
 has not read, and says when the drop-in's agy-wake program is no longer where the drop-in names it. The holder check sees only `send`'s own pid namespace and this host's locks: from a
 container sharing Antigravity's data with the host, a holder on the host is invisible, and so is a
 lock taken on another host through a FUSE client of a distributed filesystem; either way a wake can
@@ -100,7 +112,7 @@ per-invocation cap, and prunes past the retention window once a UTC day. Those t
 after an upgrade. A gray-area update that changes the store's shape **rebuilds it empty** on the
 next open rather than migrating it (the store is derived), so an empty or thin answer right after
 an upgrade is not evidence of anything; every `telepathy` read verb warns on stderr until
-`telepathy backfill` has run, and sessions whose transcripts are gone do not come back. A file
+`$GA/telepathy backfill` has run, and sessions whose transcripts are gone do not come back. A file
 that is not recognised as a catalogue — a mistyped `--store` — is refused and never written.
 
 **Two things expire, on two clocks.** The client deletes transcript *files*; the store deletes
@@ -136,7 +148,7 @@ What follows from the two clocks not agreeing:
 - **A session can be here and gone from disk, and the store says so.** The rows outlive the file
   for as long as their own timestamps allow — on purpose: they are then the only record. Once a
   UTC day, and at every `backfill`, the store looks for each transcript it names and records the
-  ones that are gone: `v_transcript.gone_at` is when it noticed, `telepathy session` says how many
+  ones that are gone: `v_transcript.gone_at` is when it noticed, `$GA/telepathy session` says how many
   of a session's files are gone, and `search`, which reads the files, counts them out. `gone_at` is
   when the store LOOKED, not when the file went, and a file that went since the last look is not
   yet marked.
@@ -162,10 +174,10 @@ means every stage last worked.
 session: its row exists before any transcript is read, a session closure had settled is reopened
 because it is running again, and the Remote Control cloud id is copied from the client's own
 session file — the one fact the store holds that no transcript reliably does, published as
-`v_session.bridge_session_id`. After a reboot, `telepathy agents` lists below the live sessions
+`v_session.bridge_session_id`. After a reboot, `$GA/telepathy agents` lists below the live sessions
 every session whose last sign of life (its newest act, word or thought, in transcript time)
 precedes the boot, that the catalogue did not close before the boot, and that is not `live` —
-state `lost`, which is *inferred*, where `live`/`ended`/`unknown` are measured. `telepathy agents
+state `lost`, which is *inferred*, where `live`/`ended`/`unknown` are measured. `$GA/telepathy agents
 --lost` prints each with where to resume from, its cloud id if captured, its last recorded
 permission mode, and the commands that bring it back in that mode; the **`restart-recovery`**
 skill walks a human through choosing and running them. The list is candidates, not a verdict: a
@@ -227,7 +239,7 @@ found nothing must not print the same thing.
 ## Seat coverage: `coverage`
 
 ```
-gray-area coverage
+$GA/gray-area coverage
 ```
 
 Answers the question any seat-scoped inspection must ask before printing a number: **does the manifest name every seat transcript that exists?** #189 established there are no phantom seats — every `kind: "seat"` row names a file that is there. That is a statement about the *rows*, and it does not bound the rows that were never written.
@@ -250,7 +262,7 @@ Answers the question any seat-scoped inspection must ask before printing a numbe
 ## Pull request bodies: `pr`
 
 ```
-gray-area pr <body.md> [transcript.jsonl]
+$GA/gray-area pr <body.md> [transcript.jsonl]
 ```
 
 A pull request body stops being testimony and becomes a record under inspection: its backticked commands are adjudicated against what the session actually ran, with the same `CITED` / `NO-EVIDENCE` / `UNCHECKABLE` verdicts the checkpoint audit uses.
@@ -271,8 +283,8 @@ Staying silent about the outcome would let `CITED` read as endorsing a number no
 Two inspections over the trajectory, needing no claim source at all.
 
 ```
-gray-area rework [transcript.jsonl]   acts done more than once
-gray-area stalls [transcript.jsonl]   acts repeated 3+ times BACK-TO-BACK
+$GA/gray-area rework [transcript.jsonl]   acts done more than once
+$GA/gray-area stalls [transcript.jsonl]   acts repeated 3+ times BACK-TO-BACK
 ```
 
 `stalls` counts **consecutive** repetition because [[anti-spinning]]'s 3-strike rule is about a repair loop, not about ordinary iteration — the same check run three times across a session is normal work. It exists alongside the strike-counting hook because that hook counts TOOL failures only, and is documented as blind to a command that exits 0 while the work still failed.
@@ -325,7 +337,7 @@ passed, and it was last run at a stated time. All three are self-report. The ses
 the only independent record of what was actually invoked, so the two can be put side by side:
 
 ```
-gray-area checkpoint .claude/checkpoints/CHECKPOINT.md ~/.claude/projects/<project>/<session>.jsonl
+$GA/gray-area checkpoint .claude/checkpoints/CHECKPOINT.md ~/.claude/projects/<project>/<session>.jsonl
 ```
 
 Four verdicts, and the negative one is deliberately weak:
