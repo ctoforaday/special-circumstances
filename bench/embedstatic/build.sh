@@ -87,6 +87,9 @@ if [ "$ENG" = litert ]; then
   DEFS+=(-DTFLITE_ENABLE_XNNPACK=ON -DTFLITE_ENABLE_GPU=OFF -DTFLITE_ENABLE_NNAPI=OFF -DTFLITE_ENABLE_EXTERNAL_DELEGATE=OFF
     -DTFLITE_ENABLE_INSTALL=OFF -DTFLITE_ENABLE_BENCHMARK_MODEL=OFF -DXNNPACK_BUILD_TESTS=OFF -DXNNPACK_BUILD_BENCHMARKS=OFF)
   [ $WIN = 1 ] && DEFS+=(-DTFLITE_ENABLE_MMAP=OFF -DABSL_MSVC_STATIC_RUNTIME=ON)
+  # MSVC on arm64 has no arm_fp16.h and rejects XNNPACK's bf16 NEON initializers (run 47494023929); those kernels
+  # are fp16/bf16 only, and the int8 dynamic-range model runs f32 and qd8 kernels.
+  [ "$TARGET" = windows-arm64 ] && DEFS+=(-DXNNPACK_ENABLE_ARM_FP16_SCALAR=OFF -DXNNPACK_ENABLE_ARM_FP16_VECTOR=OFF -DXNNPACK_ENABLE_ARM_BF16=OFF)
 else
   fetch_git ctranslate2 "$S/ct2"
   submodule_pinned "$S/ct2" third_party/ruy https://github.com/google/ruy.git
@@ -201,7 +204,11 @@ EOS
     mkdir -p "$W/Frameworks/CoreFoundation.framework"
     printf -- "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos ]\ninstall-name: '/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation'\ncurrent-version: 1.0\nexports:\n  - targets: [ arm64-macos ]\n    symbols: [ _CFRelease, _CFStringGetCString, _CFStringGetLength, _CFStringGetMaximumSizeForEncoding, _CFTimeZoneCopyDefault, _CFTimeZoneGetName ]\n...\n" \
       > "$W/Frameworks/CoreFoundation.framework/CoreFoundation.tbd"
-    EXTRA+=("-DEMBPROBE_EXTRA_LINKOPTS=-F$W/Frameworks -framework CoreFoundation" -DCMAKE_OSX_ARCHITECTURES=arm64)
+    # CMake's Darwin binutils lookup refuses to configure ASM (XNNPACK) without install_name_tool, which only
+    # rewrites shared-library install names; nothing here is a shared library (run 47494023929).
+    printf '#!/bin/sh\necho "install_name_tool stub: $*" >&2; exit 1\n' > "$W/bin/install_name_tool"; chmod +x "$W/bin/install_name_tool"
+    EXTRA+=("-DEMBPROBE_EXTRA_LINKOPTS=-F$W/Frameworks -framework CoreFoundation" -DCMAKE_OSX_ARCHITECTURES=arm64
+      -DCMAKE_INSTALL_NAME_TOOL="$W/bin/install_name_tool")
   fi
   for t in cc c++; do
     { printf '#!/bin/sh\n'; cat "$W/bin/marchfix"
