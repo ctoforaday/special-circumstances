@@ -235,11 +235,7 @@ func closingSpansOf(evs []*Event, ids []int64, win WindowIndex) []closingSpan {
 			from = f
 			docketed[d.MotionID] = true
 		}
-		end := d.ruled
-		if end == 0 {
-			end = d.ended
-		}
-		out = append(out, closingSpan{gapID: d.GapID, docketing: d.ID, cause: d.Cause, from: from, end: end, ruled: d.Ruled()})
+		out = append(out, closingSpan{gapID: d.GapID, docketing: d.ID, cause: d.Cause, from: from, end: d.spanEnd(), ruled: d.Ruled()})
 	}
 	_, ended := proposalStates(evs, ids, win)
 	for _, m := range motionsAt(evs, ids, win) {

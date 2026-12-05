@@ -48,6 +48,16 @@ func (d *Docketing) Ruled() bool { return d.Ruling != nil }
 // it.
 func (d *Docketing) Standing() bool { return d.Ruling == nil && d.ended == 0 }
 
+// spanEnd is where the docketing's span ends: its ruling's place, else the act that ended it unruled,
+// zero while it stands. Every reader of a party's statement on it — its closings owed
+// (closingSpansOf) and its positions (positionsOf) — reads nothing at or after it.
+func (d *Docketing) spanEnd() int64 {
+	if d.ruled != 0 {
+		return d.ruled
+	}
+	return d.ended
+}
+
 // Word is the ruling's word (rulingWord): its closing word, else its side or grade answer; "" unruled.
 func (d *Docketing) Word() string {
 	if d.Ruling == nil {

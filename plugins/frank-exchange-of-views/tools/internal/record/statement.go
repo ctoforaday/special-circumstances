@@ -26,8 +26,11 @@ func (s Statement) States() bool {
 	return s.FixNew != "" || s.Retire || s.Wording != nil || s.Grades != nil
 }
 
-// statementAt is gap g's standing statement on q's record: the raiser's latest closing that states
-// one, else the mint's prescription; found false for an unknown gap.
+// statementAt is gap g's standing statement on q's record: the latest of its prescription in force —
+// the mint's, or its latest amend's — and the raiser's closing that states one; found false for an
+// unknown gap. AN AMEND OF G RESTATES ITS DEMAND: it ends every party's span standing on G
+// (concessions' amend arm, which docketingsAt and the proposals read), so a closing filed before it
+// states nothing the author's accept could take.
 func statementAt(q recordsql.Querier, g string) (Statement, bool, error) {
 	loc, fix, found, err := prescriptionAt(q, g)
 	if err != nil || !found {
@@ -42,8 +45,14 @@ func statementAt(q recordsql.Querier, g string) (Statement, bool, error) {
 	if err != nil {
 		return st, true, err
 	}
+	amended := -1 // the place in evs of g's latest amend
+	concessions(evs, func(i int, c concession) {
+		if c.amend && c.gap == g {
+			amended = i
+		}
+	})
 	raiser := ""
-	for _, e := range evs {
+	for i, e := range evs {
 		body, ok := recordpb.Body(e)
 		if !ok {
 			continue
@@ -54,7 +63,7 @@ func statementAt(q recordsql.Querier, g string) (Statement, bool, error) {
 				raiser = e.GetSeatId()
 			}
 		case *recordpb.Closing:
-			if b.GetGapId() != g || e.GetSeatId() != raiser || raiser == "" {
+			if b.GetGapId() != g || e.GetSeatId() != raiser || raiser == "" || i < amended {
 				continue
 			}
 			switch {

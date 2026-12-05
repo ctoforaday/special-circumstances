@@ -215,11 +215,13 @@ func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex
 		}
 	}
 	// EACH PARTY'S STATEMENT IS ITS CLOSING FOR THIS DOCKETING: filed after its span opened — its row,
-	// or the held proposal's filing (L30) — and before its ruling.
+	// or the held proposal's filing (L30) — and before its span ends: its ruling, or the act that ended
+	// it unruled (an amend of its gap among them), after which nothing is its statement.
 	minter, author := mintersOf(evs)[d.GapID], authorsOn(evs)(d.GapID)
 	restoreTo := len(evs)
+	end := d.spanEnd()
 	for i, e := range evs {
-		if ids[i] <= from || (d.ruled != 0 && ids[i] >= d.ruled) {
+		if ids[i] <= from || (end != 0 && ids[i] >= end) {
 			continue
 		}
 		switch b := mustBody(e).(type) {
