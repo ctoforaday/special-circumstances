@@ -112,7 +112,7 @@ On Linux it:
   2. writes the systemd drop-in
      ~/.config/systemd/user/antigravity-cli-daemon.service.d/telepathy.conf, which
      gives the daemon that file as its environment and runs
-     ~/.gemini/config/plugins/gray-area/bin/telepathy agy-wake --token-file <file>
+     ~/.gemini/config/plugins/gray-area/libexec/telepathy agy-wake --token-file <file>
      (agy's own install, whose path does not change between releases) after each
      start;
   3. prints the restart the human runs. It runs no systemctl itself.

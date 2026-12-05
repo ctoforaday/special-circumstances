@@ -1,6 +1,6 @@
 ---
 name: restart-recovery
-description: After a host restart, crash or shutdown cut off running Claude sessions, use this to find them with `telepathy agents --lost` and bring each back in the mode it had — through a running Remote Control server first, then by reattach or local resume, one session at a time and only the ones the human chooses.
+description: After a host restart, crash or shutdown cut off running Claude sessions, use this to find them in the trajectory catalogue and bring each back in the mode it had — through a running Remote Control server first, then by reattach or local resume, one session at a time and only the ones the human chooses.
 disable-slash-command: true
 user-invocable: false
 ---
@@ -8,7 +8,7 @@ user-invocable: false
 # restart-recovery
 
 A restart leaves every transcript on disk and nothing that says which sessions were running.
-`telepathy agents --lost` answers from the catalogue: each session whose last sign of life precedes
+telepathy's `agents --lost` answers from the catalogue: each session whose last sign of life precedes
 the boot and that nothing shows ending, with where to resume it from, its cloud id when capture
 recorded one, its last recorded permission mode, and the commands that bring it back.
 
@@ -19,12 +19,16 @@ environment says so. Both fail loudly; this skill falls back and reports.
 
 ## 1. Read the board
 
-- BEFORE listing, YOU MUST run `telepathy backfill`, then `telepathy agents --lost`. The backfill is
+No `telepathy` is on PATH, on either harness: every command in this skill runs it by its path, with
+the root chosen in the same command — `R="${CLAUDE_PLUGIN_ROOT}"; [ -n "$R" ] || R="$HOME/.gemini/config/plugins/gray-area"; "$R/libexec/telepathy" agents --lost`. A shell variable
+does not outlive its command, so each command below needs that `R=` assignment in front of it.
+
+- BEFORE listing, YOU MUST run `"$R/libexec/telepathy" backfill`, then `"$R/libexec/telepathy" agents --lost`. The backfill is
   safe to repeat: it reads sessions whose hooks never wrote a row, and clears the rebuild warning an
   upgrade leaves.
 - The first line is the boot and its source. The second is the **newest pre-boot activity** and how
   long ago it was, already judged against the window below. A second line reading `none in the
-  store` means the store has not read the corpus: run `telepathy backfill` and ask again.
+  store` means the store has not read the corpus: run `"$R/libexec/telepathy" backfill` and ask again.
 - IF a session the human expects is missing, YOU MUST widen `--window` (default `48h`) before
   concluding it is gone: an idle session that went quiet long before the others falls outside it.
 
@@ -42,7 +46,7 @@ sessions back when they are opened; `past` means it may not, and opening is stil
   repository (`pgrep -af 'claude (rc|remote-control)'`, then `readlink /proc/<pid>/cwd`).
 - IF one is running, YOU MUST tell the human to open, in the app, every `lost` row whose
   `RESUME FROM` is that repository or one of its `.claude/worktrees/bridge-cse_*` worktrees — the two
-  places a server-spawned session runs — and then re-run `telepathy agents --lost`. A session that
+  places a server-spawned session runs — and then re-run `"$R/libexec/telepathy" agents --lost`. A session that
   came back reads `live` and drops off the list; only what is still `lost` goes on to step 3.
 
 ## 3. The human chooses
@@ -57,7 +61,7 @@ sessions back when they are opened; `past` means it may not, and opening is stil
   flag: say so in the choice rather than naming a mode it may not get.
 - **The human names sessions by app title; the record holds ids.** The title never reaches the
   session's transcript, so the translation is the step with nothing under it. IF the human names a
-  session, YOU MUST find its id from words that were SAID in it (`telepathy search '<a phrase they
+  session, YOU MUST find its id from words that were SAID in it (`"$R/libexec/telepathy" search '<a phrase they
   remember>' --in assistant`, or `--in user`), never from a name→id table another session wrote —
   a table naming the wrong id fails silently, because the reattach then connects cleanly to the
   wrong session. AFTER a reattach, YOU MUST read the title in its banner
@@ -86,7 +90,7 @@ tmux new-session -d -s rr-<first 8 of its id> -c '<RESUME FROM>' '<command>'
   recorded `default` is written `manual`), which overrides the CLI's own default.
 - IF the resume reports *no conversation found*, the directory was wrong: YOU MUST report it and
   ask the human where the session ran, never guess another directory.
-- BEFORE starting the next session, YOU MUST wait until `telepathy agents` shows the resumed one
+- BEFORE starting the next session, YOU MUST wait until `"$R/libexec/telepathy" agents` shows the resumed one
   `live` (its session file has appeared). Two resumes starting at once can close each other.
 - To see what a resumed session shows: `tmux capture-pane -p -t =rr-<id8>:`.
 

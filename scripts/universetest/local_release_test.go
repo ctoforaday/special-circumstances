@@ -79,11 +79,11 @@ case "${1:-}" in
         if [ "${STUB_INSTALL_WRITE_STALE:-}" = "1" ]; then
           mkt_root="${PWD}.marketplace/plugins/$pname"
           if [ -d "$mkt_root" ]; then
-            mkdir -p "$mkt_root/bin" "$mkt_root/.fetch"
-            printf '#!/bin/sh\necho stale\n' > "$mkt_root/bin/alpha"
-            chmod +x "$mkt_root/bin/alpha"
+            mkdir -p "$mkt_root/libexec" "$mkt_root/.fetch"
+            printf '#!/bin/sh\necho stale\n' > "$mkt_root/libexec/alpha"
+            chmod +x "$mkt_root/libexec/alpha"
             echo "prosthetic-conscience--v1.0.0" > "$mkt_root/.fetch/installed"
-            echo "$mkt_root/bin/alpha" >> "$STUB_DIR/stale_written"
+            echo "$mkt_root/libexec/alpha" >> "$STUB_DIR/stale_written"
           fi
         fi
         exit 0
@@ -226,12 +226,12 @@ func newTestFixture(t *testing.T) *testFixture {
 		t.Fatalf("prosthetic-conscience's hooks.json has no PreToolUse guard to copy (%v)", err)
 	}
 	guardCmd := rh.Hooks["PreToolUse"][0].Hooks[0].Command
-	if !strings.Contains(guardCmd, "/bin/sc-pretooluse") || !strings.Contains(guardCmd, "hook PreToolUse") {
+	if !strings.Contains(guardCmd, "/libexec/sc-pretooluse") || !strings.Contains(guardCmd, "hook PreToolUse") {
 		t.Fatalf("the real PreToolUse guard changed shape: %s", guardCmd)
 	}
 	var fh hooksFile
 	fh.Hooks = map[string][]hookMatcher{"PreToolUse": {{Matcher: "Bash", Hooks: []hookCommand{{Type: "command",
-		Command: strings.Replace(guardCmd, "/bin/sc-pretooluse", "/bin/alpha", 1)}}}}}
+		Command: strings.Replace(guardCmd, "/libexec/sc-pretooluse", "/libexec/alpha", 1)}}}}}
 	fixtureHooks, err := json.MarshalIndent(fh, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -453,7 +453,7 @@ func waitFor(path string) bool {
 }
 
 // assertGuardInstallsNothing runs the guard of a root a dead build left, and requires the fetch it
-// detaches to fail, leaving .fetch/failed and no bin/alpha: no older release is installed.
+// detaches to fail, leaving .fetch/failed and no libexec/alpha: no older release is installed.
 func assertGuardInstallsNothing(t *testing.T, root string, env []string) {
 	t.Helper()
 	guard(t, root, env)
@@ -472,16 +472,16 @@ func assertGuardInstallsNothing(t *testing.T, root string, env []string) {
 		t.Fatalf("the guard's fetch left no .fetch/failed within 60 s")
 	}
 	// The fetch's EXIT trap removes its lock after failed is written; wait for that, so nothing is
-	// still writing into the root when bin/ is read.
+	// still writing into the root when libexec/ is read.
 	lock := filepath.Join(root, ".fetch", "lock")
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		if _, err := os.Stat(lock); err != nil {
 			break
 		}
 	}
-	if _, err := os.Stat(filepath.Join(root, "bin", "alpha")); err == nil {
+	if _, err := os.Stat(filepath.Join(root, "libexec", "alpha")); err == nil {
 		cause, _ := os.ReadFile(failed)
-		t.Fatalf("the guard installed bin/alpha after a build died (.fetch/failed: %s)", cause)
+		t.Fatalf("the guard installed libexec/alpha after a build died (.fetch/failed: %s)", cause)
 	}
 }
 
@@ -564,10 +564,10 @@ func TestBuildInstallsFromTheLocalRelease(t *testing.T) {
 		t.Fatalf("release landed at %s/.release instead of sibling", absWorkDir)
 	}
 
-	// Each staged root's bin/<n> equals $WORKDIR.release/<p>--v<v>/<n>_linux_<arch>
+	// Each staged root's libexec/<n> equals $WORKDIR.release/<p>--v<v>/<n>_linux_<arch>
 	hostArch := runtime.GOARCH
 	tagDir := filepath.Join(expectedRelease, "prosthetic-conscience--v1.0.0")
-	stagedBin := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "bin")
+	stagedBin := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec")
 
 	for _, name := range []string{"alpha", "beta"} {
 		relAsset := filepath.Join(tagDir, fmt.Sprintf("%s_linux_%s", name, hostArch))
@@ -715,10 +715,10 @@ func TestBuildFailsNamingABinaryThatDidNotBuild(t *testing.T) {
 		t.Errorf("output missing tag %s:\n%s", wantTag, out)
 	}
 
-	// Root's bin/ holds no alpha (all or none)
-	stagedAlpha := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "bin", "alpha")
+	// Root's libexec/ holds no alpha (all or none)
+	stagedAlpha := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec", "alpha")
 	if _, err := os.Stat(stagedAlpha); err == nil {
-		t.Errorf("bin/alpha exists despite beta build failure (all-or-none violated)")
+		t.Errorf("libexec/alpha exists despite beta build failure (all-or-none violated)")
 	}
 
 	// Deletion check: must fail at fetch step, not at ensure assertion
@@ -772,9 +772,9 @@ func TestEverySessionFetchesOnlyTheLocalRelease(t *testing.T) {
 		t.Errorf("shell_env missing SC_RELEASE_BASE_URL=%s:\n%s", expectedURL, string(shellEnvData))
 	}
 
-	// With a staged bin/alpha deleted, PreToolUse restores it
+	// With a staged libexec/alpha deleted, PreToolUse restores it
 	stagedRoot := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience")
-	stagedAlpha := filepath.Join(stagedRoot, "bin", "alpha")
+	stagedAlpha := filepath.Join(stagedRoot, "libexec", "alpha")
 	if err := os.Remove(stagedAlpha); err != nil {
 		t.Fatalf("removing %s: %v", stagedAlpha, err)
 	}
@@ -782,7 +782,7 @@ func TestEverySessionFetchesOnlyTheLocalRelease(t *testing.T) {
 	shellEnvLines := strings.Split(strings.TrimSpace(string(shellEnvData)), "\n")
 	guard(t, stagedRoot, shellEnvLines)
 	if !waitFor(stagedAlpha) {
-		t.Fatalf("staged bin/alpha was not restored by the PreToolUse guard within 60 s")
+		t.Fatalf("staged libexec/alpha was not restored by the PreToolUse guard within 60 s")
 	}
 	if !waitFor(filepath.Join(stagedRoot, ".fetch", "installed")) {
 		t.Fatalf("the guard's fetch did not finish within 60 s")
@@ -819,7 +819,7 @@ func TestEverySessionFetchesOnlyTheLocalRelease(t *testing.T) {
 	}
 	_ = os.Remove(shellPIDFile)
 
-	// r10 gap: with stub claude plugin install writing stale bin/alpha, build ends with bin/alpha equal to release asset
+	// r10 gap: with stub claude plugin install writing stale libexec/alpha, build ends with libexec/alpha equal to release asset
 	staleEnv := []string{"STUB_INSTALL_WRITE_STALE=1"}
 	out5, code5 := f.runUniverse(t, nil, staleEnv, "build", "--dir="+relDir)
 	if code5 != 0 {
@@ -838,7 +838,7 @@ func TestEverySessionFetchesOnlyTheLocalRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(alphaData, want) {
-		t.Fatalf("staged bin/alpha (%d bytes) is not the release asset %s (%d bytes) after a stale install", len(alphaData), releaseAlpha, len(want))
+		t.Fatalf("staged libexec/alpha (%d bytes) is not the release asset %s (%d bytes) after a stale install", len(alphaData), releaseAlpha, len(want))
 	}
 
 	// r10 gap: after a build that carries a helper, a build that dies after staging — flock, a tool
@@ -894,12 +894,12 @@ echo "fake-helper-binary" > "$outdir/${helper}_${host_os}_${host_arch}${ext}"
 	if err != nil {
 		t.Fatalf("local release missing helper asset %s: %v", helperAsset, err)
 	}
-	stagedData, err := os.ReadFile(filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "bin", "fake"))
+	stagedData, err := os.ReadFile(filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec", "fake"))
 	if err != nil {
-		t.Fatalf("staged bin/fake missing: %v", err)
+		t.Fatalf("staged libexec/fake missing: %v", err)
 	}
 	if !bytes.Equal(relData, stagedData) {
-		t.Errorf("staged bin/fake does not equal the release's helper")
+		t.Errorf("staged libexec/fake does not equal the release's helper")
 	}
 
 	// With a tool native/build.sh runs off PATH (flock; it fetches its own zig and cmake) and the
@@ -1054,7 +1054,7 @@ echo "fake-helper-binary" > "$3/${1}_${target%%-*}_${target##*-}"
 	}
 	for _, p := range []string{
 		filepath.Join(absWorkDir+".release", "prosthetic-conscience--v1.0.0", export),
-		filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "bin", "model.bin"),
+		filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec", "model.bin"),
 		filepath.Join(entry("digest-export-1"), export),
 	} {
 		if got, err := os.ReadFile(p); err != nil || string(got) != body {

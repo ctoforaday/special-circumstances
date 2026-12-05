@@ -28,7 +28,7 @@
 #
 # THE STAGED MARKETPLACE IS THE PLUGIN ROOT A SESSION LOADS. It is a `directory` marketplace
 # source, and Claude Code runs a directory source's plugins IN PLACE: ${CLAUDE_PLUGIN_ROOT}, the
-# skills' base directory, the agent definitions, hooks.json and bin/ all resolve under
+# skills' base directory, the agent definitions, hooks.json and libexec/ all resolve under
 # $WORKDIR.marketplace/plugins/<name>. `claude plugin install` still copies each plugin into the
 # versioned cache and names that copy in installed_plugins.json, but a session does not load it.
 #
@@ -509,8 +509,11 @@ PY
 
   for p in "${PLUGINS[@]}"; do
     [ -d "$REPO/plugins/$p" ] || continue
+    # A bin/ in the checkout is refused, never staged: nothing reads one, the harness puts it on PATH,
+    # and claude.ai and Cowork refuse a plugin that has one.
+    [ -e "$REPO/plugins/$p/bin" ] && die "plugins/$p/bin exists; nothing reads it (binaries live in libexec/) — remove it and build again"
     cp -r "$REPO/plugins/$p" "$mkt/plugins/$p" || die "could not stage plugin $p"
-    rm -rf "$mkt/plugins/$p/bin" "$mkt/plugins/$p/.fetch"
+    rm -rf "$mkt/plugins/$p/libexec" "$mkt/plugins/$p/.fetch"
   done
   python3 "$REPO/scripts/universe-manifest.py" \
     "$REPO/.claude-plugin/marketplace.json" "$mkt/.claude-plugin/marketplace.json" \
@@ -668,7 +671,7 @@ PY
     [ -d "$staged_root" ] || continue
     [ -f "$staged_root/hooks/fetch-bin.sh" ] || continue
 
-    rm -rf "${staged_root:?}/bin" "${staged_root:?}/.fetch"
+    rm -rf "${staged_root:?}/libexec" "${staged_root:?}/.fetch"
     mkdir -p "$staged_root/.fetch"
     if ! CLAUDE_PLUGIN_ROOT="$staged_root" PLUGIN_ROOT="$staged_root" sh "$staged_root/hooks/fetch-bin.sh" fetch </dev/null >>"$staged_root/.fetch/log" 2>&1; then
       local failed_cause=""
@@ -684,8 +687,8 @@ PY
     ver=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['version'])" "$pj" 2>/dev/null)
     local tag_dir="$rel/${nm}--v${ver}"
 
-    if [ -d "$staged_root/bin" ]; then
-      for bf in "$staged_root/bin"/*; do
+    if [ -d "$staged_root/libexec" ]; then
+      for bf in "$staged_root/libexec"/*; do
         [ -f "$bf" ] || continue
         local bname; bname="$(basename "$bf")"
         local stripped="${bname%"$ext"}"
@@ -694,7 +697,7 @@ PY
           candidate="$tag_dir/$bname"
         fi
         if [ -f "$candidate" ]; then
-          cmp -s "$bf" "$candidate" || die "$p: bin/$bname does not match release asset $(basename "$candidate")"
+          cmp -s "$bf" "$candidate" || die "$p: libexec/$bname does not match release asset $(basename "$candidate")"
         fi
       done
     fi
@@ -757,10 +760,10 @@ cmd_doctor() {
   log "plugins ($HARNESS): $active_dir"
   for plugin_dir in "$active_dir"/*/; do
     [ -d "$plugin_dir" ] || continue
-    local n; n=$(find "$plugin_dir/bin" -maxdepth 1 -type f 2>/dev/null | wc -l)
+    local n; n=$(find "$plugin_dir/libexec" -maxdepth 1 -type f 2>/dev/null | wc -l)
     printf '  %-56s binaries=%s\n' "$(basename "$plugin_dir")" "$n"
   done
-  local rec=("$active_dir/frank-exchange-of-views/bin/feov-record"*)
+  local rec=("$active_dir/frank-exchange-of-views/libexec/feov-record"*)
   for r in "${rec[@]}"; do
     [ -x "$r" ] && log "feov-record: schema epoch $("$r" --schema 2>/dev/null), build $("$r" --version 2>/dev/null | awk '{print $NF}')"
   done

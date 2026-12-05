@@ -26,7 +26,7 @@ func provisionEnv(t *testing.T) (*harness, string) {
 	h.env.GOOS = "linux"
 	h.env.TokenFile = peer.DaemonTokenFile(cfg)
 	h.env.DropInDir = filepath.Join(cfg, "systemd", "user", peer.DaemonUnit+".d")
-	h.env.AgyTelepathy = filepath.Join(t.TempDir(), "bin", "telepathy")
+	h.env.AgyTelepathy = filepath.Join(t.TempDir(), "libexec", "telepathy")
 	if err := os.MkdirAll(filepath.Dir(h.env.AgyTelepathy), 0o755); err != nil {
 		t.Fatal(err)
 	}

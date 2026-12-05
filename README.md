@@ -68,7 +68,7 @@ agy plugin install ./special-circumstances/plugins/prosthetic-conscience
 sh ~/.gemini/config/plugins/prosthetic-conscience/hooks/fetch-bin.sh fetch
 ```
 
-Then, inside an Antigravity session, run `/prosthetic-conscience:doctor --fix` (or `sc-doctor -fix` with the clone available). It installs every plugin the marketplace lists that Antigravity lacks, reinstalls any stale or half-updated one whole from its pinned tag, and fetches each plugin's release binaries before it returns. Run it again after a release to update.
+Then, inside an Antigravity session, run `/prosthetic-conscience:doctor --fix` (or `~/.gemini/config/plugins/prosthetic-conscience/libexec/sc-doctor -fix` with the clone available). It installs every plugin the marketplace lists that Antigravity lacks, reinstalls any stale or half-updated one whole from its pinned tag, and fetches each plugin's release binaries before it returns. Run it again after a release to update.
 
 ## Try it
 
@@ -118,7 +118,7 @@ Give it a topic; it gives back a verified research report with the whole record 
 
 Every session writes a transcript: every tool call, every result, the causal chain, the timing. That record holds **what a session actually did**, which is a different thing from what it reported doing. The rest of this suite is built on separating those two — red audits blue's citations at the source rather than believing them. Gray Area applies the same move to the session itself.
 
-What it can do today:
+What it can do today (a `$GA/` command runs from gray-area's `libexec/`, which the [gray-area README](plugins/gray-area/README.md#running-it) shows how to set on each harness):
 
 | Command | Question it answers |
 |---|---|
@@ -126,15 +126,15 @@ What it can do today:
 | `/gray-area:audit-pr-body` | Do the commands in this pull request body appear in the session that wrote it? |
 | `/gray-area:audit-repetition` | What was done more than once, and what was repeated three times back to back? |
 | `/gray-area:audit-seat-coverage` | Does the record name every subagent transcript that exists? |
-| `gray-area tools` | What did a given agent actually invoke? (command line) |
-| `telepathy agents` | Which agents are running on this box, and what is each doing — which did the last restart cut off, and which Antigravity conversations have mail waiting? |
-| `telepathy touched` | Is anyone else acting on this file? |
-| `telepathy session` | One session's shape: calls and errors by tool |
-| `telepathy search` | Search every local transcript, joined back to who and when |
-| `telepathy sql` | Read-only SQL over the catalogue's published views |
-| `telepathy send` | Deliver a message to another Claude Code or Antigravity session |
-| `telepathy agy-provision` | Give the Antigravity daemon the token `send` wakes it with (the human runs it) |
-| `telepathy agy-wake` | Wake every Antigravity daemon conversation with mail waiting (systemd runs it at each daemon start) |
+| `$GA/gray-area tools` | What did a given agent actually invoke? (command line) |
+| `$GA/telepathy agents` | Which agents are running on this box, and what is each doing — which did the last restart cut off, and which Antigravity conversations have mail waiting? |
+| `$GA/telepathy touched` | Is anyone else acting on this file? |
+| `$GA/telepathy session` | One session's shape: calls and errors by tool |
+| `$GA/telepathy search` | Search every local transcript, joined back to who and when |
+| `$GA/telepathy sql` | Read-only SQL over the catalogue's published views |
+| `$GA/telepathy send` | Deliver a message to another Claude Code or Antigravity session |
+| `$GA/telepathy agy-provision` | Give the Antigravity daemon the token `send` wakes it with (the human runs it) |
+| `$GA/telepathy agy-wake` | Wake every Antigravity daemon conversation with mail waiting (systemd runs it at each daemon start) |
 
 Each row cites both documents — the claim and the evidence — so a reader can check it rather than trust it. Verdicts are deliberately weak where the record is weak: `NO-EVIDENCE` means *nothing matched*, printed with the tokens searched, never *it did not happen*.
 

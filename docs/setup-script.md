@@ -40,9 +40,9 @@ T=$(find "$C" -maxdepth 3 -type d -name tools -print -quit 2>/dev/null)
 [ -n "$T" ] && go build -C "$T" ./... >/dev/null 2>&1   # warm module cache before parallel builds
 for d in "$C"/*/*/; do
   [ -d "$d/tools/cmd" ] || continue
-  mkdir -p "$d/bin"
+  mkdir -p "$d/libexec"
   for c in "$d"tools/cmd/*/; do
-    n=$(basename "$c"); go build -C "$d/tools" -o "$d/bin/$n" "./cmd/$n" || echo "SC: build failed: $n" &
+    n=$(basename "$c"); go build -C "$d/tools" -o "$d/libexec/$n" "./cmd/$n" || echo "SC: build failed: $n" &
   done
 done
 wait
@@ -175,7 +175,7 @@ cache and never to a repository checkout. The binaries must land in the cache:
 
 ```bash
 root="${CLAUDE_CODE_PLUGIN_CACHE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins}/cache/special-circumstances/prosthetic-conscience/<version>"
-go build -C "$root/tools" -o "$root/bin/sc-doctor" ./cmd/sc-doctor
+go build -C "$root/tools" -o "$root/libexec/sc-doctor" ./cmd/sc-doctor
 ```
 
 Repeat per command in `tools/cmd/`, and again for
