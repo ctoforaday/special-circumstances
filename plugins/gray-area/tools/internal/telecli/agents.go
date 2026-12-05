@@ -62,6 +62,9 @@ conversation's next turn. Each row counts the messages, gives the oldest one's t
 and marks those this session sent ('yours') and those sent from outside any agent
 session ('from a shell'). agy's own notices are counted apart, as '+N agy notices',
 and so are the wake messages telepathy sends, as '+N wakes': neither is mail.
+Once a conversation holds as many unread wakes as agy-wake allows, its row adds
+'no more at daemon start': its turns fail before they read the mailbox, and only a
+new message telepathy send queues wakes it again.
 A message leaves the list when the client reads it: the client's own record, the
 same whether or not the recipient runs telepathy. The client records no time of
 reading, so none is shown. A message whose file is missing or does not parse is
@@ -251,7 +254,10 @@ func printWaiting(out io.Writer, env *Env) {
 				notices = "+%d agy notice"
 			}
 			wakes := "+%d wakes"
-			if w.Wakes == 1 {
+			switch {
+			case w.Wakes >= peer.MaxUnreadWakes:
+				wakes = "+%d wakes, no more at daemon start"
+			case w.Wakes == 1:
 				wakes = "+%d wake"
 			}
 			var note []string
