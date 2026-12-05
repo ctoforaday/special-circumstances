@@ -1,9 +1,11 @@
 # tally.py <ref_gte.npy> <artifacts dir> <models dir> <out dir>
-# One row per (engine, target): staticproof, binary size, model size, fidelity (cosine vs ref_gte.npy on speed.jsonl,
-# per model), one-thread speed (len200, each round and the median of 3), and the CT2 GEMM backend / ISA the probe logged.
-# A cell with no build, no run, or a mis-sized output says so; nothing is skipped silently.
-# Standard library only (the .npy reader and the cosine are a few lines), so it runs anywhere without an install.
-import ast, array, glob, json, math, os, re, statistics, struct, sys
+# One row per (model, target), where a model is a CT2 model or a LiteRT configuration of run.sh: staticproof, binary
+# size, model bytes (the files the probe loaded, by their size on disk), fidelity (cosine vs ref_gte.npy on
+# speed.jsonl), one-thread speed (len200, each round and the median of 3), peak RSS, and for LiteRT the execution plan
+# of every (unit, length) that ran in any of its processes: XNNPACK must be in every one, and a plan whose split
+# differs from the 8-file baseline's is flagged. A cell with no build, no run, or a failed run says so, with the
+# probe's error; nothing is skipped silently. Standard library only, so it runs anywhere without an install.
+import array, ast, glob, json, math, os, re, statistics, struct, sys
 
 ref, A, M, O = sys.argv[1:5]
 os.makedirs(O, exist_ok=True)
@@ -29,14 +31,7 @@ def unit(v):
 
 
 R, DIM = load_npy(ref)
-ENG = {'litert': ['litert'], 'ct2': ['ct2-int8', 'ct2-f32']}
 TGT = ['linux-amd64', 'linux-arm64', 'darwin-arm64', 'windows-amd64', 'windows-arm64']
-
-
-def dsize(p):
-    if os.path.isfile(p):
-        return os.path.getsize(p)
-    return sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(p) for f in fs) if os.path.isdir(p) else None
 
 
 def read(p):
@@ -63,82 +58,106 @@ def fid(path):
     return {'mean': sum(c) / len(c), 'p05': p05, 'min': c[0]}
 
 
+PLAN = re.compile(r'litert plan unit=(\S+) len=(\d+) execution_plan=(\d+) of nodes=(\d+):([^\n]*)')
+
+
+def plan_split(rest):
+    ops = dict((n, int(c)) for n, c in re.findall(r' (\S+) x(\d+)', rest))
+    return ops.get('TfLiteXNNPackDelegate', 0), sum(c for n, c in ops.items() if n.startswith('builtin:'))
+
+
 rows = []
-for e, models in ENG.items():
-    for t in TGT:
-        bd, rd = os.path.join(A, f'build-{e}-{t}'), os.path.join(A, f'run-{t}')
-        r = {'engine': e, 'target': t, 'built': os.path.isdir(bd) and bool(glob.glob(os.path.join(bd, 'embprobe-*')))}
-        sp = read(os.path.join(bd, 'staticproof.txt'))
-        r['staticproof'] = (sp or '').strip()
-        # Check() stops at its first failure: the size bound comes before staticness, then the strip check.
-        if not sp:
-            r['static'] = 'NO-RESULT'
-        elif 'exit=0' in sp:
-            r['static'] = 'PASS'
-        elif 'over its bound' in sp:
-            r['static'] = 'FAIL (size bound; staticness not reached)'
-        elif re.search(r'interpreter|dynamic section|imports beyond|non-OS libraries', sp):
-            r['static'] = 'FAIL (imports)'
-        elif 'without stripping' in sp:
-            r['static'] = 'FAIL (strip)'
-        else:
-            r['static'] = 'FAIL (other)'
-        r['binary_bytes'] = int(read(os.path.join(bd, 'size.txt')) or 0) or None
-        r['model_bytes'] = {m: dsize(os.path.join(M, m)) for m in models}
-        if e == 'litert':
-            r['model_bytes']['litert (512 bucket)'] = dsize(os.path.join(M, 'litert', 'gte-small.512.dyn8.tflite'))
-        r['fidelity'] = {m: fid(os.path.join(rd, f'fid-{m}-r1.f32')) for m in models}
-        tsv = read(os.path.join(rd, 'runs.tsv')) or ''
-        sp_rounds = []
-        for line in tsv.splitlines()[1:]:
-            f = line.split('\t')
-            if len(f) >= 6 and f[0] == e and f[2] == 'speed':
-                m = re.search(r'per_s=([0-9.]+)', f[5])
-                sp_rounds.append(float(m.group(1)) if m and f[4] == '0' else f'exit={f[4]}')
-        r['speed_rounds'] = sp_rounds
-        nums = [x for x in sp_rounds if isinstance(x, float)]
+for t in TGT:
+    rd = os.path.join(A, f'run-{t}')
+    tsv = read(os.path.join(rd, 'runs.tsv')) or ''
+    recs = [l.split('\t') for l in tsv.splitlines()[1:]]
+    seen = []
+    for f in recs:
+        if len(f) >= 5 and (f[0], f[1]) not in seen:
+            seen.append((f[0], f[1]))
+    host = (read(os.path.join(rd, 'host.txt')) or '').strip()
+    m = re.search(r'Model name:\s*(.+)', host) or re.search(r'Name\s*:\s*(.+)', host) or re.search(r'Apple [^\n]+', host)
+    cpu = (m.group(1) if m and m.groups() else (m.group(0) if m else '')).strip()
+    for e, model in seen:
+        bd = os.path.join(A, f'build-{e}-{t}')
+        sp = read(os.path.join(bd, 'staticproof.txt')) or ''
+        r = {'engine': e, 'model': model, 'target': t, 'cpu': cpu,
+             'static': 'PASS' if 'exit=0' in sp else ('NO-RESULT' if not sp else 'FAIL'),
+             'binary_bytes': int(read(os.path.join(bd, 'size.txt')) or 0) or None}
+        mine = [f for f in recs if f[0] == e and f[1] == model]
+        r['exits'] = sorted({f'{f[2]}:{f[4]}' for f in mine})
+        logs = {p: read(p) or '' for p in sorted(glob.glob(os.path.join(rd, f'{e}-{model}-*-r*.log')))}
+        allog = ''.join(logs.values())
+        r['errors'] = sorted({x for x in re.findall(r'(?m)^(?:probe: |ERROR: )[^\n]*', allog)})[:6]
+        r['no_model'] = next((f[5] for f in mine if f[4] == 'NO-MODEL'), None)
+        files = dict(re.findall(r'litert model file=(\S+) bytes=(\d+)', allog))
+        r['model_files'] = {k: int(v) for k, v in files.items()}
+        r['model_bytes'] = sum(r['model_files'].values()) if files else None
+        r['fidelity'] = fid(os.path.join(rd, f'fid-{model}-r1.f32')) if any(f[2] == 'fid' and f[4] == '0' for f in mine) else {'error': 'fid run failed or missing'}
+        rounds = []
+        for f in mine:
+            if f[2] == 'speed':
+                mm = re.search(r'per_s=([0-9.]+)', f[5] if len(f) > 5 else '')
+                rounds.append(float(mm.group(1)) if mm and f[4] == '0' else f'exit={f[4]}')
+        r['speed_rounds'] = rounds
+        nums = [x for x in rounds if isinstance(x, float)]
         r['speed_median'] = statistics.median(nums) if len(nums) == 3 else None
-        logs = ''.join(read(p) or '' for p in sorted(glob.glob(os.path.join(rd, f'{e}-*-fid-r1.log'))))
+        rss = [int(x) for x in re.findall(r'maxrss_kb=(-?\d+)', allog)]
+        r['maxrss_mb'] = round(max(rss) / 1024, 1) if rss and max(rss) > 0 else None
         if e == 'litert':
-            plan = re.findall(r'litert L=(\d+) execution_plan=([^\n]*)', logs)
-            ev = [f'L={L} plan={p}' for L, p in plan]
-            if not any('XNNPack' in p or 'XNNPACK' in p for _, p in plan):
-                ev.append('XNNPACK not observed in the execution plan')
-            r['backend_log'] = ev
-        else:
-            bk = sorted(set(re.findall(r'[^\n]*(?:backend|ISA|CPU:)[^\n]*', logs)))
-            r['backend_log'] = [re.sub(r'^\[[^]]*\] \[[^]]*\] \[[^]]*\] \[[^]]*\] ', '', x) for x in bk][:6] or ['backend not logged']
-        r['host'] = (read(os.path.join(rd, 'host.txt')) or '').strip()
-        m = re.search(r'Model name:\s*(.+)', r['host']) or re.search(r'Name\s*:\s*(.+)', r['host']) or re.search(r'Apple [^\n]+', r['host'])
-        r['cpu'] = (m.group(1) if m and m.groups() else (m.group(0) if m else '')).strip()
+            plans = {}
+            for u, L, ep, nn, rest in PLAN.findall(allog):
+                plans[(u, int(L))] = (int(ep), int(nn), plan_split(rest), rest.strip())
+            r['plan_lengths'] = len(plans)
+            splits = {}
+            for (u, L), (ep, nn, sp_, rest) in plans.items():
+                splits.setdefault(f'{sp_[0]} XNNPACK + {sp_[1]} builtin of {nn} nodes', []).append(L)
+            r['plan_splits'] = {k: (len(v), min(v), max(v)) for k, v in splits.items()}
+            r['xnnpack_every_length'] = bool(plans) and all(s[0] >= 1 for _, _, s, _ in plans.values())
+            r['plan_examples'] = sorted({rest for _, _, _, rest in plans.values()})[:4]
+            rz = re.findall(r'litert resizes=(\d+)', allog)
+            r['resizes_per_process'] = sorted({int(x) for x in rz})
+            r['units'] = sorted(set(re.findall(r'litert unit (key=\S+ subgraph=\d+ len=\d+ shape_signature=\[[^]]*\])', allog)))
         rows.append(r)
+
+# The 8-file baseline's split is the reference; any other split for a LiteRT row is flagged.
+for r in rows:
+    if r['engine'] != 'litert':
+        continue
+    base = next((b for b in rows if b['target'] == r['target'] and b['model'] == 'base8'), None)
+    if base and base.get('plan_splits') and r.get('plan_splits'):
+        bs = {k.split(' of ')[0] for k in base['plan_splits']}
+        r['plan_matches_base8'] = all(k.split(' of ')[0] in bs for k in r['plan_splits'])
 
 json.dump(rows, open(os.path.join(O, 'summary.json'), 'w'), indent=1)
 
 
 def f3(d):
-    if not d:
-        return 'NO-RESULT'
     if 'error' in d:
         return 'ERR ' + d['error']
     return f"{d['mean']:.5f} / {d['min']:.4f}"
 
 
-L = ['| engine | target | static | binary B | fidelity mean / min | 1-thread chunks/s (median; rounds) | cpu | backend log |',
-     '|---|---|---|---|---|---|---|---|']
+L = ['| model | target | model B | fidelity mean / min | 1-thread chunks/s (median; rounds) | XNNPACK every length (lengths; split) | matches base8 split | peak RSS MB | cpu | error |',
+     '|---|---|---|---|---|---|---|---|---|---|']
 for r in rows:
-    fd = '; '.join(f'{m}: {f3(v)}' for m, v in r['fidelity'].items())
     sp = f"{r['speed_median']:.2f} ({', '.join(str(x) for x in r['speed_rounds'])})" if r['speed_median'] else ('NO-RESULT ' + str(r['speed_rounds']))
-    L.append(f"| {r['engine']} | {r['target']} | {r['static']} | {r['binary_bytes'] or '-'} | {fd} | {sp} | {r['cpu']} | {'<br>'.join(r['backend_log'])} |")
+    xn = (f"{r['xnnpack_every_length']} ({r['plan_lengths']}; " + '; '.join(f'{k}: {n} lengths {a}..{b}' for k, (n, a, b) in r['plan_splits'].items()) + ')') if r['engine'] == 'litert' else '-'
+    err = r['no_model'] and f"no model {r['no_model']}" or '<br>'.join(r['errors'])
+    L.append(f"| {r['engine']} {r['model']} | {r['target']} | {r['model_bytes'] or '-'} | {f3(r['fidelity'])} | {sp} | {xn} | {r.get('plan_matches_base8', '-')} | {r['maxrss_mb'] or '-'} | {r['cpu']} | {err} |")
 L.append('')
 for r in rows:
-    L.append(f"- {r['engine']} {r['target']}: model bytes {r['model_bytes']}; staticproof: {' | '.join(r['staticproof'].splitlines()[-2:]) if r['staticproof'] else 'none'}")
+    if r['engine'] == 'litert':
+        L.append(f"- {r['model']} {r['target']}: static {r['static']}, binary {r['binary_bytes']}; files {r['model_files']}; units {r['units'][:9]}; resizes/process {r['resizes_per_process']}; exits {r['exits']}")
+L.append('')
+for p in sorted(glob.glob(os.path.join(M, '*', 'sizes.txt')) + glob.glob(os.path.join(M, '*', 'census.txt'))):
+    L.append(f'### {os.path.relpath(p, M)}')
+    L += ['    ' + x for x in (read(p) or '').splitlines()[-40:]]
 open(os.path.join(O, 'summary.md'), 'w').write('\n'.join(L) + '\n')
 print('\n'.join(L))
 
-# A cell whose probe built but has no measurement fails the job: a green tally must mean every built probe ran.
-lost = [f"{r['engine']} {r['target']}" for r in rows
-        if r['built'] and (any('error' in v for v in r['fidelity'].values()) or r['speed_median'] is None)]
+# The 8-file baseline must be measured on every target that ran: without the control nothing else compares.
+lost = [r['target'] for r in rows if r['model'] == 'base8' and ('error' in r['fidelity'] or r['speed_median'] is None)]
 if lost:
-    print('built but not measured: ' + ', '.join(lost))
+    print('base8 not measured on: ' + ', '.join(lost))
     sys.exit(1)

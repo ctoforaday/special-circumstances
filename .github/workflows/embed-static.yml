@@ -3,10 +3,12 @@ name: embed-static
 # Static-build proof for feov-embed's engine: LiteRT (XNNPACK) int8 and CTranslate2 (Ruy) int8, each built static for
 # the five feov-embed release targets under main's native/build.sh toolchain rules and checked with main's staticproof
 # Check("feov-embed"), then run on each target's own runner for fidelity and one-thread speed. bench/embedstatic/CELLS
-# names the (engine, target) cells a push builds. Runs only on the bench branch or by hand; the token is read-only.
+# names the (engine, target) cells a push builds. On bench/litert-shrink the models job also makes the single-file
+# LiteRT forms (shrink.py: multi-signature, dynamic length), and run.sh measures them and fewer buckets against the
+# 8-file baseline on the same runner. Runs only on the bench branches or by hand; the token is read-only.
 on:
   push:
-    branches: [bench/embed-static]
+    branches: [bench/embed-static, bench/litert-shrink]
   workflow_dispatch:
 
 permissions:
@@ -43,17 +45,32 @@ jobs:
           cat "$GITHUB_OUTPUT"
 
   models:
+    name: models ${{ matrix.what }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # base (token ids, the 8 files) gates the run; a variant that fails to convert is recorded and measured as missing.
+    continue-on-error: ${{ matrix.what != 'base' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [base, sigs, dyn]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: export
-        run: bash bench/embedstatic/models.sh bench/embed "$RUNNER_TEMP/w" "$RUNNER_TEMP/models"
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/models"
+          bash bench/embedstatic/models.sh bench/embed "$RUNNER_TEMP/w" "$RUNNER_TEMP/models" ${{ matrix.what }} 2>&1 | tee "$RUNNER_TEMP/models-${{ matrix.what }}.log"
+      - if: always()
+        run: mkdir -p "$RUNNER_TEMP/models/logs" && cp "$RUNNER_TEMP/models-${{ matrix.what }}.log" "$RUNNER_TEMP/models/logs/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          name: models
+          # Every models-* artifact carries its own subdirectories (litert/, ids/, litert-sigs/, litert-dyn/, logs/),
+          # so the merged download has one layout however many match.
+          name: models-${{ matrix.what }}
           path: ${{ runner.temp }}/models
           if-no-files-found: error
           retention-days: 7
@@ -127,8 +144,9 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: models
+          pattern: models-*
           path: ${{ runner.temp }}/models
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
@@ -158,8 +176,9 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: models
+          pattern: models-*
           path: ${{ runner.temp }}/models
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:

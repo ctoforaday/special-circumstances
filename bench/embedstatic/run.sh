@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # run.sh <target> <builds dir> <models dir> <out dir>
-# On the target's own runner: each engine's probe that built, one thread. Fidelity: speed.ids (300 texts) once per model.
-# Speed: len200.ids (100 real 200-word chunks), 3 rounds with the engines interleaved. Writes <out>/*.f32 (vectors,
-# scored against ref_gte.npy by tally.py on Linux), <out>/runs.tsv, <out>/<engine>-*.log, <out>/host.txt,
-# <out>/imports-<engine>.txt. A probe that is missing or fails is recorded, never fatal.
+# On the target's own runner: each engine's probe that built, one thread. CT2 runs its models; LiteRT runs every
+# configuration in LITERT below (the 8-file baseline as the control, then the shrink variants). Fidelity: speed.ids
+# (300 texts) once per model or configuration. Speed: len200.ids (100 real 200-word chunks), 3 rounds, interleaved
+# across everything that runs. Writes <out>/*.f32 (vectors, scored against ref_gte.npy by tally.py on Linux),
+# <out>/runs.tsv, <out>/<engine>-*.log, <out>/host.txt, <out>/imports-<engine>.txt. A probe or model that is missing,
+# or a run that fails, is recorded, never fatal.
 set -uo pipefail
 TARGET=$1; B=$(cd "$2" && pwd); M=$(cd "$3" && pwd); O=$(mkdir -p "$4" && cd "$4" && pwd)
 WIN=0; case "$TARGET" in windows-*) WIN=1 ;; esac
@@ -17,12 +19,29 @@ mp() { if [ $WIN = 1 ]; then cygpath -w "$1"; else echo "$1"; fi; }
 cat "$O/host.txt"
 printf 'engine\tmodel\tkind\tround\texit\tline\n' > "$O/runs.tsv"
 bin() { local f; for f in "$B/build-$1-$TARGET/embprobe-$1" "$B/build-$1-$TARGET/embprobe-$1.exe"; do [ -f "$f" ] && { chmod +x "$f"; echo "$f"; return; }; done; }
-models() { case $1 in litert) echo litert ;; ct2) echo ct2-int8 ct2-f32 ;; esac; }
+# LiteRT configurations: <name> <mode> <model path under the models dir> <param> (probe.cpp's LiteRT modes).
+LITERT='base8 files litert 64,128,192,256,320,384,448,512
+c512 files litert 512
+c128_512 files litert 128,512
+c256_512 files litert 256,512
+a_sigs sigs litert-sigs/gte-small.sigs.dyn8.tflite -
+b1_exact resize litert-dyn/gte-small.b1.dyn8.tflite 1
+b1_g64 resize litert-dyn/gte-small.b1.dyn8.tflite 64
+b2_exact resize litert-dyn/gte-small.b2.dyn8.tflite 1
+bfix_exact resize litert/gte-small.512.dyn8.tflite 1'
+models() { case $1 in litert) echo "$LITERT" | cut -d' ' -f1 ;; ct2) echo ct2-int8 ct2-f32 ;; esac; }
+spec() { echo "$LITERT" | awk -v n="$1" '$1 == n { print $2, $3, $4 }'; }  # mode, path, param of a LiteRT config
 one() { # one <engine> <model> <kind> <round> <ids file>
-  local e=$1 m=$2 k=$3 r=$4 ids=$5 x; x=$(bin "$e")
+  local e=$1 m=$2 k=$3 r=$4 ids=$5 x md pa path=$2 args=(); x=$(bin "$e")
   if [ -z "$x" ]; then printf '%s\t%s\t%s\t%s\tMISSING\t\n' "$e" "$m" "$k" "$r" >> "$O/runs.tsv"; return; fi
-  CT2_VERBOSE=1 "$x" "$(mp "$M/$m")" 1 < "$ids" > "$O/$k-$m-r$r.f32" 2> "$O/$e-$m-$k-r$r.log"; local rc=$?
+  if [ "$e" = litert ]; then
+    read -r md path pa <<< "$(spec "$m")"
+    args=("$md" "$pa")
+    if [ ! -e "$M/$path" ]; then printf '%s\t%s\t%s\t%s\tNO-MODEL\t%s\n' "$e" "$m" "$k" "$r" "$path" | tee -a "$O/runs.tsv"; return; fi
+  fi
+  CT2_VERBOSE=1 "$x" "$(mp "$M/$path")" 1 "${args[@]}" < "$ids" > "$O/$k-$m-r$r.f32" 2> "$O/$e-$m-$k-r$r.log"; local rc=$?
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$e" "$m" "$k" "$r" "$rc" "$(grep -E '^load=' "$O/$e-$m-$k-r$r.log" | tail -1)" | tee -a "$O/runs.tsv"
+  [ $rc = 0 ] || tail -5 "$O/$e-$m-$k-r$r.log"
   [ "$k" = speed ] && rm -f "$O/$k-$m-r$r.f32"
 }
 for e in litert ct2; do
@@ -33,6 +52,9 @@ for e in litert ct2; do
     windows-*) cp "$B/build-$e-$TARGET/imports.txt" "$O/imports-$e.txt" 2>/dev/null ;;
   esac
 done
-for e in litert ct2; do for m in $(models $e); do one "$e" "$m" fid 1 "$M/ids/speed.ids"; done; done
-for r in 1 2 3; do for e in litert ct2; do one "$e" "$(models $e | cut -d' ' -f1)" speed "$r" "$M/ids/len200.ids"; done; done
+for e in litert ct2; do [ -n "$(bin "$e")" ] || continue; for m in $(models $e); do one "$e" "$m" fid 1 "$M/ids/speed.ids"; done; done
+for r in 1 2 3; do
+  if [ -n "$(bin litert)" ]; then for m in $(models litert); do one litert "$m" speed "$r" "$M/ids/len200.ids"; done; fi
+  [ -n "$(bin ct2)" ] && one ct2 ct2-int8 speed "$r" "$M/ids/len200.ids"
+done
 cat "$O/runs.tsv"
