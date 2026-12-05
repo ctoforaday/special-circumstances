@@ -227,7 +227,7 @@ func asymLoggedOutSessionStartAgy(t *testing.T) {
 	}
 	authCtx, authCancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer authCancel()
-	authCmd := exec.CommandContext(authCtx, bin, "-p", "Reply OK.", "--model", "gemini-3.8-flash-low", "--print-timeout", "60s")
+	authCmd := exec.CommandContext(authCtx, bin, "-p", "Reply OK.", "--model", testhome.AgyCheapModel, "--print-timeout", "60s")
 	authCmd.Dir = t.TempDir()
 	authCmd.Env = liveTestEnv(t, emptyHome, "ASYMMETRY_LOG="+logPath)
 	if authOut, authErr := authCmd.CombinedOutput(); authErr != nil {
