@@ -103,6 +103,30 @@ func TestAnAmendRestatesTheRaisersStatement(t *testing.T) {
 			}
 		})
 	}
+	// THE ENDED DOCKETING'S SPAN ENDS AT THE AMEND: no closing either party files after it is its
+	// statement, though D(G) holds none of its own.
+	t.Run("the ended docketing reads nothing after the amend", func(t *testing.T) {
+		runDir, g, g2, d2 := gapOnGapDocketed(t)
+		dg := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		if out, err := closingOn(t, runDir, otherLens, g2, "--problem", "restated"); err != nil {
+			t.Fatalf("G2's raiser's statement: %v\n%s", err, out)
+		}
+		amendingActs[0].act(t, runDir, g2, d2, g)
+		d3 := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		asSeat(t, runDir, lensSeat, "register")
+		if out, err := closingOn(t, runDir, lensSeat, g, "--quote", "Findings", "--new", restated); err != nil {
+			t.Fatalf("the raiser's closing on %s: %v\n%s", d3, err, out)
+		}
+		if out, err := blueStates(t, runDir, g, ""); err != nil {
+			t.Fatalf("blue's closing on %s: %v\n%s", d3, err, out)
+		}
+		if p := positionsT(t, runDir, d3); p.Road.GetFixNew() != restated {
+			t.Errorf("the fresh docketing reads road %v; want its own closing's", p.Road)
+		}
+		if p := positionsT(t, runDir, dg); p.Road != nil || p.AuthorWord != nil {
+			t.Errorf("the ended D(G) %s reads closings filed on %s after the amend ended it: road %v, word %v", dg, d3, p.Road, p.AuthorWord)
+		}
+	})
 	// AN UNDOCKETED PROPOSAL'S WINDOW: the raiser's closing there states a pair, and the amend that ends
 	// the proposal ends that statement.
 	t.Run("an undocketed proposal", func(t *testing.T) {
