@@ -95,7 +95,7 @@ CREATE TRIGGER "motion_rule_docket_answers_a_filing" BEFORE INSERT ON "motion_ru
 WHEN NEW."docketing_id" IS NULL OR NOT EXISTS (
   SELECT 1 FROM "docketing" dk
   WHERE dk."docketing_id" = NEW."docketing_id"
-    AND NOT ` + concededSQL(`dk."gap_id"`, `dk."event_id"`, `dk."motion_id"`, `dk."cause" <> 'grade_movement'`, authorSeatSQL(`dk."gap_id"`)) + `)
+    AND NOT ` + docketingConcededSQL + `)
 BEGIN
   SELECT RAISE(ABORT, 'a docket ruling answers a standing docketing: none stands behind this ruling — no docketing on the record has this id, or a party conceded it, or a close or an amend of its gap ended it');
 END;
@@ -109,6 +109,20 @@ BEGIN
   SELECT RAISE(ABORT, 'a docket motion is filed before it is ruled on: a ruling already answers this motion id');
 END;
 ` + gapMarkerTriggersSQL()
+
+// docketingConcededSQL is whether an act written after docketing dk's row ended it unruled
+// (concededSQL, an amend ending it but at grade movement): the trigger
+// motion_rule_docket_answers_a_filing's predicate and DocketingStandsSQL's, one expression.
+var docketingConcededSQL = concededSQL(`dk."gap_id"`, `dk."event_id"`, `dk."motion_id"`, `dk."cause" <> 'grade_movement'`, authorSeatSQL(`dk."gap_id"`))
+
+// DocketingStandsSQL is whether docketing ?1 stands: on the record, named by no ruling, and ended by
+// no act written after it (docketingConcededSQL) — the predicate the trigger
+// motion_rule_docket_answers_a_filing holds a ruling to, asked of the docketing itself, and
+// record.Docketing.Standing's twin. An indexed read, where the stream's fold is a replay.
+var DocketingStandsSQL = `SELECT EXISTS (SELECT 1 FROM "docketing" dk
+  WHERE dk."docketing_id" = ?1
+    AND NOT EXISTS (SELECT 1 FROM "motion_rule_docket" rd WHERE rd."docketing_id" = dk."docketing_id")
+    AND NOT ` + docketingConcededSQL + `)`
 
 // reportAuthorSeat is the seat that authors every report subject: blue's responding seat, which
 // record.authorOf returns for a subject in the report.

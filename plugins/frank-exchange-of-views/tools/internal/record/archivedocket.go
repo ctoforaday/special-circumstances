@@ -31,18 +31,13 @@ func DocketingCauseAt(q recordsql.Querier, gapID string) (recordpb.DocketingCaus
 
 // DocketingStands reports whether docketing id stands on q: written, unruled, and not ended by an act
 // written after it (Docketing.Standing) — the trigger motion_rule_docket_answers_a_filing's predicate,
-// asked of the docketing itself, not of its gap's newest.
+// asked of the docketing itself, not of its gap's newest. It reads that predicate
+// (recordsql.DocketingStandsSQL) rather than replaying the stream: migrate asks it of every archived
+// docket ruling (TestDocketingStandsReadsNoReplay).
 func DocketingStands(q recordsql.Querier, id string) (bool, error) {
-	evs, win, err := eventsAt(q)
-	if err != nil {
-		return false, err
-	}
-	for _, d := range docketingsAt(evs, win.IDs(evs)) {
-		if d.ID == id {
-			return d.Standing(), nil
-		}
-	}
-	return false, nil
+	var stands bool
+	_, err := queryRowAt(q, []any{&stands}, recordsql.DocketingStandsSQL, id)
+	return stands, err
 }
 
 // GapOpen reports whether gap id is open on q; an unknown gap is not.
