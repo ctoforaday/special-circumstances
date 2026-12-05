@@ -3,6 +3,7 @@ package cli
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
@@ -243,4 +244,66 @@ func TestEveryDocketingStandingOnTheGapHoldsTheOneClosing(t *testing.T) {
 		heldRefusal(t, "the raiser's closing after the earlier docketing's ruling", out, err, gap, first, d2)
 		owes(t, runDir, d2, filed, filed)
 	})
+	// A RULED DOCKETING HOLDS NOTHING FILED AFTER ITS RULING: the raiser that closed only after the
+	// earlier docketing's ruling has its closing held by the one still standing, never the ruled one.
+	t.Run("a closing filed after the earlier docketing's ruling", func(t *testing.T) {
+		runDir, gap, d1 := positionsRun(t)
+		d2 := docketNow(t, runDir, gap, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		if out, err := blueStates(t, runDir, gap, "not_a_defect"); err != nil {
+			t.Fatalf("the author's closing: %v\n%s", err, out)
+		}
+		conveneBench(t, runDir, gap)
+		if out, err := answerDocketing(t, runDir, d1, "remand", "--direction", "a reproduction on the shipped binary"); err != nil {
+			t.Fatalf("the remand of %s: %v\n%s", d1, err, out)
+		}
+		if out, err := redStates(t, runDir, gap); err != nil {
+			t.Fatalf("the raiser's closing after the ruling: %v\n%s", err, out)
+		}
+		reads(t, runDir, gap, d2, acceptN+".")
+		owes(t, runDir, d2, filed, filed)
+		duties, err := record.ClosingDuties(runtest.Open(t, runDir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dt := range duties {
+			if dt.Docketing == d1 && dt.Party == lensSeat && dt.State == filed {
+				t.Errorf("ruled docketing %s holds the raiser's closing filed after its ruling", d1)
+			}
+		}
+		if p, _, err := record.PositionsOf(runtest.Open(t, runDir), d1); err != nil || p.Road != nil {
+			t.Errorf("ruled docketing %s's positions read a road filed after its ruling: %v (%v)", d1, p.Road, err)
+		}
+	})
+}
+
+// A PROPOSAL IN ITS MINTER'S WINDOW HOLDS THE CLOSING FILED THERE (closingHolds): the dispatch readies
+// the author for its closing beside the minter's window, and once the author has filed it, readies it
+// for no closing there.
+func TestTheProposalWindowReadsTheClosingItHolds(t *testing.T) {
+	runDir := acceptRun(t)
+	gap, err := mintQuote(t, runDir, "G", acceptS+".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exchangeOn(t, runDir, gap)
+	proposeClose(t, runDir, blueSeat, gap, "defect_owed_elsewhere", "the engine owns this")
+	authorOwes := func() bool {
+		t.Helper()
+		asSeat(t, runDir, "red-chair", "register")
+		for _, w := range planOf(t, asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")).Why {
+			if strings.Contains(w, gap) && strings.Contains(w, blueSeat+" to file its closing") {
+				return true
+			}
+		}
+		return false
+	}
+	if !authorOwes() {
+		t.Fatalf("the plan does not ready %s for its closing in the minter's window", blueSeat)
+	}
+	if out, err := blueStates(t, runDir, gap, ""); err != nil {
+		t.Fatalf("the author's closing in the window: %v\n%s", err, out)
+	}
+	if authorOwes() {
+		t.Errorf("the plan readies %s for a closing the window already holds", blueSeat)
+	}
 }

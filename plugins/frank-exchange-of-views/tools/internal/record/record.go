@@ -1951,19 +1951,24 @@ func restatedClosing(q recordsql.Querier, seatID, gapID string) (first int64, by
 		return 0, "", false, err
 	}
 	ids := win.IDs(evs)
+	// THE HEAD IS ASKED FOR THE WHOLE GROUP: every span a closing filed now answers stands now, so
+	// they overlap and are one group, and each holds what the head holds.
 	h := closingHoldsOf(closingSpansOf(evs, ids, win))
-	for _, k := range h.answering(gapID, 0) {
-		for i, e := range evs {
-			if e.GetSeatId() != seatID || !h.holds(k, ids[i]) {
-				continue
+	a := h.answering(gapID, 0)
+	if len(a) == 0 {
+		return 0, "", false, nil
+	}
+	head := h.spans[a[0]]
+	for i, e := range evs {
+		if e.GetSeatId() != seatID || !h.holds(a[0], ids[i]) {
+			continue
+		}
+		if c, ok := mustBody(e).(*recordpb.Closing); ok && c.GetGapId() == gapID {
+			by = head.docketing
+			if by == "" {
+				by = head.proposal
 			}
-			if c, ok := mustBody(e).(*recordpb.Closing); ok && c.GetGapId() == gapID {
-				by = h.spans[k].docketing
-				if by == "" {
-					by = h.spans[k].proposal
-				}
-				return ids[i], by, true, nil
-			}
+			return ids[i], by, true, nil
 		}
 	}
 	return 0, "", false, nil
