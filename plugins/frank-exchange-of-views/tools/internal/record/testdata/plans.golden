@@ -2080,6 +2080,10 @@
   SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
 
+== stmt a9e4dcb77958
+-- SELECT "docketing_id" FROM "docketing" WHERE "gap_id" = ? AND "docketing_id" <> ?
+  SEARCH docketing USING INDEX docketing_gap (gap_id=?)
+
 == stmt f82df4d27e93
 -- SELECT "epoch" FROM "events" WHERE "id" = (SELECT MIN("id") FROM "events") OR "id" = (SELECT MAX("id") FROM "events") ORDER BY "id"
   SEARCH events USING INTEGER PRIMARY KEY (rowid=?)
@@ -2279,12 +2283,6 @@
 
 == stmt e485992ef340
 -- SELECT "open", "about_kind" FROM "gap" WHERE "gap_id" = ?
-  SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
-  SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
-  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
-
-== stmt 9df29535316d
--- SELECT "open", "about_kind", "standing_docketing", "unruled_docket_motion" FROM "gap" WHERE "gap_id" = ?
   SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
   SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)

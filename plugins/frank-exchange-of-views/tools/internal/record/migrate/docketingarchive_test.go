@@ -62,7 +62,7 @@ type docketResidue struct {
 // spot-check of a gap such a close left open is written as no event (is-91-prime-a 163, wave-b 626).
 // m37's rulings 744 and 745 are of the docketings on G-8405d5e1 and G-584d152f, which the Amend
 // Translation 7 writes for each one's supersede link ended first. No archived party filed a second
-// closing on one docketing (record.RestatedClosing; measured 2026-12-03 over every archive: none).
+// closing on one docketing (record.RestatedClosingRefusal; measured 2026-12-03 over every archive: none).
 var wantDocketResidue = map[string]docketResidue{
 	"2026-08-22_is-7-prime-run2.tar.gz":            {opinions: []int64{149, 150, 151, 152, 153, 154, 155}},
 	"2026-08-22_is-7-prime.tar.gz":                 {opinions: []int64{147, 148}},

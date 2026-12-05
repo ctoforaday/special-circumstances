@@ -520,7 +520,7 @@ var tourArms = []fuzzArm{
 		}, nil),
 	tourArm("chair position", []string{"red-chair"}, []string{"position"}, reasonOnly, nil),
 	// NO CLOSING ARM: a party states its position once per docketing, and the prologue's closings are
-	// GAP002's two, so every closing a tour arm filed on it would be refused (record.RestatedClosing);
+	// GAP002's two, so every closing a tour arm filed on it would be refused (record.RestatedClosingRefusal);
 	// the error catalogue holds that refusal.
 	tourArm("log", []string{"red-lens-evidence", "red-chair", "blue-respond", "judge"}, []string{"log"},
 		func(t string) []string { return []string{"--type", "defect", "--reason", t} }, nil),

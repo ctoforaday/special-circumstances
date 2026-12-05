@@ -162,7 +162,7 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 	ids := win.IDs(evs)
 	for _, k := range docketingsAt(evs, ids) {
 		if k.ID == id {
-			p, err := positionsOf(q, evs, ids, win, k)
+			p, err := positionsOf(q, evs, ids, win, k, closingHoldsOf(closingSpansOf(evs, ids, win)).ofSpan(k.ID, ""))
 			return p, err == nil, err
 		}
 	}
@@ -170,8 +170,9 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 }
 
 // positionsOf is docketing d's positions on q's record, read off evs — q's events — its places ids and
-// win: a reader asking for several docketings' replays the record once (standingRoadsAt).
-func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex, d *Docketing) (Positions, error) {
+// win, with holds whether d's span holds a closing filed at a place (closingHolds): a reader asking
+// for several docketings' replays the record once (standingRoadsAt).
+func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex, d *Docketing, holds func(at int64) bool) (Positions, error) {
 	p := Positions{ID: d.ID, GapID: d.GapID, MotionID: d.MotionID, Cause: d.Cause, Ruled: d.Ruled(), at: d.at}
 	var about sql.NullString
 	if _, err := queryRowAt(q, []any{&p.GapOpen, &about}, `SELECT "open", "about_kind" FROM "gap" WHERE "gap_id" = ?`, d.GapID); err != nil {
@@ -183,7 +184,6 @@ func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex
 		return p, err
 	}
 	p.AboutRef = ref.String
-	from := d.at
 	if d.MotionID != "" {
 		dp, found, err := docketProposalAt(q, d.MotionID)
 		if err != nil {
@@ -191,11 +191,6 @@ func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex
 		}
 		if found {
 			p.Act = StoredAct(dp.Motion)
-		}
-		for _, m := range motionsAt(evs, ids, win) {
-			if m != nil && m.ID == d.MotionID {
-				from = m.filed
-			}
 		}
 	}
 	switch {
@@ -214,19 +209,17 @@ func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex
 			p.TextSide = recordpb.SidedWith_SIDED_WITH_RAISER
 		}
 	}
-	// EACH PARTY'S STATEMENT IS ITS CLOSING FOR THIS DOCKETING: filed after its span opened — its row,
-	// or the held proposal's filing (L30) — and before its span ends: its ruling, or the act that ended
-	// it unruled (an amend of its gap among them), after which nothing is its statement.
+	// EACH PARTY'S STATEMENT IS ITS CLOSING FOR THIS DOCKETING, the one its span holds (closingHolds):
+	// filed after its span opened — its row, or the held proposal's filing (L30) — and before its span
+	// ends: its ruling, or the act that ended it unruled (an amend of its gap among them), after which
+	// nothing is its statement. The bench's acts are read from its row to that end.
 	minter, author := mintersOf(evs)[d.GapID], authorsOn(evs)(d.GapID)
 	restoreTo := len(evs)
 	end := d.spanEnd()
 	for i, e := range evs {
-		if ids[i] <= from || (end != 0 && ids[i] >= end) {
-			continue
-		}
 		switch b := mustBody(e).(type) {
 		case *recordpb.Closing:
-			if b.GetGapId() != d.GapID {
+			if b.GetGapId() != d.GapID || !holds(ids[i]) {
 				continue
 			}
 			switch e.GetSeatId() {
@@ -240,7 +233,7 @@ func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex
 				}
 			}
 		case *recordpb.BlueEdit, *recordpb.Retire, *recordpb.Regrade, *recordpb.Amend:
-			if ids[i] <= d.at || seatclass.RoleOfSeat(e.GetSeatId()) != "bench" || benchActGap(b) != d.GapID {
+			if ids[i] <= d.at || (end != 0 && ids[i] >= end) || seatclass.RoleOfSeat(e.GetSeatId()) != "bench" || benchActGap(b) != d.GapID {
 				continue
 			}
 			p.bench = append(p.bench, benchAct{at: ids[i], body: b})

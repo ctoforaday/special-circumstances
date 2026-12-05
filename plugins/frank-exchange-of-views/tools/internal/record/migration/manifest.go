@@ -291,7 +291,7 @@ type DocketResidue struct {
 	// hold wanting on the migrated record, which refuses a check while one stands.
 	InquiryChecks []int64 `json:"inquiry_checks"`
 	// RestatedClosings is each closing a party filed on a docketing or proposal it had already argued:
-	// a party states its position once per docketing (record.RestatedClosing).
+	// a party states its position once per docketing (record.RestatedClosingRefusal).
 	RestatedClosings []int64 `json:"restated_closings"`
 }
 

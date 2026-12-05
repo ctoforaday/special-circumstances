@@ -402,6 +402,7 @@ func foldPlan(params Params, r planReads) Plan {
 	// closings is what the closing duties read — each gap's subject's author among them (authorOf), the
 	// party the route readies on the gap beside its raiser.
 	closings := closingReadsOf(evs, ids, win, r.sat.unsat)
+	holds := closingHoldsOf(closingSpansOf(evs, ids, win))
 	// debate readies the parties the route engages on a gap (partiesOnRoute): the lens sits before blue
 	// in an epoch, so readied sooner it audits an answer that does not exist yet. It reports which.
 	debate := func(g openGap, route gapRoute, x *GapExchanges) (lens, blue bool) {
@@ -506,7 +507,7 @@ func foldPlan(params Params, r planReads) Plan {
 		m := proposals[motion]
 		_, party := closingPartiesOf(r.cast, minter)
 		_, sat := firstAfter(ends.through[minter], filed)
-		rows := closings.dutiesOn(gapID, "", filed, 0, false)
+		rows := closings.dutiesOn(gapID, "", filed, 0, false, holds.ofSpan("", motion))
 		if party && !sat {
 			awaited, _ := closingsOf(rows)
 			engageClosing(minter)

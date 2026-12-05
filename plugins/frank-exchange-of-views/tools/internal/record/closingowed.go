@@ -167,13 +167,12 @@ func closingReadsOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThro
 
 // dutiesOn is the closing rows of one span on gapID — from its opening place to end (0 while it
 // stands) — for the docketing id (the gap's minter's row where the cast seats it, then its subject's
-// author's).
-func (r closingReads) dutiesOn(gapID, docketing string, from, end int64, ruled bool) []ClosingDuty {
-	within := func(at int64) bool { return at > from && (end == 0 || at < end) }
+// author's). holds is whether the span holds a closing filed at a place (closingHolds.holds).
+func (r closingReads) dutiesOn(gapID, docketing string, from, end int64, ruled bool, holds func(at int64) bool) []ClosingDuty {
 	row := func(party string) ClosingDuty {
 		d := ClosingDuty{GapID: gapID, Docketing: docketing, Ruled: ruled, Party: party, filed: from, ruled: end}
 		for _, c := range r.closings {
-			if c.seat == party && c.gap == gapID && within(c.at) {
+			if c.seat == party && c.gap == gapID && holds(c.at) {
 				d.State = ClosingFiled
 				return d
 			}
@@ -247,14 +246,126 @@ func closingSpansOf(evs []*Event, ids []int64, win WindowIndex) []closingSpan {
 	return out
 }
 
+// closingHolds is WHICH SPAN HOLDS A PARTY'S CLOSING ON A GAP — the one selector every reader of the
+// closing asks: its duties (closingDutiesOf), the docketing's positions (positionsOf), the refusal of
+// a second (restatedClosing), and the question a closing filed now answers (closingHeadAt, which
+// closingTakesText and requireClosingStatement read). Each party states its position once per
+// docketing (§III.B4, "its side does not restate").
+//
+// A closing filed at a place answers the spans standing on its gap there (closingSpansOf) that state a
+// party's position, or, where none does, the grade-movement spans standing alone: grade movement
+// states no position (closingDutiesOf), so a closing it holds is no statement a docketing that owes
+// one could restate. The first it answers, in the docket's order, is the HEAD, whose question the
+// closing states. Spans of one kind standing at once are one GROUP, joined transitively by overlap: a
+// closing one of them holds is each one's, so a party states its position once across the group and
+// every span in it reads that one closing, up to its own end. One docketing stands per gap
+// (routeOf), so on every record the dispatch writes a group is one span; validate admits a second
+// written by hand, and this reads it.
+type closingHolds struct {
+	spans []closingSpan
+	group []int // each span's group: the index of its group's first span
+}
+
+// closingHoldsOf groups spans (closingSpansOf's, in its order) by gap, kind and overlap.
+func closingHoldsOf(spans []closingSpan) closingHolds {
+	h := closingHolds{spans: spans, group: make([]int, len(spans))}
+	find := func(i int) int {
+		for h.group[i] != i {
+			i = h.group[i]
+		}
+		return i
+	}
+	for i := range spans {
+		h.group[i] = i
+		for j := range i {
+			a, b := spans[i], spans[j]
+			if a.gapID == b.gapID && positional(a) == positional(b) && overlaps(a, b) {
+				if ri, rj := find(i), find(j); ri != rj {
+					h.group[max(ri, rj)] = min(ri, rj)
+				}
+			}
+		}
+	}
+	for i := range spans {
+		h.group[i] = find(i)
+	}
+	return h
+}
+
+// positional reports whether a span states a party's position: every span but grade movement's.
+func positional(sp closingSpan) bool {
+	return sp.cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT
+}
+
+// overlaps reports whether two spans stand at once: each opens before the other ends.
+func overlaps(a, b closingSpan) bool {
+	return (b.end == 0 || a.from < b.end) && (a.end == 0 || b.from < a.end)
+}
+
+// answering is the spans, by index in the docket's order, a closing on gapID filed at place at answers
+// (at 0: one filed now): those standing there that state a position, else the grade-movement spans
+// standing there alone. The first is the head.
+func (h closingHolds) answering(gapID string, at int64) []int {
+	var pos, gm []int
+	for i, sp := range h.spans {
+		standing := sp.end == 0
+		if at != 0 {
+			standing = sp.from < at && (sp.end == 0 || at < sp.end)
+		}
+		if sp.gapID != gapID || !standing {
+			continue
+		}
+		if positional(sp) {
+			pos = append(pos, i)
+		} else {
+			gm = append(gm, i)
+		}
+	}
+	if len(pos) > 0 {
+		return pos
+	}
+	return gm
+}
+
+// holds reports whether span i holds a closing on its gap filed at place at: filed before i ends, and
+// answering a span of i's group.
+func (h closingHolds) holds(i int, at int64) bool {
+	if sp := h.spans[i]; sp.end != 0 && at >= sp.end {
+		return false
+	}
+	for _, k := range h.answering(h.spans[i].gapID, at) {
+		if h.group[k] == h.group[i] {
+			return true
+		}
+	}
+	return false
+}
+
+// of is holds asked of span i.
+func (h closingHolds) of(i int) func(at int64) bool {
+	return func(at int64) bool { return h.holds(i, at) }
+}
+
+// ofSpan is holds asked of the span of docketing, or where docketing is "" of proposal's in its
+// minter's window; it holds nothing where there is no such span.
+func (h closingHolds) ofSpan(docketing, proposal string) func(at int64) bool {
+	for i, sp := range h.spans {
+		if sp.docketing == docketing && (docketing != "" || sp.proposal == proposal) {
+			return h.of(i)
+		}
+	}
+	return func(int64) bool { return false }
+}
+
 // closingDutiesOf is ClosingDuties over evs and its places ids: per docketing, its span from its row —
 // for a PROPOSAL docketing from the proposal's filing (L30) — to its ruling, or to the Close that ended
 // it unruled (closingSpansOf).
 func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThrough) []ClosingDuty {
 	r := closingReadsOf(evs, ids, win, unsat)
+	h := closingHoldsOf(closingSpansOf(evs, ids, win))
 	var out []ClosingDuty
-	for _, sp := range closingSpansOf(evs, ids, win) {
-		duties := r.dutiesOn(sp.gapID, sp.docketing, sp.from, sp.end, sp.ruled)
+	for i, sp := range h.spans {
+		duties := r.dutiesOn(sp.gapID, sp.docketing, sp.from, sp.end, sp.ruled, h.of(i))
 		// A PROPOSAL IN ITS MINTER'S WINDOW OWES THE CLOSINGS ITS DOCKETING WILL: that docketing's span
 		// opens at the filing (L30), so the window sitting is the closing sitting.
 		for i := range duties {

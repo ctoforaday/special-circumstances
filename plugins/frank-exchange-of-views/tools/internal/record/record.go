@@ -1909,29 +1909,36 @@ func closingPartyRefusal(q recordsql.Querier, gapID, seatID string) error {
 				"A closing is owed once the gap is docketed — your work list names each one you owe — and while the dispute runs, your argument is in your acts on the gap",
 			gapID)
 	}
-	first, by, found, err := RestatedClosing(q, seatID, gapID)
+	first, by, found, err := restatedClosing(q, seatID, gapID)
 	if err != nil || !found {
 		return err
 	}
-	return feov.Errorf(feov.Conflict,
+	return feov.Wrap(feov.Conflict, &RestatedClosingRefusal{First: first, By: by},
 		"%s already filed its closing on %s for %s (event %d), and a party states its position once per docketing: the bench rules on that closing, and the statement it states holds until the ruling — a statement broken since loses. Nothing was recorded. %s",
 		seatID, gapID, by, first, SupersedingAnswer(seatID, recordpb.EventType_EVENT_TYPE_CLOSING, &recordpb.Closing{GapId: &gapID}))
 }
 
-// RestatedClosing is seatID's closing on gapID filed in the span of something standing on the gap —
-// its event and the docketing or proposal whose span holds it — found false where no span standing on
-// the gap holds one of seatID's. A STATEMENT IS NOT RESTATED (§III.B4: "its side does not restate"):
-// each party files one closing per docketing, which the bench rules on, the freeze holds and the
-// author's accept takes, so a second one is refused (closingPartyRefusal) and every reader reads the
-// one. The spans are closingDutiesOf's (closingSpansOf): a docketing's opens at its row, and for a
-// docketing holding a proposal at the proposal's filing (L30), so the closing filed in the raiser's
-// window is its first. EVERY SPAN STANDING ON THE GAP IS ASKED, not its newest alone: a closing filed
-// now answers each, so one any of them already holds would be a second there — one the docketing's
-// positions do not read and the author's accept would take. A grade-movement span is asked only where
-// no other stands: it states no party's position (closingDutiesOf), so a closing it holds is no
-// statement a docketing that owes one could restate. migrate lists the archived closing it refuses for
-// this (DocketResidue.RestatedClosings).
-func RestatedClosing(q recordsql.Querier, seatID, gapID string) (first int64, by string, found bool, err error) {
+// RestatedClosingRefusal is what a refusal of a party's second closing names (restatedClosing): the
+// event of the closing the record holds, and the docketing or proposal whose span holds it. migrate
+// lists the archived closing it refuses for this (DocketResidue.RestatedClosings), reading it off the
+// refusal rather than asking again.
+type RestatedClosingRefusal struct {
+	First int64
+	By    string
+}
+
+func (r *RestatedClosingRefusal) Error() string {
+	return fmt.Sprintf("closing restated: event %d holds the first, for %s", r.First, r.By)
+}
+
+// restatedClosing is seatID's closing on gapID held by a span a closing filed now answers — its event
+// and the docketing or proposal whose span holds it — found false where none holds one of seatID's.
+// A STATEMENT IS NOT RESTATED (§III.B4: "its side does not restate"): each party files one closing per
+// docketing, which the bench rules on, the freeze holds and the author's accept takes, so a second one
+// is refused (closingPartyRefusal) and every reader reads the one. Which span holds a closing is
+// closingHolds': a closing filed now answers every span it would be held by, so one any of them
+// already holds would be a second there.
+func restatedClosing(q recordsql.Querier, seatID, gapID string) (first int64, by string, found bool, err error) {
 	// A SEAT WITH NO CLOSING ON THE GAP RESTATES NOTHING, read off the closing table: the replay below
 	// is asked only of a seat that has filed one, which every first closing — and migrate's replay of
 	// each archived one — is not.
@@ -1944,28 +1951,16 @@ func RestatedClosing(q recordsql.Querier, seatID, gapID string) (first int64, by
 		return 0, "", false, err
 	}
 	ids := win.IDs(evs)
-	var standing, positions []closingSpan
-	for _, sp := range closingSpansOf(evs, ids, win) {
-		if sp.gapID != gapID || sp.end != 0 {
-			continue
-		}
-		standing = append(standing, sp)
-		if sp.cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
-			positions = append(positions, sp)
-		}
-	}
-	if len(positions) > 0 {
-		standing = positions
-	}
-	for _, sp := range standing {
+	h := closingHoldsOf(closingSpansOf(evs, ids, win))
+	for _, k := range h.answering(gapID, 0) {
 		for i, e := range evs {
-			if ids[i] <= sp.from || e.GetSeatId() != seatID {
+			if e.GetSeatId() != seatID || !h.holds(k, ids[i]) {
 				continue
 			}
 			if c, ok := mustBody(e).(*recordpb.Closing); ok && c.GetGapId() == gapID {
-				by = sp.docketing
+				by = h.spans[k].docketing
 				if by == "" {
-					by = sp.proposal
+					by = h.spans[k].proposal
 				}
 				return ids[i], by, true, nil
 			}

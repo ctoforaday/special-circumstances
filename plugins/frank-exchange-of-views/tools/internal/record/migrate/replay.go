@@ -448,17 +448,13 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 			// filing never made, so it is left out — the residue, stated with the change, that
 			// run-archive/ holds byte for byte. Asked after rm.apply, so a shard-era gap label
 			// reads as the gap it was remapped to.
-			if drop, err := refusedArgument(batch.Querier(), body, seatID); err != nil {
+			if drop, restated, err := refusedArgument(batch.Querier(), body, seatID); err != nil {
 				return nil, err
 			} else if drop {
-				// A PARTY'S SECOND CLOSING ON ONE DOCKETING (record.RestatedClosing) is listed: the
-				// record holds the first, which the bench ruled on.
-				if c, ok := body.(*recordpb.Closing); ok {
-					if _, _, restated, err := record.RestatedClosing(batch.Querier(), seatID, c.GetGapId()); err != nil {
-						return nil, err
-					} else if restated {
-						res.Dockets.RestatedClosings = append(res.Dockets.RestatedClosings, old.ID)
-					}
+				// A PARTY'S SECOND CLOSING ON ONE DOCKETING (record.RestatedClosingRefusal) is listed:
+				// the record holds the first, which the bench ruled on.
+				if restated {
+					res.Dockets.RestatedClosings = append(res.Dockets.RestatedClosings, old.ID)
 				}
 				continue
 			}
@@ -1085,9 +1081,9 @@ func archivedSha(src OldEvent) (string, bool) {
 
 // refusedArgument reports whether body is a closing or a position the write path refuses from
 // seatID at this place (record.ClosingRefusal, record.PositionRefusal) — one replay writes as no
-// event. A read that fails is returned, never taken for a refusal.
-func refusedArgument(q recordsql.Querier, body proto.Message, seatID string) (bool, error) {
-	var err error
+// event — and whether the refusal is of a party's second closing (record.RestatedClosingRefusal),
+// read off the refusal itself. A read that fails is returned, never taken for a refusal.
+func refusedArgument(q recordsql.Querier, body proto.Message, seatID string) (drop, restated bool, err error) {
 	switch b := body.(type) {
 	case *recordpb.Closing:
 		err = record.ClosingRefusal(q, seatID, b)
@@ -1095,13 +1091,14 @@ func refusedArgument(q recordsql.Querier, body proto.Message, seatID string) (bo
 		err = record.PositionRefusal(seatID)
 	}
 	if err == nil {
-		return false, nil
+		return false, false, nil
 	}
 	var refusal *feov.Error
 	if !errors.As(err, &refusal) {
-		return false, fmt.Errorf("reading whether the write refuses an archived %T: %w", body, err)
+		return false, false, fmt.Errorf("reading whether the write refuses an archived %T: %w", body, err)
 	}
-	return true, nil
+	var second *record.RestatedClosingRefusal
+	return true, errors.As(err, &second), nil
 }
 
 // settledEdit reports whether body is an edit whose change the migrated report already holds, because
