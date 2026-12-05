@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 )
 
@@ -40,10 +39,31 @@ func TestOfNamesTheProgramBesideTheExecutable(t *testing.T) {
 
 // ON WINDOWS THE FILE IS name.exe, and a command naming `telepathy` there names a file that is not.
 func TestOfAppendsExeOnWindows(t *testing.T) {
-	located := func() (string, error) { return "/opt/p/feov-record", nil }
-	got := of("feov-migrate", located, "windows")
-	if !strings.HasSuffix(strings.TrimSuffix(got, "'"), "feov-migrate.exe") {
-		t.Errorf("of on windows = %q, want a path ending feov-migrate.exe", got)
+	located := func() (string, error) { return "/opt/p/feov-record.exe", nil }
+	if got, want := of("feov-migrate", located, "windows"), "/opt/p/feov-migrate.exe"; got != want {
+		t.Errorf("of on windows = %q, want %q", got, want)
+	}
+	if got, want := of("feov-migrate", func() (string, error) { return "", errors.New("unlocated") }, "windows"), "<the folder of this program>/feov-migrate.exe"; got != want {
+		t.Errorf("of on windows, unlocated = %q, want %q", got, want)
+	}
+}
+
+// A WINDOWS PATH IS WRITTEN WITH FORWARD SLASHES, which Git Bash, PowerShell and Windows all read as
+// separators, and is quoted only where a POSIX shell would read a byte of it: an ordinary install
+// path then runs as printed in both shells. A backslash in a path on any other platform is a byte of
+// a file name, and is quoted.
+func TestWord(t *testing.T) {
+	for _, tc := range []struct{ goos, in, want string }{
+		{"windows", `C:\Users\u\.claude\plugins\cache\sc\gray-area\0.23.0\bin\telepathy.exe`, "C:/Users/u/.claude/plugins/cache/sc/gray-area/0.23.0/bin/telepathy.exe"},
+		{"windows", `C:\Users\First Last\p\telepathy.exe`, "'C:/Users/First Last/p/telepathy.exe'"},
+		{"windows", `C:\Users\o'brien\p\telepathy.exe`, `'C:/Users/o'\''brien/p/telepathy.exe'`},
+		{"windows", `\\server\share\p\telepathy.exe`, "//server/share/p/telepathy.exe"},
+		{"linux", `/home/u/a\b/telepathy`, `'/home/u/a\b/telepathy'`},
+		{"linux", "/home/u/.claude/plugins/cache/sc/gray-area/0.23.0/bin/telepathy", "/home/u/.claude/plugins/cache/sc/gray-area/0.23.0/bin/telepathy"},
+	} {
+		if got := word(tc.in, tc.goos); got != tc.want {
+			t.Errorf("word(%q, %s) = %q, want %q", tc.in, tc.goos, got, tc.want)
+		}
 	}
 }
 
@@ -87,7 +107,6 @@ func TestQuote(t *testing.T) {
 	for in, want := range map[string]string{
 		"/home/u/.claude/plugins/cache/sc/gray-area/0.23.0/telepathy": "/home/u/.claude/plugins/cache/sc/gray-area/0.23.0/telepathy",
 		"/Users/First Last/p/telepathy":                               "'/Users/First Last/p/telepathy'",
-		`C:\Users\u\p\telepathy.exe`:                                  `'C:\Users\u\p\telepathy.exe'`,
 		"/o'brien/telepathy":                                          `'/o'\''brien/telepathy'`,
 		"/a$b/telepathy":                                              "'/a$b/telepathy'",
 	} {

@@ -130,8 +130,9 @@ must never be reported as a search that found nothing.
 A transcript the store names and the disk no longer holds is not searched: the
 client's retention cleanup (cleanupPeriodDays) removes transcripts after a time,
 and the store keeps their records for its own window. One line on stderr counts
-them, "searched N transcripts" counts only what is on disk, and telepathy sql
-still answers for them. When every named transcript is gone, the search refuses.`,
+them, "searched N transcripts" counts only what is on disk, and
+` + selfPath() + ` sql still answers for them. When every named transcript is gone,
+the search refuses.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			term := args[0]

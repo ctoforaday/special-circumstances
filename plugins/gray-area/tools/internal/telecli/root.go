@@ -33,9 +33,14 @@ import (
 	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
 
-// selfPath is this binary's path, the way every command it prints for someone to run names it: no
-// harness puts a plugin's programs on a shell's PATH, so a bare 'telepathy' resolves to another
-// install's copy or to nothing.
+// selfPath is this binary's path, the way every command it prints for someone to run names it. A
+// bare 'telepathy' is resolved by the reader's PATH, which today holds the plugin's bin/ folder on
+// both harnesses, and reaches another install's copy, or nothing, wherever it does not; the path is
+// right under either layout.
+//
+// The boundary: a sentence that sends the reader to a verb — to run it, or to read what it prints —
+// names the verb by this path. A sentence where telepathy, or one of its verbs, is the subject of a
+// description of what it does, or names another install's copy, names it bare.
 func selfPath() string { return progpath.Of("telepathy") }
 
 // Env is everything the command tree reads from OUTSIDE its arguments — the two client
@@ -179,7 +184,7 @@ func (e *Env) agyTitle(id string) string {
 	return peer.ReadAgyTitle(dirs, id)
 }
 
-const longDescription = `telepathy — what every agent on this box did, said and thought
+var longDescription = `telepathy — what every agent on this box did, said and thought
 
 Gray Area is the ship; telepathy is what it does. This reads ACROSS every agent on
 the host and answers questions of fact about what ran, from a store built by the
@@ -194,7 +199,7 @@ session's final turn may be missing if its transcript lagged the last hook. And
 reasoning is present only where it was captured: showThinkingSummaries defaults
 off, so a session with no thoughts may have had them and not recorded them. After
 a gray-area upgrade the store may have been rebuilt empty: an empty or thin answer
-then is not evidence, and telepathy warns until telepathy backfill has run. A
+then is not evidence, and telepathy warns until ` + selfPath() + ` backfill has run. A
 'lost' session is inferred from the store and the boot time, not measured: it is a
 candidate for a human, and the resume attempt is the check.
 
@@ -203,10 +208,10 @@ transcript FILES on a clock of its own (cleanupPeriodDays, measured from a file'
 last write). So a session older than a month reads here from its oldest KEPT act,
 not its first, and a session can be whole on disk and partial here, or here and
 gone from disk. The store records that last case — v_transcript.gone_at, and a
-line under telepathy session — from a look it takes once a UTC day and at every
+line under ` + selfPath() + ` session — from a look it takes once a UTC day and at every
 backfill, so a file that went since the last look is not yet marked.
 
-The six views ARE the contract, and telepathy sql reads them directly:
+The six views ARE the contract, and ` + selfPath() + ` sql reads them directly:
 v_session, v_action, v_word, v_thought, v_skip, v_transcript.`
 
 // usageError marks a refusal that is the CALLER's phrasing rather than a fact about the world, so

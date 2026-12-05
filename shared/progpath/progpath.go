@@ -5,8 +5,10 @@
 // itself and every sibling, in whatever layout the plugin is installed. Text a binary prints for
 // someone to run — a refusal's remedy, a hook message, a help example, the reply line telepathy
 // send delivers into another session — names the program through Of. A bare name is resolved by
-// whatever PATH the reader's shell has: no harness substitutes a path into a program's output, and
-// a bare name reaches whichever copy PATH finds first, or none.
+// whatever PATH the reader's shell has, and reaches whichever copy PATH finds first, or none:
+// today both harnesses put a plugin's bin/ folder on PATH, and a folder outside PATH, or another
+// plugin's copy ahead of it, turns the same bare name into another program or no program. The
+// path is right in either case.
 package progpath
 
 import (
@@ -15,6 +17,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/ctoforaday/special-circumstances/shared/buildid"
 )
 
 // TestDir is the directory Of names every program in inside a test binary. There os.Executable is
@@ -29,7 +33,7 @@ const TestDir = "/plugin-dir"
 const unlocated = "<the folder of this program>"
 
 // Of is the path of the program name — its basename without any platform suffix — beside the
-// running executable, quoted for a POSIX shell when it holds a character the shell would read.
+// running executable, written as Word writes it.
 func Of(name string) string {
 	if testing.Testing() {
 		return TestDir + "/" + name
@@ -39,9 +43,7 @@ func Of(name string) string {
 
 // of is Of with the executable's locator and the platform injected.
 func of(name string, executable func() (string, error), goos string) string {
-	if goos == "windows" {
-		name += ".exe"
-	}
+	name = buildid.ExeNameOn(goos, name)
 	exe, err := executable()
 	if err != nil || exe == "" {
 		return unlocated + "/" + name
@@ -51,15 +53,33 @@ func of(name string, executable func() (string, error), goos string) string {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	return quote(filepath.Join(filepath.Dir(exe), name))
+	return word(filepath.Join(filepath.Dir(exe), name), goos)
+}
+
+// Word is the path p written as one word of the shells a command is printed for, on this platform,
+// by the rule word states.
+func Word(p string) string { return word(p, runtime.GOOS) }
+
+// word is p as one shell word for goos.
+//
+// The shells are Bash — the shell an agent's Bash tool runs, Git Bash on Windows — and, on
+// Windows, PowerShell. On Windows every backslash becomes a forward slash, which both shells and
+// Windows itself read as a separator, and which Bash would otherwise read as an escape. The path is
+// then quoted for a POSIX shell only when it holds a byte the shell would read: an ordinary install
+// path is printed bare, and runs as printed in both shells. A quoted path runs as printed in Bash;
+// PowerShell runs it with `& ` before it. cmd.exe is not a target.
+func word(p, goos string) string {
+	if goos == "windows" {
+		p = strings.ReplaceAll(p, `\`, "/")
+	}
+	return quote(p)
 }
 
 // safe holds every byte a POSIX shell reads literally in a word.
 const safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./:+@%,="
 
 // quote returns p as one POSIX shell word: unchanged when every byte is safe, else single-quoted,
-// with each embedded single quote closed, escaped and reopened. A Windows path is quoted for its
-// backslashes, which the Bash tool's shell otherwise reads as escapes.
+// with each embedded single quote closed, escaped and reopened.
 func quote(p string) string {
 	if p != "" && strings.Trim(p, safe) == "" {
 		return p

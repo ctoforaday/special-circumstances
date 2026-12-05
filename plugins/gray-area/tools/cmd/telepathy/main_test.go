@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
 
 // THE BINARY ITSELF, not the package it hands over to.
@@ -39,9 +41,7 @@ func TestTheBuiltBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if runtime.GOOS == "windows" {
-		self = "'" + self + "'" // a backslash path is one quoted shell word
-	}
+	self = progpath.Word(self) // forward slashes on Windows, quoted where a shell would read a byte
 
 	// A store that cannot exist, so no case below can reach the caller's real catalogue.
 	noStore := filepath.Join(t.TempDir(), "absent.db")

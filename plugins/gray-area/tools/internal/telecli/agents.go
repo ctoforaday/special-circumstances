@@ -72,11 +72,13 @@ counted as unreadable, never dropped; a directory that cannot be listed is said 
 be unmeasured, never shown as an empty list. --lost does not print it.
 
 Last, when this box's Antigravity daemon carries the drop-in agy-provision writes,
-and the program that drop-in runs agy-wake with is not at the path it names, it says
-so and names the remedy: the daemon then starts without waking any conversation, and
-systemd reports nothing, because the line is optional. A drop-in that cannot be read,
-or that holds no agy-wake line, is said to be unmeasured. No drop-in prints nothing.
---lost does not print it either.`,
+and the program that drop-in runs agy-wake with is not at the path it names, or is
+not an executable file, it says so and names the remedy: the daemon then starts
+without waking any conversation, and systemd reports nothing, because the line is
+optional. A drop-in that cannot be read, that holds no agy-wake line, or whose
+program cannot be checked is said to be unmeasured, and so is every drop-in under a
+$XDG_CONFIG_HOME other than ~/.config, where agy-provision writes none. No drop-in
+prints nothing. --lost does not print it either.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if window <= 0 {
@@ -240,11 +242,18 @@ func printAgents(out io.Writer, env *Env, rows []catalogue.Agent, rep catalogue.
 	printWakeOff(out, env)
 }
 
-// printWakeOff says when the daemon's drop-in runs agy-wake from a program that is not there: every
-// daemon start then wakes nobody, silently, and the conversations in 'waiting for Antigravity'
-// wait for their own next turn. It prints nothing when no drop-in is provisioned.
+// printWakeOff says when the daemon's drop-in runs agy-wake from a program that cannot run there:
+// every daemon start then wakes nobody, silently, and the conversations in 'waiting for
+// Antigravity' wait for their own next turn. It prints nothing when no drop-in is provisioned, and
+// says the drop-in is not measured wherever it could not look.
 func printWakeOff(out io.Writer, env *Env) {
+	if why := env.daemonFilesElsewhere(); why != "" {
+		fmt.Fprintf(out, "\nagy-wake not measured: %s; ask again with $XDG_CONFIG_HOME unset\n", why)
+		return
+	}
 	if env.DropInDir == "" {
+		// No configuration directory: agy-provision refuses an empty drop-in directory, so there is
+		// nothing it could have written.
 		return
 	}
 	dropIn := filepath.Join(env.DropInDir, dropInName)
@@ -261,23 +270,39 @@ func printWakeOff(out io.Writer, env *Env) {
 		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s holds no %s<program>%s<file> line\n", dropIn, wakeLine, wakeArgs)
 		return
 	}
-	if _, err := os.Stat(program); err == nil {
-		return
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	state, err := stateOfProgram(program)
+	switch {
+	case err != nil:
 		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s runs %s, which cannot be checked (%v)\n", dropIn, program, err)
 		return
-	}
-	fmt.Fprintf(out, "\nagy-wake is OFF: the daemon's drop-in %s runs %s after each start, and nothing is at that path, so no daemon start wakes a conversation with mail waiting\n", dropIn, program)
-	if program == env.AgyTelepathy {
-		// Provisioning again writes this same path: the program is what is missing, not the drop-in.
-		fmt.Fprintln(out, "  that is where agy's install of telepathy belongs: install gray-area into Antigravity again, and the next daemon start runs it")
+	case state == programRuns:
 		return
 	}
-	if _, err := os.Stat(env.AgyTelepathy); err != nil {
-		fmt.Fprintf(out, "  agy's install of telepathy is not at %s either: install gray-area into Antigravity again, then the human runs %s agy-provision, which writes the drop-in with that path, and restarts the daemon\n", env.AgyTelepathy, selfPath())
+	fmt.Fprintf(out, "\nagy-wake is OFF: the daemon's drop-in %s runs %s after each start, and %s, so no daemon start wakes a conversation with mail waiting\n", dropIn, program, programFault(state))
+	if program == env.AgyTelepathy {
+		// Provisioning again writes this same path: the program is what is wrong, not the drop-in.
+		// Whether a reinstall puts the program back at this path is the install's to say, so the
+		// remedy ends in asking again rather than in a promise.
+		fmt.Fprintf(out, "  the drop-in runs agy's install of telepathy: install gray-area into Antigravity again, then ask %s agents again, which says whether the drop-in still names a program that cannot run\n", selfPath())
+		return
+	}
+	if agy, err := stateOfProgram(env.AgyTelepathy); err != nil || agy != programRuns {
+		fault := "it cannot be checked"
+		if err == nil {
+			fault = programFault(agy)
+		}
+		fmt.Fprintf(out, "  agy's install of telepathy cannot run either: it belongs at %s, and %s; install gray-area into Antigravity again, then the human runs %s agy-provision, which writes the drop-in with that path, and restarts the daemon\n", env.AgyTelepathy, fault, selfPath())
 		return
 	}
 	fmt.Fprintf(out, "  agy's install of telepathy is at %s: the human runs %s agy-provision, which writes the drop-in with that path, then restarts the daemon\n", env.AgyTelepathy, selfPath())
+}
+
+// programFault is what is wrong at a program's path, for a state other than programRuns.
+func programFault(state programState) string {
+	if state == programNotExecutable {
+		return "what is at that path is not an executable file"
+	}
+	return "nothing is at that path"
 }
 
 // printWaiting is the 'waiting for Antigravity' section: every conversation whose mailbox holds a

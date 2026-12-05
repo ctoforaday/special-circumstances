@@ -12,7 +12,7 @@ import (
 )
 
 // THE REPLY LINE A MESSAGE CARRIES NAMES THE SENDER'S telepathy BY PATH, from either harness: it is
-// delivered into another session, whose shell has no plugin's programs on PATH, on the same host.
+// delivered into another session on the same host, whose PATH may hold another copy, or none.
 func TestTheReplyLineNamesThisBinaryByPath(t *testing.T) {
 	for name, env := range map[string]map[string]string{
 		"antigravity sender": {peer.EnvConversation: "a9e0"},

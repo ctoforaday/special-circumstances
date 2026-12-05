@@ -6,8 +6,8 @@ No hook and no other verb runs it.
 
 On Linux it:
 
-  1. writes a new random token to $XDG_CONFIG_HOME/gray-area/antigravity-daemon.env
-     (else ~/.config; directory 0700, file 0600), one line
+  1. writes a new random token to ~/.config/gray-area/antigravity-daemon.env
+     (directory 0700, file 0600), one line
      ANTIGRAVITY_SERVER_CSRF_TOKEN=<token>. Antigravity's language server adopts
      that variable as its token; no hook, MCP server or agent shell receives it.
      A running daemon keeps its old token, so wakes fail until it restarts;
@@ -19,10 +19,11 @@ On Linux it:
      start;
   3. prints the restart the human runs. It runs no systemctl itself.
 
-It refuses a $XDG_CONFIG_HOME other than ~/.config: the systemd user manager reads
-drop-ins from ~/.config/systemd/user, and telepathy send reads the token at the
-default path. The file is handed to every command the unit runs (its other
-ExecStart and ExecStartPre lines too), all of which run as the same user.
+It refuses a $XDG_CONFIG_HOME other than ~/.config, because the systemd user manager
+reads drop-ins from ~/.config/systemd/user; under one, telepathy send, agy-wake
+without --token-file and telepathy agents read neither file, and say so. The file
+is handed to every command the unit runs (its other ExecStart and ExecStartPre lines
+too), all of which run as the same user.
 
 It warns when agy's install of telepathy is missing or does not know agy-wake: the
 drop-in then runs nothing useful until a release carrying agy-wake is installed
@@ -31,7 +32,7 @@ there. The token is never printed.
 WHAT IT CANNOT TELL YOU. Whether the daemon has restarted since: until it has, every
 wake is refused and the message stays queued, saying so. The first start after the
 restart wakes every daemon conversation with mail waiting, however old;
-telepathy agents lists them beforehand.
+/plugin-dir/telepathy agents lists them beforehand.
 
 Usage:
   telepathy agy-provision [flags]

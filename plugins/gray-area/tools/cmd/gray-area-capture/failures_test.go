@@ -201,7 +201,8 @@ func TestEveryStageIsRecordedShownAndClearedByItsOwnSuccess(t *testing.T) {
 		{
 			stage: stageBackfill, event: "Stop",
 			prep: createStore,
-			// The remedy names telepathy beside this hook, by path: no shell has it on PATH.
+			// The remedy names telepathy beside this hook, by path, which runs whatever the
+			// reader's PATH holds.
 			says: "run `/plugin-dir/telepathy backfill`",
 			// A store stamped one shape back is what an upgrade leaves: the next open rebuilds it empty.
 			brk: func(t *testing.T, e *hookEnv) {

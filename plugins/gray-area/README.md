@@ -67,7 +67,7 @@ fixed wake message ("You have queued messages.") that starts that turn now, once
 but the daemon holding the conversation (`presence/<id>.lock`, or `conversations/<id>.db` open): a
 language server sent a message for a conversation another process holds adopts it, and the two then
 write it at once. The daemon's token reaches no hook, MCP server or agent shell, so the daemon gets
-it from `$XDG_CONFIG_HOME/gray-area/antigravity-daemon.env`, which the human provisions with
+it from `~/.config/gray-area/antigravity-daemon.env`, which the human provisions with
 `telepathy agy-provision` (a systemd drop-in, and a restart that ends every running turn). The
 same drop-in runs `telepathy agy-wake` after each daemon start, which wakes every conversation with
 mail waiting. A message not woken prints the cause, when the daemon started and when the

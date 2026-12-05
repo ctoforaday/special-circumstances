@@ -136,6 +136,25 @@ func TestProvisionRefusesAForeignConfigHome(t *testing.T) {
 	}
 }
 
+// AGY-WAKE READS NO DEFAULT TOKEN UNDER ANOTHER CONFIGURATION HOME, where agy-provision writes none;
+// a token file it is handed, as the drop-in hands it one, it reads wherever the home is.
+func TestAgyWakeReadsNoDefaultTokenUnderAnotherConfigHome(t *testing.T) {
+	w := newWakeWorld(t)
+	queueMessage(t, w.brain, agyPeer, "m1", mailboxJSON("telepathy", "2026-09-09T09:00:00Z"))
+	w.callerEnv["HOME"], w.callerEnv["XDG_CONFIG_HOME"] = "/home/u", "/home/u/elsewhere"
+	_, errOut, code := w.run(t, "agy-wake")
+	if code != 0 || !strings.Contains(errOut, "telepathy agy-wake: not run: $XDG_CONFIG_HOME is /home/u/elsewhere, not ~/.config") {
+		t.Errorf("without --token-file: exit %d, %s", code, errOut)
+	}
+	if got := w.wokenSet(); len(got) != 0 {
+		t.Errorf("woken %v with no token read", got)
+	}
+	_, errOut, _ = w.run(t, "agy-wake", "--token-file", w.tokenFile)
+	if got := w.wokenSet(); len(got) != 1 || !got[agyPeer] {
+		t.Errorf("with --token-file: woken %v, want %s\n%s", got, agyPeer, errOut)
+	}
+}
+
 // wakeWorld is a daemon root with conversations whose mailboxes the test fills, a provisioned token,
 // and a stand-in daemon that records the conversations it is sent wakes for.
 type wakeWorld struct {

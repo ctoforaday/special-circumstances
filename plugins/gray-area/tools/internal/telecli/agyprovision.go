@@ -3,8 +3,10 @@ package telecli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -48,6 +50,45 @@ func dropInWakeProgram(body string) (string, bool) {
 	return "", false
 }
 
+// daemonFilesElsewhere says why the daemon's token file and drop-in are not at the paths this Env
+// names, or "" when they are. Both paths follow $XDG_CONFIG_HOME, and agy-provision writes them
+// only where it is ~/.config, the directory the systemd user manager reads drop-ins from: under
+// any other, no file at those paths is provision's. agy-provision refuses on it, and every reader
+// of the two files says it read nothing, rather than read an empty directory as an unprovisioned
+// box.
+func (e *Env) daemonFilesElsewhere() string {
+	cfg, home := e.getenv("XDG_CONFIG_HOME"), e.getenv("HOME")
+	if cfg == "" || home == "" || filepath.Clean(cfg) == filepath.Join(home, ".config") {
+		return ""
+	}
+	return fmt.Sprintf("$XDG_CONFIG_HOME is %s, not ~/.config, and agy-provision writes the daemon's token and drop-in only under ~/.config, where the systemd user manager reads drop-ins", cfg)
+}
+
+// programState is whether the file at a path can run as a program.
+type programState int
+
+const (
+	programRuns          programState = iota
+	programAbsent                     // nothing is at the path
+	programNotExecutable              // something is there, and it is not an executable file
+)
+
+// stateOfProgram is the state of the program at path, as systemd's exec of it would find it; the
+// error is a stat failure that tells neither. Windows reports no execute bit for any file, and runs
+// no systemd, so there the bit is not asked.
+func stateOfProgram(path string) (programState, error) {
+	st, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return programAbsent, nil
+	case err != nil:
+		return 0, err
+	case !st.Mode().IsRegular(), runtime.GOOS != "windows" && st.Mode()&0o111 == 0:
+		return programNotExecutable, nil
+	}
+	return programRuns, nil
+}
+
 // restartCommand is what the human runs for the daemon to read a provisioned token and drop-in.
 const restartCommand = "systemctl --user daemon-reload && systemctl --user restart " + peer.DaemonUnit
 
@@ -63,8 +104,8 @@ No hook and no other verb runs it.
 
 On Linux it:
 
-  1. writes a new random token to $XDG_CONFIG_HOME/gray-area/antigravity-daemon.env
-     (else ~/.config; directory 0700, file 0600), one line
+  1. writes a new random token to ~/.config/gray-area/antigravity-daemon.env
+     (directory 0700, file 0600), one line
      ANTIGRAVITY_SERVER_CSRF_TOKEN=<token>. Antigravity's language server adopts
      that variable as its token; no hook, MCP server or agent shell receives it.
      A running daemon keeps its old token, so wakes fail until it restarts;
@@ -76,10 +117,11 @@ On Linux it:
      start;
   3. prints the restart the human runs. It runs no systemctl itself.
 
-It refuses a $XDG_CONFIG_HOME other than ~/.config: the systemd user manager reads
-drop-ins from ~/.config/systemd/user, and telepathy send reads the token at the
-default path. The file is handed to every command the unit runs (its other
-ExecStart and ExecStartPre lines too), all of which run as the same user.
+It refuses a $XDG_CONFIG_HOME other than ~/.config, because the systemd user manager
+reads drop-ins from ~/.config/systemd/user; under one, telepathy send, agy-wake
+without --token-file and telepathy agents read neither file, and say so. The file
+is handed to every command the unit runs (its other ExecStart and ExecStartPre lines
+too), all of which run as the same user.
 
 It warns when agy's install of telepathy is missing or does not know agy-wake: the
 drop-in then runs nothing useful until a release carrying agy-wake is installed
@@ -88,14 +130,14 @@ there. The token is never printed.
 WHAT IT CANNOT TELL YOU. Whether the daemon has restarted since: until it has, every
 wake is refused and the message stays queued, saying so. The first start after the
 restart wakes every daemon conversation with mail waiting, however old;
-telepathy agents lists them beforehand.`,
+` + selfPath() + ` agents lists them beforehand.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if env.goos() != "linux" {
 				return errors.New("the daemon's token is provisioned on Linux only")
 			}
-			if cfg, home := env.getenv("XDG_CONFIG_HOME"), env.getenv("HOME"); cfg != "" && home != "" && filepath.Clean(cfg) != filepath.Join(home, ".config") {
-				return fmt.Errorf("$XDG_CONFIG_HOME is %s, not ~/.config: the systemd user manager reads drop-ins from ~/.config/systemd/user and telepathy send reads the token at the default path, so the files would be stranded; run it with $XDG_CONFIG_HOME unset", cfg)
+			if why := env.daemonFilesElsewhere(); why != "" {
+				return fmt.Errorf("%s; run it with $XDG_CONFIG_HOME unset", why)
 			}
 			for _, p := range []string{env.TokenFile, env.DropInDir, env.AgyTelepathy} {
 				if !unitSafePath(p) {
@@ -117,7 +159,7 @@ telepathy agents lists them beforehand.`,
 				fmt.Fprintf(out, "WARNING: %s; the drop-in's agy-wake does nothing until a release carrying it is installed there\n", why)
 			}
 			fmt.Fprintf(out, "for live wakes the human runs:\n  %s\n", restartCommand)
-			fmt.Fprintln(out, "the restart ends every turn running on the daemon, waits until agy-wake has finished (up to about a minute), and the start wakes every daemon conversation with mail waiting (telepathy agents lists them)")
+			fmt.Fprintf(out, "the restart ends every turn running on the daemon, waits until agy-wake has finished (up to about a minute), and the start wakes every daemon conversation with mail waiting (%s agents lists them)\n", selfPath())
 			return nil
 		},
 	}
@@ -125,11 +167,13 @@ telepathy agents lists them beforehand.`,
 
 // wakeVerbMissing says why agy's install of telepathy cannot run agy-wake, or "" when it can.
 func (e *Env) wakeVerbMissing() string {
-	st, err := os.Stat(e.AgyTelepathy)
+	state, err := stateOfProgram(e.AgyTelepathy)
 	switch {
 	case err != nil:
+		return fmt.Sprintf("agy's install of telepathy at %s cannot be checked (%v)", e.AgyTelepathy, err)
+	case state == programAbsent:
 		return fmt.Sprintf("agy's install of telepathy is not at %s", e.AgyTelepathy)
-	case st.Mode()&0o111 == 0:
+	case state == programNotExecutable:
 		return fmt.Sprintf("%s is not executable", e.AgyTelepathy)
 	}
 	run := e.RunProgram
