@@ -24,7 +24,7 @@ SessionStart also REGISTERS the session in the catalogue before it closes out an
 it, reopened if closure had settled it, and the Remote Control cloud id copied from the client's own
 session file (`~/.claude/sessions/<pid>.json`, the hook's parent). That file exists at SessionStart
 and is gone by SessionEnd, and transcripts do not reliably carry the id, so this is the moment it
-can be captured — and it is what `telepathy agents --lost` offers as the reattach after a restart.
+can be captured — and it is what telepathy's `agents --lost` offers as the reattach after a restart.
 The session counts itself live for that closure pass, so it is never closed by its own start.
 
 ## PreInvocation (Antigravity)

@@ -41,10 +41,10 @@ func TestTheShippedSubagentHooksLandBothEndsOfASitting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// THE PLUGIN ROOT the commands name, its bin/ holding the built binaries. The writer goes beside
+	// THE PLUGIN ROOT the commands name, its libexec/ holding the built binaries. The writer goes beside
 	// the hooks, which is where the hook looks for it.
 	root := t.TempDir()
-	bin := filepath.Join(root, "bin")
+	bin := filepath.Join(root, "libexec")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}

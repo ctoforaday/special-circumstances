@@ -1,6 +1,6 @@
 ---
 name: telepathy
-description: Before asking a peer agent what happened, or assuming nobody else is working on a file, use `telepathy` to query the host-wide trajectory catalogue — it answers from what agents DID rather than from what they remember.
+description: Before asking a peer agent what happened, or assuming nobody else is working on a file, query the host-wide trajectory catalogue — it answers from what agents DID rather than from what they remember.
 disable-slash-command: true
 user-invocable: false
 ---
@@ -13,7 +13,7 @@ asks the record what **happened**.
 - BEFORE messaging a peer to ask what it did, what it found, or whether something is done, YOU
   MUST query the catalogue first. A peer's answer is a self-report composed from a context window
   that may have been compacted; the catalogue is the acts themselves.
-- BEFORE editing a file you did not create, YOU MUST run `telepathy touched <path>`. Two agents
+- BEFORE editing a file you did not create, YOU MUST run the `touched <path>` verb. Two agents
   editing one file is the cheapest coordination failure to prevent and the most expensive to
   discover at merge.
 - BEFORE relaying a claim you did not verify — "the peer says X merged", "that was fixed in #N" —
@@ -25,17 +25,27 @@ asks the record what **happened**.
 
 ## The verbs
 
+No `telepathy` is on PATH, on either harness: every command runs it by its path, with the root
+chosen in the same command —
+
+```sh
+R="${CLAUDE_PLUGIN_ROOT}"; [ -n "$R" ] || R="$HOME/.gemini/config/plugins/gray-area"; "$R/libexec/telepathy" agents
 ```
-telepathy agents                 who is running, in which worktree, doing what — after a restart, what it cut off — and which Antigravity conversations have mail waiting
-telepathy agents --lost          after a restart: each session it cut off, with the commands that bring it back
-telepathy session <id>           one session's shape: calls and errors by tool (short id is enough)
-telepathy touched <path>         who read, edited, or executed commands on a path, and when
-telepathy search <term>          who worked on a PR, branch, issue, or term (ripgrep across transcripts)
-telepathy sql '<SELECT …>'       anything else
-telepathy backfill               read the existing corpus into the store (explicit, safe to repeat)
-telepathy send <id> <message>    deliver a message to a Claude Code or Antigravity session ("-" reads stdin)
-telepathy agy-provision          the human runs it: gives the Antigravity daemon the token send wakes it with
-telepathy agy-wake               systemd runs it at each daemon start: wakes conversations with mail waiting
+
+A shell variable does not outlive its command, so every command below needs that `R=`
+assignment in front of it; the lines below leave it out.
+
+```
+"$R/libexec/telepathy" agents                 who is running, in which worktree, doing what — after a restart, what it cut off — and which Antigravity conversations have mail waiting
+"$R/libexec/telepathy" agents --lost          after a restart: each session it cut off, with the commands that bring it back
+"$R/libexec/telepathy" session <id>           one session's shape: calls and errors by tool (short id is enough)
+"$R/libexec/telepathy" touched <path>         who read, edited, or executed commands on a path, and when
+"$R/libexec/telepathy" search <term>          who worked on a PR, branch, issue, or term (ripgrep across transcripts)
+"$R/libexec/telepathy" sql '<SELECT …>'       anything else
+"$R/libexec/telepathy" backfill               read the existing corpus into the store (explicit, safe to repeat)
+"$R/libexec/telepathy" send <id> <message>    deliver a message to a Claude Code or Antigravity session ("-" reads stdin)
+"$R/libexec/telepathy" agy-provision          the human runs it: gives the Antigravity daemon the token send wakes it with
+"$R/libexec/telepathy" agy-wake               systemd runs it at each daemon start: wakes conversations with mail waiting
 ```
 
 `send` is the one verb that acts rather than reads, and the only way a message crosses harnesses.
@@ -49,7 +59,7 @@ telepathy agy-wake               systemd runs it at each daemon start: wakes con
   it at the start of its next turn. `woken` under it means the daemon was sent a wake that starts
   that turn now; `not woken` gives the cause, when the daemon started and when the conversation
   last recorded a step, so do not wait on a reply. No route says the message was read.
-- BEFORE waiting on a queued message, YOU MUST check `telepathy agents`' "waiting for Antigravity"
+- BEFORE waiting on a queued message, YOU MUST check the `agents` verb's "waiting for Antigravity"
   section: a message stays listed there until the conversation's client reads it, and is marked
   "yours" when you sent it. An `agy-wake is OFF` line below it means no daemon start wakes anyone:
   the daemon's drop-in runs a program that is not there, or is not executable. Tell the human the
@@ -64,7 +74,7 @@ telepathy agy-wake               systemd runs it at each daemon start: wakes con
   from a container that shares Antigravity's data with the host, a holder on the host is invisible,
   and so is a lock taken on another host through a FUSE client of a distributed filesystem; either
   way a wake can create a second writer.
-- BEFORE running `telepathy agy-provision`, or acting on a `no daemon token file` cause, YOU MUST
+- BEFORE running the `agy-provision` verb, or acting on a `no daemon token file` cause, YOU MUST
   have the human's agreement: the verb writes files outside the repository and rotates the token,
   and the restart it prints ends every turn running on the daemon and wakes every daemon
   conversation with mail waiting. Otherwise tell the human the cause and leave it there.
@@ -111,10 +121,10 @@ prints the columns of each view, generated from the schema rather than retyped b
 
 ```sh
 # which agents failed most, across the whole box
-telepathy sql "SELECT session_id, count(*) n FROM v_action WHERE outcome='error' GROUP BY 1 ORDER BY 2 DESC"
+"$R/libexec/telepathy" sql "SELECT session_id, count(*) n FROM v_action WHERE outcome='error' GROUP BY 1 ORDER BY 2 DESC"
 
 # what did that agent actually do in the last hour
-telepathy sql "SELECT tool, target FROM v_action WHERE session_id LIKE '5627%' AND ts > strftime('%s','now','-1 hour')"
+"$R/libexec/telepathy" sql "SELECT tool, target FROM v_action WHERE session_id LIKE '5627%' AND ts > strftime('%s','now','-1 hour')"
 ```
 
 ## What it cannot tell you
@@ -157,7 +167,7 @@ telepathy sql "SELECT tool, target FROM v_action WHERE session_id LIKE '5627%' A
   the next open rebuilds it rather than migrating it, and it holds only what the hooks have read
   since. Every read verb then prints `telepathy: the store was rebuilt at … and has not been
   backfilled since` on stderr. AFTER seeing that warning, YOU MUST NOT read an empty or thin result
-  as evidence — run `telepathy backfill` (it clears the warning) and ask again. A backfill re-reads
+  as evidence — run the `backfill` verb (it clears the warning) and ask again. A backfill re-reads
   only the transcripts still on disk, so a session the client has already cleaned up stays absent.
   A rebuild also drops every closure marker and every captured cloud id: until the next boot,
   `agents --lost` can list sessions that ended cleanly, and a session's reattach command returns
@@ -166,7 +176,7 @@ telepathy sql "SELECT tool, target FROM v_action WHERE session_id LIKE '5627%' A
   `file_path`, and the answer is exact. For `Bash` it is the command string, truncated at 200
   characters — so an edit made by a long shell command, or a heredoc that names the file past that
   point, does not appear. AFTER a `touched` that returns nothing on a file you expect contention
-  on, YOU MUST fall back to `telepathy search <basename>`, which reads the transcripts themselves.
+  on, YOU MUST fall back to the `search <basename>` verb, which reads the transcripts themselves.
 - **`unresolved` is not `error`.** A tool call whose result never arrived — an interrupted session
   — is recorded as `unresolved`. YOU MUST NOT fold it into a failure count; doing so overstates
   every error rate on the box, and the sessions it overstates are exactly the ones that were cut
@@ -187,34 +197,34 @@ Do NOT jump to raw SQL. Reach for the dedicated fast verbs first:
 
 - **By PR, branch, or issue**:
   ```bash
-  telepathy search "1024"                      # PR or issue number across all transcripts
-  telepathy search "fix/branch-name"           # branch name
-  telepathy search "telepathy" --in assistant  # filter to what agents said
+  "$R/libexec/telepathy" search "1024"                      # PR or issue number across all transcripts
+  "$R/libexec/telepathy" search "fix/branch-name"           # branch name
+  "$R/libexec/telepathy" search "telepathy" --in assistant  # filter to what agents said
   ```
   `search` runs ripgrep across raw JSON transcripts in ~50ms, matching user prompts, tool arguments (e.g. `gh pr checkout`, `git checkout -b`), and assistant speech, returning session ID, agent, timestamp, channel, and snippet.
 
 - **By file or path**:
   ```bash
-  telepathy touched path/to/file.go          # who read, edited, or ran commands on this path
-  telepathy search file.go                   # fallback if touched missed a shell-truncated act
+  "$R/libexec/telepathy" touched path/to/file.go          # who read, edited, or ran commands on this path
+  "$R/libexec/telepathy" search file.go                   # fallback if touched missed a shell-truncated act
   ```
 
 - **By live harness state**:
   ```bash
-  telepathy agents                           # live sessions, worktrees, recent tool acts, and Antigravity mail still waiting
+  "$R/libexec/telepathy" agents                           # live sessions, worktrees, recent tool acts, and Antigravity mail still waiting
   ```
   - **Claude RC sessions**: `cwd` is under `.claude/worktrees/bridge-cse_*` and `bridge_session_id` is set. Each live Claude session file under `~/.claude/sessions/<pid>.json` defines its active Unix domain socket under `messagingSocketPath`.
   - **Antigravity sessions**: `project_dir` is under `~/.gemini/antigravity-cli/brain/<conv_id>`. (Note: the installed plugin cache holds released binaries, so cross-harness indexing requires the dual-engine trajectory build).
 
 - **Only for custom aggregations across published views**:
   ```bash
-  telepathy sql "SELECT session_id, cwd FROM v_session WHERE state = 'live';"
+  "$R/libexec/telepathy" sql "SELECT session_id, cwd FROM v_session WHERE state = 'live';"
   ```
   *(Never query raw internal tables like `session`; use the published `v_*` views.)*
 
 ### 2. Messaging a peer session
 
-Use `telepathy send <session-id> <message>` in both directions. It finds the session by id or
+Use the `send <session-id> <message>` verb in both directions. It finds the session by id or
 prefix, picks the route — a Claude Code session's inbox socket, the language server hosting an
 Antigravity conversation, or that conversation's mailbox — prefixes your own session id so the
 recipient can reply, and prints which route carried it (see `## The verbs` above for what each

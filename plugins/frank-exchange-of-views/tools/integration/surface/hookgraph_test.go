@@ -233,7 +233,7 @@ func TestEveryRegisteredHookBinaryIsGatedOrNamedUngated(t *testing.T) {
 		if err != nil {
 			t.Fatalf("cannot read the hook manifest %s: %v", rel, err)
 		}
-		for _, m := range regexp.MustCompile(`/bin/(feov-[a-z]+)`).FindAllStringSubmatch(string(raw), -1) {
+		for _, m := range regexp.MustCompile(`/libexec/(feov-[a-z]+)`).FindAllStringSubmatch(string(raw), -1) {
 			found[m[1]] = true
 		}
 	}
@@ -261,7 +261,7 @@ func TestEveryRegisteredHookBinaryIsGatedOrNamedUngated(t *testing.T) {
 	}
 }
 
-var agyBinFromCmd = regexp.MustCompile(`\$R/bin/(feov-[a-z]+)`)
+var agyBinFromCmd = regexp.MustCompile(`\$R/libexec/(feov-[a-z]+)`)
 
 const agyEnsureCommand = `R="${PWD}"; F="$R/hooks/fetch-bin.sh"; if [ -f "$F" ]; then exec sh "$F" ensure SessionStart; fi`
 
@@ -270,7 +270,7 @@ func TestAntigravityHooksResolveAndHonourStrictProtojsonContract(t *testing.T) {
 		t.Skip("hooks.json invokes POSIX sh")
 	}
 	pluginRoot := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(pluginRoot, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(pluginRoot, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	hooksPath, err := repotree.Plugin("hooks.json")
@@ -314,10 +314,10 @@ func TestAntigravityHooksResolveAndHonourStrictProtojsonContract(t *testing.T) {
 				if command != agyEnsureCommand {
 					m := agyBinFromCmd.FindStringSubmatch(command)
 					if m == nil {
-						t.Fatalf("%s command names no $R/bin/<binary>: %q", event, command)
+						t.Fatalf("%s command names no $R/libexec/<binary>: %q", event, command)
 					}
 					name := m[1]
-					dest := filepath.Join(pluginRoot, "bin", name)
+					dest := filepath.Join(pluginRoot, "libexec", name)
 					if _, err := os.Stat(dest); err != nil {
 						built, err := os.ReadFile(testbuild.Binary(t, name))
 						if err != nil {

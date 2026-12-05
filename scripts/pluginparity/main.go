@@ -463,7 +463,7 @@ type agyPluginManifest struct {
 //
 // A workspace entry (.agents/plugins.json) makes Antigravity load the checkout's plugins/<name> in
 // place of the installed copy under ~/.gemini/config/plugins — measured on agy 1.5.13, the
-// workspace copy shadows the installed one completely. A checkout's bin/ holds no release
+// workspace copy shadows the installed one completely. A checkout's libexec/ holds no release
 // binaries and fetch-bin.sh refuses to fill a source tree, so every hook of a shadowing copy does
 // nothing: no secrets gate, no capture (#1792). Both harnesses run installed copies only.
 func antigravityPluginProblems(root string, declared []string) []string {
@@ -472,7 +472,7 @@ func antigravityPluginProblems(root string, declared []string) []string {
 
 	const workspaceRel = ".agents/plugins.json"
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(workspaceRel))); err == nil {
-		add("%s: exists — Antigravity would load this checkout's plugins/<name> in place of the installed copies, and their hooks do nothing in a source tree. Delete it; install plugins with `agy plugin install` and `sc-doctor -fix`.", workspaceRel)
+		add("%s: exists — Antigravity would load this checkout's plugins/<name> in place of the installed copies, and their hooks do nothing in a source tree. Delete it; install plugins with `agy plugin install` and `~/.gemini/config/plugins/prosthetic-conscience/libexec/sc-doctor -fix`.", workspaceRel)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		add("%s: cannot stat (%v).", workspaceRel, err)
 	}

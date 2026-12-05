@@ -70,8 +70,8 @@ func readMarketplacePinSpecs(t *testing.T, repoRoot string) []marketplacePinSpec
 	return out
 }
 
-// installArchivedPluginsForAgy archives each marketplace plugin at its pinned ref with bin/ empty
-// (only .gitkeep) and installs it into fakeHome via `agy plugin install`.
+// installArchivedPluginsForAgy archives each marketplace plugin at its pinned ref with no libexec/
+// and installs it into fakeHome via `agy plugin install`.
 func installArchivedPluginsForAgy(t *testing.T, agyBin, fakeHome, repoRoot string, pins []marketplacePinSpec) string {
 	t.Helper()
 	extractBase := t.TempDir()
@@ -92,14 +92,7 @@ func installArchivedPluginsForAgy(t *testing.T, agyBin, fakeHome, repoRoot strin
 			t.Fatalf("tar extract %s: %v\n%s", pin.Name, err, string(out))
 		}
 		plugDir := filepath.Join(srcDir, filepath.FromSlash(pin.Path))
-		binDir := filepath.Join(plugDir, "bin")
-		if err := os.RemoveAll(binDir); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.MkdirAll(binDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(binDir, ".gitkeep"), []byte{}, 0o644); err != nil {
+		if err := os.RemoveAll(filepath.Join(plugDir, "libexec")); err != nil {
 			t.Fatal(err)
 		}
 
@@ -149,12 +142,12 @@ func listAgyBrainConvs(fakeHome string) map[string]bool {
 
 // TestLiveAntigravitySystemInstallInRepo verifies plans/dual-target-claude-antigravity.md §III.9 (#1792):
 //   - All four plugins install at system level into an isolated HOME from their marketplace pins
-//     (3 tagged plugins + sleeper-service at HEAD) with bin/ empty, using this repo as the workspace.
-//   - Turn 1 triggers SessionStart -> fetch-bin.sh, which populates bin/ from official releases.
+//     (3 tagged plugins + sleeper-service at HEAD) with no libexec/, using this repo as the workspace.
+//   - Turn 1 triggers SessionStart -> fetch-bin.sh, which populates libexec/ from official releases.
 //   - Turn 2 runs a run_command carrying a planted AWS key: sc-pretooluse refuses it, and gray-area
 //     captures the turn into the isolated catalogue without manual backfill.
 //   - Delete-the-row control: restoring .agents/plugins.json in a repo copy shadows the installed
-//     plugins so no installed hook fires and bin/ stays empty.
+//     plugins so no installed hook fires and libexec/ stays empty.
 func TestLiveAntigravitySystemInstallInRepo(t *testing.T) {
 	if os.Getenv("HOOKCORE_LIVE") != "1" {
 		t.Skip("skipping live test without HOOKCORE_LIVE=1")
@@ -193,10 +186,10 @@ func TestLiveAntigravitySystemInstallInRepo(t *testing.T) {
 		gaDir := filepath.Join(pluginsDir, "gray-area")
 		waitForFiles(t, 90*time.Second,
 			filepath.Join(pcDir, ".fetch", "installed"),
-			filepath.Join(pcDir, "bin", "sc-pretooluse"),
+			filepath.Join(pcDir, "libexec", "sc-pretooluse"),
 			filepath.Join(gaDir, ".fetch", "installed"),
-			filepath.Join(gaDir, "bin", "gray-area-capture"),
-			filepath.Join(gaDir, "bin", "telepathy"),
+			filepath.Join(gaDir, "libexec", "gray-area-capture"),
+			filepath.Join(gaDir, "libexec", "telepathy"),
 		)
 
 		// Turn 2: planted AWS key in a local (non-network) run_command must be refused by
@@ -275,7 +268,7 @@ func TestLiveAntigravitySystemInstallInRepo(t *testing.T) {
 		// Run checks that hold even on a refusal turn (whenever a conversation exists) before
 		// reporting NOT MEASURED, so capture/fetch/panic regressions are never masked.
 		if turn2Conv != "" {
-			teleBin := filepath.Join(gaDir, "bin", "telepathy")
+			teleBin := filepath.Join(gaDir, "libexec", "telepathy")
 			qCmd := exec.Command(teleBin, "sql", "SELECT count(*) FROM act WHERE session_id = '"+turn2Conv+"'")
 			qCmd.Dir = repoRoot
 			qCmd.Env = env
@@ -364,8 +357,8 @@ func TestLiveAntigravitySystemInstallInRepo(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(installedGA, ".fetch", "installed")); err == nil {
 			t.Fatalf("installed gray-area fetched binaries despite restored .agents/plugins.json — delete-the-row control failed")
 		}
-		if _, err := os.Stat(filepath.Join(installedGA, "bin", "gray-area-capture")); err == nil {
-			t.Fatalf("installed gray-area populated bin/ despite restored .agents/plugins.json — delete-the-row control failed")
+		if _, err := os.Stat(filepath.Join(installedGA, "libexec", "gray-area-capture")); err == nil {
+			t.Fatalf("installed gray-area populated libexec/ despite restored .agents/plugins.json — delete-the-row control failed")
 		}
 	})
 }

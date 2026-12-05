@@ -88,16 +88,16 @@ log "building hook binaries"
 for plugin_dir in "$cache_root"/*/*/; do
   tools="$plugin_dir/tools"
   [ -d "$tools/cmd" ] || continue
-  mkdir -p "$plugin_dir/bin"
+  mkdir -p "$plugin_dir/libexec"
   for cmd_dir in "$tools"/cmd/*/; do
     name="$(basename "$cmd_dir")"
-    go build -C "$tools" -o "$plugin_dir/bin/$name" "./cmd/$name" \
+    go build -C "$tools" -o "$plugin_dir/libexec/$name" "./cmd/$name" \
       || warn "build failed: $name" &
   done
 done
 wait
 
-built="$(find "$cache_root" -type f -perm -u+x -path '*/bin/*' 2>/dev/null | wc -l)"
+built="$(find "$cache_root" -type f -perm -u+x -path '*/libexec/*' 2>/dev/null | wc -l)"
 log "built $built hook binaries"
 log "native helpers are not built during bootstrap; the next session start fetches them"
 

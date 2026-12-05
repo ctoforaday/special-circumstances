@@ -126,7 +126,7 @@ func TestRealCLIClaudeCodeLayout(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(selfRoot, "tools", "cmd", "sc-doctor"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	selfBin := filepath.Join(selfRoot, "bin", filepath.Base(doctorBin))
+	selfBin := filepath.Join(selfRoot, "libexec", filepath.Base(doctorBin))
 	copyExecutable(t, doctorBin, selfBin)
 
 	// 2. Sibling plugin: frank-exchange-of-views/1.73.0
@@ -139,7 +139,7 @@ func TestRealCLIClaudeCodeLayout(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(feovRoot, "tools", "cmd", "feov-record"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(feovRoot, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(feovRoot, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -153,7 +153,7 @@ func TestRealCLIClaudeCodeLayout(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(grayRoot, "tools", "cmd", "telepathy"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(grayRoot, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(grayRoot, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -211,7 +211,7 @@ func TestRealCLIAntigravityLayout(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(selfRoot, "tools", "cmd", "sc-doctor"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	selfBin := filepath.Join(selfRoot, "bin", filepath.Base(doctorBin))
+	selfBin := filepath.Join(selfRoot, "libexec", filepath.Base(doctorBin))
 	copyExecutable(t, doctorBin, selfBin)
 
 	// 2. Sibling plugin: frank-exchange-of-views (flat directory)
@@ -227,7 +227,7 @@ func TestRealCLIAntigravityLayout(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(feovRoot, "tools", "cmd", "feov-record"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(feovRoot, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(feovRoot, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -244,7 +244,7 @@ func TestRealCLIAntigravityLayout(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(grayRoot, "tools", "cmd", "telepathy"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(grayRoot, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(grayRoot, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -312,7 +312,7 @@ func TestRealCLIAntigravityGrandparentDiscovery(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(selfRoot, "tools", "cmd", "sc-doctor"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	selfBin := filepath.Join(selfRoot, "bin", filepath.Base(doctorBin))
+	selfBin := filepath.Join(selfRoot, "libexec", filepath.Base(doctorBin))
 	copyExecutable(t, doctorBin, selfBin)
 
 	// Sibling plugin
@@ -328,7 +328,7 @@ func TestRealCLIAntigravityGrandparentDiscovery(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(feovRoot, "tools", "cmd", "feov-record"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(feovRoot, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(feovRoot, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -365,7 +365,7 @@ func TestRealCLIFixProvisionsSibling(t *testing.T) {
 			map[string]any{"name": "git", "tier": "required", "check_cmd": "git --version"},
 		},
 	})
-	selfBin := filepath.Join(selfRoot, "bin", filepath.Base(doctorBin))
+	selfBin := filepath.Join(selfRoot, "libexec", filepath.Base(doctorBin))
 	copyExecutable(t, doctorBin, selfBin)
 
 	// Sibling plugin with source command
@@ -411,7 +411,7 @@ func TestRealCLIFixProvisionsSibling(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		ext = ".exe"
 	}
-	builtTarget := filepath.Join(feovRoot, "bin", "mock-feov-tool"+ext)
+	builtTarget := filepath.Join(feovRoot, "libexec", "mock-feov-tool"+ext)
 	if _, err := os.Stat(builtTarget); err != nil {
 		t.Fatalf("expected built binary at %s, not found: %v\nsc-doctor output:\n%s", builtTarget, err, stdout)
 	}

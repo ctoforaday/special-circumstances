@@ -221,7 +221,7 @@ func stageFullFEOVPlugin(t *testing.T, destPlugin string) string {
 		"feov-subagentstop",
 	}
 	for _, name := range bins {
-		buildFEOVBin(t, toolsDir, "./cmd/"+name, filepath.Join(destPlugin, "bin", name))
+		buildFEOVBin(t, toolsDir, "./cmd/"+name, filepath.Join(destPlugin, "libexec", name))
 	}
 
 	var manifest struct {
@@ -234,7 +234,7 @@ func stageFullFEOVPlugin(t *testing.T, destPlugin string) string {
 			_ = os.WriteFile(filepath.Join(destPlugin, ".fetch", "installed"), []byte(manifest.Name+"--v"+manifest.Version+"\n"), 0o644)
 		}
 	}
-	return filepath.Join(destPlugin, "bin", "feov-record")
+	return filepath.Join(destPlugin, "libexec", "feov-record")
 }
 
 // TestLiveFEOVSetupAndTiersCrossClient exercises the real `feov-record setup`, `show tiers`, and
@@ -262,7 +262,7 @@ func TestLiveFEOVSetupAndTiersCrossClient(t *testing.T) {
 
 	pluginStage := filepath.Join(t.TempDir(), "frank-exchange-of-views")
 	srcRoot := feovPluginRoot(t)
-	feovRecord := filepath.Join(pluginStage, "bin", "feov-record")
+	feovRecord := filepath.Join(pluginStage, "libexec", "feov-record")
 	buildFEOVBin(t, filepath.Join(srcRoot, "tools"), "./cmd/feov-record", feovRecord)
 	copyFileIfPresent(filepath.Join(srcRoot, "requirements.json"), filepath.Join(pluginStage, "requirements.json"), 0o644)
 
