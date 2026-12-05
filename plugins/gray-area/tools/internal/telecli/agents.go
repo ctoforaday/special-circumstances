@@ -247,6 +247,10 @@ func printAgents(out io.Writer, env *Env, rows []catalogue.Agent, rep catalogue.
 // Antigravity' wait for their own next turn. It prints nothing when no drop-in is provisioned, and
 // says the drop-in is not measured wherever it could not look.
 func printWakeOff(out io.Writer, env *Env) {
+	if env.goos() != "linux" {
+		// agy-provision provisions on Linux only: elsewhere there is no drop-in to read.
+		return
+	}
 	if why := env.daemonFilesElsewhere(); why != "" {
 		fmt.Fprintf(out, "\nagy-wake not measured: %s; ask again with $XDG_CONFIG_HOME unset\n", why)
 		return

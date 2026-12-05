@@ -96,6 +96,22 @@ func TestProvisionWarnsWhenAgyInstallCannotWake(t *testing.T) {
 	if !strings.Contains(out, "WARNING: agy's install of telepathy is not at") {
 		t.Errorf("stdout:\n%s", out)
 	}
+	// The rule agents applies to the drop-in's program: present and not executable cannot run.
+	if err := os.WriteFile(h.env.AgyTelepathy, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, _ = h.run(t, "agy-provision"); !strings.Contains(out, "WARNING: "+filepath.ToSlash(h.env.AgyTelepathy)+" is not executable") {
+		t.Errorf("a non-executable install, stdout:\n%s", out)
+	}
+	// A stat that fails other than not-found says neither.
+	file := filepath.Join(t.TempDir(), "a-file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.env.AgyTelepathy = filepath.Join(file, "telepathy")
+	if out, _, _ = h.run(t, "agy-provision"); !strings.Contains(out, "WARNING: agy's install of telepathy at "+filepath.ToSlash(h.env.AgyTelepathy)+" cannot be checked (") {
+		t.Errorf("an install that cannot be checked, stdout:\n%s", out)
+	}
 }
 
 func TestProvisionRefusesOffLinuxAndUnsafePaths(t *testing.T) {

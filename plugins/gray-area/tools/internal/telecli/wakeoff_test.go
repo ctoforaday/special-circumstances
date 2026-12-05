@@ -30,6 +30,7 @@ func TestDropInWakeProgramReadsWhatProvisionWrites(t *testing.T) {
 func wakeOffHarness(t *testing.T, program string) (*harness, string) {
 	t.Helper()
 	h := newHarness(t)
+	h.env.GOOS = "linux"
 	h.env.DropInDir = filepath.Join(t.TempDir(), "antigravity-cli-daemon.service.d")
 	h.env.AgyTelepathy = filepath.Join(t.TempDir(), "agy-install", "telepathy")
 	dropIn := filepath.Join(h.env.DropInDir, dropInName)
@@ -256,6 +257,47 @@ func TestAgentsReadsNoDropInFromTheWorkingDirectory(t *testing.T) {
 	t.Chdir(cwd)
 	if out := agentsOut(t, h); strings.Contains(out, "agy-wake") {
 		t.Errorf("agents read a drop-in from the working directory:\n%s", out)
+	}
+}
+
+// OFF LINUX NOTHING IS SAID: agy-provision provisions on Linux only, so no drop-in exists to read,
+// and a line about one would be noise on every call.
+func TestAgentsSaysNothingOfAgyWakeOffLinux(t *testing.T) {
+	h, _ := wakeOffHarness(t, filepath.Join(t.TempDir(), "gone", "telepathy"))
+	h.env.GOOS = "darwin"
+	h.env.Getenv = func(k string) string {
+		return map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/home/u/elsewhere"}[k]
+	}
+	if out := agentsOut(t, h); strings.Contains(out, "agy-wake") {
+		t.Errorf("agents spoke of agy-wake off Linux:\n%s", out)
+	}
+}
+
+// A DIRECTORY AT THE PROGRAM'S PATH IS NO PROGRAM: systemd cannot exec it, whatever its mode bits.
+func TestAgentsReportsADirectoryAsTheWakeProgram(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "telepathy")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h, dropIn := wakeOffHarness(t, dir)
+	if out := agentsOut(t, h); !strings.Contains(out, "agy-wake is OFF: the daemon's drop-in "+slash(dropIn)+" runs "+slash(dir)+" after each start, and what is at that path is not an executable file") {
+		t.Errorf("a directory as the wake program:\n%s", out)
+	}
+}
+
+// AGY'S INSTALL THAT CANNOT BE CHECKED is said to be so in the remedy, never read as present.
+func TestAgentsRemedySaysAgysInstallCannotBeChecked(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows reports a path through a file as not found, so this error cannot be made there")
+	}
+	h, _ := wakeOffHarness(t, filepath.Join(t.TempDir(), "gone", "telepathy"))
+	file := filepath.Join(t.TempDir(), "a-file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.env.AgyTelepathy = filepath.Join(file, "telepathy")
+	if out := agentsOut(t, h); !strings.Contains(out, "agy's install of telepathy cannot run either: it belongs at "+slash(h.env.AgyTelepathy)+", and it cannot be checked;") {
+		t.Errorf("an agy install that cannot be checked:\n%s", out)
 	}
 }
 
