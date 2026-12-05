@@ -499,14 +499,14 @@ func asymThinkingSummariesPersistenceClaude(t *testing.T) {
 
 func asymThinkingSummariesPersistenceAgy(t *testing.T) {
 	w := requireAgyWorld(t)
-	// Use a thinking-enabled tier (gemini-3.8-flash-medium) with default Antigravity settings
-	// (no extra thinking-persistence flags): gemini-3.8-flash-low can skip reasoning on short
-	// prompts and omit the thinking field entirely.
+	// Use a thinking-enabled tier (gemini-4-hydrogen-medium) with default Antigravity settings
+	// (no extra thinking-persistence flags): a low-effort tier such as testhome.AgyCheapModel can
+	// skip reasoning on short prompts and omit the thinking field entirely.
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, w.bin, "-p",
 		"Think carefully step by step: find the sum of all prime numbers strictly between 40 and 70, checking each odd number for divisibility, then reply with only the final integer.",
-		"--model", "gemini-3.8-flash-medium", "--print-timeout", "90s")
+		"--model", "gemini-4-hydrogen-medium", "--print-timeout", "90s")
 	cmd.Dir = w.work
 	cmd.Env = w.env
 	if out, err := cmd.CombinedOutput(); err != nil {
