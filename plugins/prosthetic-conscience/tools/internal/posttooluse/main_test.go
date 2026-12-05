@@ -147,6 +147,50 @@ func TestRealUnitsKeepTheirOwnMatchers(t *testing.T) {
 	}
 }
 
+func TestAntigravityPostToolUsePromotedBashErrorStrikesAndQueuesFeedback(t *testing.T) {
+	proj := t.TempDir()
+	pluginData := t.TempDir()
+	t.Setenv("PLUGIN_DATA", pluginData)
+
+	firePTU := func(payload string) int {
+		t.Helper()
+		var o, e bytes.Buffer
+		return run(nil, strings.NewReader(payload), &o, &e, proj, noon, nil)
+	}
+
+	okPayload := `{"hookEventName":"PostToolUse","conversationId":"conv-ptu-1","cwd":` + `"` + proj + `"` + `,"toolCall":{"name":"run_command","args":{"CommandLine":"echo ok"}},"error":"","result":"Command output:\nok\r\n"}`
+	for i := 0; i < 3; i++ {
+		if code := firePTU(okPayload); code != 0 {
+			t.Fatalf("exit-0 PostToolUse run %d returned %d", i+1, code)
+		}
+	}
+	pendingPath := filepath.Join(pluginData, "pending_conv-ptu-1.jsonl")
+	if _, err := os.Stat(pendingPath); !os.IsNotExist(err) {
+		t.Fatalf("exit-0 calls queued unexpected pending feedback at %s", pendingPath)
+	}
+
+	failPayload := `{"hookEventName":"PostToolUse","conversationId":"conv-ptu-1","cwd":` + `"` + proj + `"` + `,"toolCall":{"name":"run_command","args":{"CommandLine":"go test ./..."}},"error":"","result":"Command exited with code 2.\n\nCommand output:\nfail\r\n"}`
+	for i := 0; i < 2; i++ {
+		if code := firePTU(failPayload); code != 0 {
+			t.Fatalf("failing PostToolUse strike %d returned %d", i+1, code)
+		}
+		if _, err := os.Stat(pendingPath); !os.IsNotExist(err) {
+			t.Fatalf("strike %d tripped prematurely", i+1)
+		}
+	}
+	if code := firePTU(failPayload); code != 0 {
+		t.Fatalf("failing PostToolUse strike 3 returned %d", code)
+	}
+	raw, err := os.ReadFile(pendingPath)
+	if err != nil {
+		t.Fatalf("read queued pending feedback on strike 3: %v", err)
+	}
+	got := string(raw)
+	if !strings.Contains(got, "anti-spinning:") || !strings.Contains(got, "Exit code 2") {
+		t.Fatalf("queued feedback missing anti-spinning / Exit code 2: %s", got)
+	}
+}
+
 // testRecorder is a recorder for a unit under test: its lines go nowhere, and TestMain points the
 // record at a temporary state directory so no test writes the developer's own.
 func testRecorder() *hookfailures.Recorder {

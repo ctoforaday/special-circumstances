@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/hookgate"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/runlive"
 	"github.com/ctoforaday/special-circumstances/shared/hookcore"
 	"github.com/ctoforaday/special-circumstances/shared/hookfailures"
@@ -195,52 +194,4 @@ func sanitizeSeatID(raw string) string {
 		return ""
 	}
 	return s
-}
-
-// logAgyFailedToolSteps drains newly completed non-zero run_command steps from a bound Antigravity
-// seat's transcript on PreInvocation and logs each via failureEntry/recordFailure. The caller check
-// runs first so unbound conversations perform zero transcript I/O.
-func logAgyFailedToolSteps(req hookcore.Request, in hookgate.Input, cwd string, rec *hookfailures.Recorder) {
-	if req.Engine != hookcore.EngineAntigravity {
-		return
-	}
-	caller := callerAgent(in)
-	if caller.ID == "" {
-		return
-	}
-	runDir := seatRunDir(cwd, caller, rec)
-	if runDir == "" {
-		return
-	}
-	scope := hookcore.DrainScopeKey(req)
-	failed, drainErr := hookcore.DrainFailedToolSteps(req)
-	if drainErr != nil {
-		rec.FailTTL(hookcore.StageFailedStepDrain(), scope, "failed-step drain: "+drainErr.Error())
-	} else {
-		rec.OKTTL(hookcore.StageFailedStepDrain(), scope)
-	}
-	sawHookErr := false
-	for _, st := range failed {
-		if st.HookError {
-			sawHookErr = true
-			rec.FailTTL(hookcore.StageHookUnmarshal(), scope, "hook result failed to parse: "+strings.TrimSpace(st.Output))
-		}
-		rawInput, _ := json.Marshal(map[string]any{"command": strings.TrimSpace(st.Command)})
-		errText := strings.TrimSpace(st.Output)
-		if errText == "" {
-			errText = fmt.Sprintf("Command exited with code %d.", st.ExitCode)
-		}
-		text, ok := failureEntry(runDir, st.ToolName, rawInput, errText)
-		if !ok {
-			continue
-		}
-		if err := recordFailure(runDir, caller.ID, text); err != nil {
-			rec.Fail(StageFailureLog, "a seat's call failed and could not be logged: "+err.Error())
-		} else {
-			rec.OK(StageFailureLog)
-		}
-	}
-	if !sawHookErr {
-		rec.OKTTL(hookcore.StageHookUnmarshal(), scope)
-	}
 }
