@@ -27,8 +27,8 @@ func TestSemverLess(t *testing.T) {
 	}
 }
 
-// cacheFixture builds <tmp>/<plugin>/<version>/{tools/cmd/sc-doctor,bin/.gitkeep}[/requirements.json]
-// — the shape a real install has: bin/ is never empty, because .gitkeep is tracked.
+// cacheFixture builds <tmp>/<plugin>/<version>/tools/cmd/sc-doctor[/requirements.json] — the shape
+// a fresh install has: no libexec/ until a fetch creates it.
 func cacheFixture(t *testing.T) string {
 	t.Helper()
 	market := t.TempDir()
@@ -41,10 +41,9 @@ func cacheFixture(t *testing.T) string {
 	}
 	for _, v := range []string{"0.7.0", "0.8.0"} {
 		mk("prosthetic-conscience", v, "tools", "cmd", "sc-doctor")
-		os.WriteFile(filepath.Join(mk("prosthetic-conscience", v, "bin"), ".gitkeep"), nil, 0o644)
 	}
 	// Own plugin: running from 0.7.0, which has its binary, while 0.8.0 has none yet.
-	os.WriteFile(filepath.Join(market, "prosthetic-conscience", "0.7.0", "bin", "sc-doctor"+buildid.ExeName("")), []byte("x"), 0o755)
+	os.WriteFile(filepath.Join(mk("prosthetic-conscience", "0.7.0", "libexec"), "sc-doctor"+buildid.ExeName("")), []byte("x"), 0o755)
 	// Sibling plugin with its own requirements.json at its newest version.
 	sib := mk("frank-exchange-of-views", "0.6.0")
 	os.WriteFile(filepath.Join(sib, "requirements.json"),
@@ -58,13 +57,13 @@ func TestDanceWarnings(t *testing.T) {
 	root := filepath.Join(market, "prosthetic-conscience", "0.7.0")
 	ws := danceWarnings(root)
 	if len(ws) != 2 {
-		t.Fatalf("want 2 warnings (stale version + empty bin), got %d: %v", len(ws), ws)
+		t.Fatalf("want 2 warnings (stale version + empty libexec), got %d: %v", len(ws), ws)
 	}
 	if !strings.Contains(ws[0], "DANCE INCOMPLETE") || !strings.Contains(ws[0], "0.8.0") {
 		t.Fatalf("stale-version warning wrong: %q", ws[0])
 	}
-	if !strings.Contains(ws[1], "EMPTY-BIN WINDOW") || !strings.Contains(ws[1], "missing 1 of its 1") || !strings.Contains(ws[1], "next hook") {
-		t.Fatalf("a bin/ holding only .gitkeep, with no fetch running, must say the next hook installs them: %q", ws[1])
+	if !strings.Contains(ws[1], "EMPTY-LIBEXEC WINDOW") || !strings.Contains(ws[1], "missing 1 of its 1") || !strings.Contains(ws[1], "next hook") {
+		t.Fatalf("a version with no libexec/, with no fetch running, must say the next hook installs them: %q", ws[1])
 	}
 	// "Installing" is claimed only while a fetch holds the lock.
 	newest := filepath.Join(market, "prosthetic-conscience", "0.8.0")
@@ -78,7 +77,8 @@ func TestDanceWarnings(t *testing.T) {
 		t.Fatalf("the fetch's recorded cause should be in the warning, got %v", ws)
 	}
 	// Running from the newest version with its binary present: no warnings, .fetch/ notwithstanding.
-	os.WriteFile(filepath.Join(newest, "bin", "sc-doctor"+buildid.ExeName("")), []byte("x"), 0o755)
+	os.MkdirAll(filepath.Join(newest, "libexec"), 0o755)
+	os.WriteFile(filepath.Join(newest, "libexec", "sc-doctor"+buildid.ExeName("")), []byte("x"), 0o755)
 	if ws := danceWarnings(newest); len(ws) != 0 {
 		t.Fatalf("healthy cache should warn nothing, got %v", ws)
 	}

@@ -496,7 +496,7 @@ func TestAntigravityHooksResolveAndHonourStrictProtojsonContract(t *testing.T) {
 		t.Skip("hooks.json invokes POSIX sh")
 	}
 	pluginRoot := t.TempDir()
-	binDir := filepath.Join(pluginRoot, "bin")
+	binDir := filepath.Join(pluginRoot, "libexec")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

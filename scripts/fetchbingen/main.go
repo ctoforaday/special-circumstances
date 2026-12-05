@@ -33,6 +33,14 @@ import (
 // src is the authored script.
 const src = "scripts/fetchbingen/fetch-bin.sh"
 
+// guardPrefix and agyGuardPrefix are how a guard names its binary on each harness: by path under
+// the plugin's libexec/. No binary is on PATH (claude.ai and Cowork refuse a plugin with files in
+// bin/), so every hook runs its binary from here.
+const (
+	guardPrefix    = `"${CLAUDE_PLUGIN_ROOT}/libexec/`
+	agyGuardPrefix = `"$R/libexec/`
+)
+
 // fetchVar is how a guard names its plugin's fetch-bin.sh.
 const fetchVar = `F="${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh"`
 
@@ -110,11 +118,6 @@ func checkPlugins(root string, plugins []string, want []byte) []string {
 		case !bytes.Equal(got, want):
 			problems = append(problems, fmt.Sprintf("plugins/%s/hooks/fetch-bin.sh has drifted from %s", p, src))
 		}
-		// bin/ must exist when the plugin is enabled: Claude Code puts it on the Bash PATH then or
-		// never, and a directory the fetcher creates later in the session is not added.
-		if _, err := os.Stat(filepath.Join(root, "plugins", p, "bin", ".gitkeep")); err != nil {
-			problems = append(problems, fmt.Sprintf("plugins/%s ships binaries but has no bin/.gitkeep, so a fresh install has no bin/ to put on PATH", p))
-		}
 		hj, err := os.ReadFile(filepath.Join(root, "plugins", p, ".claude-plugin", "hooks.json"))
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("plugins/%s ships binaries but its .claude-plugin/hooks.json cannot be read: %v", p, err))
@@ -166,7 +169,8 @@ func targets(root string) ([]string, error) {
 
 // guardProblems reports every guard in one plugin's hooks.json that does not hand a missing
 // binary to fetch-bin.sh under the event key it sits under. A guard is a command that runs a
-// binary from ${CLAUDE_PLUGIN_ROOT}/bin/.
+// binary from guardPrefix; every command but the ensure entry is one, so a command that names no
+// binary there is reported rather than skipped.
 func guardProblems(plugin string, data []byte) []string {
 	var doc struct {
 		Hooks map[string][]struct {
@@ -196,7 +200,8 @@ func guardProblems(plugin string, data []byte) []string {
 					checksVersion = true
 					continue
 				}
-				if !strings.Contains(h.Command, "${CLAUDE_PLUGIN_ROOT}/bin/") {
+				if !strings.Contains(h.Command, guardPrefix) {
+					out = append(out, fmt.Sprintf("plugins/%s: a %s hook is neither the ensure entry nor a guard that runs a binary from %s", plugin, ev, guardPrefix))
 					continue
 				}
 				if ev == "SessionStart" {
@@ -238,7 +243,7 @@ func guardProblems(plugin string, data []byte) []string {
 }
 
 // agyGuardProblems checks a plugin's Antigravity root hooks.json with the same invariants:
-// every "$R/bin/" guard hands missing binaries to fetch-bin.sh under its event, and SessionStart
+// every agyGuardPrefix guard hands missing binaries to fetch-bin.sh under its event, and SessionStart
 // runs either agyEnsureEntry or a guarded SessionStart binary (which calls hookfailures.Ensure).
 func agyGuardProblems(plugin string, data []byte) []string {
 	type agyEntry struct {
@@ -289,7 +294,8 @@ func agyGuardProblems(plugin string, data []byte) []string {
 						hasEnsureEntry = true
 						continue
 					}
-					if !strings.Contains(cmd, `"$R/bin/`) {
+					if !strings.Contains(cmd, agyGuardPrefix) {
+						out = append(out, fmt.Sprintf("plugins/%s/hooks.json: a %s hook is neither the ensure entry nor a guard that runs a binary from %s", plugin, ev, agyGuardPrefix))
 						continue
 					}
 					guards++

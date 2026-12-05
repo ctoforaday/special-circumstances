@@ -220,7 +220,7 @@ func (r *wakeRig) installGrayArea() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(plugin, "bin")+string(filepath.Separator),
+	build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(plugin, "libexec")+string(filepath.Separator),
 		"./cmd/gray-area-capture", "./cmd/telepathy")
 	build.Dir = filepath.Join(src, "tools")
 	if out, err := build.CombinedOutput(); err != nil {

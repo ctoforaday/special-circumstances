@@ -56,7 +56,6 @@ func newFetchFixtureAt(t *testing.T, root string, bins []string, corrupt, omit m
 	mustWrite(t, filepath.Join(root, ".claude-plugin", "plugin.json"),
 		"{\n  \"author\": {\n    \"name\": \"not-the-plugin\"\n  },\n  \"name\": \"fixture\",\n  \"version\": \""+fixtureVersion+"\"\n}\n")
 	mustWrite(t, filepath.Join(root, "hooks", "fetch-bin.sh"), string(body))
-	mustWrite(t, filepath.Join(root, "bin", ".gitkeep"), "")
 	for _, b := range bins {
 		if err := os.MkdirAll(filepath.Join(root, "tools", "cmd", b), 0o755); err != nil {
 			t.Fatal(err)
@@ -122,7 +121,7 @@ func (f fetchFixture) run(t *testing.T, path string, args ...string) (stdout, st
 
 // awaitDescendants blocks until every process the script left behind has exited. `hook` returns
 // while the fetch it detached is still running, and that fetch goes on writing into .fetch/ after
-// the binaries are in bin/: it clears failed, stamps installed, appends to log, and its EXIT trap
+// the binaries are in libexec/: it clears failed, stamps installed, appends to log, and its EXIT trap
 // removes tmp.<pid> and the lock. A test that returns on the binaries arriving hands a directory
 // still being written to t.TempDir's RemoveAll. Every descendant inherits the write end of this
 // pipe, so end-of-file is the last of them exiting; run registers this after the fixture's
@@ -189,7 +188,7 @@ func age(t *testing.T, path string, d time.Duration) {
 }
 
 func (f fetchFixture) installed(name string) bool {
-	b, err := os.ReadFile(filepath.Join(f.root, "bin", name))
+	b, err := os.ReadFile(filepath.Join(f.root, "libexec", name))
 	return err == nil && string(b) == "binary "+name+"\n"
 }
 
@@ -221,7 +220,10 @@ func (f fetchFixture) failedCause(t *testing.T) string {
 
 func (f fetchFixture) binEntries(t *testing.T) []string {
 	t.Helper()
-	es, err := os.ReadDir(filepath.Join(f.root, "bin"))
+	es, err := os.ReadDir(filepath.Join(f.root, "libexec"))
+	if os.IsNotExist(err) {
+		return nil // a fresh install has no libexec/ until a fetch creates it
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,13 +323,13 @@ func TestFetchBinInstallsEveryMissingBinaryFromThePinnedRelease(t *testing.T) {
 	if _, err := os.Stat(f.state("failed")); err == nil {
 		t.Fatal(".fetch/failed exists after a successful fetch")
 	}
-	if got := f.binEntries(t); len(got) != 5 {
-		t.Fatalf("bin/ should hold .gitkeep, two binaries, one helper and one asset, holds %v", got)
+	if got := f.binEntries(t); len(got) != 4 {
+		t.Fatalf("libexec/ should hold two binaries, one helper and one asset, holds %v", got)
 	}
 	if !f.installed("fake-helper") {
 		t.Fatalf("fake-helper was not installed: %v", f.binEntries(t))
 	}
-	data, err := os.ReadFile(filepath.Join(f.root, "bin", "extra.data"))
+	data, err := os.ReadFile(filepath.Join(f.root, "libexec", "extra.data"))
 	if err != nil || string(data) != "asset data extra."+runtime.GOARCH+".data\n" {
 		t.Fatalf("extra.data not installed: %v (data=%q)", err, string(data))
 	}
@@ -340,7 +342,7 @@ func TestFetchBinInstallsNothingWhenOneDigestIsWrong(t *testing.T) {
 		t.Fatal("fetch succeeded with a wrong digest")
 	}
 	if f.installed("alpha") || f.installed("beta") || f.installed("fake-helper") || f.installed("extra.data") {
-		t.Fatalf("bin/ gained a binary from a failed fetch: %v", f.binEntries(t))
+		t.Fatalf("libexec/ gained a binary from a failed fetch: %v", f.binEntries(t))
 	}
 	if c := f.failedCause(t); !strings.Contains(c, "checksum mismatch for "+AssetName("beta", runtime.GOOS, runtime.GOARCH)) {
 		t.Fatalf("cause should name the bad asset, is %q", c)
@@ -565,7 +567,7 @@ func TestFetchBinBreaksALockWhoseHolderHasExited(t *testing.T) {
 
 // The fixture owns the fetch a hook detaches: a test's directories are removed only after that
 // fetch has exited. The date stub holds the fetch open at its last log line — after the binaries
-// are in bin/, which is all waitInstalled watches for — and records that it got through.
+// are in libexec/, which is all waitInstalled watches for — and records that it got through.
 func TestFetchBinFixtureOutlastsTheFetchAHookDetached(t *testing.T) {
 	sleep, err := exec.LookPath("sleep")
 	if err != nil {
@@ -604,8 +606,8 @@ func (f fetchFixture) stamp(t *testing.T, tag string) {
 func TestEnsureIsSilentWhenTheInstalledTagMatches(t *testing.T) {
 	f := newFetchFixture(t, []string{"alpha"}, nil, nil)
 	// What a successful fetch leaves behind: the binary, and the tag it came from.
-	mustWrite(t, filepath.Join(f.root, "bin", "alpha"), "binary alpha\n")
-	if err := os.Chmod(filepath.Join(f.root, "bin", "alpha"), 0o755); err != nil {
+	mustWrite(t, filepath.Join(f.root, "libexec", "alpha"), "binary alpha\n")
+	if err := os.Chmod(filepath.Join(f.root, "libexec", "alpha"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f.stamp(t, "fixture--v"+fixtureVersion)
@@ -623,8 +625,8 @@ func TestEnsureIsSilentWhenTheInstalledTagMatches(t *testing.T) {
 
 func TestEnsureFetchesWhenTheStampNamesAnotherRelease(t *testing.T) {
 	f := newFetchFixture(t, []string{"alpha"}, nil, nil)
-	mustWrite(t, filepath.Join(f.root, "bin", "alpha"), "binary from the last release\n")
-	if err := os.Chmod(filepath.Join(f.root, "bin", "alpha"), 0o755); err != nil {
+	mustWrite(t, filepath.Join(f.root, "libexec", "alpha"), "binary from the last release\n")
+	if err := os.Chmod(filepath.Join(f.root, "libexec", "alpha"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f.stamp(t, "fixture--v0.0.1")
@@ -636,7 +638,7 @@ func TestEnsureFetchesWhenTheStampNamesAnotherRelease(t *testing.T) {
 }
 
 // waitStamp waits for the fetch to record the tag it installed from. The fetch moves the binaries
-// into bin/ before it writes the stamp, so binaries arriving is not the stamp arriving: reading it
+// into libexec/ before it writes the stamp, so binaries arriving is not the stamp arriving: reading it
 // once after waitInstalled races the fetch, and lost under a loaded full check.
 func (f fetchFixture) waitStamp(t *testing.T, want string) {
 	t.Helper()
@@ -662,8 +664,8 @@ func TestEnsureFetchesWithNoStampAtAll(t *testing.T) {
 // the stamp says everything is fine.
 func TestEnsureFetchesWhenTheStampMatchesButABinaryIsGone(t *testing.T) {
 	f := newFetchFixture(t, []string{"alpha", "beta"}, nil, nil)
-	mustWrite(t, filepath.Join(f.root, "bin", "alpha"), "binary alpha\n")
-	if err := os.Chmod(filepath.Join(f.root, "bin", "alpha"), 0o755); err != nil {
+	mustWrite(t, filepath.Join(f.root, "libexec", "alpha"), "binary alpha\n")
+	if err := os.Chmod(filepath.Join(f.root, "libexec", "alpha"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f.stamp(t, "fixture--v"+fixtureVersion) // beta never installed
@@ -680,9 +682,9 @@ func TestFixStampsTheTagItInstalled(t *testing.T) {
 	}
 	b := binStatus{Kind: "go", Name: "alpha", Plugin: "fixture", Root: root, Version: "1.2.3"}
 	build := func(binStatus) (string, error) {
-		return "", os.WriteFile(filepath.Join(root, "bin", "alpha"+buildid.ExeName("")), []byte("x"), 0o755)
+		return "", os.WriteFile(filepath.Join(root, "libexec", "alpha"+buildid.ExeName("")), []byte("x"), 0o755)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	fixWith([]binStatus{b}, func(binStatus) error { return errors.New("no release") }, build, true)
@@ -700,12 +702,12 @@ func TestFixDoesNotStampAPartialInstall(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	b := binStatus{Kind: "go", Name: "alpha", Plugin: "fixture", Root: root, Version: "1.2.3"}
 	build := func(binStatus) (string, error) {
-		return "", os.WriteFile(filepath.Join(root, "bin", "alpha"+buildid.ExeName("")), []byte("x"), 0o755)
+		return "", os.WriteFile(filepath.Join(root, "libexec", "alpha"+buildid.ExeName("")), []byte("x"), 0o755)
 	}
 	fixWith([]binStatus{b}, func(binStatus) error { return errors.New("no release") }, build, true)
 	if _, err := os.Stat(filepath.Join(root, ".fetch", "installed")); err == nil {
@@ -763,8 +765,8 @@ func TestEnsureHealsWhereverThePluginIsInstalledButNeverInACheckout(t *testing.T
 		if _, err := os.Stat(f.state("log")); err == nil {
 			t.Fatal("a checkout started a fetch")
 		}
-		if got := f.binEntries(t); len(got) != 1 || got[0] != ".gitkeep" {
-			t.Fatalf("a checkout's bin/ gained %v", got)
+		if got := f.binEntries(t); len(got) != 0 {
+			t.Fatalf("a checkout's libexec/ gained %v", got)
 		}
 	})
 }
@@ -778,7 +780,7 @@ func TestFetchBinPicksTheExportForItsArch(t *testing.T) {
 		if _, _, code := f.run(t, "", "fetch"); code != 0 {
 			t.Fatalf("fetch failed: %s", f.failedCause(t))
 		}
-		got, err := os.ReadFile(filepath.Join(f.root, "bin", "model.bin"))
+		got, err := os.ReadFile(filepath.Join(f.root, "libexec", "model.bin"))
 		if err != nil {
 			t.Fatalf("model.bin not installed: %v", err)
 		}
@@ -801,7 +803,7 @@ func TestFetchBinPicksTheExportForItsArch(t *testing.T) {
 		if _, _, code := f.run(t, "", "fetch"); code != 0 {
 			t.Fatalf("fetch failed on a CRLF ASSETS line: %s", f.failedCause(t))
 		}
-		got, err := os.ReadFile(filepath.Join(f.root, "bin", "model.bin"))
+		got, err := os.ReadFile(filepath.Join(f.root, "libexec", "model.bin"))
 		if want := "asset data model." + runtime.GOARCH + ".bin\n"; err != nil || string(got) != want {
 			t.Fatalf("model.bin = %q (%v), want %q", got, err, want)
 		}
@@ -851,8 +853,8 @@ func TestFixFetchesFromTheConfiguredRelease(t *testing.T) {
 	if len(report) == 0 || !strings.Contains(report[0], "fetched CI-built release asset") {
 		t.Fatalf("expected successful fetch, got: %v", report)
 	}
-	if got, err := os.ReadFile(filepath.Join(f.root, "bin", buildid.ExeName("alpha"))); err != nil || string(got) != "binary alpha\n" {
-		t.Fatalf("bin/alpha = %q (%v), want the fixture release's bytes", got, err)
+	if got, err := os.ReadFile(filepath.Join(f.root, "libexec", buildid.ExeName("alpha"))); err != nil || string(got) != "binary alpha\n" {
+		t.Fatalf("libexec/alpha = %q (%v), want the fixture release's bytes", got, err)
 	}
 
 	// On a checkout root, fetch-bin.sh exits 0 without installing because of the checkout guard.
