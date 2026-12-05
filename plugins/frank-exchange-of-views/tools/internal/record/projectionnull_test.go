@@ -11,9 +11,9 @@ import (
 // NO PROJECTION LIST MAY MARSHAL AS `null`.
 //
 // Dropping `omitempty` stopped an unset field from vanishing. A nil SLICE re-creates the same
-// ambiguity one token along: a reader cannot tell "no ancestors" from "not computed". The record
-// already states the rule at the write path — a gap with no ancestors records `supersedes: []`,
-// because an absent key would read as lineage UNKNOWN where the truth is lineage NONE — and the
+// ambiguity one token along: a reader cannot tell "none" from "not computed". The record
+// already states the rule at the write path — an act that names none records `[]`,
+// because an absent key would read as UNKNOWN where the truth is NONE — and the
 // projection owes the same answer.
 //
 // `null` is CORRECT for a scalar or a struct pointer: an ungraded gap genuinely has no severity,

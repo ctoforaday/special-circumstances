@@ -18,14 +18,14 @@ import (
 //
 // A reading's title reaches no report text: no reading places a citation.
 //
-// Only the UNAMBIGUOUS tells are refused — a seat or lens id, a finding or gap id,
+// Only the UNAMBIGUOUS tells are refused — a seat or lens id, a gap id,
 // a lane tag — because none of them has a reading as subject prose; the rest ("this
 // run", "the red team", "epoch 3") are advice, returned by the verb (gblock's fork ruling, D9; the
 // title and fix_new rulings, gblock 2026-09-15, plans/feov-lens-bar.md §III.9). Blue's edit advisory
 // on accepted text stays as a second net under fix_new: the refusal here is the first.
 //
 // `mint_reason` and a reading's reason ARE NEVER CHECKED. They are red's argument to the other
-// seats and stay on the record; they are where the run's part of a finding goes, so refusing process
+// seats and stay on the record; they are where the run's part of a gap goes, so refusing process
 // words there would close the one channel the refusal points to.
 //
 // The mint's check is an act judgement (judgeAct): an archived mint is what a seat DID, and the
@@ -47,14 +47,20 @@ func refusedTells(spans ...reportSpan) []string {
 
 // refuseMintReportVoice holds the three mint fields the report prints to the report's voice.
 func refuseMintReportVoice(m *recordpb.Mint) error {
-	hits := refusedTells(
-		reportSpan{"--problem", m.GetProblem()},
-		reportSpan{"--fix", m.GetRequiredFix()},
-		reportSpan{"--new", m.GetFixNew()},
-	)
+	return refuseGapReportVoice(m.GetProblem(), reportSpan{"--fix", m.GetRequiredFix()}, reportSpan{"--new", m.GetFixNew()})
+}
+
+// refuseAmendReportVoice holds the same fields of an amend, or of a closing's statement of another gap's
+// wording, under the flags those verbs take.
+func refuseAmendReportVoice(a *recordpb.Amend) error {
+	return refuseGapReportVoice(a.GetProblem(), reportSpan{"--required-fix", a.GetRequiredFix()}, reportSpan{"--fix-new", a.GetFixNew()})
+}
+
+func refuseGapReportVoice(problem string, fix, replacement reportSpan) error {
+	hits := refusedTells(reportSpan{"--problem", problem}, fix, replacement)
 	if len(hits) == 0 {
 		return nil
 	}
-	return fmt.Errorf("the first sentence of the problem and of the fix prints in the report's risk matrix while the gap is open, a --new replacement becomes the report's text when blue accepts it, and the report is written to a reader of the subject:\n  - %s\nWrite all three to that reader. The run's part — which seat, which gap, which lane — goes in --reason, beside a --problem that says what is wrong",
-		strings.Join(hits, "\n  - "))
+	return fmt.Errorf("the first sentence of the problem and of the fix prints in the report's risk matrix while the gap is open, a %s replacement becomes the report's text when blue accepts it, and the report is written to a reader of the subject:\n  - %s\nWrite all three to that reader. The run's part — which seat, which gap, which lane — goes in --reason, beside a --problem that says what is wrong",
+		replacement.flag, strings.Join(hits, "\n  - "))
 }

@@ -120,7 +120,8 @@ func TestAwaitingEvidenceTracksTheDebtAndAgreesWithTheGate(t *testing.T) {
 	}
 	mint := func(id string, kind recordpb.CheckKind) {
 		t.Helper()
-		if _, err := Append(Identity{Run: mustRun(t, runDir), SeatID: evLens}, &recordpb.Mint{AboutKind: recordpb.AboutKind_ABOUT_KIND_SECTION.Enum(), AboutRef: proto.String("Findings"), Severity: recordtest.P(recordpb.Grade_GRADE_MEDIUM),
+		// A gap about the finding's sentence: a computation placed anywhere answers it.
+		if _, err := Append(Identity{Run: mustRun(t, runDir), SeatID: evLens}, &recordpb.Mint{Location: proto.String("The finding stands."), Severity: recordtest.P(recordpb.Grade_GRADE_MEDIUM),
 			GapId:           proto.String(id),
 			Class:           recordpb.GapClass_GAP_CLASS_SPEC_UNDERSPECIFICATION.Enum(),
 			Problem:         proto.String("p"),
@@ -168,6 +169,7 @@ func TestAwaitingEvidenceTracksTheDebtAndAgreesWithTheGate(t *testing.T) {
 	if _, err := Append(Identity{Run: mustRun(t, runDir), SeatID: "blue-respond"}, &recordpb.Computation{Argv: []string{"python3", "script.py"}, Basis: recordpb.Basis_BASIS_REPRODUCIBLE.Enum(),
 		ComputationId: proto.String("K-0000c001"),
 		Answers:       proto.String("G1"),
+		Location:      proto.String("The finding stands."),
 		BundleSha:     proto.String("sha-s"),
 	}); err != nil {
 		t.Fatal(err)

@@ -91,8 +91,8 @@ func TestProjectionShapeMatchesEmittedKeys(t *testing.T) {
 		}
 
 		// EVERY ARRAY THE TREE DOCUMENTS ARRIVES AS AN ARRAY, at every depth. The tree says
-		// `red_closings:[…]`; a nil slice marshals as null and an omitempty one vanishes, and a
-		// seat that believed the help — `.red_closings | map(.gap_id)` — was told "Cannot iterate
+		// `raiser_closings:[…]`; a nil slice marshals as null and an omitempty one vanishes, and a
+		// seat that believed the help — `.raiser_closings | map(.gap_id)` — was told "Cannot iterate
 		// over null" on universe-m13 and blamed its own jq. Top-level keys alone never saw it:
 		// the null was inside `epochs[]`.
 		for _, doc := range jsonDocuments(trimmed) {

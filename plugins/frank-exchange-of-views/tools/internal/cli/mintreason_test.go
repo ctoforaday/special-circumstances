@@ -18,7 +18,7 @@ import (
 //
 // MEASURED 2026-08-16 BY ASKING THE BENCH rather than by watching one. Dispatched to a petition
 // sitting about what a required_fix may demand, it listed first among the things it could not find:
-// "Red's closing or reasoning — Why did red mint this gap? … The gap's problem statement is clear,
+// "The raiser's closing or reasoning — Why did red mint this gap? … The gap's problem statement is clear,
 // but red's intent for the fix isn't visible to me." It was being asked to adjudicate red's intent
 // with red's intent unrecorded.
 func TestAGapCarriesRedsArgumentAndNotOnlyItsProblem(t *testing.T) {

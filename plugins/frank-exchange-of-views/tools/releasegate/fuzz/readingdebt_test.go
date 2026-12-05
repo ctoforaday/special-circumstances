@@ -21,7 +21,7 @@ import (
 // against is its lens's debt (record.BlockerReadingDebt) until that gap stands on the subject in
 // either form, or the lens reads the subject again; the debt refuses the lens's envelope, readies
 // the lens once, holds the PASS on the chair's list, and is discharged by blue's retire of the
-// citation, cite of the sentence, removal of the sentence or verbatim application of red's text.
+// citation, cite of the sentence, removal of the sentence or verbatim application of the raiser's text.
 // Every path below is counted after the record's answer was read, and the sweep gates each at zero.
 
 const (
@@ -37,7 +37,7 @@ const (
 const (
 	standingReadingWords = "no standing reading of yours"
 	citedDefectWords     = "is a cited source's defect"
-	estoppelWords        = "estoppel — this gap's location is text red prescribed"
+	estoppelWords        = "estoppel — this gap's location is text you prescribed"
 )
 
 // readingCounts are the reading-and-debt paths' counts, each a tally gate over the sweep
@@ -81,7 +81,7 @@ type readingCounts struct {
 // readingDischarges are the keys of debtsDischarged, each a gate: the lens's own mint on the
 // reading; its re-read of the subject; another seat's gap of the class in the same form
 // (other_seat_gap) or the other form (cross_form, F9); blue's retire of the citation; blue's edit
-// that applied red's text verbatim (estoppel); blue's removal of the sentence, outright or inside a
+// that applied the raiser's text verbatim (estoppel); blue's removal of the sentence, outright or inside a
 // paragraph rewrite (F8 (a), F11); any seat's unsourced_claim quoting an uncited sentence a found
 // source was read `absent` for (F7 (a)); and blue's cite of that sentence.
 var readingDischarges = []string{"mint", "reread", "other_seat_gap", "cross_form", "retire", "estoppel", "removed", "removed_in_rewrite", classUnsourced, "cite"}
@@ -258,7 +258,7 @@ func (r *runner) mintOnReading(seatID, class string, subject []string, at int64,
 			noteEither(args[:2], "a mint on a reading, refused by estoppel over text blue applied from a red --new", false)
 		case (strings.Contains(out, standingReadingWords) || strings.Contains(out, citedDefectWords)) && at != 0 && !r.debtStandsSince(seatID, at):
 			// THE RECORD, ASKED NOW, HOLDS NO DEBT ON THE READING: another seat's act — blue's verbatim
-			// re-application of red's text, its edit, cite or retire — ended it after the drive read it.
+			// re-application of the raiser's text, its edit, cite or retire — ended it after the drive read it.
 			res.refusedBy = "standing"
 			noteEither(args[:2], "a mint on a reading another seat's act discharged after the drive read it", false)
 		case strings.Contains(out, standingReadingWords), strings.Contains(out, citedDefectWords):
@@ -634,9 +634,12 @@ func (r *runner) leftDebtOnly(seatID string) bool {
 // are of, and one that differs is the answer the items are read against next. The answer returned
 // is the last one asked, so the items read never decide for an answer they were not read under. A
 // list that moves under eight reads running is an error naming the last two answers, never a wait.
+//
+// A DEBT ON A SUBJECT A FORCED CHAIN RESERVES (reservedDebtSubject) is left whatever the sitting's mark:
+// answerReadingDebt clears none of them, and the chain's end is the debt standing.
 func (r *runner) refusedOverLeftDebt(seatID string) (refusal string, left bool, err error) {
 	refusal, err = record.EnvelopeRefusal(r.run(), seatID, true)
-	for moved := 0; err == nil && refusal != "" && r.debtLeftBy(seatID); {
+	for moved := 0; err == nil && refusal != "" && strings.HasPrefix(seatID, "red-lens-"); {
 		if r.betweenRefusalAndItsItems != nil {
 			r.betweenRefusalAndItsItems(seatID)
 		}
@@ -654,6 +657,10 @@ func (r *runner) refusedOverLeftDebt(seatID string) (refusal string, left bool, 
 		}
 		owed, _ := w.Sitting.Owed()
 		if len(owed) == 0 || slices.ContainsFunc(owed, func(it record.Item) bool { return it.Kind != record.ItemKind(record.BlockerReadingDebt) }) {
+			break
+		}
+		reserved := !slices.ContainsFunc(owed, func(it record.Item) bool { return it.Subject == nil || !r.reservedDebtSubject(it.Subject.ID) })
+		if !reserved && !r.debtLeftBy(seatID) {
 			break
 		}
 		r.mu.Lock()
@@ -686,11 +693,7 @@ func (r *runner) mintOnCitationReading(seatID, anchorID string, v *recordpb.Veri
 	case v.GetOutcome() == recordpb.SourceOutcome_SOURCE_OUTCOME_ABSENT || ntw:
 		class = classMisattribution
 	}
-	if r.coin(50) {
-		wrong := classMisattribution
-		if class != classContradicts {
-			wrong = classContradicts
-		}
+	if wrong := r.classNotAdmitted(seatID, anchorID, class); r.coin(50) && wrong != "" {
 		r.readingMintRefused(seatID, wrong, aboutArgs(anchorID), fmt.Sprintf("your latest, event %d, is `%s`", at, recordpb.Word(v.GetOutcome())))
 	}
 	if class == "" {
@@ -706,6 +709,35 @@ func (r *runner) mintOnCitationReading(seatID, anchorID string, v *recordpb.Veri
 		return
 	}
 	r.maybeLeaveDebt(seatID)
+}
+
+// classNotAdmitted is the class seatID's readings of citation anchorID do not admit, its latest
+// obliging class, "" where they admit both: a reading that reads nothing replaces none, so the
+// lens's earlier `refutes` still admits claim_contradicts_source after it.
+func (r *runner) classNotAdmitted(seatID, anchorID, class string) string {
+	if class == classContradicts {
+		return classMisattribution
+	}
+	m, err := record.MergedEvents(r.run())
+	if err != nil {
+		r.noteActErr("the record could not be read for the readings that stand: " + err.Error())
+		return ""
+	}
+	for _, c := range record.StandingChecks(m.Events, m.At) {
+		if c.Seat != seatID || c.Anchor != anchorID || c.Holds {
+			continue
+		}
+		for i, id := range m.At.IDs(m.Events) {
+			v, ok := recordpb.BodyAs[*recordpb.Verify](m.Events[i])
+			if id == c.Event && ok && v.GetOutcome() == recordpb.SourceOutcome_SOURCE_OUTCOME_REFUTES {
+				if class == "" {
+					return classMisattribution
+				}
+				return ""
+			}
+		}
+	}
+	return classContradicts
 }
 
 // mintOnFoundReading is what follows seatID's admitted reading of a source it found, read against the
@@ -1094,7 +1126,10 @@ func (r *runner) outcomeReason() (string, bool) {
 }
 
 // crossArmTurn alternates the cross-arm drive's three arms across the whole sweep, so each is driven
-// whichever runs reach it (as applyTurn alternates the verbatim-apply arms).
+// whichever runs reach it (as applyTurn alternates the verbatim-apply arms). THE ANCHOR ARM COMES FIRST:
+// the sweep runs in four processes, each with its own turn, and one whose few draws reached the chain
+// twice never drove the third arm — measured, the anchor arm drew zero across 40 runs while the
+// cross-arms drew nine.
 var crossArmTurn atomic.Int64
 
 // crossArmMints is the one-gap rule's anchor arm and cross-arm, driven as lens seatID on a coin, at
@@ -1117,7 +1152,7 @@ func (r *runner) crossArmMints(seatID string) {
 	if cite == "" || r.isNotTheWorkCite(cite) {
 		return
 	}
-	if why := r.crossArmChain(seatID, cite, int(crossArmTurn.Add(1)%3)); why != "" {
+	if why := r.crossArmChain(seatID, cite, int((crossArmTurn.Add(1)-1)%3)); why != "" {
 		noteEither([]string{"mint"}, "the cross-arm drive stopped: "+why, false)
 	}
 }
@@ -1162,6 +1197,12 @@ func (r *runner) crossArmChain(seatID, cite string, arm int) string {
 	sentence := citedSentence(cur, cite)
 	if sentence == "" {
 		return "citation " + cite + " stands in no one sentence the report holds once"
+	}
+	// THE LIMIT SEED'S SENTENCE IS LEFT ON ITS DEBT (limitArmAnchor): a cross-arm mint about a citation
+	// in it, or quoting it, discharged the debt seed 7's run must end on, on whichever lens's sitting
+	// drew it.
+	if r.limitArmAnchor(sentence) {
+		return "citation " + cite + "'s sentence is the limit seed's, left on its debt"
 	}
 	if r.readThisSitting(seatID, cite) {
 		return "the lens read " + cite + " this sitting already"
@@ -1256,7 +1297,7 @@ func (r *runner) oneURLTwoSentences(seatID string) {
 		if open, _ := r.sameClassAndSubject(classContradicts, quoteArgs(s)); len(open) > 0 {
 			continue
 		}
-		if r.citationGapHolds(cur, s) {
+		if r.citationGapHolds(cur, s) || r.reservedDebtSubject(s) {
 			continue
 		}
 		free = append(free, s)

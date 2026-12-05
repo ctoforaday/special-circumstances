@@ -88,7 +88,7 @@ func newIngest() *cobra.Command {
 			for i, id := range ids {
 				toks[i] = anchor.Token(id)
 			}
-			return nil, feov.Errorf(feov.Validation, "the part holds %s — a part holds no anchor token: anchors are placed by the tool, by the act that makes each (cite, compute, finding, mint), once the part is recorded. Take the token out of the part and ingest it again", strings.Join(toks, ", "))
+			return nil, feov.Errorf(feov.Validation, "the part holds %s — a part holds no anchor token: anchors are placed by the tool, by the act that makes each (cite, compute, mint), once the part is recorded. Take the token out of the part and ingest it again", strings.Join(toks, ", "))
 		}
 		if err := partSurfaceRefusal(part); err != nil {
 			return nil, err

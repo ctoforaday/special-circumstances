@@ -29,17 +29,38 @@ type ChangesJSON struct {
 	Gap *ChangesGapJSON `json:"gap"`
 	// Edits is every recorded change in record order — each edit, and each retire, which takes one
 	// anchor off a sentence the report keeps word for word — and on the scoped form every one answering the gap. NOT omitempty: an empty list is "blue recorded
-	// no edit", which on a run past epoch 0 is itself a finding, and an absent key would read as a
+	// no edit", which on a run past epoch 0 is itself a defect, and an absent key would read as a
 	// projection that does not carry edits.
-	Edits  []EditJSON `json:"edits"`
-	Counts struct {
-		Edits int `json:"edits"`
+	Edits []EditJSON `json:"edits"`
+	// FatesAndParts is, on the form scoped to one gap, each inquiry fate and each question part blue
+	// recorded naming the gap (Inquiry.answers, QuestionPart.answers): the author's answer to a gap about
+	// an inquiry or the question, which changes no report text and so is no edit. Empty on the unscoped
+	// form, which lists the report's changes. NOT omitempty, as Edits.
+	FatesAndParts []FateOrPartJSON `json:"fates_and_parts"`
+	Counts        struct {
+		Edits         int `json:"edits"`
+		FatesAndParts int `json:"fates_and_parts"`
 	} `json:"counts"`
 }
 
-// ChangesGapJSON is what a gap's mint asked of blue: the defect, the fix, the exact text where the lens
-// prescribed one, and the check it re-audits against. Empty strings are the mint's own empties — a gap
-// minted with no required_fix or no prescribed text — never a field this projection failed to read.
+// FateOrPartJSON is one inquiry fate or question part recorded naming a gap.
+type FateOrPartJSON struct {
+	EventID int64  `json:"event_id"`
+	Seat    string `json:"seat"`
+	Sitting int    `json:"sitting"`
+	Epoch   int    `json:"epoch"`
+	// Kind is "fate" (an inquiry record) or "part" (a question part's coverage or split).
+	Kind string `json:"kind"`
+	// ID is the inquiry's or the part's id; Word the fate or the coverage recorded.
+	ID     string `json:"id"`
+	Word   string `json:"word"`
+	Reason string `json:"reason"`
+}
+
+// ChangesGapJSON is what a gap asks of blue now: the defect, the fix, the exact text where the lens
+// prescribed one, and the check it re-audits against — its current version, the latest amend's or the
+// mint's — and Versions, each amend's wording in record order. Empty strings are the gap's own empties
+// — a gap with no required_fix or no prescribed text — never a field this projection failed to read.
 type ChangesGapJSON struct {
 	ID              string `json:"id"`
 	Problem         string `json:"problem"`
@@ -50,6 +71,20 @@ type ChangesGapJSON struct {
 	Location string `json:"location"`
 	FixNew   string `json:"fix_new"`
 	FixBasis string `json:"fix_basis"`
+	// Versions is the gap's history after its mint: each amend, its event and the wording it left.
+	Versions []GapVersionJSON `json:"versions"`
+}
+
+// GapVersionJSON is one amend of a gap: the event that wrote it, its reason, and the gap's wording
+// once it stood (Amend.result_*).
+type GapVersionJSON struct {
+	EventID         int64  `json:"event_id"`
+	Reason          string `json:"reason"`
+	Problem         string `json:"problem"`
+	RequiredFix     string `json:"required_fix"`
+	AcceptanceCheck string `json:"acceptance_check"`
+	FixNew          string `json:"fix_new"`
+	FixBasis        string `json:"fix_basis"`
 }
 
 // EditJSON is one recorded change, with the text on both sides: an edit, or a retire (Retired), whose
@@ -97,7 +132,7 @@ type EditJSON struct {
 // the character delta where every reader can see them, so asking about the edits does not scale with
 // the size of the whole record. The gap and its edits are read on one snapshot.
 func ChangesOf(run Run, gapID string) (ChangesJSON, error) {
-	out := ChangesJSON{Edits: []EditJSON{}}
+	out := ChangesJSON{Edits: []EditJSON{}, FatesAndParts: []FateOrPartJSON{}}
 	err := readSnapshot(run, func(q recordsql.Querier) error {
 		if gapID != "" {
 			var g ChangesGapJSON
@@ -106,8 +141,12 @@ func ChangesOf(run Run, gapID string) (ChangesJSON, error) {
 			if !noRecord(q) {
 				var err error
 				if found, err = queryRowAt(q, []any{&problem, &fix, &check, &loc, &fixNew, &basis},
-					`SELECT "problem", "required_fix", "acceptance_check", "location", "fix_new", "fix_basis"
-					   FROM "mint" WHERE "gap_id" = ?`, gapID); err != nil {
+					`SELECT COALESCE(a."result_problem", m."problem"), COALESCE(a."result_required_fix", m."required_fix"),
+					        COALESCE(a."result_acceptance_check", m."acceptance_check"), m."location",
+					        CASE WHEN a."event_id" IS NULL THEN m."fix_new" ELSE a."result_fix_new" END,
+					        CASE WHEN a."event_id" IS NULL THEN m."fix_basis" ELSE a."result_fix_basis" END
+					   FROM "mint" m LEFT JOIN "amend" a ON a."event_id" = (SELECT max(a2."event_id") FROM "amend" a2 WHERE a2."gap_id" = m."gap_id")
+					  WHERE m."gap_id" = ?`, gapID); err != nil {
 					return fmt.Errorf("reading gap %s's mint: %w", gapID, err)
 				}
 			}
@@ -116,6 +155,11 @@ func ChangesOf(run Run, gapID string) (ChangesJSON, error) {
 			}
 			g.ID, g.Problem, g.RequiredFix, g.AcceptanceCheck = gapID, problem.String, fix.String, check.String
 			g.Location, g.FixNew, g.FixBasis = loc.String, fixNew.String, basis.String
+			versions, err := gapVersionsAt(q, gapID)
+			if err != nil {
+				return err
+			}
+			g.Versions = versions
 			out.Gap = &g
 		}
 		if noRecord(q) {
@@ -141,12 +185,16 @@ func ChangesOf(run Run, gapID string) (ChangesJSON, error) {
 			}
 			out.Edits = append(out.Edits, ed)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil || gapID == "" {
+			return err
+		}
+		out.FatesAndParts, err = fatesAndPartsAt(q, gapID)
+		return err
 	})
 	if err != nil {
 		return ChangesJSON{}, err
 	}
-	out.Counts.Edits = len(out.Edits)
+	out.Counts.Edits, out.Counts.FatesAndParts = len(out.Edits), len(out.FatesAndParts)
 	return out, nil
 }
 
@@ -163,4 +211,49 @@ func ChangesJSONBytes(run Run, gapID string) ([]byte, error) {
 		return nil, err
 	}
 	return append(b, '\n'), nil
+}
+
+// fatesAndPartsAt is each inquiry fate and question part on q's record naming gapID, in record order.
+func fatesAndPartsAt(q recordsql.Querier, gapID string) ([]FateOrPartJSON, error) {
+	out := []FateOrPartJSON{}
+	rows, err := q.Query(`SELECT x."event_id", e."seat_id", e."sitting", e."epoch", x."kind", x."id", x."word", x."reason"
+	  FROM (SELECT i."event_id" AS "event_id", 'fate' AS "kind", COALESCE(i."inquiry_id", '') AS "id", i."status" AS "word",
+	               COALESCE(i."reason", '') AS "reason"
+	          FROM "inquiry" i WHERE i."answers" = ?
+	        UNION ALL
+	        SELECT p."event_id", 'part', COALESCE(p."part_id", ''), COALESCE(p."coverage", ''), COALESCE(p."reason", '')
+	          FROM "question_part" p WHERE p."answers" = ?) x
+	  JOIN "events" e ON e."id" = x."event_id" ORDER BY x."event_id"`, gapID, gapID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the fates and parts naming gap %s: %w", gapID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f FateOrPartJSON
+		if err := rows.Scan(&f.EventID, &f.Seat, &f.Sitting, &f.Epoch, &f.Kind, &f.ID, &f.Word, &f.Reason); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// gapVersionsAt is gapID's amends on q's record, in record order, each with the wording it stamped.
+func gapVersionsAt(q recordsql.Querier, gapID string) ([]GapVersionJSON, error) {
+	out := []GapVersionJSON{}
+	rows, err := q.Query(`SELECT "event_id", "basis", COALESCE("result_problem", ''), COALESCE("result_required_fix", ''),
+	    COALESCE("result_acceptance_check", ''), COALESCE("result_fix_new", ''), COALESCE("result_fix_basis", '')
+	  FROM "amend" WHERE "gap_id" = ? ORDER BY "event_id"`, gapID)
+	if err != nil {
+		return nil, fmt.Errorf("reading gap %s's amends: %w", gapID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v GapVersionJSON
+		if err := rows.Scan(&v.EventID, &v.Reason, &v.Problem, &v.RequiredFix, &v.AcceptanceCheck, &v.FixNew, &v.FixBasis); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }

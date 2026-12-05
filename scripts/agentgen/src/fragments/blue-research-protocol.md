@@ -24,7 +24,8 @@
   derived / asserted — repair minimalism: a repair changes no more than the fix requires.
   (Each check is a measured blue regression class: same-paragraph contradictions,
   false universals, twice-wrong arithmetic, uncomposed same-line fixes, sibling escapes.)
-  Your edit names the gap it answers, and the lens's re-audit is the check of the repair.
+  An edit answers only the gap whose subject it changes, and names it; the lens's re-audit is
+  the check of the repair.
 - **CALIBRATION IS CRAFT**: self-grade confidence per claim as you write — your confidence
   should predict survival under audit. An overconfident blue is a defect factory; an
   underconfident one buries its own findings. Where your confidence in a claim is genuinely

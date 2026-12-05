@@ -21,6 +21,7 @@ func mintComputation(t *testing.T, runDir, key string) {
 	t.Helper()
 	registerChairOnce(t, runDir) // the chair sits first: the epoch is its sitting count
 	registerLensOnce(t, runDir)  // and the lens mints
+	findingsSection(t, runDir)
 	if _, err := runMint(t, "--run", runDir, "--seat-id", lensSeat,
 		"--key", key, "--class", "spec_underspecification", "--about-kind", "section", "--about", "Findings",
 		"--problem", "the primality claim is asserted, not computed",
@@ -46,7 +47,7 @@ func TestAComputationCheckCannotBeClosedWithoutAComputation(t *testing.T) {
 	}
 	// THE WAY OUT IS A PATH A SEAT CAN TYPE: the verb as blue's surface lists it, with the flag it
 	// registers. It said `blue compute --location`, and neither the role word nor the flag exists.
-	for _, want := range []string{"check-kind computation", "`compute --answers G-", "`motion docket file`"} {
+	for _, want := range []string{"check-kind computation", "`compute --answers G-", "the gap's author proposes ending the gap in a docket motion"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not mention %q, so nobody learns the way out:\n%v", want, err)
 		}
@@ -57,7 +58,7 @@ func TestAComputationCheckCannotBeClosedWithoutAComputation(t *testing.T) {
 // — the convention blue_edit's --answers replaced after measuring 73% reliable.
 func TestAComputationAnsweringTheGapClosesIt(t *testing.T) {
 	runDir := newRun(t)
-	writeReport(t, runDir, "# H\n\nSeven is prime.\n")
+	writeReport(t, runDir, "# H\n\n## Findings\n\nSeven is prime.\n")
 	mintComputation(t, runDir, "G1")
 	s := script(t, runDir, "seven.js", "console.log([2,3,4,5,6].filter(n=>7%n===0).length===0);")
 
@@ -78,7 +79,7 @@ func TestAComputationAnsweringTheGapClosesIt(t *testing.T) {
 // decorative.
 func TestAComputationForAnotherGapDoesNotClose(t *testing.T) {
 	runDir := newRun(t)
-	writeReport(t, runDir, "# H\n\nSeven is prime.\nNine is composite.\n")
+	writeReport(t, runDir, "# H\n\n## Findings\n\nSeven is prime.\nNine is composite.\n")
 	mintComputation(t, runDir, "G1")
 	mintComputation(t, runDir, "G2")
 	s := script(t, runDir, "nine.js", "console.log(9%3===0);")

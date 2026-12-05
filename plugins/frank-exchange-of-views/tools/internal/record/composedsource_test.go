@@ -194,3 +194,31 @@ func TestNoVoiceLensNoComposedDebt(t *testing.T) {
 		t.Errorf("a cast with no voice lens owes composed text: %+v", owed)
 	}
 }
+
+// A BENCH AMEND IS A CAUSE AS THE MINTER'S IS: the ruling on a gap about a gap's wording amends it under
+// the bench's seat, and the risk matrix prints the amended cells all the same.
+func TestABenchAmendOfAPrintedCellReadiesTheVoiceLens(t *testing.T) {
+	const problem = "The composed row overstates its evidence. It names one sequence."
+	// had is a voice lens that has sat through two sittings opened after another lens's mint.
+	had := func() *stage {
+		b := voiceBoard(t).add(evLens, composedMint("G1"))
+		return b.register("red-chair").sit(b.head(), composedSourceAuditor).register("red-chair").sit(b.head(), composedSourceAuditor)
+	}
+	if why, ready := voiceParty(t, had().seed()); ready {
+		t.Fatalf("a voice lens that sat through two sittings opened after the mint is ready: %q", why)
+	}
+	ruled := had().register("red-chair").add("judge", &recordpb.Amend{GapId: proto.String("G1"), Problem: proto.String(problem), Basis: proto.String("the ruling")})
+	run := ruled.seed()
+	if why, ready := voiceParty(t, run); !ready || !strings.Contains(why, "the printed problem and fix of gap G1") {
+		t.Errorf("the bench's amend of the printed problem does not ready the voice lens: ready %v, %q", ready, why)
+	}
+	w, err := WorkOfSeat(run, "lens", composedSourceAuditor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(w.Sitting.Open, func(i Item) bool {
+		return i.Kind == ItemComposedSource && i.Subject.ID == "G1" && strings.Contains(i.What, anchor.Concise(problem))
+	}) {
+		t.Errorf("the voice lens is not handed the bench's amended problem: %+v", w.Sitting.Open)
+	}
+}

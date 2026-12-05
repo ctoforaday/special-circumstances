@@ -3,27 +3,29 @@ package fuzz
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 )
 
-// THE BENCH'S REMAND, ON A GAP THAT IS NOT MATERIAL AND ON A CLOSED ONE (gblock, 2026-10-24).
+// THE BENCH'S REMAND, ON A GAP THAT IS NOT MATERIAL (gblock, 2026-10-24).
 //
-// A remand of an open gap routes its minting lens and blue to one more exchange whatever its
-// materiality, and holds the PASS until that exchange has begun; a remand of a closed gap is refused,
-// naming the close, and the bench rules the motion with a disposition that closes. On universe-m33
-// both remands were stored and never acted on, and the run passed against the bench's holding.
+// A remand of an open gap routes its raiser and its author to one more exchange whatever its
+// materiality, and holds the PASS until that exchange has begun. On universe-m33 a remand was stored
+// and never acted on, and the run passed against the bench's holding.
 //
-// The drive reaches both: blue escalates a gap that is not material to the bench, which the
-// dispatch never dockets on its own, and the bench sitting convened on a docket filed on a gap its lens
-// had closed reaches for a remand before it rules. The sweep gates each at zero.
+// The drive reaches it: blue escalates a gap that is not material to the bench, which the dispatch
+// never dockets on its own. The sweep gates it at zero.
 
-// escalateTrifle files blue's docket motion on an open gap that is not material, so the bench's
+// escalateTrifle files blue's proposed close of an open gap that is not material, so the bench's
 // remand of such a gap is a path the drive takes. One with a remand already on it, a docket motion
-// standing on it, or a closing of blue's this sitting is skipped.
+// standing on it, a closing of blue's this sitting, no counted exchange yet, a ruling's tombstone
+// standing on it (which refuses every proposal on the gap), or a dispute scenario (whose proposed
+// regrade the gap's one proposal is kept for) is skipped.
 func (r *runner) escalateTrifle(seatID string) {
 	if !r.coin(25) {
 		return
@@ -35,7 +37,7 @@ func (r *runner) escalateTrifle(seatID string) {
 	}
 	var trifles []string
 	for _, g := range w.Open {
-		if g.Material || g.Remanded || g.RemandStage != "" || r.closedThisSitting(seatID, g.ID) || len(r.unruledDocketMotions(g.ID)) > 0 {
+		if g.Material || g.Remanded || g.RemandStage != "" || r.closedThisSitting(seatID, g.ID) || r.beforeTheBench(g.ID) || !r.exchanged(g.ID) || g.RulingTombstone != nil || r.scenarioOf(g.ID) == dirDisputeWon || r.scenarioOf(g.ID) == dirDisputeLost {
 			continue
 		}
 		trifles = append(trifles, g.ID)
@@ -44,96 +46,71 @@ func (r *runner) escalateTrifle(seatID string) {
 		return
 	}
 	id := trifles[r.rng.Intn(len(trifles))]
-	r.admitFresh(id, "motion", "docket", "file", "--seat-id", seatID, "--id", id,
-		"--reason", "fuzz: "+id+" is not material, and blue escalates it to the bench all the same")
+	r.admitFresh(id, proposeCloseArgs(seatID, id, "not_a_defect",
+		"fuzz: "+id+" is not material, and blue escalates it to the bench all the same")...)
 }
 
-// docketClosedGap is blue filing a docket motion on a gap its lens closed and no docket motion has
-// named — a real act (the record admits it, and the bench rules it on the record as it stands), and the
-// one that puts a closed gap before the bench, whose sitting then reaches for the remand its scenario
-// asks for. A gap the bench itself ruled takes a motion on new grounds alone (docketLockedGap's kind),
-// which is not this path.
-func (r *runner) docketClosedGap(seatID string) {
-	if !r.coin(25) {
-		return
-	}
-	b, ok := r.board()
-	if !ok {
-		r.noteActErr("the record could not be read to docket a gap its lens closed")
-		return
-	}
-	named := map[string]bool{}
-	for _, m := range record.MotionsOf(b.Events, b.At) {
-		if m.Subject == "docket" {
-			named[m.GapID] = true
-		}
-	}
-	// A GAP A SUCCESSOR'S MINT CLOSED IS NO CLOSE TO PUT BEFORE THE BENCH: the record holds no close
-	// of it, and refuses its docket, naming the successor (ruled by gblock 2026-11-04). The gap's
-	// state is the record's: the family's SupersededBy.
-	fam, err := record.FamilyOf(r.run())
-	if err != nil {
-		r.noteActErr("the record could not be read to tell a lens's close from a supersession: " + err.Error())
-		return
-	}
-	superseded := map[string]string{}
-	for _, g := range fam.Gaps {
-		if g != nil && g.SupersededBy != "" {
-			superseded[g.ID] = g.SupersededBy
-		}
-	}
-	for _, id := range r.closedGapIDs() {
-		if succ := superseded[id]; succ != "" {
-			if !named[id] && r.coin(20) {
-				r.refuse(feov.Conflict, "motion", "docket", "file", "--seat-id", seatID, "--id", id,
-					"--reason", "fuzz: "+id+" closed when "+succ+" superseded it, and blue dockets it all the same")
-			}
-			continue
-		}
-		if !named[id] && !r.closedThisSitting(seatID, id) {
-			r.admitFresh(id, "motion", "docket", "file", "--seat-id", seatID, "--id", id,
-				"--reason", "fuzz: "+id+" closed, and blue puts the close before the bench")
-			return
-		}
-	}
-}
-
-// closeDocketed is a lens reaching for the close of a gap of its own while a docket motion on it
-// stands: once docketed, the gap is the bench's until it rules (ruled by gblock 2026-10-31).
+// closeDocketed is a lens reaching for the close of a gap of its own while a docketing or the author's
+// proposal stands on it (closeBeforeTheBench).
 func (r *runner) closeDocketed(seatID string) {
 	if !r.coin(30) {
 		return
 	}
 	for _, id := range r.openGaps() {
-		if r.minterOf(id) == seatID && len(r.unruledDocketMotions(id)) > 0 {
-			r.closeDocketedRefused(seatID, id)
+		if r.minterOf(id) == seatID && r.beforeTheBench(id) {
+			r.closeBeforeTheBench(seatID, id)
 			return
 		}
 	}
 }
 
-// closeDocketedRefused drives the close of gapID, on which a docket motion stands, and holds the tool
-// to refusing it as a conflict that names the motion and that nothing was recorded. A gap that moved
-// under the seat's reading refuses first; the same close then lands on the refusal this drive drives.
-func (r *runner) closeDocketedRefused(seatID, gapID string) {
-	// A GAP WHOSE LIVE-ANSWER DEMAND NOTHING MEETS refuses first, as a close of it does whatever the
-	// docket says: the verb's guard runs before the write.
+// closeBeforeTheBench drives the raiser's close of gapID while something holds it for the bench.
+//
+//   - Under a standing docketing the close is the raiser's concession, admitted under every cause and
+//     ending the docketing with no ruling: on the concession rotation (concedes) it lands, counted
+//     concession:raiser:close; otherwise the gap is left to the bench.
+//   - While the author's proposal stands undocketed the raiser answers it by taking it, and its own
+//     close is refused as a conflict naming the proposal and that nothing was recorded.
+//
+// A gap whose live-answer demand nothing meets, or on which a failed check stands, refuses the close
+// first whatever the docket says: the verb's guard runs before the write. A gap that moved under the
+// seat's reading refuses first; the same close then lands on the refusal this drive drives.
+func (r *runner) closeBeforeTheBench(seatID, gapID string) {
+	// A GAP A DOCKETED GAP ABOUT IT LOCKS is refused naming that docketing first (record/gaplock.go).
+	if r.lockedByGapOnGap(gapID) {
+		return
+	}
 	if d, ok := r.demandOf(gapID); !ok || d.Unmet() {
 		return
 	}
-	motions := r.unruledDocketMotions(gapID)
-	args := []string{"close", "--seat-id", seatID, "--id", gapID, "--as", "repaired", "--reason", "fuzz: a close of a docketed gap",
-		"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec", "--json"}
+	if _, standing := r.standingFailedCheckOf(gapID); standing {
+		return
+	}
+	args := []string{"close", "--seat-id", seatID, "--id", gapID, "--as", "repaired", "--reason", "fuzz: a close of a gap before the bench",
+		"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec"}
+	if ds := r.standingDocketings(gapID); len(ds) > 0 {
+		if !r.concedes(gapID, &concessionTurn) {
+			return
+		}
+		if _, ok := r.admitFresh(gapID, args...); !ok {
+			return
+		}
+		r.countGate("concession:raiser:close")
+		r.endedUnruled(ds, seatID+"'s close of "+gapID)
+		return
+	}
+	motions := r.standingProposals(gapID)
+	args = withJSON(args)
 	for {
 		before := r.readPointOf(seatID, gapID)
 		out, err := r.exec(args...)
 		if err == nil {
-			r.noteActErr(fmt.Sprintf("the close of %s, with motion(s) %v standing unruled on it, was admitted: %s", gapID, motions, firstLine(out)))
+			r.noteActErr(fmt.Sprintf("the close of %s, with the author's proposal %v standing on it undocketed, was admitted: %s", gapID, motions, firstLine(out)))
 			return
 		}
 		env, ok := refusalEnvelopeIn(out)
 		if !ok || env.Code != string(feov.Conflict) {
-			r.noteActErr(fmt.Sprintf("the close of docketed gap %s was refused, and not as a conflict: %s", gapID, firstLine(out)))
+			r.noteActErr(fmt.Sprintf("the close of %s under the author's proposal was refused, and not as a conflict: %s", gapID, firstLine(out)))
 			return
 		}
 		if r.staleMoved(seatID, gapID, before) {
@@ -144,20 +121,21 @@ func (r *runner) closeDocketedRefused(seatID, gapID string) {
 			named = named || strings.Contains(env.Error, m)
 		}
 		if !named || !strings.Contains(env.Error, "Nothing was recorded") {
-			r.noteActErr(fmt.Sprintf("the close of docketed gap %s was refused without naming a motion standing on it (%v) and that nothing was recorded: %s", gapID, motions, firstLine(env.Error)))
+			r.noteActErr(fmt.Sprintf("the close of %s under the author's proposal was refused without naming it (%v) and that nothing was recorded: %s", gapID, motions, firstLine(env.Error)))
 			return
 		}
 		r.mu.Lock()
 		r.docketedClosesRefused++
 		r.mu.Unlock()
+		r.countGate("raiser_act_refused_while_standing")
 		return
 	}
 }
 
-// docketedOffTheList holds a party's list to the docket (ruled by gblock 2026-10-31): a gap a docket
-// motion stands on is on no row of `open` and in no item, apart from the closing it owes. A failed
-// check's item names the gap that states its defect, and is about the citation or computation: the PASS
-// gate holds it whatever the gap's state.
+// docketedOffTheList holds a party's list to the docket (ruled by gblock 2026-10-31): a gap a docketing
+// or a proposal stands on is on no row of `open` and in no item, apart from the closing it owes. A
+// failed check's item names the gap that states its defect, and is about the citation or computation:
+// the PASS gate holds it whatever the gap's state.
 func (r *runner) docketedOffTheList(role, seatID string) {
 	b, ok := r.board()
 	if !ok {
@@ -169,25 +147,30 @@ func (r *runner) docketedOffTheList(role, seatID string) {
 		r.noteActErr(seatID + "'s work list could not be read to hold it to the docket: " + err.Error())
 		return
 	}
-	checked := 0
+	type holder struct{ gapID, id string }
+	var held []holder
+	for _, d := range r.standingDocketings("") {
+		held = append(held, holder{d.GapID, d.ID})
+	}
 	for _, m := range record.MotionsOf(b.Events, b.At) {
-		if m.Subject != "docket" || m.Ruled() || m.GapID == "" {
-			continue
+		if m.Subject == "docket" && m.Standing() && m.GapID != "" {
+			held = append(held, holder{m.GapID, m.ID})
 		}
-		checked++
+	}
+	for _, h := range held {
 		for _, g := range w.Open {
-			if g.ID == m.GapID {
-				r.noteActErr(fmt.Sprintf("%s's list holds gap %s in `open`, with docket motion %s standing unruled on it", seatID, m.GapID, m.ID))
+			if g.ID == h.gapID {
+				r.noteActErr(fmt.Sprintf("%s's list holds gap %s in `open`, with %s standing on it", seatID, h.gapID, h.id))
 			}
 		}
 		for _, it := range w.Sitting.Open {
-			if itemAbout(it, m.GapID, "") && it.Kind != record.ItemKind(record.BlockerClosingOwed) {
-				r.noteActErr(fmt.Sprintf("%s's list names gap %s, with docket motion %s standing unruled on it, in an item that is no closing: %s", seatID, m.GapID, m.ID, firstLine(it.What)))
+			if itemAbout(it, h.gapID, "") && it.Kind != record.ItemKind(record.BlockerClosingOwed) {
+				r.noteActErr(fmt.Sprintf("%s's list names gap %s, with %s standing on it, in an item that is no closing: %s", seatID, h.gapID, h.id, firstLine(it.What)))
 			}
 		}
 	}
 	r.mu.Lock()
-	r.docketedOffList += checked
+	r.docketedOffList += len(held)
 	r.mu.Unlock()
 }
 
@@ -205,29 +188,16 @@ func (r *runner) closableNow(id string) bool {
 	return false
 }
 
-// remandOfClosedRefused drives the bench's remand of every docket motion standing on gapID, a gap
-// that has closed since the motion was filed, and holds the tool to refusing each as a conflict that
-// names the gap, its closing and that nothing was recorded.
-func (r *runner) remandOfClosedRefused(seatID, gapID string) {
-	for _, motionID := range r.unruledDocketMotions(gapID) {
-		out, err := r.exec("motion", "docket", "rule", "--seat-id", seatID, "--id", motionID,
-			"--as", "remanded", "--direction", "fuzz: one more exchange on a gap that has closed",
-			"--principle", "correctness", "--tension", "cost", "--review-flag", "none: driven to be refused",
-			"--settled", settledByFuzzBench, "--reason", "fuzz: a remand of a closed gap", "--json")
-		env, ok := refusalEnvelopeIn(out)
-		switch {
-		case err == nil:
-			r.noteActErr(fmt.Sprintf("the bench's remand of motion %s on closed gap %s was admitted: %s", motionID, gapID, firstLine(out)))
-		case !ok || env.Code != string(feov.Conflict):
-			r.noteActErr(fmt.Sprintf("the bench's remand of motion %s on closed gap %s was refused, and not as a conflict: %s", motionID, gapID, firstLine(out)))
-		case !strings.Contains(env.Error, gapID) || !strings.Contains(env.Error, "CLOSED") || !strings.Contains(env.Error, "closed it at event") || !strings.Contains(env.Error, "Nothing was recorded"):
-			r.noteActErr(fmt.Sprintf("the bench's remand of motion %s on closed gap %s was refused without naming the gap and its closing: %s", motionID, gapID, firstLine(env.Error)))
-		default:
-			r.mu.Lock()
-			r.closedRemandsRefused++
-			r.mu.Unlock()
+// remandableDocketings is each docketing standing on gapID whose question a remand may answer: every
+// cause but grade movement, whose question is grades already on the record.
+func (r *runner) remandableDocketings(gapID string) []*record.Docketing {
+	var out []*record.Docketing
+	for _, d := range r.standingDocketings(gapID) {
+		if d.Cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+			out = append(out, d)
 		}
 	}
+	return out
 }
 
 // remandRouted holds the gate's list to a remand the bench just ruled on open gap gapID: a gap that
@@ -284,7 +254,7 @@ func (r *runner) remandStands(gapID string) bool {
 
 // tallyTrifleRoutes counts each remanded gap that is not material whose one more exchange the plan
 // readies: named in remand_owed, with blue among the parties for it — the exchange begins with
-// blue's act, and the lens-turn oracle (tallyLensTurns) holds the minting lens to waiting for it. Once
+// blue's act, and the lens-turn oracle (tallyLensTurns) holds the minter to waiting for it. Once
 // blue has answered, the plan readies the lens alone to audit the answer, and blue owes nothing more.
 func (r *runner) tallyTrifleRoutes(plan map[string]any) {
 	r.mu.Lock()
@@ -342,14 +312,14 @@ func (r *runner) tallyTrifleRoutes(plan map[string]any) {
 }
 
 // A REMAND'S ITEM HOLDS BLUE UNTIL BLUE ACTS ON THE GAP (gblock, 2026-10-25), AND NEVER HOLDS THE
-// MINTING LENS (ruled by gblock 2026-10-30): the exchange begins with blue's act, and the lens's turn
+// MINTER (ruled by gblock 2026-10-30): the exchange begins with blue's act, and the lens's turn
 // on the gap comes with it.
 //
 // answerRemands is the act blue owes before its envelope (record.EnvelopeRefusal refuses it while
-// the item blocks): a computation answering the gap — an act that moves nothing, so a gap the scenario
-// leaves unanswered still stalls, goes back to the bench and is closed there. It acts on a gap only
+// the item blocks): a computation answering the gap, or where no evidence answers it the subject's own
+// act, recorded again with nothing changed where the subject takes that. It acts on a gap only
 // where the item blocks blue's list, so a sitting that already acted, or whose dispatch was made
-// before the ruling, is held to nothing here. On the minting lens's list the item must not block.
+// before the ruling, is held to nothing here. On the minter's list the item must not block.
 func (r *runner) answerRemands(seatID string) {
 	role := "lens"
 	if seatID == "blue-respond" {
@@ -361,16 +331,33 @@ func (r *runner) answerRemands(seatID string) {
 		return
 	}
 	for _, g := range w.Open {
+		if role == "lens" && g.RemandStage == "owed" && r.remandOnClosedSubject(seatID, w, g) {
+			continue
+		}
 		if g.RemandStage != "owed" || g.DocketDirection == "" || !blocksOn(w.Sitting, g.ID, g.DocketDirection) {
 			continue
 		}
 		if role == "lens" {
-			r.noteActErr(fmt.Sprintf("%s's remand item on gap %s blocks its list — the exchange begins with blue's act, so the minting lens owes the gap nothing before it", seatID, g.ID))
+			// THE AUTHOR OF A GAP ABOUT ITS GAP OWES THE REMAND'S ACT, as blue owes it on a gap about the
+			// report: its amend of its own gap naming the remanded one.
+			if subject, author := r.subjectOfGapOnGap(g.ID); author == seatID {
+				args := []string{"amend", "--seat-id", seatID, "--id", subject, "--answers", g.ID,
+					"--acceptance-check", "fuzz: the check for " + subject + ", restated on the remand of " + g.ID,
+					"--reason", "fuzz: the remand's direction on " + g.ID}
+				r.admitFresh(subject, args...)
+				continue
+			}
+			r.noteActErr(fmt.Sprintf("%s's remand item on gap %s blocks its list — the exchange begins with its author's act, so the minter owes the gap nothing before it", seatID, g.ID))
 			continue
 		}
-		// OWEDCOMPUTATIONSEED'S RUN RECORDS NO COMPUTATION BUT computeOwed's: its blue answers the remand
-		// with a citation, an act on the gap all the same.
-		if r.forceOwedComputation {
+		// A GAP NO EVIDENCE ANSWERS IS ACTED ON BY ITS SUBJECT'S OWN ACT. OWEDCOMPUTATIONSEED'S RUN RECORDS
+		// NO COMPUTATION BUT computeOwed's: its blue answers the remand with a citation, an act on the gap
+		// all the same.
+		if !r.takesEvidence(g.ID) {
+			if !r.answerByItsAct(seatID, g.ID, "") {
+				continue
+			}
+		} else if r.forceOwedComputation {
 			if !r.placeAnswer(seatID, g.ID, "citation", "", "fuzz: what the remand's direction found for "+g.ID) {
 				continue
 			}
@@ -415,6 +402,69 @@ func itemsOn(s record.SittingJSON, gapID string) []string {
 	return out
 }
 
+// closedSubjectTurn alternates the raiser's close and its keep of a remanded gap whose subject is closed.
+var closedSubjectTurn atomic.Int64
+
+// remandOnClosedSubject is seatID's part in gap g, remanded and about a gap that is closed; false where g is
+// about none, or its subject stands open. No amend or regrade of a closed gap lands, so the remand holds
+// neither party: an item of it that blocks, or that names the author's answer as owed, fails the run. The
+// turn is the raiser's: on alternate turns it closes the gap, and otherwise leaves it as it stands; the
+// author proposes its close, whose closing it then owes. The other party sits alongside, so either act is
+// the draw's.
+func (r *runner) remandOnClosedSubject(seatID string, w record.WorkJSON, g record.WorkGapJSON) bool {
+	subject, author := r.subjectOfGapOnGap(g.ID)
+	if subject == "" || r.openOnRecord(subject) {
+		return false
+	}
+	for _, it := range w.Sitting.Open {
+		if it.Kind == record.ItemKind(record.BlockerRemandOwed) && itemAbout(it, g.ID, "") && (it.Blocks || strings.Contains(it.What, "until you record")) {
+			r.noteActErr(fmt.Sprintf("%s's remand item on gap %s asks an act of it, and %s, which the gap is about, is closed: %q (blocking %t)", seatID, g.ID, subject, it.What, it.Blocks))
+		}
+	}
+	switch {
+	case !r.openOnRecord(g.ID) || r.beforeTheBench(g.ID):
+	case seatID == r.minterOf(g.ID):
+		if closedSubjectTurn.Add(1)%2 == 0 {
+			break
+		}
+		r.closeMoot(seatID, g.ID, subject)
+	case seatID == author && slices.ContainsFunc(itemsOn(w.Sitting, g.ID), func(it string) bool { return strings.Contains(it, "a proposal to close it or regrade it") }):
+		// WHERE ITS ITEM NAMES IT: a gap with no counted exchange takes no proposal, and the item names none.
+		args := proposeCloseArgs(seatID, g.ID, "moot", "fuzz: "+subject+" is closed")
+		landed := r.drawnFresh(g.ID, args...)
+		noteEither(args, "the author's proposal on a remanded gap whose subject is closed", landed)
+		if landed && r.fileClosing(seatID, g.ID) {
+			r.noteClosed(seatID, g.ID)
+			r.countGate("closed_subject:author")
+		}
+	}
+	return true
+}
+
+// closeMoot is seatID's close of its gap gapID, whose subject is closed; it reports whether the close landed.
+func (r *runner) closeMoot(seatID, gapID, subject string) bool {
+	args := []string{"close", "--seat-id", seatID, "--id", gapID, "--as", "moot", "--reason", "fuzz: " + subject + ", which it is about, is closed",
+		"--verified-by", seatID, "--verified-with", "fuzz", "--verified-against", "rec"}
+	landed := r.drawnFresh(gapID, args...)
+	noteEither(args, "the raiser's close of a remanded gap whose subject is closed", landed)
+	if landed {
+		r.countGate("closed_subject:raiser")
+	}
+	return landed
+}
+
+// closesOverClosedSubject is the raiser of a run forced to a verdict or a position ruling closing gapID, a gap
+// the plan engages it on whose subject is closed, before any other act of its sitting on it. Such a run ends
+// with the gap closed, and a raiser that keeps one leaves it open to the epoch limit: its author has no
+// answer to give, and the remand stays owed (reported on #1695, R4h).
+func (r *runner) closesOverClosedSubject(seatID, gapID string) bool {
+	if r.forcePosition == "" && !r.forcedVerdict() {
+		return false
+	}
+	subject, author := r.subjectOfGapOnGap(gapID)
+	return subject != "" && author != seatID && !r.openOnRecord(subject) && !r.beforeTheBench(gapID) && r.closeMoot(seatID, gapID, subject)
+}
+
 // blocksOn reports whether a blocking item on the list is the remand's on gapID: a remand item about
 // the gap, carrying the ruling's direction.
 func blocksOn(s record.SittingJSON, gapID, direction string) bool {
@@ -443,27 +493,25 @@ func (r *runner) remandPastLimit(seatID, gapID string) bool {
 	return false
 }
 
-// remandPastLimitRefused drives the bench's remand of every docket motion standing on gapID, a gap
-// its work list says is at its remand limit, and holds the tool to refusing each as a conflict that
-// names the motion, the gap, the limit and every disposition that closes the gap.
+// remandPastLimitRefused drives the bench's remand of every docketing standing on gapID, a gap its work
+// list says is at its remand limit, and holds the tool to refusing each as a conflict that names the
+// docketing, the gap, the limit and the answer it takes instead: a side of the docketing's pair.
 func (r *runner) remandPastLimitRefused(seatID, gapID string) {
-	for _, motionID := range r.unruledDocketMotions(gapID) {
-		out, err := r.exec("motion", "docket", "rule", "--seat-id", seatID, "--id", motionID,
-			"--as", "remanded", "--direction", "fuzz: a second remand at impasse",
+	for _, d := range r.remandableDocketings(gapID) {
+		out, err := r.exec("motion", "docket", "rule", "--seat-id", seatID, "--id", d.ID,
+			"--remand", "--direction", "fuzz: a second remand at impasse",
 			"--principle", "correctness", "--tension", "cost", "--review-flag", "none: driven to be refused",
 			"--settled", settledByFuzzBench, "--reason", "fuzz: a remand past the limit", "--json")
 		env, ok := refusalEnvelopeIn(out)
-		named := ok && strings.Contains(env.Error, motionID) && strings.Contains(env.Error, gapID) && strings.Contains(env.Error, record.RemandLimitRule)
-		for _, d := range record.ClosingDispositions() {
-			named = named && strings.Contains(env.Error, d)
-		}
+		named := ok && strings.Contains(env.Error, d.ID) && strings.Contains(env.Error, gapID) && strings.Contains(env.Error, record.RemandLimitRule) &&
+			strings.Contains(env.Error, "a side of the docketing's pair")
 		switch {
 		case err == nil:
-			r.noteActErr(fmt.Sprintf("the bench's remand of motion %s on gap %s, past its remand limit, was admitted: %s", motionID, gapID, firstLine(out)))
+			r.noteActErr(fmt.Sprintf("the bench's remand of docketing %s on gap %s, past its remand limit, was admitted: %s", d.ID, gapID, firstLine(out)))
 		case !ok || env.Code != string(feov.Conflict):
-			r.noteActErr(fmt.Sprintf("the bench's remand of motion %s on gap %s, past its remand limit, was refused, and not as a conflict: %s", motionID, gapID, firstLine(out)))
+			r.noteActErr(fmt.Sprintf("the bench's remand of docketing %s on gap %s, past its remand limit, was refused, and not as a conflict: %s", d.ID, gapID, firstLine(out)))
 		case !named:
-			r.noteActErr(fmt.Sprintf("the bench's remand of motion %s on gap %s was refused without naming the limit and the dispositions that close the gap: %s", motionID, gapID, firstLine(env.Error)))
+			r.noteActErr(fmt.Sprintf("the bench's remand of docketing %s on gap %s was refused without naming the limit and the answer it takes instead: %s", d.ID, gapID, firstLine(env.Error)))
 		default:
 			r.mu.Lock()
 			r.pastLimitRemandsRefused++
@@ -524,7 +572,7 @@ func (r *runner) remandHeldBeforeRegister() {
 		r.noteActErr("the record's carrying readings could not be read before blue registered")
 		return
 	}
-	acts, _ := actsOnGaps(b.Events, carried)
+	acts, _, _ := actsOnGaps(b.Events, carried)
 	ruled := remandRulings(b.Events)
 	dispatched := -1 // blue's latest dispatch row, a stream position
 	for i, e := range b.Events {
@@ -545,8 +593,16 @@ func (r *runner) remandHeldBeforeRegister() {
 	for _, bl := range blockers {
 		moved[bl.Subject] = moved[bl.Subject] || bl.Kind == record.BlockerGradeMovement
 	}
+	author := record.AuthorsOn(b.Events)
 	for _, o := range owedByPlan {
-		if !owed[o.GapID] || len(r.unruledDocketMotions(o.GapID)) > 0 {
+		// A LENS'S GAP ABOUT ITS SUBJECT IS ITS AUTHOR LENS'S EXCHANGE: no item of it is blue's.
+		if a := author(o.GapID); a != "blue-respond" {
+			if blocksOn(w.Sitting, o.GapID, o.Direction) {
+				r.noteActErr(fmt.Sprintf("blue's remand item on gap %s blocks its list, and %s is its author", o.GapID, a))
+			}
+			continue
+		}
+		if !owed[o.GapID] || r.beforeTheBench(o.GapID) {
 			// closed, put before the bench again, or sent there for its grade movement since: no
 			// exchange is owed, and no item holds blue
 			if blocksOn(w.Sitting, o.GapID, o.Direction) {
