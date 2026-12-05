@@ -253,9 +253,8 @@ func TestLiveFEOVSetupAndTiersCrossClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("agy models failed: %v\n%s", err, modelsOut)
 	}
-	const targetAgyModel = "gemini-3.8-flash-low"
-	if !strings.Contains(string(modelsOut), targetAgyModel) {
-		t.Fatalf("expected live `agy models` output to include %q, got:\n%s", targetAgyModel, modelsOut)
+	if !strings.Contains(string(modelsOut), testhome.AgyCheapModel) {
+		t.Fatalf("expected live `agy models` output to include %q, got:\n%s", testhome.AgyCheapModel, modelsOut)
 	}
 	// `feov-record setup` validates Antigravity seats against run_workflow's declared tier names
 	// (inherit, flash_lite, flash, pro), not raw underlying model IDs.
@@ -431,7 +430,7 @@ func TestLiveCrossClientTranscriptIngestionCostAndServedModel(t *testing.T) {
 	defer cancelA()
 	agyCmd := exec.CommandContext(ctxA, agyBin,
 		"-p", "Reply with exactly: AGY_TRANSCRIPT_OK",
-		"--model", "gemini-3.8-flash-low",
+		"--model", testhome.AgyCheapModel,
 	)
 	agyCmd.Dir = agyWork
 	agyCmd.Env = agyEnv(t, fakeHome)
@@ -497,7 +496,7 @@ func TestLiveCrossClientShippedFEOVHooks(t *testing.T) {
 		"--topic", "live shipped FEOV hooks smoke",
 		"--bulk", "haiku",
 		"--judgment", "sonnet",
-		"--seat", "red-lens-dark-side=antigravity:gemini-3.8-flash-low",
+		"--seat", "red-lens-dark-side=antigravity:"+testhome.AgyCheapModel,
 		"--skip-model-check",
 		"--cite", "README.md",
 	)
@@ -538,7 +537,7 @@ func TestLiveCrossClientShippedFEOVHooks(t *testing.T) {
 	defer cancelA()
 	agyCmd := exec.CommandContext(ctxA, agyBin,
 		"-p", "Run this exact shell command: echo 'FEOV_AGY_HOOK_OK' and output only its stdout.",
-		"--model", "gemini-3.8-flash-low",
+		"--model", testhome.AgyCheapModel,
 	)
 	agyCmd.Dir = workDir
 	agyCmd.Env = agyEnv(t, fakeHome)

@@ -248,7 +248,7 @@ func asymPostToolFeedbackAndTurnTerminationAgy(t *testing.T) {
 		"ASYMMETRY_TERMINATE_REASON=PREINV_TERM_77",
 	)
 	outB, errB := runCLIWithEnv(t, 120*time.Second, wB.work, envB, wB.bin,
-		"-p", promptB, "--model", "gemini-3.8-flash-low", "--print-timeout", "90s")
+		"-p", promptB, "--model", testhome.AgyCheapModel, "--print-timeout", "90s")
 	if _, serr := os.Stat(blockedFile); serr == nil {
 		t.Fatalf("PreInvocation terminationBehavior:terminate failed to halt before run_command created %s\nout=%s\nerr=%v", blockedFile, outB, errB)
 	}

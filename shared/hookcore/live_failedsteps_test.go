@@ -57,7 +57,7 @@ func TestLiveAntigravityFailedRunCommandDrainedOnPreInvocation(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, agyBin,
 		"-p", "Run the shell command `echo hookcore-fail-probe && exit 2` via run_command. After it finishes, reply with DONE.",
-		"--model", "gemini-3.8-flash-low",
+		"--model", testhome.AgyCheapModel,
 		"--dangerously-skip-permissions",
 		"--output-format", "text",
 	)

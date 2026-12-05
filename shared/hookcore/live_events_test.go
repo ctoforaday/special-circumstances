@@ -51,7 +51,7 @@ func (w *agyWorld) run(t *testing.T, conv, prompt string, extraEnv ...string) st
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
 	defer cancel()
-	args := []string{"-p", prompt, "--model", "gemini-3.8-flash-low", "--print-timeout", "220s"}
+	args := []string{"-p", prompt, "--model", testhome.AgyCheapModel, "--print-timeout", "220s"}
 	if conv != "" {
 		args = append(args, "--conversation", conv)
 	}

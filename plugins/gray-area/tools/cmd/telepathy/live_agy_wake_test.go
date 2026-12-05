@@ -24,9 +24,6 @@ import (
 	"github.com/ctoforaday/special-circumstances/shared/testhome"
 )
 
-// liveModel is the model every live turn here runs on.
-const liveModel = "gemini-3.8-flash-low"
-
 // TestLiveAntigravityMailboxWake drives telepathy's Antigravity delivery against a real agy, in a
 // throwaway home: a long-lived language server started with a chosen ANTIGRAVITY_SERVER_CSRF_TOKEN
 // stands in for the remote-control daemon (Env.CurrentDaemon names it), and send and agy-wake run
@@ -305,7 +302,7 @@ func (r *wakeRig) createConv() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, r.agy, "-p", "Reply with the single word OK, then stop.",
-		"--model", liveModel, "--print-timeout", "120s")
+		"--model", testhome.AgyCheapModel, "--print-timeout", "120s")
 	cmd.Dir, cmd.Env = r.work, r.env0
 	if out, err := cmd.CombinedOutput(); err != nil {
 		r.t.Fatalf("creating a conversation: %v\n%s", err, out)
@@ -347,7 +344,7 @@ func (r *wakeRig) startServer(conv, token string) *liveServer {
 		env = append(env, peer.DaemonTokenVar+"="+token)
 	}
 	cmd := exec.Command(r.agy, "--input-format", "stream-json", "--output-format", "stream-json",
-		"--model", liveModel, "--conversation", conv, "-p=")
+		"--model", testhome.AgyCheapModel, "--conversation", conv, "-p=")
 	cmd.Dir, cmd.Env = r.work, env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

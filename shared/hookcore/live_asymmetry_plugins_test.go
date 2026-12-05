@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ctoforaday/special-circumstances/shared/testhome"
 )
 
 func runValidator(t *testing.T, home, bin string, args ...string) (string, error) {
@@ -813,7 +815,7 @@ func asymAgentFrontmatterForeignToolNamesAgy(t *testing.T) {
 	}
 	goodCtx, goodCancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer goodCancel()
-	goodCmd := exec.CommandContext(goodCtx, w.bin, "-p", "Reply OK.", "--agent", "native-agy", "--model", "gemini-3.8-flash-low", "--print-timeout", "30s")
+	goodCmd := exec.CommandContext(goodCtx, w.bin, "-p", "Reply OK.", "--agent", "native-agy", "--model", testhome.AgyCheapModel, "--print-timeout", "30s")
 	goodCmd.Dir = w.work
 	goodCmd.Env = w.env
 	if goodOut, goodErr := goodCmd.CombinedOutput(); goodErr != nil {
@@ -823,7 +825,7 @@ func asymAgentFrontmatterForeignToolNamesAgy(t *testing.T) {
 	// Runtime check: agy -p --agent fails executor construction on Claude tool name "Read" (tied on one line).
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply OK.", "--agent", "foreign-agy", "--model", "gemini-3.8-flash-low", "--print-timeout", "30s")
+	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply OK.", "--agent", "foreign-agy", "--model", testhome.AgyCheapModel, "--print-timeout", "30s")
 	cmd.Dir = w.work
 	cmd.Env = w.env
 	outBytes, runErr := cmd.CombinedOutput()
@@ -1034,7 +1036,7 @@ func asymToolSearchLazyLoadingAgy(t *testing.T) {
 	// Positive control: agent with native Antigravity tool runs cleanly without ToolSearch.
 	okCtx, okCancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer okCancel()
-	okCmd := exec.CommandContext(okCtx, w.bin, "-p", "Reply OK.", "--agent", "good-agy", "--model", "gemini-3.8-flash-low", "--print-timeout", "30s")
+	okCmd := exec.CommandContext(okCtx, w.bin, "-p", "Reply OK.", "--agent", "good-agy", "--model", testhome.AgyCheapModel, "--print-timeout", "30s")
 	okCmd.Dir = w.work
 	okCmd.Env = w.env
 	if okOut, okErr := okCmd.CombinedOutput(); okErr != nil {
@@ -1044,7 +1046,7 @@ func asymToolSearchLazyLoadingAgy(t *testing.T) {
 	// Negative assertion: declaring ToolSearch fails executor construction on Antigravity (tied on one line).
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply OK.", "--agent", "ts-agy", "--model", "gemini-3.8-flash-low", "--print-timeout", "30s")
+	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply OK.", "--agent", "ts-agy", "--model", testhome.AgyCheapModel, "--print-timeout", "30s")
 	cmd.Dir = w.work
 	cmd.Env = w.env
 	out, err := cmd.CombinedOutput()
