@@ -80,8 +80,12 @@ path: no alias folder, no second lookup of `bin/`, no symlink, no bare-name fall
 ### II.2 Harness facts
 
 The three probe rows are paired live tests in `shared/hookcore/asymmetry_table_test.go`, run on Claude Code
-2.1.337 and agy 1.5.25 (PR #PROBE). Each installs its probe plugin the way a consumer does: a local
-directory marketplace on Claude Code, `agy plugin install` on Antigravity.
+2.1.337 and agy 1.5.25 (PR #1996). Each installs its probe plugin through the harness's own install
+command: a local directory marketplace on Claude Code, which runs the plugin in place from its source
+directory, and `agy plugin install` on Antigravity, which copies it to `~/.gemini/config/plugins/<p>`.
+A Claude install from a git marketplace into the versioned cache, the shipped route, is not exercised:
+that substitution there yields the cache path rests on the published docs (I.2.4) and on the in-place
+measurement, and §V 12 checks it on a real install.
 
 | Fact | Claude Code | Antigravity (agy) | Status |
 |---|---|---|---|
@@ -332,14 +336,18 @@ R="${CLAUDE_PLUGIN_ROOT}"; [ -n "$R" ] || R="$HOME/.gemini/config/plugins/<p>"; 
 ```
 
 - On Claude the token arrives substituted (`skill-body-root-substitution`), so `R` is the plugin root and the agy literal is never read.
-- On agy the token arrives literally, and the shell expands it to empty (run_command sets no `CLAUDE_PLUGIN_ROOT`, row `plugin-root-inheritance-precedence`). The fixed install root applies; `agy plugin install` writes exactly there (II.2).
-- Choosing by harness, not `[ -x ]`, stops a box with both harnesses from running the other harness's copy (R3).
+- On agy the token arrives literally, and the shell expands it to empty: in row `skill-body-root-substitution` the agy model ran `"${CLAUDE_PLUGIN_ROOT}/scripts/probe.sh"` as written and the script did not run. The fixed install root applies; `agy plugin install` writes exactly there (II.2).
+- The line selects on whether the harness substituted the token, which on every measured route is the same as which harness loaded the skill. Not choosing by `[ -x ]` stops a box with both harnesses from running the other harness's copy when one copy is missing (R3). One route breaks the equivalence: a Claude session that reads a SKILL.md raw (a Read or `cat` of the file instead of loading the skill) sees the token unsubstituted and takes the agy root (R3, residual).
 - Rejected spellings:
   - `${PLUGIN_ROOT}`: agy does not substitute it, and run_command does not set it.
   - A path relative to the SKILL.md the agy model opened: it depends on the model computing a path, and nothing refuses a wrong one.
   - A bare-name leg: it is the compatibility path the ruling forbids, and nothing would resolve it (row `plugin-bin-on-path`).
 
 `doctor/SKILL.md:9` already ends its chain at that agy root.
+
+**For approval with this plan.** The earlier draft reserved B's agy leg for a separate ruling if agy
+substituted nothing, and it substitutes nothing. This two-root line, with the agy install root spelled
+literally, is the design proposed for that ruling; approving the amended plan approves it.
 
 #### Landing order
 
@@ -348,7 +356,7 @@ Each unit links to the risks it mitigates (§IV).
 **L0. Independent, lands first.**
 
 - III.0b: delete `plugins/sleeper-service/bin/.gitkeep`. sleeper-service is sourced from `main` by the marketplace (`./plugins/sleeper-service`), so this reaches consumers on merge with no release.
-- B0, done: the three probe rows (PR #PROBE) answer Q1, Q2 and Q4 (R1, R2).
+- B0, done: the three probe rows (PR #1996) answer Q1, Q2 and Q4 (R1, R2).
 
 **L1. Runtime text by path, before the move (B5, part of B6).** This is correct under `bin/` as well: a binary that prints its own executable's path, or a sibling's beside it, names the right file in either layout. Landing it first shrinks L2.
 
@@ -430,9 +438,9 @@ Graded likelihood × impact × cost to mitigate.
 
 | Id | Risk | Grade | Mitigation (unit) |
 |---|---|---|---|
-| R1 | No binary is on PATH on either harness after B (row `plugin-bin-on-path`), and agy substitutes no root token (row `skill-body-root-substitution`). A skill line left bare fails with "command not found" on both | high × high × low | L2 B4: every line runs by the harness-chosen root; §V 6 and 7 census and live-run it |
+| R1 | No binary is on PATH on either harness after B (row `plugin-bin-on-path`), and agy substitutes no root token (row `skill-body-root-substitution`). A skill line left bare fails with "command not found" on both | high × high × low | L2 B4: every line runs by the harness-chosen root; §V 6 censuses it, §V 10 and 11 run it live |
 | R2 | A harness fact cited here changes in a later client | med × med × low | The three rows run with the live suite. The Claude and agy pins in `clients.json` move only with a live run |
-| R3 | On a box with both harnesses, an existence-probing fallback runs the other harness's copy (another version) | med × med × low | B4 chooses the root by harness, never by `[ -x ]` |
+| R3 | On a box with both harnesses, a skill line runs the other harness's copy (another version): by an existence-probing fallback, or, residually, when a Claude session reads a SKILL.md raw and the unsubstituted token sends it to the agy root | med × med × low | B4 selects on substitution, never on `[ -x ]`. Residual: the raw-read route is not prevented; on a Claude-only box it fails loudly (no agy root), and on a two-harness box it runs agy's installed copy |
 | R4 | A check keyed on the old literal passes silently after the rename: `hooks.yml:2028`'s case pattern, `assertCleanPluginsBin` reading an empty `plugins/*/bin` | high × med × low | B3, B9: each check fails on zero matches |
 | R5 | **The agy systemd drop-in** holds `~/.gemini/config/plugins/gray-area/bin/telepathy` behind `ExecStartPost=-`, written by `telepathy agy-provision`. After the release agy-wake is silently off until a human re-runs it | high × med × low | L1: `telepathy agents` reports a dangling ExecStartPost path and names the remedy; L4 re-runs it; the release notes name it |
 | R6 | **The first `sc-doctor -fix` after the release, on agy.** The OLD binary (with `bin` compiled in, `doctor/main.go:918-951`) reinstalls the new plugin, probes `<root>/bin`, finds nothing, and downloads into a stray `bin/` (`:769`). The new hooks never read it, and it would trip claude.ai's check if the directory were ever uploaded | med × low × low | L2 B2: the new `sc-doctor` reports and removes a stray `bin/`; L4: `/plugin update` first, or `-fix` twice |
@@ -440,13 +448,13 @@ Graded likelihood × impact × cost to mitigate.
 | R8 | A release whose `hooks.json` says `libexec/`, with binaries or a `fetch-bin.sh` from a tree that still says `bin/`, mis-installs | low × high × low | L2 is one PR; L3 releases the three plugins from one commit; `versionguard` and the `marketplacegen` gate; release fuzz green on L2's head |
 | R9 | Runtime-text goldens (19 files) churn and hide a semantic loss | med × low × low | L1's injected path; AGENTS.md's read-every-changed-golden-line rule |
 | R10 | claude.ai or Cowork installs the plugins but does not run their hooks, or cannot reach the release assets, so skills that call binaries fail there (Q7) | unknown × med × med | Not mitigated by this plan. It is stated in the release notes, and measuring it on claude.ai and Cowork is the human's call |
-| R11 | An agy run_command inherits a `CLAUDE_PLUGIN_ROOT` from its parent (agy launched from inside a Claude hook process), and B4's line takes the Claude root on agy | low × med × low | No shipped path launches agy from a Claude hook; Claude's Bash tool carries no plugin variables (I.2.4). The census in §V 6 re-checks for one |
+| R11 | An agy run_command inherits a `CLAUDE_PLUGIN_ROOT` from its parent (agy launched from inside a Claude hook process), and B4's line takes the Claude root on agy | low × med × low | No shipped binary starts an agy turn: `git grep -nE '"agy"' -- 'plugins/*/tools/**/*.go' 'shared/**/*.go' ':!*_test.go'` finds only `agy agents` (FEOV `setup/run.go:661`) and `agy plugin install` (`doctor/agy_install.go`). Claude's Bash tool carries no plugin variables (I.2.4). Re-run that grep at L2 |
 
 ## V. Verification Plan
 
 Before any test: `unset $(env | grep -o '^FEOV_[A-Z_]*')`, and set `GOTOOLCHAIN=local`.
 
-1. The probe rows: `HOOKCORE_LIVE=1 go -C shared/hookcore test -count=1 -v -run 'TestLiveAsymmetries/(plugin-bin-on-path|skill-body-root-substitution|agent-body-root-substitution)$' .` → both halves PASS. Re-armed by the Claude or agy client version, and by `live_asymmetry_pluginroot_test.go`. Last run: PASS on Claude Code 2.1.337 and agy 1.5.25 (PR #PROBE).
+1. The probe rows: `HOOKCORE_LIVE=1 go -C shared/hookcore test -count=1 -v -run 'TestLiveAsymmetries/(plugin-bin-on-path|skill-body-root-substitution|agent-body-root-substitution)$' .` → both halves PASS. Re-armed by the Claude or agy client version, and by `live_asymmetry_pluginroot_test.go`. Last run: PASS on Claude Code 2.1.337 and agy 1.5.25 (PR #1996).
 2. `claude plugin validate --strict plugins/sleeper-service; echo $?` → `0` after L0. Re-armed by any file under `plugins/sleeper-service/`.
 3. `go -C scripts test -count=1 -run TestClaudeLoadsMarketplaceAndAllFourPlugins ./pluginparity/` → `ok` on Claude Code ≥ 2.1.336 after L2. Re-armed by the validator client version, `clients.json`, and any plugin tree.
 4. `go -C scripts run ./check` → zero failures (read the FAIL count, not the exit code). Re-armed by any tracked change.
@@ -473,6 +481,8 @@ Before any test: `unset $(env | grep -o '^FEOV_[A-Z_]*')`, and set `GOTOOLCHAIN=
 11. **Driveable check on real data:**
     - `scripts/universe.sh build`, then prove the universe carries the change: `grep -rn 'libexec' "$WORKDIR.marketplace/plugins/gray-area/.claude-plugin/hooks.json"` must hit, and `ls "$WORKDIR.marketplace/plugins/"*/bin` must find nothing.
     - Then one `--smoke` run: the seats' `feov-record` calls land, `gray-area-capture` captures, and `telepathy search <run id>` (run by its libexec path) finds the run.
-12. **After L3, on this box (L4):** `sc-doctor -fix`, then `ls ~/.gemini/config/plugins/gray-area/` shows `libexec/` and no `bin/`; `telepathy agy-provision` re-run; `systemctl --user cat <daemon>` shows the libexec path; `telepathy agents` reports no dangling drop-in.
+12. **After L3, on this box (L4):**
+    - agy: `sc-doctor -fix`, then `ls ~/.gemini/config/plugins/gray-area/` shows `libexec/` and no `bin/`; `telepathy agy-provision` re-run; `systemctl --user cat <daemon>` shows the libexec path; `telepathy agents` reports no dangling drop-in.
+    - Claude, the shipped git-marketplace route the probes did not exercise: `/plugin update`, then a fresh session runs `/gray-area:audit-checkpoint`. Its transcript's Bash call names `~/.claude/plugins/cache/special-circumstances/gray-area/<new version>/libexec/gray-area`, and the call succeeds.
 
 **Auditor gate:** `/prosthetic-conscience:plan-audit plans/plugin-bin-folder.md` before L2. The census commands above are what the auditor re-runs.
