@@ -718,8 +718,9 @@ While D stands on G, an act on S lands only if D's stated statements still apply
   included (picked 2026-11-26, "Close ends it": the gap is fixed, so the grade is moot, and the close ends the
   docketing unruled). **[NEW] for the amend and the regrade**: judgeAct's `Amend` and
   `Regrade` arms call `requireNoStandingDocket`, the bench's application exempt, and so is A's `--accept G2` (its
-  concession of D(G2), lead call F-NEST: it writes the bytes the bench's for-raiser would, which F-CHAIN admits over
-  a standing D(G) or proposal on G, and ends them, §III.B4). Migrate's replay runs no judgeAct, so R0 measures
+  concession of D(G2), F-NEST: it writes G2's whole stated wording and grades, parts G′ already carries included, so
+  the concession always lands as an act (picked 2026-12-05, "Whole statement"; the bench's for-raiser writes only
+  the parts G′ lacks, §III.B5); F-CHAIN admits it over a standing D(G) or proposal on G, and it ends them, §III.B4). Migrate's replay runs no judgeAct, so R0 measures
   it (§III.B8 (2));
 - **the lock** (picked 2026-11-25, "lock the anchor"; F-FREEZE keeps statements held for every report subject): while
   D(G2) stands, at the docket's first or behind it, A's amend, regrade and close of G, and A's `--accept M` of a
@@ -1311,7 +1312,7 @@ Each is the lead's, disclosed with what flips; the spec above is written under i
 | F-INQ-TURN | Does the inquiry cut (2026-11-25, "as built") also withdraw F-FATE's turn rule? | no: the pick's own gloss cuts the raiser's statement; the turn is the 10-31 ruling and no statement, so `Inquiry.answers`, `QuestionPart.answers`, X7 and measurement (1) stay | §III.B0's inquiry bullet, §III.B3, X7, T-B45; withdrawn, fates stay answers as on `main` |
 | F-FREEZE-ALL | Does the freeze hold every standing docketing, or only the docket's first? | every one's subject, from its row, as built, holding a party's acts; the bench's application at the head is held by none (F-CHAIN) | §III.B4, §III.B5; the first-only freeze with the re-check alone |
 | F-P12 | Where is the author's accept refused under grade movement; does `--no-text` withdraw the mint's prescription; does `BenchRoadsHold` stay? | in validate (§III.B1); yes, so `--accept G` after it is refused (§III.B2); no, deleted (X21), the docket order's re-check replaces it | judgeAct's refusal; the prescription survives; a later statement holds the bench |
-| F-NEST | May A concede D(G2) by `--accept G2` while D(G) or a proposal stands on G? | yes: it writes exactly the bytes the bench's for-raiser would, which F-CHAIN admits there, and it ends D(G) as the bench's amend does (§III.B4) | A concedes D(G2) only once D(G) is ruled, stated |
+| F-NEST | May A concede D(G2) by `--accept G2` while D(G) or a proposal stands on G? | yes: it writes G2's whole statement (picked 2026-12-05; the bench writes only what G′ lacks), which F-CHAIN admits there, and it ends D(G) as the bench's amend does (§III.B4) | A concedes D(G2) only once D(G) is ruled, stated |
 | F-AMEND-ENDS | Under "Amend ends it", does the amend end the proposal D(G) holds, an undocketed proposal on G, and a grade-movement docketing? | the proposals end: each was stated against the earlier demand, and a re-docketed proposal would read closings from its filing; a grade-movement docketing does not: an amend moves no grade and that cause states no position | a proposal re-checked at its re-docketing; grade movement ended and re-docketed at once |
 | F-AMEND-LATE | An amend ending D(G) where S's author next sits only for closings | the residue, stated (§III.B4): G open and undocketed, holding the PASS | a re-docketing at the terminal sitting |
 | F-WHOLE | Ship the amend ahead of the rest of Part B? | no: it stays whole with Part B, whose exchange and freeze carry its turn and lock (audit p14's value case) | a split PR deleting the chain first |
