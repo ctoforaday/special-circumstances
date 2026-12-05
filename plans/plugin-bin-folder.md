@@ -36,7 +36,7 @@ Pull requests stay green only because they run the client version pinned in `scr
 | | Option | One-line cost | What it buys |
 |---|---|---|---|
 | **A** | Keep `bin/`. `pluginparity` accepts exactly the one `bin` warning. | 1 test function, the client pin, and the sleeper-service `.gitkeep` | Nothing new; the gate goes green again |
-| **B** | Move binaries to `libexec/` and run every one by path on both harnesses | ~100 folder-name lines, 150+ bare-name lines, a new Antigravity resolution leg resting on an unverified harness fact, and a one-time heal on installed machines | claude.ai and Cowork can install the plugins. A seat's stray bare `feov-record` fails loudly instead of reaching whichever copy is on PATH. |
+| **B** | Move binaries to `libexec/` and run every one by path on both harnesses | ~100 folder-name lines, 116 bare-name (B) rows and 10 path-first rows, a new Antigravity resolution leg resting on an unverified harness fact, and a one-time heal on installed machines | claude.ai and Cowork can install the plugins. A seat's stray bare `feov-record` fails loudly instead of reaching whichever copy is on PATH. |
 | **C** | Untrack `bin/.gitkeep`, ship no `bin/`, and keep installing into `bin/` at runtime | 4 files plus the `fetchbingen` rule | Passes the validator, against the published advice (I.2.3); loses the enable-time PATH injection that the `.gitkeep` exists for (`f3d819375`). **Rejected** (§III.C). |
 
 **Recommendation: A, unless the human rules that installing through claude.ai or Cowork is a goal, in which case B.**
@@ -128,7 +128,9 @@ Scratch copies under `~/.claude/scratch/plugin-bin-plan/probe/`:
 ```sh
 for p in prosthetic-conscience frank-exchange-of-views gray-area sleeper-service; do
   claude plugin validate --strict plugins/$p; echo "exit=$?"; done          # main: exit 1 each, one `bin` warning
-rsync -a --exclude=/bin plugins/<p>/ <scratch>/<p>/ && claude plugin validate --strict <scratch>/<p>
+rsync -a --exclude=/bin --exclude=tools plugins/<p>/ <scratch>/<p>/ && claude plugin validate --strict <scratch>/<p>
+rsync -a --exclude=/bin plugins/gray-area/ <scratch>/ga-withtools/ && claude plugin validate --strict <scratch>/ga-withtools   # tools/ kept
+claude plugin validate --strict .     # the marketplace root: exit 0 on main (it validates the manifest, not plugin dirs)
 ```
 
 | Tree | `--strict` exit | Notes |
@@ -137,6 +139,8 @@ rsync -a --exclude=/bin plugins/<p>/ <scratch>/<p>/ && claude plugin validate --
 | each plugin without `bin/` | **0** | ICON_MISSING and README advice still printed. The validator states "These plugin directory checks do not change the result below." **`--strict` does not count them.** |
 | sleeper-service with an EMPTY `bin/` | 0 | The validator keys on files. The docs (I.2.2, I.2.3) say "has this directory" / "contains a top-level bin/ directory", which is broader. |
 | gray-area with `libexec/telepathy` (shell script), no `bin/` | 0 | |
+| gray-area without `bin/`, `tools/` kept | 0 | |
+| the marketplace root (`.`) on main | 0 | the `bin` warning is per plugin directory only |
 
 Every run also prints "Hosts not declared: list what these parts reach under `network.hosts`". This line is information, not a warning: it appears in the exit-0 runs.
 
@@ -297,7 +301,7 @@ Totals: **~100 non-test lines that name the folder** (34 K1, 12+4 K2, 4 K3, 10 K
 
 - sleeper-service ships no binaries. Its `bin/` puts an empty directory on PATH and fails `--strict` for nothing.
 - `fetchbingen`'s `.gitkeep` rule (`main.go:115`) runs only over plugins with a `tools/cmd` directory (`targets`, `main.go:143`), so nothing else changes.
-- Census: `git grep -n sleeper-service -- scripts plugins/sleeper-service .github | grep -i bin` returns nothing that reads this file.
+- Census (run): `git grep -n 'sleeper-service' -- scripts .github plugins/sleeper-service ':!*.md' | grep -iE 'bin|gitkeep'` returns nothing. `git grep -n gitkeep -- ':!plans' ':!research' ':!run-archive'`: every reader is scoped to plugins with `tools/cmd` (`fetchbingen` `targets`; `installshape` `p.hasBinaries()`, `contract_test.go:299,309`) or is a test fixture.
 - This part ships alone, first, whatever the fork.
 
 ### III.A Option A: keep `bin/` and accept exactly one warning
@@ -309,7 +313,7 @@ Totals: **~100 non-test lines that name the folder** (34 K1, 12+4 K2, 4 K3, 10 K
 | [MODIFY] | `.gitignore:39-47`, `plugins/*/bin/.gitkeep` text, `fetchbingen/main.go:113-114` | Add one present-tense sentence: claude.ai and Cowork do not install a plugin with `bin/`, and this repository ships through Claude Code and Antigravity. |
 | [MODIFY] | `plans/tool-resolution.md` | No edit. It is a historical plan. Its `:43` "NOT observed here" is contradicted by §II.2, and the PR body says so. |
 
-Consumer census for the helper: `git grep -n 'plugin", "validate"' -- scripts` gives `harness_load_test.go:349` and `:352`, both changed.
+Consumer census (run): `git grep -nE 'plugin.{0,6}validate' -- scripts .github docs plugins ':!*.md'`. Claude strict callers: `harness_load_test.go:349` (the marketplace root; exits 0 on main, measured; routed through the helper anyway so a future root warning is judged the same way), `:352` (per plugin; changed), `:412` (`runMustFail` on a deliberately broken copy; unaffected). `:466` and `:536` are `agy plugin validate --strict --json` (no `bin` warning; unaffected). The rest are comments.
 
 A carries nothing else. The B rows stay correct under A because Claude's PATH injection is what they rely on, and that injection is observed.
 
@@ -334,6 +338,7 @@ Tasks, in order. Each links to the risk it mitigates (§IV).
   - [DELETE] `plugins/*/bin/.gitkeep` ×4.
   - [MODIFY] `.gitignore:39-49` → `plugins/*/libexec/`, with the reason (run by path; claude.ai refuses `bin/`). No `.gitkeep`: nothing needs the folder to exist at enable time, because `fetch-bin.sh` creates it.
   - [MODIFY] `fetchbingen/main.go:113-116`: delete the `.gitkeep` rule. Its reason is gone.
+  - The other `.gitkeep` readers go with it: `doctor/main.go:624` (comment), `doctor/{dance,fetchbin_contract,run}_test.go`, `installshape/contract_test.go:475`, `stage_test.go:38`, `dual_target_integration_test.go:178`, `live_system_install_test.go:102`, and the `fetch-bin.sh:5` header (`git grep -n gitkeep -- ':!plans' ':!research' ':!run-archive'`).
 - **B2. The installers.**
   - [MODIFY] `scripts/fetchbingen/fetch-bin.sh` (10 lines), then regenerate the 3 copies.
   - [MODIFY] `doctor/main.go:351,783,865,868`, and rename the concept `EMPTY-BIN WINDOW` (`:609-635`, `builtfrom.go:5`; grep `empty[- ]bin`).
