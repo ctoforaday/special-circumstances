@@ -87,7 +87,8 @@ func lastClosingID(t *testing.T, runDir string) string {
 // gap's newest, which holds none, and the refusal's docketing and event are the same span's. Every
 // reader then reads the one closing: the earlier docketing's positions and the author's accept. A
 // grade-movement docketing states no party's position, so a closing it holds is asked only where no
-// other stands: the closing a later impasse docketing awaits lands, and is the one both read.
+// other stands: the closing a later impasse docketing awaits lands, and is the one both read, and on a
+// grade-movement docketing alone a second closing is refused as on any other.
 func TestEveryDocketingStandingOnTheGapHoldsTheOneClosing(t *testing.T) {
 	reads := func(t *testing.T, runDir, gap, d, want string) {
 		t.Helper()
@@ -132,6 +133,23 @@ func TestEveryDocketingStandingOnTheGapHoldsTheOneClosing(t *testing.T) {
 			heldRefusal(t, "the author's second closing", out, err, gap, firstBlue, d1)
 		})
 	}
+	// GRADE MOVEMENT ALONE still holds the one closing: with no other docketing standing, its span is
+	// asked, and a second closing on it is refused naming it.
+	t.Run("a grade-movement docketing alone", func(t *testing.T) {
+		runDir := acceptRun(t)
+		gap, err := mintQuote(t, runDir, "G", acceptS+".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := docketNow(t, runDir, gap, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, "")
+		if out, err := runAt(t, "closing", "--run", runDir, "--seat-id", lensSeat, "--id", gap, "--reason", "the grades moved"); err != nil {
+			t.Fatalf("the raiser's closing at grade movement: %v\n%s", err, out)
+		}
+		first := lastClosingID(t, runDir)
+		asSeat(t, runDir, lensSeat, "register")
+		out, err := runAt(t, "closing", "--run", runDir, "--seat-id", lensSeat, "--id", gap, "--reason", "again")
+		heldRefusal(t, "the raiser's second closing at grade movement", out, err, gap, first, d)
+	})
 	t.Run("a grade-movement docketing, then impasse", func(t *testing.T) {
 		runDir := acceptRun(t)
 		gap, err := mintQuote(t, runDir, "G", acceptS+".")
