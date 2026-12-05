@@ -15,6 +15,24 @@ import (
 // from the hooks. It is not a debate seat: nothing dispatches it and it never registers.
 const HarnessSeat = "harness"
 
+// ToolWritten reports whether the tool wrote e under its seat's id about that seat, rather than the
+// seat writing it: the tool's own log entry (source `tool` — a refusal, a failed call, a defect it
+// hit), the report_read the delivery writer records as it hands a delivery's last item into the
+// seat's context, and the stale refusal recorded when a seat's act on a gap meets a change it has not
+// read. Each records what the tool did to or for the seat; none is an act the seat took.
+//
+// It is about AUTHORSHIP, not about acts: recordsql.NotActs also lists the seat's own register, its
+// own log entries and the chair's plan, which the seat wrote. The harness's events are under
+// HarnessSeat and are not listed here.
+func ToolWritten(e *Event) bool {
+	switch e.GetType() {
+	case recordpb.EventType_EVENT_TYPE_REPORT_READ, recordpb.EventType_EVENT_TYPE_STALE:
+		return true
+	}
+	l, ok := recordpb.BodyAs[*recordpb.Log](e)
+	return ok && l.GetSource() == recordpb.LogSource_LOG_SOURCE_TOOL
+}
+
 // CastFor is the run's admissible seats for a lane count (plans/roundless.md §III.B.1): a lens per
 // area in LensAreas, the chair, the blue lanes, the synthesizer and responder, the frontier, the
 // bench in its three sittings. Every run seats every lens: a lens that finds nothing sits once per
