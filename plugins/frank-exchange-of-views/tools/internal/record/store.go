@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
+	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
 
 // THE RUN DIRECTORY IS THE DATABASE, and this is the one place that says where.
@@ -87,11 +88,11 @@ func openRunForRead(run Run) (*sql.DB, error) {
 				"would make every invariant pass over zero events. Read it with a binary of the "+
 				"event-schema epoch it was written under (a run states its own epoch in "+
 				"inputs/run-config.json as eventSchema, where it has one; this binary writes epoch %d), or migrate "+
-				"it: `feov-migrate --from <runDir> --to <freshDir>` — the plugin's operator binary, installed in "+
-				"its bin/ beside feov-record — re-drives every shard event through "+
+				"it: `%s --from <runDir> --to <freshDir>` — the plugin's operator binary, beside this one — "+
+				"re-drives every shard event through "+
 				"the current write path into a fresh run and says what it translated; a run "+
 				"directory is created by `setup` and does not outlive the schema that made it — unless migrated",
-				abs, len(shards), filepath.Base(shards[0]), dbName, EventSchema)
+				abs, len(shards), filepath.Base(shards[0]), dbName, EventSchema, progpath.Of("feov-migrate"))
 		}
 		return nil, nil
 	}

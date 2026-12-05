@@ -97,7 +97,7 @@ func TestSetupRefusesAnotherSessionsReSetupOfALiveRun(t *testing.T) {
 	if code := Run(cfg, &out, &errb); code != 2 {
 		t.Fatalf("exit %d for another session's re-setup, want 2:\n%s%s", code, out.String(), errb.String())
 	}
-	for _, want := range []string{"LED BY ANOTHER SESSION", testLead, "RESUMING", "has ended", "take-over", "--from-session " + testLead} {
+	for _, want := range []string{"LED BY ANOTHER SESSION", testLead, "RESUMING", "has ended", "/plugin-dir/feov-record take-over ", "--from-session " + testLead} {
 		if !strings.Contains(errb.String(), want) {
 			t.Errorf("the refusal must carry %q:\n%s", want, errb.String())
 		}

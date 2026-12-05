@@ -13,7 +13,7 @@ import (
 
 // olderRunWants is what the open's refusal of a record behind this binary names: the cause and the
 // way out, spelled as the operator types it.
-var olderRunWants = []string{"older binary", "`feov-migrate --from <runDir> --to <freshDir>`"}
+var olderRunWants = []string{"older binary", "`/plugin-dir/feov-migrate --from <runDir> --to <freshDir>`"}
 
 // notBlamedOnAnOlderRun fails a post-open error that names an older binary or sends the operator
 // to migrate: the open already held this record to this binary's epoch.
@@ -162,14 +162,14 @@ func TestTheEpochsDecideWhichPartyIsStale(t *testing.T) {
 			// The record is BEHIND: an older run, and migrate is exactly the remedy.
 			name:       "record behind the binary",
 			epoch:      recordpb.EventSchema - 1,
-			wants:      []string{"older binary", "`feov-migrate --from <runDir> --to <freshDir>`"},
+			wants:      []string{"older binary", "`/plugin-dir/feov-migrate --from <runDir> --to <freshDir>`"},
 			mustNotSay: "stale party",
 		},
 		{
 			// The record states NO epoch: it predates the field, so it is an older run.
 			name:       "record that states no epoch",
 			epoch:      0,
-			wants:      []string{"states no event-schema epoch", "older binary", "`feov-migrate --from <runDir> --to <freshDir>`"},
+			wants:      []string{"states no event-schema epoch", "older binary", "`/plugin-dir/feov-migrate --from <runDir> --to <freshDir>`"},
 			mustNotSay: "stale party",
 		},
 	} {

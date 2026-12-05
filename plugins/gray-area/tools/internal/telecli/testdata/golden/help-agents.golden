@@ -35,6 +35,15 @@ reading, so none is shown. A message whose file is missing or does not parse is
 counted as unreadable, never dropped; a directory that cannot be listed is said to
 be unmeasured, never shown as an empty list. --lost does not print it.
 
+Last, when this box's Antigravity daemon carries the drop-in agy-provision writes,
+and the program that drop-in runs agy-wake with is not at the path it names, or is
+not an executable file, it says so and names the remedy: the daemon then starts
+without waking any conversation, and systemd reports nothing, because the line is
+optional. A drop-in that cannot be read, that holds no agy-wake line, or whose
+program cannot be checked is said to be unmeasured, and so is every drop-in under a
+$XDG_CONFIG_HOME other than ~/.config, where agy-provision writes none. No drop-in
+prints nothing. --lost does not print it either.
+
 Usage:
   telepathy agents [flags]
 

@@ -79,7 +79,7 @@ func TestTheSecondLineStatesTheBringBackVerdict(t *testing.T) {
 	}
 	h.env.Now = func() time.Time { return frozen }
 	out, _, _ := h.run(t, "agents", "--lost", "--boot", fmt.Sprint(frozen.Add(-10*time.Hour).Unix()))
-	if got := strings.Split(out, "\n")[1]; got != "newest pre-boot activity: none in the store — run telepathy backfill, then ask again" {
+	if got := strings.Split(out, "\n")[1]; got != "newest pre-boot activity: none in the store — run /plugin-dir/telepathy backfill, then ask again" {
 		t.Errorf("with nothing before the boot the second line reads %q", got)
 	}
 }
@@ -115,7 +115,7 @@ func TestAnEmptyStoreIsSaidUnderLost(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if !strings.Contains(out, "the store holds no sessions — run `telepathy backfill`, or capture has not run here") ||
+	if !strings.Contains(out, "the store holds no sessions — run `/plugin-dir/telepathy backfill`, or capture has not run here") ||
 		strings.Contains(out, "nothing was cut off") {
 		t.Errorf("an empty store under --lost:\n%s", out)
 	}

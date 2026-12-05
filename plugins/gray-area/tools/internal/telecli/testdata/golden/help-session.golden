@@ -4,8 +4,8 @@ the id (display only; the id stays the sole address).
 
 The id may be the full session id or any prefix naming exactly one session, so
 the eight characters agents and search print are enough; a prefix naming several
-is refused with the candidates, never resolved by guessing. Run 'telepathy agents' for the ones running now
-and, after a restart, 'telepathy agents --lost' for the ones it cut off, or query
+is refused with the candidates, never resolved by guessing. Run "/plugin-dir/telepathy agents" for the ones running now
+and, after a restart, "/plugin-dir/telepathy agents --lost" for the ones it cut off, or query
 v_session for the ones that have ended.
 
 'closed' means the catalogue's closure has settled the session. Any sign of life

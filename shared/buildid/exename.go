@@ -14,8 +14,12 @@ import "runtime"
 // naming mistake: `go build -o probe` writes exactly `probe` on Windows, and exec then reports
 // "executable file not found in %PATH%", which reads like a missing toolchain. That was found
 // by the Windows CI leg, not by anyone reading the code.
-func ExeName(name string) string {
-	if runtime.GOOS == "windows" {
+func ExeName(name string) string { return ExeNameOn(runtime.GOOS, name) }
+
+// ExeNameOn is ExeName for the platform goos, for text that names a file on a platform a test
+// does not run on.
+func ExeNameOn(goos, name string) string {
+	if goos == "windows" {
 		return name + ".exe"
 	}
 	return name

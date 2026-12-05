@@ -57,14 +57,16 @@ func TestProvisionWritesBothFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "[Service]\nEnvironmentFile=-" + h.env.TokenFile + "\nExecStartPost=-" + h.env.AgyTelepathy + " agy-wake --token-file " + h.env.TokenFile + "\n"
-	if !strings.HasSuffix(string(b), want) {
-		t.Errorf("drop-in =\n%s\nwant it to end\n%s", b, want)
+	// The comment names the program that wrote it by path, so "run it again" names a program.
+	want := "# Written by /plugin-dir/telepathy agy-provision; run it again to rotate the token.\n" +
+		"[Service]\nEnvironmentFile=-" + h.env.TokenFile + "\nExecStartPost=-" + h.env.AgyTelepathy + " agy-wake --token-file " + h.env.TokenFile + "\n"
+	if string(b) != want {
+		t.Errorf("drop-in =\n%s\nwant\n%s", b, want)
 	}
 	if st, _ := os.Stat(dropIn); st.Mode().Perm() != 0o644 {
 		t.Errorf("drop-in mode %04o, want 0644", st.Mode().Perm())
 	}
-	for _, s := range []string{"the human runs:\n  systemctl --user daemon-reload && systemctl --user restart antigravity-cli-daemon.service", "ends every turn running on the daemon", "waits until agy-wake has finished"} {
+	for _, s := range []string{"the human runs:\n  systemctl --user daemon-reload && systemctl --user restart antigravity-cli-daemon.service", "ends every turn running on the daemon", "waits until agy-wake has finished", "(/plugin-dir/telepathy agents lists them)"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("stdout lacks %q:\n%s", s, out)
 		}
@@ -93,6 +95,22 @@ func TestProvisionWarnsWhenAgyInstallCannotWake(t *testing.T) {
 	out, _, _ = h.run(t, "agy-provision")
 	if !strings.Contains(out, "WARNING: agy's install of telepathy is not at") {
 		t.Errorf("stdout:\n%s", out)
+	}
+	// The rule agents applies to the drop-in's program: present and not executable cannot run.
+	if err := os.WriteFile(h.env.AgyTelepathy, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, _ = h.run(t, "agy-provision"); !strings.Contains(out, "WARNING: "+filepath.ToSlash(h.env.AgyTelepathy)+" is not executable") {
+		t.Errorf("a non-executable install, stdout:\n%s", out)
+	}
+	// A stat that fails other than not-found says neither.
+	file := filepath.Join(t.TempDir(), "a-file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.env.AgyTelepathy = filepath.Join(file, "telepathy")
+	if out, _, _ = h.run(t, "agy-provision"); !strings.Contains(out, "WARNING: agy's install of telepathy at "+filepath.ToSlash(h.env.AgyTelepathy)+" cannot be checked (") {
+		t.Errorf("an install that cannot be checked, stdout:\n%s", out)
 	}
 }
 
@@ -131,6 +149,25 @@ func TestProvisionRefusesAForeignConfigHome(t *testing.T) {
 	}
 	if _, errOut, code := h.run(t, "agy-provision"); code != 0 {
 		t.Errorf("~/.config spelled out: exit %d, %s", code, errOut)
+	}
+}
+
+// AGY-WAKE READS NO DEFAULT TOKEN UNDER ANOTHER CONFIGURATION HOME, where agy-provision writes none;
+// a token file it is handed, as the drop-in hands it one, it reads wherever the home is.
+func TestAgyWakeReadsNoDefaultTokenUnderAnotherConfigHome(t *testing.T) {
+	w := newWakeWorld(t)
+	queueMessage(t, w.brain, agyPeer, "m1", mailboxJSON("telepathy", "2026-09-09T09:00:00Z"))
+	w.callerEnv["HOME"], w.callerEnv["XDG_CONFIG_HOME"] = "/home/u", "/home/u/elsewhere"
+	_, errOut, code := w.run(t, "agy-wake")
+	if code != 0 || !strings.Contains(errOut, "telepathy agy-wake: not run: $XDG_CONFIG_HOME is /home/u/elsewhere, not ~/.config") {
+		t.Errorf("without --token-file: exit %d, %s", code, errOut)
+	}
+	if got := w.wokenSet(); len(got) != 0 {
+		t.Errorf("woken %v with no token read", got)
+	}
+	_, errOut, _ = w.run(t, "agy-wake", "--token-file", w.tokenFile)
+	if got := w.wokenSet(); len(got) != 1 || !got[agyPeer] {
+		t.Errorf("with --token-file: woken %v, want %s\n%s", got, agyPeer, errOut)
 	}
 }
 
