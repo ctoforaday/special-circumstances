@@ -2,6 +2,7 @@ package posttooluse
 
 import (
 	"bytes"
+	"encoding/json"
 	"github.com/ctoforaday/special-circumstances/shared/hookfailures"
 	"github.com/ctoforaday/special-circumstances/shared/testhome"
 	"io"
@@ -152,13 +153,23 @@ func TestAntigravityPostToolUsePromotedBashErrorStrikesAndQueuesFeedback(t *test
 	pluginData := t.TempDir()
 	t.Setenv("PLUGIN_DATA", pluginData)
 
-	firePTU := func(payload string) int {
+	firePTU := func(payload []byte) int {
 		t.Helper()
 		var o, e bytes.Buffer
-		return run(nil, strings.NewReader(payload), &o, &e, proj, noon, nil)
+		return run(nil, bytes.NewReader(payload), &o, &e, proj, noon, nil)
 	}
 
-	okPayload := `{"hookEventName":"PostToolUse","conversationId":"conv-ptu-1","cwd":` + `"` + proj + `"` + `,"toolCall":{"name":"run_command","args":{"CommandLine":"echo ok"}},"error":"","result":"Command output:\nok\r\n"}`
+	okPayload, _ := json.Marshal(map[string]any{
+		"hookEventName":  "PostToolUse",
+		"conversationId": "conv-ptu-1",
+		"cwd":            proj,
+		"toolCall": map[string]any{
+			"name": "run_command",
+			"args": map[string]any{"CommandLine": "echo ok"},
+		},
+		"error":  "",
+		"result": "Command output:\nok\r\n",
+	})
 	for i := 0; i < 3; i++ {
 		if code := firePTU(okPayload); code != 0 {
 			t.Fatalf("exit-0 PostToolUse run %d returned %d", i+1, code)
@@ -169,7 +180,17 @@ func TestAntigravityPostToolUsePromotedBashErrorStrikesAndQueuesFeedback(t *test
 		t.Fatalf("exit-0 calls queued unexpected pending feedback at %s", pendingPath)
 	}
 
-	failPayload := `{"hookEventName":"PostToolUse","conversationId":"conv-ptu-1","cwd":` + `"` + proj + `"` + `,"toolCall":{"name":"run_command","args":{"CommandLine":"go test ./..."}},"error":"","result":"Command exited with code 2.\n\nCommand output:\nfail\r\n"}`
+	failPayload, _ := json.Marshal(map[string]any{
+		"hookEventName":  "PostToolUse",
+		"conversationId": "conv-ptu-1",
+		"cwd":            proj,
+		"toolCall": map[string]any{
+			"name": "run_command",
+			"args": map[string]any{"CommandLine": "go test ./..."},
+		},
+		"error":  "",
+		"result": "Command exited with code 2.\n\nCommand output:\nfail\r\n",
+	})
 	for i := 0; i < 2; i++ {
 		if code := firePTU(failPayload); code != 0 {
 			t.Fatalf("failing PostToolUse strike %d returned %d", i+1, code)
