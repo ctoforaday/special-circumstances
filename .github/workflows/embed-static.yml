@@ -95,13 +95,17 @@ jobs:
           rc=$?
           set -e
           echo "build exit=$rc seconds=$(( $(date +%s) - start ))" | tee "$O/build-status.txt"
+          if [ $rc = 0 ] && ! ls "$O"/embprobe-* > /dev/null 2>&1; then echo "build exited 0 but left no probe"; rc=1; fi
           grep -vE '^\[ *[0-9]+%\]|^ *(Building|Compiling)|^  [A-Za-z0-9_.-]+\.(c|cc|cpp|S)$' "$O/build.log" | tail -150
           exit $rc
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: build-${{ matrix.engine }}-${{ matrix.target }}
-          path: ${{ runner.temp }}/out/build-${{ matrix.engine }}-${{ matrix.target }}
+          # The artifact carries its own build-<engine>-<target>/ directory and every download merges, so one
+          # pattern match and several give the same layout (download-artifact extracts a lone match without the
+          # per-artifact subdirectory, which left run 47492992110 measuring nothing).
+          path: ${{ runner.temp }}/out
           if-no-files-found: warn
           retention-days: 7
 
@@ -130,15 +134,16 @@ jobs:
         with:
           pattern: build-*-${{ matrix.target }}
           path: ${{ runner.temp }}/builds
+          merge-multiple: true
       - name: run
         run: |
           ls -lR "$RUNNER_TEMP/builds" || true
-          bash bench/embedstatic/run.sh ${{ matrix.target }} "$RUNNER_TEMP/builds" "$RUNNER_TEMP/models" "$RUNNER_TEMP/run-${{ matrix.target }}"
+          bash bench/embedstatic/run.sh ${{ matrix.target }} "$RUNNER_TEMP/builds" "$RUNNER_TEMP/models" "$RUNNER_TEMP/runout/run-${{ matrix.target }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: run-${{ matrix.target }}
-          path: ${{ runner.temp }}/run-${{ matrix.target }}
+          path: ${{ runner.temp }}/runout
           if-no-files-found: warn
           retention-days: 7
 
@@ -160,11 +165,13 @@ jobs:
         with:
           pattern: build-*
           path: ${{ runner.temp }}/a
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           pattern: run-*
           path: ${{ runner.temp }}/a
+          merge-multiple: true
       - name: tally
         run: |
           ls "$RUNNER_TEMP/a" || true

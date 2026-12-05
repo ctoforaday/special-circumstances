@@ -135,3 +135,10 @@ for r in rows:
     L.append(f"- {r['engine']} {r['target']}: model bytes {r['model_bytes']}; staticproof: {' | '.join(r['staticproof'].splitlines()[-2:]) if r['staticproof'] else 'none'}")
 open(os.path.join(O, 'summary.md'), 'w').write('\n'.join(L) + '\n')
 print('\n'.join(L))
+
+# A cell whose probe built but has no measurement fails the job: a green tally must mean every built probe ran.
+lost = [f"{r['engine']} {r['target']}" for r in rows
+        if r['built'] and (any('error' in v for v in r['fidelity'].values()) or r['speed_median'] is None)]
+if lost:
+    print('built but not measured: ' + ', '.join(lost))
+    sys.exit(1)
