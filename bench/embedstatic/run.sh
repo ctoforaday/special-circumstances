@@ -20,15 +20,15 @@ cat "$O/host.txt"
 printf 'engine\tmodel\tkind\tround\texit\tline\n' > "$O/runs.tsv"
 bin() { local f; for f in "$B/build-$1-$TARGET/embprobe-$1" "$B/build-$1-$TARGET/embprobe-$1.exe"; do [ -f "$f" ] && { chmod +x "$f"; echo "$f"; return; }; done; }
 # LiteRT configurations: <name> <mode> <model path under the models dir> <param> (probe.cpp's LiteRT modes).
+# Measured in run 47549003013 and dropped here: c512, c128_512, c256_512 (fewer buckets), bfix_exact (the fixed 512
+# file resized at run time: RESHAPE fails to prepare), b1_*/b2_exact (no model: conversion failed).
 LITERT='base8 files litert 64,128,192,256,320,384,448,512
-c512 files litert 512
-c128_512 files litert 128,512
-c256_512 files litert 256,512
 a_sigs sigs litert-sigs/gte-small.sigs.dyn8.tflite -
-b1_exact resize litert-dyn/gte-small.b1.dyn8.tflite 1
-b1_g64 resize litert-dyn/gte-small.b1.dyn8.tflite 64
-b2_exact resize litert-dyn/gte-small.b2.dyn8.tflite 1
-bfix_exact resize litert/gte-small.512.dyn8.tflite 1'
+a_sigs_nonames sigs litert-sigs/gte-small.sigs-nonames.dyn8.tflite -
+b3_exact resize litert-dyn/gte-small.b3.dyn8.tflite 1
+b3_g64 resize litert-dyn/gte-small.b3.dyn8.tflite 64
+b3v2_exact resize litert-dyn/gte-small.b3v2.dyn8.tflite 1
+b2v2_exact resize litert-dyn/gte-small.b2v2.dyn8.tflite 1'
 models() { case $1 in litert) echo "$LITERT" | cut -d' ' -f1 ;; ct2) echo ct2-int8 ct2-f32 ;; esac; }
 spec() { echo "$LITERT" | awk -v n="$1" '$1 == n { print $2, $3, $4 }'; }  # mode, path, param of a LiteRT config
 one() { # one <engine> <model> <kind> <round> <ids file>
