@@ -1,0 +1,179 @@
+name: embed-static
+
+# Static-build proof for feov-embed's engine: LiteRT (XNNPACK) int8 and CTranslate2 (Ruy) int8, each built static for
+# the five feov-embed release targets under main's native/build.sh toolchain rules and checked with main's staticproof
+# Check("feov-embed"), then run on each target's own runner for fidelity and one-thread speed. bench/embedstatic/CELLS
+# names the (engine, target) cells a push builds. Runs only on the bench branch or by hand; the token is read-only.
+on:
+  push:
+    branches: [bench/embed-static]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # main's native/PINS.txt (zig, cmake) and scripts/staticproof, read at this commit.
+  MAIN_SHA: 888c01fbf118fff5b37a7f1b8a94fb822165006c
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.p.outputs.build }}
+      run: ${{ steps.p.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: p
+        run: |
+          python3 -I - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json
+          OS = {'linux-amd64': 'ubuntu-24.04', 'linux-arm64': 'ubuntu-24.04', 'darwin-arm64': 'ubuntu-24.04',
+                'windows-amd64': 'windows-2025', 'windows-arm64': 'windows-11-arm'}
+          RUN = {'linux-amd64': 'ubuntu-24.04', 'linux-arm64': 'ubuntu-24.04-arm', 'darwin-arm64': 'macos-15',
+                 'windows-amd64': 'windows-2025', 'windows-arm64': 'windows-11-arm'}
+          cells = [l.split() for l in open('bench/embedstatic/CELLS') if l.strip() and not l.startswith('#')]
+          b = [{'engine': e, 'target': t, 'os': OS[t]} for e, t in cells]
+          r = [{'target': t, 'os': RUN[t]} for t in sorted({t for _, t in cells})]
+          print('build=' + json.dumps({'include': b}))
+          print('run=' + json.dumps({'include': r}))
+          EOF
+          cat "$GITHUB_OUTPUT"
+
+  models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: export
+        run: bash bench/embedstatic/models.sh bench/embed "$RUNNER_TEMP/w" "$RUNNER_TEMP/models"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: models
+          path: ${{ runner.temp }}/models
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: build ${{ matrix.engine }} ${{ matrix.target }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.build) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.MAIN_SHA }}
+          path: main
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.27"
+          cache: false
+      - name: host
+        run: |
+          uname -a; (nproc || sysctl -n hw.ncpu) 2>/dev/null; git -C main rev-parse HEAD; go version; uptime || true
+      - name: build
+        run: |
+          O="$RUNNER_TEMP/out/build-${{ matrix.engine }}-${{ matrix.target }}"; mkdir -p "$O"
+          start=$(date +%s)
+          set +e
+          bash bench/embedstatic/build.sh ${{ matrix.engine }} ${{ matrix.target }} "$RUNNER_TEMP/w" "$O" main > "$O/build.log" 2>&1
+          rc=$?
+          set -e
+          echo "build exit=$rc seconds=$(( $(date +%s) - start ))" | tee "$O/build-status.txt"
+          grep -vE '^\[ *[0-9]+%\]|^ *(Building|Compiling)|^  [A-Za-z0-9_.-]+\.(c|cc|cpp|S)$' "$O/build.log" | tail -150
+          exit $rc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: build-${{ matrix.engine }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/out/build-${{ matrix.engine }}-${{ matrix.target }}
+          if-no-files-found: warn
+          retention-days: 7
+
+  run:
+    name: run ${{ matrix.target }}
+    needs: [plan, models, build]
+    if: ${{ !cancelled() && needs.models.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.run) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: models
+          path: ${{ runner.temp }}/models
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: build-*-${{ matrix.target }}
+          path: ${{ runner.temp }}/builds
+      - name: run
+        run: |
+          ls -lR "$RUNNER_TEMP/builds" || true
+          bash bench/embedstatic/run.sh ${{ matrix.target }} "$RUNNER_TEMP/builds" "$RUNNER_TEMP/models" "$RUNNER_TEMP/run-${{ matrix.target }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: run-${{ matrix.target }}
+          path: ${{ runner.temp }}/run-${{ matrix.target }}
+          if-no-files-found: warn
+          retention-days: 7
+
+  tally:
+    needs: [models, build, run]
+    if: ${{ !cancelled() && needs.models.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: models
+          path: ${{ runner.temp }}/models
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: build-*
+          path: ${{ runner.temp }}/a
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: run-*
+          path: ${{ runner.temp }}/a
+      - name: tally
+        run: |
+          ls "$RUNNER_TEMP/a" || true
+          python3 -I bench/embedstatic/tally.py bench/embed/data/ref_gte.npy "$RUNNER_TEMP/a" "$RUNNER_TEMP/models" "$RUNNER_TEMP/tally"
+          cat "$RUNNER_TEMP/tally/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tally
+          path: ${{ runner.temp }}/tally
+          if-no-files-found: warn
+          retention-days: 7

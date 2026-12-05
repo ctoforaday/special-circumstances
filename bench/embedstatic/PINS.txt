@@ -1,0 +1,22 @@
+# Sources for the embed-static proof, pinned by commit. Fetched by build.sh with `git fetch <url> <commit>`, and
+# refused unless `git rev-parse HEAD` equals the pin. Format: <name> <url> <commit>
+# LiteRT v2.3.0 (the release of the ai-edge-litert 2.3.0 wheel the bench ran), and the TensorFlow tree its
+# tflite/CMakeLists.txt asks for (tag v2.21.0-rc0).
+litert https://github.com/google-ai-edge/LiteRT 4352e261d3f1b3cda00345db5dbd75859d3bf0d3
+tensorflow https://github.com/tensorflow/tensorflow a344c313f75bbe28d00abe63f5d49cd6f233b6d0
+# tflite/tools/cmake/modules/*.cmake at LiteRT v2.3.0. Each replaces that module's git clone through
+# FETCHCONTENT_SOURCE_DIR_<NAME>. abseil-cpp (tag 20260526.0) and flatbuffers (tag v25.9.23) are named by tag there;
+# these are the tags' commits.
+abseil-cpp https://github.com/abseil/abseil-cpp 5650e9cf76d3be4318d5fa3af38ee483ddfd5e4a
+flatbuffers https://github.com/google/flatbuffers 187240970746d00bbd26b0f5873ed54d2477f9f3
+eigen https://gitlab.com/libeigen/eigen.git ea13a98decd497a8c5588fb5de71b57bcf10d864
+farmhash https://github.com/google/farmhash 0d859a811870d10f53a594927d0d0b97573ad06d
+fp16_headers https://github.com/Maratyszcza/FP16 0a92994d729ff76a58f692d3028ca1b64b145d91
+gemmlowp https://github.com/google/gemmlowp 16e8662c34917be0065110bfcd9cc27d30f52fdf
+ml_dtypes https://github.com/jax-ml/ml_dtypes 00d98cd92ade342fef589c0470379abb27baebe9
+cpuinfo https://github.com/pytorch/cpuinfo 8ce83db858065145192c97af90cb668ad72a12e9
+ruy https://github.com/google/ruy 3286a34cc8de6149ac6844107dfdffac91531e72
+xnnpack https://github.com/google/XNNPACK d89ef6669a14db203b3b7935b1b3862cb63fb6df
+# CTranslate2 v4.9.0 (the ctranslate2 4.9.0 wheel the bench ran). Its submodules are checked out at the commits
+# v4.9.0 records (third_party/ruy, spdlog, cpu_features; ruy's own third_party/cpuinfo), and verified the same way.
+ctranslate2 https://github.com/OpenNMT/CTranslate2 a22ba1c63ee35d1a0d25db149aa2a66d36a6a732
