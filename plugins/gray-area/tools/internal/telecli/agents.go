@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -66,7 +69,14 @@ A message leaves the list when the client reads it: the client's own record, the
 same whether or not the recipient runs telepathy. The client records no time of
 reading, so none is shown. A message whose file is missing or does not parse is
 counted as unreadable, never dropped; a directory that cannot be listed is said to
-be unmeasured, never shown as an empty list. --lost does not print it.`,
+be unmeasured, never shown as an empty list. --lost does not print it.
+
+Last, when this box's Antigravity daemon carries the drop-in agy-provision writes,
+and the program that drop-in runs agy-wake with is not at the path it names, it says
+so and names the remedy: the daemon then starts without waking any conversation, and
+systemd reports nothing, because the line is optional. A drop-in that cannot be read,
+or that holds no agy-wake line, is said to be unmeasured. No drop-in prints nothing.
+--lost does not print it either.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if window <= 0 {
@@ -221,12 +231,49 @@ func printAgents(out io.Writer, env *Env, rows []catalogue.Agent, rep catalogue.
 	}
 	if len(rep.Lost) > 0 {
 		fmt.Fprintf(out, "\n  `lost` is inferred, not measured: last active before the boot at %s and not seen to end. "+
-			"`telepathy agents --lost` prints each with the commands that bring it back.\n", utc(rep.Boot))
+			"`%s agents --lost` prints each with the commands that bring it back.\n", utc(rep.Boot), selfPath())
 	}
 	if !measured {
 		fmt.Fprintf(out, "\n  %v to list the sessions a restart cut off.\n", errBootUnmeasured)
 	}
 	printWaiting(out, env)
+	printWakeOff(out, env)
+}
+
+// printWakeOff says when the daemon's drop-in runs agy-wake from a program that is not there: every
+// daemon start then wakes nobody, silently, and the conversations in 'waiting for Antigravity'
+// wait for their own next turn. It prints nothing when no drop-in is provisioned.
+func printWakeOff(out io.Writer, env *Env) {
+	if env.DropInDir == "" {
+		return
+	}
+	dropIn := filepath.Join(env.DropInDir, dropInName)
+	b, err := os.ReadFile(dropIn)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return
+	case err != nil:
+		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s cannot be read (%v)\n", dropIn, err)
+		return
+	}
+	program, ok := dropInWakeProgram(string(b))
+	if !ok {
+		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s holds no %s<program>%s<file> line\n", dropIn, wakeLine, wakeArgs)
+		return
+	}
+	if _, err := os.Stat(program); err == nil {
+		return
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s runs %s, which cannot be checked (%v)\n", dropIn, program, err)
+		return
+	}
+	fmt.Fprintf(out, "\nagy-wake is OFF: the daemon's drop-in %s runs %s after each start, and nothing is at that path, so no daemon start wakes a conversation with mail waiting\n", dropIn, program)
+	if program == env.AgyTelepathy {
+		// Provisioning again writes this same path: the program is what is missing, not the drop-in.
+		fmt.Fprintln(out, "  that is where agy's install of telepathy belongs: install gray-area into Antigravity again, and the next daemon start runs it")
+		return
+	}
+	fmt.Fprintf(out, "  agy's install of telepathy is at %s: the human runs %s agy-provision, which writes the drop-in with that path, then restarts the daemon\n", env.AgyTelepathy, selfPath())
 }
 
 // printWaiting is the 'waiting for Antigravity' section: every conversation whose mailbox holds a
@@ -293,7 +340,7 @@ func formatAgentTitle(title string, width int) string {
 func printLost(out io.Writer, env *Env, rep catalogue.LostReport, source string) {
 	fmt.Fprintf(out, "boot %s (from %s)\n", utc(rep.Boot), source)
 	if rep.NewestSession == "" {
-		fmt.Fprintln(out, "newest pre-boot activity: none in the store — run telepathy backfill, then ask again")
+		fmt.Fprintf(out, "newest pre-boot activity: none in the store — run %s backfill, then ask again\n", selfPath())
 	} else {
 		// NOW MINUS THE NEWEST PRE-BOOT ACTIVITY IS AN UPPER BOUND on the time since a server
 		// stopped: it stopped at or after that activity. Inside the window, a restarted server brings
@@ -308,7 +355,7 @@ func printLost(out io.Writer, env *Env, rep catalogue.LostReport, source string)
 	}
 	switch {
 	case rep.Sessions == 0:
-		fmt.Fprintln(out, "the store holds no sessions — run `telepathy backfill`, or capture has not run here")
+		fmt.Fprintf(out, "the store holds no sessions — run `%s backfill`, or capture has not run here\n", selfPath())
 		return
 	case len(rep.Lost) == 0:
 		fmt.Fprintf(out, "nothing was cut off by the restart at %s\n", utc(rep.Boot))

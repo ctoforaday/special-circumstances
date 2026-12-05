@@ -72,7 +72,7 @@ it from `$XDG_CONFIG_HOME/gray-area/antigravity-daemon.env`, which the human pro
 same drop-in runs `telepathy agy-wake` after each daemon start, which wakes every conversation with
 mail waiting. A message not woken prints the cause, when the daemon started and when the
 conversation last recorded a step; `telepathy agents` lists every conversation with mail its client
-has not read. The holder check sees only `send`'s own pid namespace and this host's locks: from a
+has not read, and says when the drop-in's agy-wake program is no longer where the drop-in names it. The holder check sees only `send`'s own pid namespace and this host's locks: from a
 container sharing Antigravity's data with the host, a holder on the host is invisible, and so is a
 lock taken on another host through a FUSE client of a distributed filesystem; either way a wake can
 create a second writer.

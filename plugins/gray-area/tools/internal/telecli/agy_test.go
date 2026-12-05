@@ -57,9 +57,11 @@ func TestProvisionWritesBothFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "[Service]\nEnvironmentFile=-" + h.env.TokenFile + "\nExecStartPost=-" + h.env.AgyTelepathy + " agy-wake --token-file " + h.env.TokenFile + "\n"
-	if !strings.HasSuffix(string(b), want) {
-		t.Errorf("drop-in =\n%s\nwant it to end\n%s", b, want)
+	// The comment names the program that wrote it by path, so "run it again" names a program.
+	want := "# Written by /plugin-dir/telepathy agy-provision; run it again to rotate the token.\n" +
+		"[Service]\nEnvironmentFile=-" + h.env.TokenFile + "\nExecStartPost=-" + h.env.AgyTelepathy + " agy-wake --token-file " + h.env.TokenFile + "\n"
+	if string(b) != want {
+		t.Errorf("drop-in =\n%s\nwant\n%s", b, want)
 	}
 	if st, _ := os.Stat(dropIn); st.Mode().Perm() != 0o644 {
 		t.Errorf("drop-in mode %04o, want 0644", st.Mode().Perm())

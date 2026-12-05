@@ -20,11 +20,15 @@ import (
 )
 
 // errNoRipgrep is the refusal, held as a value so a test can assert THIS failure rather than
-// matching prose that a reword would silently detach the test from.
-var errNoRipgrep = errors.New(
-	"ripgrep is not installed, so this search cannot run. Refusing rather than reporting zero " +
-		"matches, which would be indistinguishable from a real result. Install it (see " +
-		"gray-area's requirements.json) or use `telepathy sql`")
+// matching prose that a reword would silently detach the test from. noRipgrep wraps it with the
+// remedy, which names this binary by its path.
+var errNoRipgrep = errors.New("ripgrep is not installed, so this search cannot run")
+
+func noRipgrep() error {
+	return fmt.Errorf("%w. Refusing rather than reporting zero matches, which would be "+
+		"indistinguishable from a real result. Install it (see gray-area's requirements.json) "+
+		"or use `%s sql`", errNoRipgrep, selfPath())
+}
 
 // errStaleZero refuses a zero it could not measure: no row survived, and some matching records
 // could not be read back as ripgrep matched them. Printing "none has a hit" or an empty table
@@ -94,7 +98,7 @@ search for something that was said in it.
 shows the most recent of those; on a term that appears in a seat prompt most
 unfiltered rows are exactly that:
 
-  telepathy search 'bench rul' --in assistant   what agents SAID about it
+  ` + selfPath() + ` search 'bench rul' --in assistant   what agents SAID about it
 
 A filtered row still reports the unfiltered HITS count, so narrowing the view
 never quietly shrinks the number beside it.
@@ -141,11 +145,11 @@ still answers for them. When every named transcript is gone, the search refuses.
 				return err
 			}
 			if len(paths) == 0 {
-				return errors.New("the catalogue names no transcripts yet — run `telepathy backfill`")
+				return fmt.Errorf("the catalogue names no transcripts yet — run `%s backfill`", selfPath())
 			}
 			rg, err := exec.LookPath("rg")
 			if err != nil {
-				return errNoRipgrep
+				return noRipgrep()
 			}
 
 			// A TRANSCRIPT THE STORE NAMES CAN BE GONE FROM DISK, and stays named: the client's
@@ -159,12 +163,12 @@ still answers for them. When every named transcript is gone, the search refuses.
 			if len(names) == 0 {
 				return fmt.Errorf("every one of the %d transcripts the store names is gone from "+
 					"disk, so there is nothing to search; the store still holds their records, "+
-					"and `telepathy sql` answers for them", gone)
+					"and `%s sql` answers for them", gone, selfPath())
 			}
 			if gone > 0 {
 				fmt.Fprintf(cmd.ErrOrStderr(), "telepathy search: %d transcript(s) the store names "+
 					"are no longer on disk and were not searched; the store still holds their "+
-					"records, and `telepathy sql` answers for them\n", gone)
+					"records, and `%s sql` answers for them\n", gone, selfPath())
 			}
 
 			var stderr bytes.Buffer

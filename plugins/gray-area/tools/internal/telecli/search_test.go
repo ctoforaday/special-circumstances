@@ -206,6 +206,7 @@ func TestSearchCountsOutTranscriptsGoneFromDisk(t *testing.T) {
 	}
 	assertGolden(t, "search-hit", out)
 	if !strings.Contains(errOut, "1 transcript(s) the store names are no longer on disk") ||
+		!strings.Contains(errOut, "`/plugin-dir/telepathy sql` answers for them") ||
 		strings.Contains(errOut, "INCOMPLETE") || strings.Contains(errOut, "No such file") {
 		t.Errorf("one transcript gone: stderr %q — want it counted once and no INCOMPLETE", errOut)
 	}

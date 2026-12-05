@@ -30,7 +30,13 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
 	"github.com/ctoforaday/special-circumstances/shared/buildid"
+	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
+
+// selfPath is this binary's path, the way every command it prints for someone to run names it: no
+// harness puts a plugin's programs on a shell's PATH, so a bare 'telepathy' resolves to another
+// install's copy or to nothing.
+func selfPath() string { return progpath.Of("telepathy") }
 
 // Env is everything the command tree reads from OUTSIDE its arguments — the two client
 // directories, the store, the clock and the boot time.
@@ -219,12 +225,12 @@ func NewRoot(env Env) *cobra.Command {
 		Use:   "telepathy",
 		Short: "what every agent on this box did, said and thought",
 		Long:  longDescription,
-		Example: `  telepathy agents
-  telepathy agents --lost
-  telepathy search 1024
-  telepathy send 8a3d5199 "your branch conflicts with mine"
-  telepathy touched internal/catalogue/schema.go
-  telepathy sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"`,
+		Example: "  " + selfPath() + " agents\n" +
+			"  " + selfPath() + " agents --lost\n" +
+			"  " + selfPath() + " search 1024\n" +
+			"  " + selfPath() + ` send 8a3d5199 "your branch conflicts with mine"` + "\n" +
+			"  " + selfPath() + " touched internal/catalogue/schema.go\n" +
+			"  " + selfPath() + ` sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"`,
 		Version: buildid.Line("telepathy"),
 		// The tree prints its own refusals through one path, so a wrong argument does not also
 		// dump the full usage block over the answer.

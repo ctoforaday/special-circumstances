@@ -32,6 +32,17 @@ func TestTheBuiltBinary(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 
+	// THE PATH THIS BINARY PRINTS FOR ITSELF, from a real build at a real path: the in-process suite
+	// sees progpath's fixed test directory, so only a built binary shows the wiring resolves to the
+	// file that runs.
+	self, err := filepath.EvalSymlinks(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		self = "'" + self + "'" // a backslash path is one quoted shell word
+	}
+
 	// A store that cannot exist, so no case below can reach the caller's real catalogue.
 	noStore := filepath.Join(t.TempDir(), "absent.db")
 	// A configuration and a runtime directory of the test's own: the daemon's token file lives under
@@ -54,6 +65,8 @@ func TestTheBuiltBinary(t *testing.T) {
 		{"unknown verb", []string{"telepathise"}, 2, "", "unknown command"},
 		{"missing argument", []string{"touched"}, 2, "", "accepts 1 arg"},
 		{"a missing store is worded", []string{"--store", noStore, "touched", "x.go"}, 1, "", "no store at"},
+		{"help names this binary by its path", []string{"--help"}, 0, "\n  " + self + " agents\n", ""},
+		{"a remedy names this binary by its path", []string{"--store", noStore, "touched", "x.go"}, 1, "", "run `" + self + " backfill`"},
 		// agy-provision asks agy's install whether it knows agy-wake by these two: a binary that
 		// has the verb answers its help with 0, one that lacks it refuses.
 		{"agy-wake's help", []string{"agy-wake", "--help"}, 0, "Starts a turn", ""},

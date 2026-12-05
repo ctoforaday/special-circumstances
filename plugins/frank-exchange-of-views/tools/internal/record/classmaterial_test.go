@@ -162,7 +162,7 @@ func TestPreChangeRunRefusedNamingMigrate(t *testing.T) {
 	if err == nil {
 		t.Fatal("a mint into a pre-change run landed")
 	}
-	for _, want := range []string{"states no event-schema epoch", "older binary", "`feov-migrate --from <runDir> --to <freshDir>`"} {
+	for _, want := range []string{"states no event-schema epoch", "older binary", "`/plugin-dir/feov-migrate --from <runDir> --to <freshDir>`"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal must name %q: %v", want, err)
 		}

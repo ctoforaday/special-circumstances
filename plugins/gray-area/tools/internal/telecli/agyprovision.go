@@ -15,6 +15,39 @@ import (
 // dropInName is the drop-in agy-provision writes into the daemon unit's drop-in directory.
 const dropInName = "telepathy.conf"
 
+// wakeLine opens the drop-in's line that runs agy-wake after each daemon start: this prefix, the
+// program's path, then wakeArgs. The "-" tells systemd a failure there is not the unit's, so a
+// program missing from that path fails without a word; `agents` reads the path back to say so.
+const (
+	wakeLine = "ExecStartPost=-"
+	wakeArgs = " agy-wake --token-file "
+)
+
+// dropInBody is the drop-in agy-provision writes: the token file as the daemon's environment, and
+// agyTelepathy's agy-wake after each start. self names the program that wrote it.
+func dropInBody(self, tokenFile, agyTelepathy string) string {
+	return "# Written by " + self + " agy-provision; run it again to rotate the token.\n" +
+		"[Service]\n" +
+		"EnvironmentFile=-" + tokenFile + "\n" +
+		wakeLine + agyTelepathy + wakeArgs + tokenFile + "\n"
+}
+
+// dropInWakeProgram is the path of the program a drop-in body runs agy-wake with, read from the
+// line dropInBody writes, and false when the body holds no such line.
+func dropInWakeProgram(body string) (string, bool) {
+	for _, line := range strings.Split(body, "\n") {
+		rest, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), wakeLine)
+		if !ok {
+			continue
+		}
+		if program, _, ok := strings.Cut(rest, wakeArgs); ok && program != "" {
+			return program, true
+		}
+		return "", false
+	}
+	return "", false
+}
+
 // restartCommand is what the human runs for the daemon to read a provisioned token and drop-in.
 const restartCommand = "systemctl --user daemon-reload && systemctl --user restart " + peer.DaemonUnit
 
@@ -73,10 +106,7 @@ telepathy agents lists them beforehand.`,
 				return fmt.Errorf("the token was not written: %w", err)
 			}
 			dropIn := filepath.Join(env.DropInDir, dropInName)
-			body := "# Written by telepathy agy-provision; run it again to rotate the token.\n" +
-				"[Service]\n" +
-				"EnvironmentFile=-" + env.TokenFile + "\n" +
-				"ExecStartPost=-" + env.AgyTelepathy + " agy-wake --token-file " + env.TokenFile + "\n"
+			body := dropInBody(selfPath(), env.TokenFile, env.AgyTelepathy)
 			if err := writeFileAtomic(dropIn, []byte(body), 0o644); err != nil {
 				return fmt.Errorf("the token is written to %s, but the drop-in was not: %w", env.TokenFile, err)
 			}

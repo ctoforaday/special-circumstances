@@ -61,7 +61,7 @@ daemon started and when the conversation last recorded a step.
 A wake needs, in this order: Linux; a conversation under the CLI daemon root
 (~/.gemini/antigravity-cli); the daemon's token in
 $XDG_CONFIG_HOME/gray-area/antigravity-daemon.env (else ~/.config), which the human
-provisions with telepathy agy-provision (it is read before any network contact;
+provisions with ` + selfPath() + ` agy-provision (it is read before any network contact;
 agy-provision refuses a non-default $XDG_CONFIG_HOME, so a provisioned token is
 always at the default path); a running daemon; its HTTP port, read from /proc and
 checked again just before the token is sent; and no process but the daemon holding
@@ -85,8 +85,8 @@ that shares Antigravity's data with the host, or over such a filesystem, a wake 
 create a second writer. A Claude Code session that is not running has no inbox and
 is refused; telepathy agents shows which are. On native Windows a Claude Code inbox
 takes posts only from its own session, so sending to one is refused there.`,
-		Example: `  telepathy send 8a3d5199 "PR #1730 conflicts with mine; rebase after it merges"
-  git diff --stat | telepathy send f13f9d4f -`,
+		Example: "  " + selfPath() + ` send 8a3d5199 "PR #1730 conflicts with mine; rebase after it merges"` + "\n" +
+			"  git diff --stat | " + selfPath() + " send f13f9d4f -",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			text := args[1]
@@ -141,10 +141,10 @@ takes posts only from its own session, so sending to one is refused there.`,
 // sender names the calling session and the command that answers it.
 func (e *Env) sender() (from, reply string) {
 	if id := e.getenv(peer.EnvConversation); id != "" {
-		return "antigravity conversation " + id, "reply with: telepathy send " + id + " '<reply>'"
+		return "antigravity conversation " + id, "reply with: " + selfPath() + " send " + id + " '<reply>'"
 	}
 	if id := e.getenv("CLAUDE_CODE_SESSION_ID"); id != "" {
-		return "claude session " + id, "reply with: telepathy send " + id + " '<reply>'"
+		return "claude session " + id, "reply with: " + selfPath() + " send " + id + " '<reply>'"
 	}
 	return "a process outside any agent session", "it has no session to reply to"
 }
@@ -318,7 +318,7 @@ func (e *Env) daemonToken() (string, string) {
 	tok, err := peer.ReadDaemonToken(e.TokenFile)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "", fmt.Sprintf("no daemon token file at %s: the human provisions one with telepathy agy-provision and restarts the daemon, which ends every turn running on it", e.TokenFile)
+		return "", fmt.Sprintf("no daemon token file at %s: the human provisions one with %s agy-provision and restarts the daemon, which ends every turn running on it", e.TokenFile, selfPath())
 	case err != nil:
 		return "", fmt.Sprintf("the daemon token file is not used: %v", err)
 	}

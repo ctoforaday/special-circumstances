@@ -51,7 +51,8 @@ telepathy agy-wake               systemd runs it at each daemon start: wakes con
   last recorded a step, so do not wait on a reply. No route says the message was read.
 - BEFORE waiting on a queued message, YOU MUST check `telepathy agents`' "waiting for Antigravity"
   section: a message stays listed there until the conversation's client reads it, and is marked
-  "yours" when you sent it.
+  "yours" when you sent it. An `agy-wake is OFF` line below it means no daemon start wakes anyone:
+  the daemon's drop-in runs a program that is not there. Tell the human the remedy the line names.
 - A wake needs Linux, a conversation under `~/.gemini/antigravity-cli`, the daemon's token file
   (`$XDG_CONFIG_HOME/gray-area/antigravity-daemon.env`), a running daemon, its HTTP port, and no
   process but the daemon holding the conversation (`presence/<id>.lock`, or `conversations/<id>.db`

@@ -32,12 +32,12 @@ Usage:
   telepathy [command]
 
 Examples:
-  telepathy agents
-  telepathy agents --lost
-  telepathy search 1024
-  telepathy send 8a3d5199 "your branch conflicts with mine"
-  telepathy touched internal/catalogue/schema.go
-  telepathy sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"
+  /plugin-dir/telepathy agents
+  /plugin-dir/telepathy agents --lost
+  /plugin-dir/telepathy search 1024
+  /plugin-dir/telepathy send 8a3d5199 "your branch conflicts with mine"
+  /plugin-dir/telepathy touched internal/catalogue/schema.go
+  /plugin-dir/telepathy sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"
 
 Available Commands:
   agents        who is running, in which worktree, doing what — after a restart, what it cut off — and which Antigravity conversations have mail waiting
