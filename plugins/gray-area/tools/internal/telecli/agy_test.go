@@ -66,7 +66,7 @@ func TestProvisionWritesBothFiles(t *testing.T) {
 	if st, _ := os.Stat(dropIn); st.Mode().Perm() != 0o644 {
 		t.Errorf("drop-in mode %04o, want 0644", st.Mode().Perm())
 	}
-	for _, s := range []string{"the human runs:\n  systemctl --user daemon-reload && systemctl --user restart antigravity-cli-daemon.service", "ends every turn running on the daemon", "waits until agy-wake has finished"} {
+	for _, s := range []string{"the human runs:\n  systemctl --user daemon-reload && systemctl --user restart antigravity-cli-daemon.service", "ends every turn running on the daemon", "waits until agy-wake has finished", "(/plugin-dir/telepathy agents lists them)"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("stdout lacks %q:\n%s", s, out)
 		}
