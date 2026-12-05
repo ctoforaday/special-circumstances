@@ -218,7 +218,7 @@ recipient can reply, and prints which route carried it (see `## The verbs` above
 promises).
 
 ### 3. Model & project hygiene rules
-- **Cheapest model only**: when you start an `agy` or `claude` process for any other reason, specify `--model gemini-3.8-flash-low` for `agy` (prevents quota exhaustion on pro models) and `--model haiku` for `claude`.
+- **Cheapest model only**: when you start an `agy` or `claude` process for any other reason, specify `--model gemini-4-hydrogen-low` for `agy` (prevents quota exhaustion on pro models) and `--model haiku` for `claude`.
 - **Zero project-list pollution**: Never pass `--new-project` or `--remote-agent` in `agy`, and never pass `--cloud` in `claude`.
 
 ## The rule this exists to serve

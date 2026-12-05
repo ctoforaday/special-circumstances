@@ -181,7 +181,7 @@ func TestLiveAntigravitySystemInstallInRepo(t *testing.T) {
 		// Turn 1: SessionStart fires fetch-bin.sh in the background against the installed copies.
 		ctx1, cancel1 := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel1()
-		cmd1 := exec.CommandContext(ctx1, agyBin, "-p", "Reply with the single word OK.", "--model", "gemini-3.8-flash-low", "--output-format", "text")
+		cmd1 := exec.CommandContext(ctx1, agyBin, "-p", "Reply with the single word OK.", "--model", testhome.AgyCheapModel, "--output-format", "text")
 		cmd1.Dir = repoRoot
 		cmd1.Env = env
 		if out1, err := cmd1.CombinedOutput(); err != nil {
@@ -224,7 +224,7 @@ func TestLiveAntigravitySystemInstallInRepo(t *testing.T) {
 		for attempt := 1; attempt <= maxAttempts; attempt++ {
 			beforeTurn2 := listAgyBrainConvs(fakeHome)
 			ctx2, cancel2 := context.WithTimeout(context.Background(), 90*time.Second)
-			cmd2 := exec.CommandContext(ctx2, agyBin, "-p", prompt2, "--model", "gemini-3.8-flash-low", "--output-format", "text")
+			cmd2 := exec.CommandContext(ctx2, agyBin, "-p", prompt2, "--model", testhome.AgyCheapModel, "--output-format", "text")
 			cmd2.Dir = repoRoot
 			cmd2.Env = env
 			out2Bytes, runErr := cmd2.CombinedOutput()
@@ -351,7 +351,7 @@ func TestLiveAntigravitySystemInstallInRepo(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, agyBin, "-p", "Reply with the single word OK.", "--model", "gemini-3.8-flash-low", "--output-format", "text")
+		cmd := exec.CommandContext(ctx, agyBin, "-p", "Reply with the single word OK.", "--model", testhome.AgyCheapModel, "--output-format", "text")
 		cmd.Dir = shadowWS
 		cmd.Env = env
 		if out, err := cmd.CombinedOutput(); err != nil {

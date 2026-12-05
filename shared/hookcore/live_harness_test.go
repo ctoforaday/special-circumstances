@@ -393,7 +393,7 @@ func TestLiveAntigravityContract(t *testing.T) {
 
 	cmd := exec.CommandContext(ctx, agyBin,
 		"-p", prompt,
-		"--model", "gemini-3.8-flash-low",
+		"--model", testhome.AgyCheapModel,
 	)
 	cmd.Dir = workDir
 	cmd.Env = liveTestEnv(t, fakeHome)

@@ -71,7 +71,7 @@ WORKDIR="${WORKDIR:-$HOST_HOME/.claude/scratch/universe}"
 MARKETPLACE_NAME=special-circumstances
 PLUGINS=(prosthetic-conscience frank-exchange-of-views sleeper-service gray-area)
 HARNESS="${HARNESS:-claude}"
-AGY_MODEL="${AGY_MODEL:-gemini-3.8-flash-low}"
+AGY_MODEL="${AGY_MODEL:-gemini-4-hydrogen-low}"
 # SMOKE IS THE DEFAULT, AND IT HAS TO BE SAID RATHER THAN IMPLIED.
 #
 # A run that sets the tiers and the lane count to smoke values and leaves --k-max at the engine's

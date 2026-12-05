@@ -157,7 +157,7 @@ func TestLiveAntigravityStaleInstallSelfHeal(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		args := []string{"-p", "Reply with the single word OK.", "--model", "gemini-3.8-flash-low", "--output-format", "text"}
+		args := []string{"-p", "Reply with the single word OK.", "--model", testhome.AgyCheapModel, "--output-format", "text"}
 		if conv != "" {
 			args = append(args, "--conversation", conv)
 		}

@@ -28,7 +28,7 @@ func main() {
 	fs := flag.NewFlagSet("agylend", flag.ContinueOnError)
 	hostHome := fs.String("host-home", "", "host user HOME holding ~/.gemini/antigravity-cli/antigravity-oauth-token")
 	minMinutesStr := fs.String("min-minutes", strconv.Itoa(int(testhome.DefaultAgyMinTokenLifetime/time.Minute)), "minimum remaining access-token lifetime in minutes (base 10)")
-	model := fs.String("model", "gemini-3.8-flash-low", "model passed to host `agy -p` renewal turn")
+	model := fs.String("model", testhome.AgyCheapModel, "model passed to host `agy -p` renewal turn")
 	parentPID := fs.Int("parent-pid", 0, "expected parent PID; if already gone after arming PR_SET_PDEATHSIG, exit non-zero")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		os.Exit(2)

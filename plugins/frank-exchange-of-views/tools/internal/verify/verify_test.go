@@ -133,13 +133,15 @@ func TestRegisterBeforeAppend(t *testing.T) {
 	}
 }
 
-// THE TOOL'S ENTRY ABOUT A SEAT IS NOT THE SEAT'S FIRST EVENT.
+// WHAT THE TOOL WRITES ABOUT A SEAT IS NOT THE SEAT'S FIRST EVENT (record.ToolWritten).
 //
 // universe m18, events 27 and 28: blue-synthesize, bracketed into a sitting by the harness, tried
 // `ingest` before `register`; the tool refused it and logged the refusal under the seat, and the
-// seat registered next. `verify` read the tool's entry as the seat writing unregistered. The two
-// controls hold the invariant where it was: the tool's entry does not excuse a seat whose own first
-// event is not its register, and a seat's own log before its register is still a violation.
+// seat registered next. The smoke at #1889's candidate: a lens whose first call was a read had the
+// PostToolUse hook record its report_read before its register. One row per tool-written kind — the
+// tool's log entry, the report_read, the stale refusal — passes ahead of a register; the controls
+// hold the invariant where it was: a tool-written event does not excuse a seat whose own first event
+// is not its register, and a seat's own log before its register is still a violation.
 //
 // The fixtures seat blue-respond: the act after the register is a position, which the verb admits
 // from a seat that owes one.
@@ -150,6 +152,12 @@ func TestRegisterBeforeAppendReadsPastWhatTheToolWrote(t *testing.T) {
 			Type:   recordpb.LogType_LOG_TYPE_REFUSAL.Enum(),
 			Source: recordpb.LogSource_LOG_SOURCE_TOOL.Enum(),
 		})
+	}
+	// A report_read names the head it was cut at, and a stale refusal the last act it showed: each
+	// references a stored event, which this other seat's register is.
+	other := func() *record.Event { return recordtest.Event(t, "blue-synthesize", &recordpb.Register{}) }
+	reportRead := func(seat string) *record.Event {
+		return recordtest.Event(t, seat, &recordpb.ReportRead{Head: proto.Int64(1)})
 	}
 	for name, c := range map[string]struct {
 		events []*record.Event
@@ -170,6 +178,24 @@ func TestRegisterBeforeAppendReadsPastWhatTheToolWrote(t *testing.T) {
 				Source: recordpb.LogSource_LOG_SOURCE_SEAT.Enum()}),
 			recordtest.Event(t, "blue-respond", &recordpb.Register{}),
 		}, 1},
+		"the delivery's report_read, then the register": {[]*record.Event{
+			other(), reportRead("blue-respond"),
+			recordtest.Event(t, "blue-respond", &recordpb.Register{}),
+			recordtest.Event(t, "blue-respond", &recordpb.Position{PositionId: proto.String(record.NewID("position"))}),
+		}, 0},
+		"the delivery's report_read, then an act, then the register": {[]*record.Event{
+			other(), reportRead("blue-respond"),
+			recordtest.Event(t, "blue-respond", &recordpb.Position{PositionId: proto.String(record.NewID("position"))}),
+			recordtest.Event(t, "blue-respond", &recordpb.Register{}),
+		}, 1},
+		"the delivery's report_read, then an act with no register": {[]*record.Event{
+			other(), reportRead("blue-respond"),
+			recordtest.Event(t, "blue-respond", &recordpb.Position{PositionId: proto.String(record.NewID("position"))}),
+		}, 1},
+		"the tool's stale refusal, then the register": {[]*record.Event{
+			other(), recordtest.Event(t, "blue-respond", &recordpb.Stale{Through: proto.Int64(1)}),
+			recordtest.Event(t, "blue-respond", &recordpb.Register{}),
+		}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := &boardT{Events: c.events}

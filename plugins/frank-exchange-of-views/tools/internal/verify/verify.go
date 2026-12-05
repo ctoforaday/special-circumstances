@@ -222,11 +222,12 @@ func passClosesAllGaps(f record.Family) Check {
 // registerBeforeAppend: the FIRST event a seat writes must be its register — an event from a seat
 // that never registered is an identity the record cannot vouch for.
 //
-// WHAT THE TOOL WRITES ABOUT A SEAT IS NOT WHAT THE SEAT WROTE. The harness brackets a dispatched
-// seat into a sitting before it has made a call, and a call the tool refuses in that sitting is
-// logged under the seat as the tool's own entry (source `tool`) — the refusal of a verb tried
-// before `register` first among them. That entry's author is the tool, so it neither stands as
-// the seat's first event nor excuses the one that follows it.
+// WHAT THE TOOL WRITES ABOUT A SEAT IS NOT WHAT THE SEAT WROTE (record.ToolWritten). The harness
+// brackets a dispatched seat into a sitting before it has made a call, so the tool can write under
+// the seat before its register: a call it refuses is logged as the tool's own entry (source
+// `tool`), and when the seat's first call is a read, the PostToolUse hook hands the report's last
+// item after it and records the report_read. Those events' author is the tool, so they neither
+// stand as the seat's first event nor excuse a seat-written one that follows them.
 func registerBeforeAppend(f record.Family) Check {
 	seen := map[string]bool{}
 	var bad []string
@@ -234,7 +235,7 @@ func registerBeforeAppend(f record.Family) Check {
 		if seen[e.GetSeatId()] || e.GetSeatId() == record.HarnessSeat {
 			continue // the harness is not a seat: it writes the cast and the sitting span, and never registers
 		}
-		if l, ok := recordpb.BodyAs[*recordpb.Log](e); ok && l.GetSource() == recordpb.LogSource_LOG_SOURCE_TOOL {
+		if record.ToolWritten(e) {
 			continue
 		}
 		seen[e.GetSeatId()] = true

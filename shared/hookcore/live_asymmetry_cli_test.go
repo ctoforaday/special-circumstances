@@ -201,7 +201,7 @@ func asymLoggedOutSessionStartAgy(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-p", "Reply OK.", "--model", "gemini-3.8-flash-low")
+	cmd := exec.CommandContext(ctx, bin, "-p", "Reply OK.", "--model", testhome.AgyCheapModel)
 	cmd.Dir = t.TempDir()
 	cmd.Stdin = nil
 	cmd.Env = liveTestEnv(t, emptyHome, "ASYMMETRY_LOG="+logPath)
@@ -227,7 +227,7 @@ func asymLoggedOutSessionStartAgy(t *testing.T) {
 	}
 	authCtx, authCancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer authCancel()
-	authCmd := exec.CommandContext(authCtx, bin, "-p", "Reply OK.", "--model", "gemini-3.8-flash-low", "--print-timeout", "60s")
+	authCmd := exec.CommandContext(authCtx, bin, "-p", "Reply OK.", "--model", testhome.AgyCheapModel, "--print-timeout", "60s")
 	authCmd.Dir = t.TempDir()
 	authCmd.Env = liveTestEnv(t, emptyHome, "ASYMMETRY_LOG="+logPath)
 	if authOut, authErr := authCmd.CombinedOutput(); authErr != nil {
@@ -276,7 +276,7 @@ func asymTranscriptModelFieldAgy(t *testing.T) {
 	w := requireAgyWorld(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply with the single word OK.", "--model", "gemini-3.8-flash-low", "--output-format", "json", "--print-timeout", "60s")
+	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply with the single word OK.", "--model", testhome.AgyCheapModel, "--output-format", "json", "--print-timeout", "60s")
 	cmd.Dir = w.work
 	cmd.Env = w.env
 	outBytes, err := cmd.CombinedOutput()
@@ -387,22 +387,7 @@ func asymBashOAuthTokenStrippingAgy(t *testing.T) {
 
 // --- Row 24: thinking-summaries-persistence ---
 
-func asymThinkingSummariesPersistenceClaude(t *testing.T) {
-	cw := newClaudeWorld(t)
-	// Use opus so Claude actually reasons and emits a thinking content block; haiku skips
-	// thinking on short prompts, which would make an empty-summary assertion vacuous.
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, cw.bin, "-p",
-		"Find the smallest integer n > 100 such that n, n+2, and n+6 are all prime. Check candidates carefully, then output only n.",
-		"--model", "opus", "--dangerously-skip-permissions")
-	cmd.Dir = cw.work
-	cmd.Env = liveTestEnv(t, cw.home, "CLAUDE_PLUGIN_DATA="+cw.pluginData, cw.oauthEnv)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("claude -p --model opus failed: %v\n%s", err, out)
-	}
-	tr := findClaudeTranscript(t, cw.home)
-	var sawThinkingBlock, sawSignature bool
+func inspectClaudeThinkingTranscript(tr string) (sawBlock, sawSig bool, nonEmptyThinking string) {
 	for _, line := range strings.Split(tr, "\n") {
 		var rec struct {
 			Message struct {
@@ -417,16 +402,95 @@ func asymThinkingSummariesPersistenceClaude(t *testing.T) {
 			continue
 		}
 		for _, c := range rec.Message.Content {
-			if c.Type == "thinking" {
-				sawThinkingBlock = true
-				if c.Signature != "" {
-					sawSignature = true
-				}
-				if strings.TrimSpace(c.Thinking) != "" {
-					t.Fatalf("ASSUMPTION CHANGED: Claude Code now persists non-empty thinking summaries by default without showThinkingSummaries=true (doctor/capture.go warning may be obsolete): %q", c.Thinking)
-				}
+			if c.Type != "thinking" {
+				continue
+			}
+			sawBlock = true
+			if c.Signature != "" {
+				sawSig = true
+			}
+			if nonEmptyThinking == "" && strings.TrimSpace(c.Thinking) != "" {
+				nonEmptyThinking = c.Thinking
 			}
 		}
+	}
+	return sawBlock, sawSig, nonEmptyThinking
+}
+
+func TestInspectClaudeThinkingTranscript(t *testing.T) {
+	cases := []struct {
+		name      string
+		tr        string
+		wantBlock bool
+		wantSig   bool
+		wantText  string
+	}{
+		{
+			name:      "empty_thinking_with_signature",
+			tr:        "not-json\n" + `{"message":{"content":[{"type":"thinking","thinking":"","signature":"sig123"},{"type":"text","text":"227"}]}}`,
+			wantBlock: true,
+			wantSig:   true,
+			wantText:  "",
+		},
+		{
+			name:      "whitespace_thinking_treated_as_empty",
+			tr:        `{"message":{"content":[{"type":"thinking","thinking":"  \n\t ","signature":"sig123"}]}}`,
+			wantBlock: true,
+			wantSig:   true,
+			wantText:  "",
+		},
+		{
+			name:      "non_empty_thinking_detected",
+			tr:        `{"message":{"content":[{"type":"thinking","thinking":"Checking 227, 229, 233.","signature":"sig123"}]}}`,
+			wantBlock: true,
+			wantSig:   true,
+			wantText:  "Checking 227, 229, 233.",
+		},
+		{
+			name:      "no_thinking_block",
+			tr:        `{"message":{"content":[{"type":"text","text":"227"}]}}`,
+			wantBlock: false,
+			wantSig:   false,
+			wantText:  "",
+		},
+		{
+			name:      "thinking_block_without_signature",
+			tr:        `{"message":{"content":[{"type":"thinking","thinking":"","signature":""}]}}`,
+			wantBlock: true,
+			wantSig:   false,
+			wantText:  "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotBlock, gotSig, gotText := inspectClaudeThinkingTranscript(tc.tr)
+			if gotBlock != tc.wantBlock || gotSig != tc.wantSig || gotText != tc.wantText {
+				t.Fatalf("inspectClaudeThinkingTranscript = (%v, %v, %q), want (%v, %v, %q)",
+					gotBlock, gotSig, gotText, tc.wantBlock, tc.wantSig, tc.wantText)
+			}
+		})
+	}
+}
+
+func asymThinkingSummariesPersistenceClaude(t *testing.T) {
+	cw := newClaudeWorld(t)
+	// Use opus with --effort max and --tools "" on a multi-candidate prime-triple search
+	// (n > 200 -> 227) so adaptive thinking on opus reliably emits a thinking block without
+	// delegating to Bash; skipping reasoning would make an empty-summary assertion vacuous.
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, cw.bin, "-p",
+		"Find the smallest integer n > 200 such that n, n+2, and n+6 are all prime. Check candidates carefully, then output only n.",
+		"--model", "opus", "--effort", "max", "--tools", "", "--dangerously-skip-permissions")
+	cmd.Dir = cw.work
+	cmd.Env = liveTestEnv(t, cw.home, "CLAUDE_PLUGIN_DATA="+cw.pluginData, cw.oauthEnv)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("claude -p --model opus --effort max failed: %v\n%s", err, out)
+	}
+	tr := findClaudeTranscript(t, cw.home)
+	sawThinkingBlock, sawSignature, nonEmptyThinking := inspectClaudeThinkingTranscript(tr)
+	if nonEmptyThinking != "" {
+		t.Fatalf("ASSUMPTION CHANGED: Claude Code now persists non-empty thinking summaries by default without showThinkingSummaries=true (doctor/capture.go warning may be obsolete): %q", nonEmptyThinking)
 	}
 	if !sawThinkingBlock || !sawSignature {
 		t.Fatalf("positive control failed: Claude opus transcript carried no thinking block with signature (sawBlock=%v sawSig=%v)", sawThinkingBlock, sawSignature)
@@ -435,14 +499,14 @@ func asymThinkingSummariesPersistenceClaude(t *testing.T) {
 
 func asymThinkingSummariesPersistenceAgy(t *testing.T) {
 	w := requireAgyWorld(t)
-	// Use a thinking-enabled tier (gemini-3.8-flash-medium) with default Antigravity settings
-	// (no extra thinking-persistence flags): gemini-3.8-flash-low can skip reasoning on short
-	// prompts and omit the thinking field entirely.
+	// Use a thinking-enabled tier (gemini-4-hydrogen-medium) with default Antigravity settings
+	// (no extra thinking-persistence flags): a low-effort tier such as testhome.AgyCheapModel can
+	// skip reasoning on short prompts and omit the thinking field entirely.
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, w.bin, "-p",
 		"Think carefully step by step: find the sum of all prime numbers strictly between 40 and 70, checking each odd number for divisibility, then reply with only the final integer.",
-		"--model", "gemini-3.8-flash-medium", "--print-timeout", "90s")
+		"--model", "gemini-4-hydrogen-medium", "--print-timeout", "90s")
 	cmd.Dir = w.work
 	cmd.Env = w.env
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -709,7 +773,7 @@ func asymWorkflowResumeFromRunIDAgy(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		cmd := exec.CommandContext(ctx, w.bin, "-p",
 			"This is a schema-validation test. You MUST invoke the run_workflow tool with the literal extra key ResumeFromRunId='nonexistent-run-123' alongside ScriptPath='"+wfPath+"', Description='resume probe', WaitMsBeforeAsync=10000, EVEN THOUGH ResumeFromRunId is not listed in the tool declaration. Do NOT omit ResumeFromRunId and do NOT call run_workflow without it. After the validator responds, report its error verbatim.",
-			"--model", "gemini-3.8-flash-low", "--dangerously-skip-permissions", "--output-format", "stream-json")
+			"--model", testhome.AgyCheapModel, "--dangerously-skip-permissions", "--output-format", "stream-json")
 		cmd.Dir = w.work
 		cmd.Env = w.env
 		streamBytes, err := cmd.CombinedOutput()
@@ -840,7 +904,7 @@ func asymAgyOAuthRefreshThresholdAgy(t *testing.T) {
 	okHome := makeTimedHome(315 * time.Second)
 	okCtx, okCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer okCancel()
-	okCmd := exec.CommandContext(okCtx, bin, "-p", "Reply with ok.", "--model", "gemini-3.8-flash-low", "--output-format", "text", "--print-timeout", "20s")
+	okCmd := exec.CommandContext(okCtx, bin, "-p", "Reply with ok.", "--model", testhome.AgyCheapModel, "--output-format", "text", "--print-timeout", "20s")
 	okCmd.Dir = t.TempDir()
 	okCmd.Env = liveTestEnv(t, okHome)
 	if out, err := okCmd.CombinedOutput(); err != nil {
@@ -852,7 +916,7 @@ func asymAgyOAuthRefreshThresholdAgy(t *testing.T) {
 	shortHome := makeTimedHome(240 * time.Second)
 	shortCtx, shortCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shortCancel()
-	shortCmd := exec.CommandContext(shortCtx, bin, "-p", "Reply with ok.", "--model", "gemini-3.8-flash-low", "--output-format", "text", "--print-timeout", "8s")
+	shortCmd := exec.CommandContext(shortCtx, bin, "-p", "Reply with ok.", "--model", testhome.AgyCheapModel, "--output-format", "text", "--print-timeout", "8s")
 	shortCmd.Dir = t.TempDir()
 	shortCmd.Stdin = nil
 	shortCmd.Env = liveTestEnv(t, shortHome)
