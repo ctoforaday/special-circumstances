@@ -226,6 +226,10 @@ EOS
   # musl declares _XOPEN_VERSION 700, so flatbuffers' util.h picks its locale-independent strtoll_l path, which
   # musl lacks (run 47491885862): the plain strtoll path instead.
   [ "$SYSNAME" = Linux ] && CXXF="$CXXF -DFLATBUFFERS_LOCALE_INDEPENDENT=0"
+  CF="-D_USE_MATH_DEFINES -ffunction-sections -fdata-sections"
+  # XNNPACK's runtime.c calls clock_gettime under -std=c99/c11, where musl declares it only with a feature-test
+  # macro (run 47492394724); glibc builds get the same declarations by default.
+  [ "$SYSNAME" = Linux ] && CF="$CF -D_GNU_SOURCE"
   "$CMAKE" -S "$P" -B "$B" -G "Unix Makefiles" "${DEFS[@]}" "${EXTRA[@]}" \
     -DCMAKE_SYSTEM_NAME="$SYSNAME" -DCMAKE_SYSTEM_PROCESSOR="$PROC" \
     -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_ASM_COMPILER="$CC" \
@@ -234,9 +238,9 @@ EOS
     -DCMAKE_FIND_ROOT_PATH="$W/prefix" -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
     -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
     -DCMAKE_NO_SYSTEM_FROM_IMPORTED=ON \
-    -DCMAKE_C_FLAGS="-D_USE_MATH_DEFINES -ffunction-sections -fdata-sections" -DCMAKE_CXX_FLAGS="$CXXF"
+    -DCMAKE_C_FLAGS="$CF" -DCMAKE_CXX_FLAGS="$CXXF"
   check_fetches "$B"
-  "$CMAKE" --build "$B" --target probe -j "$J"
+  "$CMAKE" --build "$B" --target probe -j "$J" -- -k || die "build failed (make -k: every failing target is in the log)"
   cp "$B/$EXE" "$O/$EXE"
   { file "$O/$EXE"; if [ "$SYSNAME" = Linux ]; then readelf -lW "$O/$EXE" | grep -iE 'INTERP|DYNAMIC' || echo "no INTERP or DYNAMIC program header"; readelf -dW "$O/$EXE" || true
     else llvm-objdump --macho --dylibs-used "$O/$EXE" 2>&1 || llvm-objdump-18 --macho --dylibs-used "$O/$EXE" 2>&1 || true; fi; } > "$O/imports.txt" 2>&1
