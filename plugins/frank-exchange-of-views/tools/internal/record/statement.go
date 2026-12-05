@@ -28,9 +28,11 @@ func (s Statement) States() bool {
 
 // statementAt is gap g's standing statement on q's record: the latest of its prescription in force —
 // the mint's, or its latest amend's — and the raiser's closing that states one; found false for an
-// unknown gap. AN AMEND OF G RESTATES ITS DEMAND: it ends every party's span standing on G
-// (concessions' amend arm, which docketingsAt and the proposals read), so a closing filed before it
-// states nothing the author's accept could take.
+// unknown gap. AN AMEND OF G RESTATES ITS DEMAND, so the floor is g's latest amend, whatever it
+// restates: a raiser's closing filed before it states nothing the author's accept could take. The
+// amend ends every span standing on G but grade movement's (concessions' amend arm, which
+// docketingsAt and the proposals read): grade movement states no party's position, so a closing it
+// holds was never a statement.
 func statementAt(q recordsql.Querier, g string) (Statement, bool, error) {
 	loc, fix, found, err := prescriptionAt(q, g)
 	if err != nil || !found {
