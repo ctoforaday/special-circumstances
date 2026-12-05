@@ -80,3 +80,73 @@ func lastClosingID(t *testing.T, runDir string) string {
 	}
 	return "event " + strconv.FormatInt(id, 10)
 }
+
+// EVERY DOCKETING STANDING ON THE GAP IS ASKED FOR THE ONE CLOSING (R11 finding 1). Validate admits two
+// docketings standing on one gap, and a closing filed while both stand answers each, so a party whose
+// closing one of them already holds is refused naming that docketing and that closing — never only the
+// gap's newest, which holds none, and the refusal's docketing and event are the same span's. Every
+// reader then reads the one closing: the earlier docketing's positions and the author's accept. A
+// grade-movement docketing states no party's position, so a closing it holds is asked only where no
+// other stands: the closing a later impasse docketing awaits lands, and is the one both read.
+func TestEveryDocketingStandingOnTheGapHoldsTheOneClosing(t *testing.T) {
+	reads := func(t *testing.T, runDir, gap, d, want string) {
+		t.Helper()
+		p, _, err := record.PositionsOf(runtest.Open(t, runDir), d)
+		st, _, serr := record.StatementOf(runtest.Open(t, runDir), gap)
+		if err != nil || serr != nil || p.Road.GetFixNew() != want || st.FixNew != want {
+			t.Errorf("docketing %s's positions read %q and the author's accept takes %q (%v, %v); both read the one closing, %q", d, p.Road.GetFixNew(), st.FixNew, err, serr, want)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		cause recordpb.DocketingCause
+		again []string // the raiser's second closing, as the later docketing's question admits it
+	}{
+		{"an impasse docketing, then grade movement", recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, nil},
+		{"an impasse docketing, then another", recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, []string{"--quote", acceptS + ".", "--new", acceptS2 + "."}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runDir, gap, d1 := positionsRun(t)
+			if out, err := redStates(t, runDir, gap); err != nil {
+				t.Fatalf("the raiser's closing on %s: %v\n%s", d1, err, out)
+			}
+			first := lastClosingID(t, runDir)
+			docketNow(t, runDir, gap, tc.cause, "")
+			asSeat(t, runDir, lensSeat, "register")
+			closings := countType(t, runDir, recordpb.EventType_EVENT_TYPE_CLOSING)
+			out, err := runAt(t, append([]string{"closing", "--run", runDir, "--seat-id", lensSeat, "--id", gap, "--reason", "again"}, tc.again...)...)
+			heldRefusal(t, "the raiser's second closing", out, err, gap, first, d1)
+			if got := countType(t, runDir, recordpb.EventType_EVENT_TYPE_CLOSING); got != closings {
+				t.Errorf("closings on the record %d, want %d", got, closings)
+			}
+			reads(t, runDir, gap, d1, acceptN+".")
+			if tc.cause != recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE {
+				return
+			}
+			if out, err := blueStates(t, runDir, gap, "not_a_defect"); err != nil {
+				t.Fatalf("the author's first closing: %v\n%s", err, out)
+			}
+			firstBlue := lastClosingID(t, runDir)
+			asSeat(t, runDir, blueSeat, "register")
+			out, err = blueStates(t, runDir, gap, "repaired")
+			heldRefusal(t, "the author's second closing", out, err, gap, firstBlue, d1)
+		})
+	}
+	t.Run("a grade-movement docketing, then impasse", func(t *testing.T) {
+		runDir := acceptRun(t)
+		gap, err := mintQuote(t, runDir, "G", acceptS+".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		docketNow(t, runDir, gap, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, "")
+		if out, err := runAt(t, "closing", "--run", runDir, "--seat-id", lensSeat, "--id", gap, "--reason", "the grades moved"); err != nil {
+			t.Fatalf("the raiser's closing at grade movement: %v\n%s", err, out)
+		}
+		d2 := docketNow(t, runDir, gap, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		asSeat(t, runDir, lensSeat, "register")
+		if out, err := redStates(t, runDir, gap); err != nil {
+			t.Fatalf("the raiser's closing the impasse docketing awaits: %v\n%s", err, out)
+		}
+		reads(t, runDir, gap, d2, acceptN+".")
+	})
+}

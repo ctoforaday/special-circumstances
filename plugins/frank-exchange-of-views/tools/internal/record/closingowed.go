@@ -205,18 +205,29 @@ func (r closingReads) dutiesOn(gapID, docketing string, from, end int64, ruled b
 	return append(out, row(r.author(gapID)))
 }
 
-// closingDutiesOf is ClosingDuties over evs and its places ids: per docketing, its span from its row —
-// for a PROPOSAL docketing from the proposal's filing (L30) — to its ruling, or to the Close that ended
-// it unruled.
-func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThrough) []ClosingDuty {
-	r := closingReadsOf(evs, ids, win, unsat)
+// closingSpan is one docketing's span on its gap, or a proposal's in its minter's window: where it
+// opens — the docketing's row, or for a PROPOSAL docketing the proposal's filing (L30), and for a
+// proposal of no docketing yet its filing — and where it ends, its ruling's place or the act that
+// ended it unruled (0 while it stands). Docketing is "" on a proposal's span, and Proposal "" on a
+// docketing's.
+type closingSpan struct {
+	gapID, docketing, proposal string
+	cause                      recordpb.DocketingCause
+	from, end                  int64
+	ruled                      bool
+}
+
+// closingSpansOf is every span a closing answers, read off evs and its places ids: each docketing's,
+// in the docketings' order, then each proposal's standing in its minter's window with no docketing
+// yet — one its minter accepted was answered with no docketing, and opens none.
+func closingSpansOf(evs []*Event, ids []int64, win WindowIndex) []closingSpan {
 	filed := map[string]int64{}
 	for _, m := range motionsAt(evs, ids, win) {
 		if m != nil && m.Subject == "docket" {
 			filed[m.ID] = m.filed
 		}
 	}
-	var out []ClosingDuty
+	var out []closingSpan
 	docketed := map[string]bool{} // the proposals a docketing holds
 	for _, d := range docketingsAt(evs, ids) {
 		from := d.at
@@ -228,29 +239,39 @@ func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThr
 		if end == 0 {
 			end = d.ended
 		}
-		duties := r.dutiesOn(d.GapID, d.ID, from, end, d.Ruled())
-		// GRADE MOVEMENT STATES NO PARTY'S POSITION: the bench keeps the moved grades or restores them,
-		// on the record's grades alone, so neither party owes a closing on it.
-		if d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
-			for i := range duties {
-				duties[i].State, duties[i].NotOwedWhy = ClosingNotOwed, closingGradeMovement
-			}
-		}
-		out = append(out, duties...)
+		out = append(out, closingSpan{gapID: d.GapID, docketing: d.ID, cause: d.Cause, from: from, end: end, ruled: d.Ruled()})
 	}
-	// A PROPOSAL IN ITS MINTER'S WINDOW OWES THE CLOSINGS ITS DOCKETING WILL: that docketing's span
-	// opens at the filing (L30), so the window sitting is the closing sitting. Rows of no docketing yet,
-	// for the standing proposal alone; one its minter accepted was answered with no docketing, and owes
-	// none.
 	_, ended := proposalStates(evs, ids, win)
 	for _, m := range motionsAt(evs, ids, win) {
 		if m == nil || m.Subject != "docket" || m.Ruled() || docketed[m.ID] || ended[m.ID] {
 			continue
 		}
-		for _, d := range r.dutiesOn(m.GapID, "", m.filed, 0, false) {
-			d.Proposal = m.ID
-			out = append(out, d)
+		out = append(out, closingSpan{gapID: m.GapID, proposal: m.ID, from: m.filed})
+	}
+	return out
+}
+
+// closingDutiesOf is ClosingDuties over evs and its places ids: per docketing, its span from its row —
+// for a PROPOSAL docketing from the proposal's filing (L30) — to its ruling, or to the Close that ended
+// it unruled (closingSpansOf).
+func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThrough) []ClosingDuty {
+	r := closingReadsOf(evs, ids, win, unsat)
+	var out []ClosingDuty
+	for _, sp := range closingSpansOf(evs, ids, win) {
+		duties := r.dutiesOn(sp.gapID, sp.docketing, sp.from, sp.end, sp.ruled)
+		// A PROPOSAL IN ITS MINTER'S WINDOW OWES THE CLOSINGS ITS DOCKETING WILL: that docketing's span
+		// opens at the filing (L30), so the window sitting is the closing sitting.
+		for i := range duties {
+			duties[i].Proposal = sp.proposal
 		}
+		// GRADE MOVEMENT STATES NO PARTY'S POSITION: the bench keeps the moved grades or restores them,
+		// on the record's grades alone, so neither party owes a closing on it.
+		if sp.cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+			for i := range duties {
+				duties[i].State, duties[i].NotOwedWhy = ClosingNotOwed, closingGradeMovement
+			}
+		}
+		out = append(out, duties...)
 	}
 	return out
 }

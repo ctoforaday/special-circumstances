@@ -1918,25 +1918,63 @@ func closingPartyRefusal(q recordsql.Querier, gapID, seatID string) error {
 		seatID, gapID, by, first, SupersedingAnswer(seatID, recordpb.EventType_EVENT_TYPE_CLOSING, &recordpb.Closing{GapId: &gapID}))
 }
 
-// RestatedClosing is seatID's closing on gapID filed since the span of what stands on the gap opened —
-// its event and the docketing or proposal it argues — found false where seatID has filed none there,
-// or nothing stands. A STATEMENT IS NOT RESTATED (§III.B4: "its side does not restate"): each party
-// files one closing per docketing, which the bench rules on, the freeze holds and the author's accept
-// takes, so a second one is refused (closingPartyRefusal) and every reader reads the one. The span opens
-// at the docketing's row, and for a docketing holding a proposal at the proposal's filing (L30): the
-// closing filed in the raiser's window is its first. migrate lists the archived closing it refuses for
+// RestatedClosing is seatID's closing on gapID filed in the span of something standing on the gap —
+// its event and the docketing or proposal whose span holds it — found false where no span standing on
+// the gap holds one of seatID's. A STATEMENT IS NOT RESTATED (§III.B4: "its side does not restate"):
+// each party files one closing per docketing, which the bench rules on, the freeze holds and the
+// author's accept takes, so a second one is refused (closingPartyRefusal) and every reader reads the
+// one. The spans are closingDutiesOf's (closingSpansOf): a docketing's opens at its row, and for a
+// docketing holding a proposal at the proposal's filing (L30), so the closing filed in the raiser's
+// window is its first. EVERY SPAN STANDING ON THE GAP IS ASKED, not its newest alone: a closing filed
+// now answers each, so one any of them already holds would be a second there — one the docketing's
+// positions do not read and the author's accept would take. A grade-movement span is asked only where
+// no other stands: it states no party's position (closingDutiesOf), so a closing it holds is no
+// statement a docketing that owes one could restate. migrate lists the archived closing it refuses for
 // this (DocketResidue.RestatedClosings).
 func RestatedClosing(q recordsql.Querier, seatID, gapID string) (first int64, by string, found bool, err error) {
-	var from int64
-	if found, err = queryRowAt(q, []any{&from, &by}, `SELECT COALESCE("unruled_docket_filed", "standing_docketing_at", 0), COALESCE("standing_docketing", "unruled_docket_motion", '') FROM "gap" WHERE "gap_id" = ?`, gapID); err != nil || !found || from == 0 {
+	// A SEAT WITH NO CLOSING ON THE GAP RESTATES NOTHING, read off the closing table: the replay below
+	// is asked only of a seat that has filed one, which every first closing — and migrate's replay of
+	// each archived one — is not.
+	var filed int64
+	if found, err = queryRowAt(q, []any{&filed}, firstClosingInSpanSQL, seatID, gapID, 0); err != nil || !found {
 		return 0, "", false, err
 	}
-	found, err = queryRowAt(q, []any{&first}, firstClosingInSpanSQL, seatID, gapID, from)
-	return first, by, found, err
+	evs, win, err := eventsAt(q)
+	if err != nil {
+		return 0, "", false, err
+	}
+	ids := win.IDs(evs)
+	var standing, positions []closingSpan
+	for _, sp := range closingSpansOf(evs, ids, win) {
+		if sp.gapID != gapID || sp.end != 0 {
+			continue
+		}
+		standing = append(standing, sp)
+		if sp.cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+			positions = append(positions, sp)
+		}
+	}
+	if len(positions) > 0 {
+		standing = positions
+	}
+	for _, sp := range standing {
+		for i, e := range evs {
+			if ids[i] <= sp.from || e.GetSeatId() != seatID {
+				continue
+			}
+			if c, ok := mustBody(e).(*recordpb.Closing); ok && c.GetGapId() == gapID {
+				by = sp.docketing
+				if by == "" {
+					by = sp.proposal
+				}
+				return ids[i], by, true, nil
+			}
+		}
+	}
+	return 0, "", false, nil
 }
 
-// firstClosingInSpanSQL is the seat's first closing on a gap filed after a docketing's span opened
-// (?3, the span's opening place), or no row.
+// firstClosingInSpanSQL is the seat's first closing on a gap filed after ?3, or no row.
 const firstClosingInSpanSQL = `SELECT e."id" FROM "events" e JOIN "closing" c ON c."event_id" = e."id"
      WHERE e."seat_id" = ?1 AND c."gap_id" = ?2 AND e."id" > ?3
      ORDER BY e."id" LIMIT 1`
