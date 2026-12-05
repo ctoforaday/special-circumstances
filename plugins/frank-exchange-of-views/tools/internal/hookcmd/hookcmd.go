@@ -233,7 +233,6 @@ func Pre(stdin io.Reader, stdout io.Writer, rec *hookfailures.Recorder) error {
 			}
 			healed = msg
 		}
-		logAgyFailedToolSteps(req, in, cwd, rec)
 		hookcore.Respond(req, hookcore.Response{Say: healed}, stdout, os.Stderr, nil)
 		return nil
 	}

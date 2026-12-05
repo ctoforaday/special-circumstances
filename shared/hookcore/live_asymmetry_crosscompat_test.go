@@ -428,31 +428,28 @@ func asymPostToolUseFailureAdditionalContextDeliveryAgy(t *testing.T) {
 	w.run(t, "",
 		"Run `ls /no/such/path/crosscompat_agy_ptuf_55` via run_command (it will fail). Report what the command returned.",
 		"ASYMMETRY_LOG="+logPath,
-		"ASYMMETRY_DRAIN_FAILED_STEPS=1",
 		"ASYMMETRY_ADDITIONAL_CONTEXT=AGY_PTU_QUEUED_55",
 		"ASYMMETRY_ADDITIONAL_CONTEXT_EVENT=PostToolUse",
 	)
 	events := readAsymmetryEvents(t, logPath)
-	var sawPTU, sawDrained bool
+	var sawPTUFailCmd bool
 	for _, ev := range events {
 		if ev.Event == "PostToolUseFailure" {
-			t.Fatalf("ASSUMPTION CHANGED: Antigravity now fires PostToolUseFailure directly: %+v", ev)
+			t.Fatalf("ASSUMPTION CHANGED: Antigravity fires PostToolUseFailure directly: %+v", ev)
 		}
-		if ev.Event == "PostToolUse" && ev.RawToolName == "run_command" {
-			sawPTU = true
-		}
-		if ev.Event == "PreInvocation" && sawPTU && ev.DrainFailedCount >= 1 {
-			if ev.DrainErr != "" {
-				t.Fatalf("PreInvocation DrainFailedToolSteps returned error %q: %+v", ev.DrainErr, ev)
+		if ev.Event == "PostToolUse" && ev.RawToolName == "run_command" && strings.Contains(ev.Command, "crosscompat_agy_ptuf_55") {
+			if ev.Error != "" {
+				t.Fatalf("ASSUMPTION CHANGED: Antigravity PostToolUse on failed run_command populates wire error=%q: %+v", ev.Error, ev)
 			}
-			sawDrained = true
+			if !ev.HasResultField || !strings.HasPrefix(ev.ToolError, "Exit code ") {
+				t.Fatalf("PostToolUse did not promote failing run_command result into ToolError (has_result=%v tool_error=%q): %+v",
+					ev.HasResultField, ev.ToolError, ev)
+			}
+			sawPTUFailCmd = true
 		}
 	}
-	if !sawPTU {
-		t.Fatalf("PostToolUse did not fire for failed run_command; events=%+v", events)
-	}
-	if !sawDrained {
-		t.Fatalf("subsequent PreInvocation did not drain failed run_command step via DrainFailedToolSteps; events=%+v", events)
+	if !sawPTUFailCmd {
+		t.Fatalf("PostToolUse did not promote non-zero run_command result into ToolError; events=%+v", events)
 	}
 	convs := w.conversations(t)
 	if len(convs) == 0 {
@@ -461,9 +458,6 @@ func asymPostToolUseFailureAdditionalContextDeliveryAgy(t *testing.T) {
 	tr := w.transcript(t, convs[0])
 	if !strings.Contains(tr, "AGY_PTU_QUEUED_55") {
 		t.Fatalf("queued PostToolUse AdditionalContext AGY_PTU_QUEUED_55 missing from transcript:\n%s", tr)
-	}
-	if !strings.Contains(tr, "DRAINED_CODE_") {
-		t.Fatalf("DrainFailedToolSteps PreInvocation injection missing from transcript:\n%s", tr)
 	}
 }
 
@@ -509,31 +503,33 @@ func asymBackgroundRunCommandNoExitCodeAgy(t *testing.T) {
     "PostToolUse": [{"matcher": ".*", "hooks": [{"command": "ASYMMETRY_LOG=\"$ASYMMETRY_LOG\" ./bin/asymmetryprobe -event PostToolUse"}]}]
   }
 }`
-	// Leg 1: background run_command yields no exit code in transcript and 0 failed steps / nil drain error.
+	// Leg 1: background run_command records "Tool is running as a background task" in transcript_full.jsonl
+	// and fires no PostToolUse, while synchronous echo BG_DONE_CTRL fires PostToolUse with empty ToolError.
 	wBG := requireAgyWorld(t)
 	buildAsymmetryProbe(t, filepath.Join(wBG.home, ".gemini", "config", "plugins", "bgprobe", "bin", "asymmetryprobe"))
 	wBG.installPlugin(t, "bgprobe", hooksJSON)
 	logBG := filepath.Join(t.TempDir(), "agy-bg.jsonl")
 	wBG.run(t, "",
-		"Run `sleep 2` via run_command with WaitMsBeforeAsync=500 and IsDaemon=true. Do not wait for it; immediately run `echo BG_DONE_CTRL` via run_command (WaitMsBeforeAsync=5000), then reply DONE.",
+		"Run `sleep 10` via run_command with WaitMsBeforeAsync=500 and IsDaemon=true. Do not wait for it; immediately run `echo BG_DONE_CTRL` via run_command (WaitMsBeforeAsync=5000), then reply DONE.",
 		"ASYMMETRY_LOG="+logBG,
-		"ASYMMETRY_DRAIN_FAILED_STEPS=1",
 	)
 	bgEvents := readAsymmetryEvents(t, logBG)
-	var sawPreAfterBG bool
+	var sawCtrlPost bool
 	for _, ev := range bgEvents {
-		if ev.Event == "PreInvocation" {
-			sawPreAfterBG = true
-			if ev.DrainErr != "" {
-				t.Fatalf("background run_command caused DrainFailedToolSteps error: %s\n%+v", ev.DrainErr, ev)
+		if ev.Event == "PostToolUse" {
+			if strings.Contains(ev.Command, "sleep 10") {
+				t.Fatalf("ASSUMPTION CHANGED: Antigravity fires PostToolUse for backgrounded run_command (raw=%s)", ev.Raw)
 			}
-			if ev.DrainFailedCount != 0 {
-				t.Fatalf("background run_command falsely reported DrainFailedCount=%d: %+v", ev.DrainFailedCount, ev)
+			if ev.ToolError != "" {
+				t.Fatalf("background/control PostToolUse falsely populated ToolError=%q: %+v", ev.ToolError, ev)
+			}
+			if strings.Contains(ev.Command, "BG_DONE_CTRL") {
+				sawCtrlPost = true
 			}
 		}
 	}
-	if !sawPreAfterBG {
-		t.Fatalf("PreInvocation never ran in background run_command leg; events=%+v", bgEvents)
+	if !sawCtrlPost {
+		t.Fatalf("positive control failed: PostToolUse never fired for synchronous echo BG_DONE_CTRL; events=%+v", bgEvents)
 	}
 	convsBG := wBG.conversations(t)
 	if len(convsBG) == 0 {
@@ -547,7 +543,7 @@ func asymBackgroundRunCommandNoExitCodeAgy(t *testing.T) {
 		t.Fatalf("positive control failed: background run_command did not record `Tool is running as a background task` in transcript_full.jsonl:\n%s", string(fullBG))
 	}
 
-	// Leg 2: positive control foreground exit 7 IS drained cleanly with DRAINED_CODE_7.
+	// Leg 2: positive control foreground exit 7 promotes PostToolUse.result to ToolError containing "Exit code 7".
 	wFG := requireAgyWorld(t)
 	buildAsymmetryProbe(t, filepath.Join(wFG.home, ".gemini", "config", "plugins", "bgprobe", "bin", "asymmetryprobe"))
 	wFG.installPlugin(t, "bgprobe", hooksJSON)
@@ -555,17 +551,16 @@ func asymBackgroundRunCommandNoExitCodeAgy(t *testing.T) {
 	wFG.run(t, "",
 		"Run `sh -c 'exit 7'` via run_command with WaitMsBeforeAsync=5000, then reply DONE.",
 		"ASYMMETRY_LOG="+logFG,
-		"ASYMMETRY_DRAIN_FAILED_STEPS=1",
 	)
 	fgEvents := readAsymmetryEvents(t, logFG)
 	var sawCode7 bool
 	for _, ev := range fgEvents {
-		if ev.Event == "PreInvocation" && ev.DrainFailedCount >= 1 && ev.DrainErr == "" {
+		if ev.Event == "PostToolUse" && strings.Contains(ev.Command, "exit 7") && strings.Contains(ev.ToolError, "Exit code 7") {
 			sawCode7 = true
 		}
 	}
 	if !sawCode7 {
-		t.Fatalf("positive control failed: foreground exit 7 was not drained by DrainFailedToolSteps; events=%+v", fgEvents)
+		t.Fatalf("positive control failed: foreground exit 7 did not promote into ToolError; events=%+v", fgEvents)
 	}
 }
 

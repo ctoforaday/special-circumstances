@@ -289,19 +289,10 @@ func TestAntigravityRunWorkflowSittingBindingInjectsRunAndAgentIdentity(t *testi
 		t.Fatalf("subsequent call did not resolve via bound conv file:\n%s", out.String())
 	}
 
-	// PreInvocation drains a failed run_command step from transcript_full.jsonl and logs it via
-	// failureEntry/recordFailure, skipping feov-record refusals already logged as refusals.
+	// PostToolUse routes promoted non-zero run_command exits on bound Antigravity seats through
+	// PostFailure, skipping feov-record refusals already logged as refusals, while backgrounded
+	// run_command calls route to nextItem and do not call recordFailure.
 	t.Setenv("PLUGIN_DATA", t.TempDir())
-	tp := filepath.Join(t.TempDir(), "transcript_full.jsonl")
-	trData := strings.Join([]string{
-		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"\"/bin/feov-record cite --help\""}}]}`,
-		`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Command exited with code 2.\n\nCommand output:\nfeov-record: \"cite\" is not on your surface\n"}`,
-		`{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"\"/missing/script.py\""}}]}`,
-		`{"step_index":4,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Command exited with code 127.\n\nCommand output:\nbash: /missing/script.py: No such file or directory\n"}`,
-	}, "\n") + "\n"
-	if err := os.WriteFile(tp, []byte(trData), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	var logged []string
 	prevFail := recordFailure
 	recordFailure = func(_, agentID, text string) error {
@@ -309,20 +300,53 @@ func TestAntigravityRunWorkflowSittingBindingInjectsRunAndAgentIdentity(t *testi
 		return nil
 	}
 	t.Cleanup(func() { recordFailure = prevFail })
-
-	preInvPayload, _ := json.Marshal(map[string]any{
-		"hookEventName":  "PreInvocation",
-		"conversationId": childConv,
-		"cwd":            cwd,
-		"transcriptPath": tp,
-		"invocationNum":  1,
-	})
-	out.Reset()
-	if err := Pre(bytes.NewReader(preInvPayload), &out, testRecorder()); err != nil {
-		t.Fatal(err)
+	nextCalled := false
+	prevNext := handNextItem
+	handNextItem = func(_, _, _, _ string) (string, error) {
+		nextCalled = true
+		return "", nil
 	}
-	if len(logged) != 1 || !strings.HasPrefix(logged[0], "agy-0123456789abcdef|") || !strings.Contains(logged[0], "/missing/script.py") {
-		t.Fatalf("PreInvocation failed-step logs = %v, want 1 non-refusal entry for /missing/script.py", logged)
+	t.Cleanup(func() { handNextItem = prevNext })
+
+	firePostCmd := func(callID, cmd, result string) {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]any{
+			"hookEventName":  "PostToolUse",
+			"conversationId": childConv,
+			"cwd":            cwd,
+			"error":          "",
+			"result":         result,
+			"toolCall": map[string]any{
+				"id":   callID,
+				"name": "run_command",
+				"args": map[string]any{"CommandLine": cmd},
+			},
+		})
+		out.Reset()
+		if err := Post(bytes.NewReader(payload), &out, testRecorder()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 1. feov-record refusal is deduplicated by failureEntry after stripping "Exit code 2".
+	firePostCmd("call-refusal", "/bin/feov-record cite --help", "Command exited with code 2.\n\nCommand output:\nfeov-record: \"cite\" is not on your surface\r\n")
+	if len(logged) != 0 {
+		t.Fatalf("feov-record refusal should be deduplicated, got %v", logged)
+	}
+
+	// 2. Non-refusal failing run_command logs failure with command and output, without "Exit code 127".
+	firePostCmd("call-fail", "/missing/script.py", "Command exited with code 127.\n\nCommand output:\nbash: /missing/script.py: No such file or directory\r\n")
+	if len(logged) != 1 || !strings.HasPrefix(logged[0], "agy-0123456789abcdef|") ||
+		!strings.Contains(logged[0], "/missing/script.py") ||
+		!strings.Contains(logged[0], "No such file or directory") ||
+		strings.Contains(logged[0], "Exit code 127") {
+		t.Fatalf("PostToolUse failed run_command logs = %v, want 1 entry for /missing/script.py without 'Exit code 127'", logged)
+	}
+
+	// 3. Backgrounded run_command routes to nextItem and logs no failure.
+	firePostCmd("call-bg", "sleep 10", "Tool is running as a background task.\nCommand output:\n")
+	if len(logged) != 1 || !nextCalled {
+		t.Fatalf("backgrounded run_command logged=%v (want 1) nextCalled=%v (want true)", logged, nextCalled)
 	}
 
 	// Bound agy seat PostToolUse carrying a tool-level error (e.g. view_file error) routes through
@@ -470,7 +494,7 @@ func TestAntigravitySittingRefusesDecidedRun(t *testing.T) {
 	}
 }
 
-func TestAntigravityPreInvocationDrainErrorScopedAndCleared(t *testing.T) {
+func TestAntigravityBoundDeliveryAndSeatBindConflict(t *testing.T) {
 	t.Setenv("PLUGIN_DATA", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	cwd, runDir := hookRun(t)
@@ -491,18 +515,6 @@ func TestAntigravityPreInvocationDrainErrorScopedAndCleared(t *testing.T) {
 		}
 	}
 	writeConv("conv-A", "agy-drainerrA00001")
-	writeConv("conv-B", "agy-drainerrB00001")
-
-	tpA := filepath.Join(t.TempDir(), "a.jsonl")
-	trBad := `{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"false"}}]}` + "\n" +
-		`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","content":"unrecognized bash exit format\n"}` + "\n"
-	if err := os.WriteFile(tpA, []byte(trBad), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	tpB := filepath.Join(t.TempDir(), "b.jsonl")
-	if err := os.WriteFile(tpB, []byte(`{"step_index":1,"source":"MODEL","type":"GENERIC","status":"DONE","content":"ok\n"}`+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 
 	readFailures := func() string {
 		p, err := hookfailures.Path("frank-exchange-of-views")
@@ -512,68 +524,11 @@ func TestAntigravityPreInvocationDrainErrorScopedAndCleared(t *testing.T) {
 		b, _ := os.ReadFile(p)
 		return string(b)
 	}
-	firePreInv := func(conv, tp string) {
-		payload, _ := json.Marshal(map[string]any{
-			"hookEventName":  "PreInvocation",
-			"conversationId": conv,
-			"cwd":            cwd,
-			"transcriptPath": tp,
-			"invocationNum":  1,
-		})
-		rec := hookfailures.New("frank-exchange-of-views", "feov-pretooluse", "PreInvocation", time.Now(), &bytes.Buffer{})
-		var out bytes.Buffer
-		if err := Pre(bytes.NewReader(payload), &out, rec); err != nil {
-			t.Fatal(err)
-		}
-		rec.Persist()
-	}
 
-	// 1. conv-A fails drain -> recorded under hookcore.StageFailedStepDrain() with TTL scoped to its agent id.
-	firePreInv("conv-A", tpA)
-	if f := readFailures(); !strings.Contains(f, string(hookcore.StageFailedStepDrain().Stage)) || !strings.Contains(f, "agy-drainerrA00001") || !strings.Contains(f, `"expires_after"`) {
-		t.Fatalf("failures.json missing TTL-scoped StageFailedStepDrain for agy-drainerrA00001: %s", f)
-	}
-	// 2. Peer conv-B clean drain must NOT clear conv-A's entry.
-	firePreInv("conv-B", tpB)
-	if f := readFailures(); !strings.Contains(f, "agy-drainerrA00001") {
-		t.Fatalf("peer conv-B clean drain cleared agy-drainerrA00001's failure entry: %s", f)
-	}
-	// 3. Displaying event shows conv-A's entry (stamps Notified), then conv-A's clean drain clears it.
-	showRec := hookfailures.New("frank-exchange-of-views", "feov-pretooluse", "Stop", time.Now(), &bytes.Buffer{})
-	if msg := showRec.Settle(); !strings.Contains(msg, "agy-drainerrA00001") {
-		t.Fatalf("Stop Settle did not show conv-A drain error: %q", msg)
-	}
-	firePreInv("conv-A", tpA)
-	if f := readFailures(); strings.Contains(f, "agy-drainerrA00001") {
-		t.Fatalf("conv-A clean drain did not clear its StageFailedStepDrain entry after being shown: %s", f)
-	}
-
-	// 4. Hook-unmarshal ERROR step records hookcore.StageHookUnmarshal() with TTL, and clears on next clean drain after shown.
-	prevFail := recordFailure
-	recordFailure = func(_, _, _ string) error { return nil }
-	t.Cleanup(func() { recordFailure = prevFail })
-	writeConv("conv-H", "agy-hookerrH00001")
-	tpHook := filepath.Join(t.TempDir(), "hookerr.jsonl")
-	trHook := `{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command","args":{"CommandLine":"echo hi"}}]}` + "\n" +
-		`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"ERROR","error":"unmarshal","content":"Encountered error in step execution: failed to unmarshal result from hook jsonhook__feov\n"}` + "\n"
-	if err := os.WriteFile(tpHook, []byte(trHook), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	firePreInv("conv-H", tpHook)
-	if f := readFailures(); !strings.Contains(f, string(hookcore.StageHookUnmarshal().Stage)) || !strings.Contains(f, `"expires_after"`) {
-		t.Fatalf("failures.json missing TTL StageHookUnmarshal: %s", f)
-	}
-	showRec2 := hookfailures.New("frank-exchange-of-views", "feov-pretooluse", "Stop", time.Now(), &bytes.Buffer{})
-	_ = showRec2.Settle()
-	firePreInv("conv-H", tpHook)
-	if f := readFailures(); strings.Contains(f, string(hookcore.StageHookUnmarshal().Stage)) {
-		t.Fatalf("clean drain did not clear StageHookUnmarshal after being shown: %s", f)
-	}
-
-	// 5. F6: Run() on a bound agy seat queues Settle's Say under the bound AgentID so the next
+	// 1. F6: Run() on a bound agy seat queues Settle's Say under the bound AgentID so the next
 	// PreInvocation flushes it (instead of stranding it under the raw conversationId).
 	seedRec := hookfailures.New("frank-exchange-of-views", "feov-pretooluse", "PreInvocation", time.Now(), &bytes.Buffer{})
-	seedRec.FailTTL(hookcore.StageFailedStepDrain(), "agy-drainerrA00001", "F6_BOUND_DELIVERY_CANARY")
+	seedRec.Fail(hookfailures.StageEnsure, "F6_BOUND_DELIVERY_CANARY")
 	seedRec.Persist()
 	preToolPayload, _ := json.Marshal(map[string]any{
 		"hookEventName":  "PreToolUse",
