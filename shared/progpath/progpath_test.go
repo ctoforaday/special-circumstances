@@ -115,3 +115,15 @@ func TestQuote(t *testing.T) {
 		}
 	}
 }
+
+// WORD WRITES FOR THE PLATFORM IT RUNS ON: a built binary's test states the path it expects through
+// it, so the rule word states is the one that test asserts, on Windows as well.
+func TestWordWritesForThisPlatform(t *testing.T) {
+	in, want := `/opt/p/telepathy`, "/opt/p/telepathy"
+	if runtime.GOOS == "windows" {
+		in, want = `C:\opt\p\telepathy.exe`, "C:/opt/p/telepathy.exe"
+	}
+	if got := Word(in); got != want {
+		t.Errorf("Word(%q) = %q, want %q", in, got, want)
+	}
+}
