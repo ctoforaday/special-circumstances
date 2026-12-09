@@ -61,8 +61,8 @@ var censusExcluded = map[string]string{
 	`SELECT "answers" FROM "evidence_anchor" WHERE "anchor_id" = NEW."value" AND "answers" IS NOT NULL UNION … UNION SELECT "gap_id" FROM "mint" WHERE "gap_id" = NEW."value"`: "a gap-state marker trigger's body, over NEW",
 	`SELECT NEW."value"`: "a gap-state marker trigger's body, over NEW",
 	`SELECT dk."gap_id" FROM "docketing" dk WHERE dk."docketing_id" = NEW."docketing_id" UNION SELECT m."about_ref" FROM "docketing" dk JOIN "mint" m ON m."gap_id" = dk."gap_id" WHERE dk."docketing_id" = NEW."docketing_id" AND m."about_kind" = 'gap'`: "a gap-state marker trigger's body, over NEW",
-	`SELECT "answers" FROM "evidence_anchor" WHERE "anchor_id" = NEW."value" AND "answers" IS NOT NULL UNION …`: "a gap-state marker trigger's body, over NEW",
-	`SELECT NEW."answers" WHERE NEW."answers" IS NOT NULL UNION …`:                                              "a gap-state marker trigger's body, over NEW",
+	`SELECT "answers" FROM "evidence_anchor" WHERE "anchor_id" = NEW."value" AND "answers" IS NOT NULL UNION …`:                                                                                                                                            "a gap-state marker trigger's body, over NEW",
+	`SELECT NEW."answers" WHERE NEW."answers" IS NOT NULL UNION …`: "a gap-state marker trigger's body, over NEW",
 	// The sitting-state triggers' store of an opening (recordsql.sittingMarkerTriggersSQL): it reads NEW,
 	// the row its trigger fires on, and runs only inside that trigger, so it has no plan of its own.
 	`INSERT INTO "sitting_state" ("sitting_id", "seat_id", "sitting", "epoch", "agent_id", "next_opening", "closed", "admitted", "sat_through") SELECT o."sitting_id", o."seat_id", o."sitting", o."epoch", o."agent_id", NULL, 0, 0, … FROM "sitting_opened" o WHERE o."sitting_id" = NEW."event_id";`: "a sitting-state trigger's body, over NEW",
