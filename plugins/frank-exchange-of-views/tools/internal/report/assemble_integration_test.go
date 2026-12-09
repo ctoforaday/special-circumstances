@@ -221,8 +221,10 @@ func TestAssembleEndToEnd(t *testing.T) {
 			t.Errorf("report.md still carries the debate (%q) — the split did not happen", want)
 		}
 	}
-	// The index is the run directory's front door, and names every document it wrote.
-	for _, want := range []string{"**Outcome**", "## The documents", "[Board](docket.md)", "[Debate](debate.md)"} {
+	// The index is the run directory's front door, and names every document it wrote — and the
+	// record tool that rebuilds them by its path, which runs whatever the reader's PATH holds.
+	for _, want := range []string{"**Outcome**", "## The documents", "[Board](docket.md)", "[Debate](debate.md)",
+		"`/plugin-dir/feov-record --seat-id <bench seat id> assemble --run <run dir>`"} {
 		if !strings.Contains(index, want) {
 			t.Errorf("README.md missing %q\n---\n%s", want, index)
 		}

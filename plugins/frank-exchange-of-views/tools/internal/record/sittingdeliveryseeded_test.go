@@ -2,12 +2,14 @@ package record_test
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/goldentest"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
 // EVERY SEEDED ARM OF THE SITTING AND DELIVERY QUESTIONS ANSWERS AS ITS GOLDEN SAYS. The archived
@@ -92,4 +94,61 @@ func actsOf(t *testing.T, run record.Run) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// A WORK LIST NEVER TELLS A SEAT TO END ITS TURN BESIDE AN ITEM THAT BLOCKS IT, and a lens's last_read
+// speaks of the head its report text is cut at. On every seeded arm, for every cast seat:
+//
+//   - complete is false exactly when an item blocks, whichever reader added the item;
+//   - nothing_owed is on no list that holds a blocking item;
+//   - a lens's last_read head is the head of the report its report_text item is about.
+//
+// The report text is joined to the list after the sitting's own items (WorkOfSeat), so a list closed
+// before the join said nothing was owed beside the text it owed (#1986).
+func TestNoWorkListSaysNothingIsOwedBesideABlockingItem(t *testing.T) {
+	checked := map[string]int{}
+	for _, arm := range record.SeededSittingDeliveryArms(t) {
+		fam, err := record.FamilyOf(arm.Run)
+		if err != nil {
+			t.Fatalf("%s: %v", arm.Name, err)
+		}
+		var cast []string
+		for _, e := range fam.Events {
+			if c := e.GetCast(); c != nil {
+				cast = c.GetSeatIds()
+			}
+		}
+		for _, seat := range cast {
+			role := seatclass.RoleOfSeat(seat)
+			w, err := record.WorkOfSeat(arm.Run, role, seat)
+			if err != nil {
+				t.Fatalf("%s: %s's work list: %v", arm.Name, seat, err)
+			}
+			blocks, nothingOwed := false, false
+			for _, it := range w.Sitting.Open {
+				blocks = blocks || it.Blocks
+				nothingOwed = nothingOwed || it.Kind == record.ItemNothingOwed
+				if it.Kind == record.ItemReportText {
+					checked["report_text"]++
+				}
+				if it.Kind == record.ItemReportText && role == "lens" && it.Subject != nil && it.Subject.Kind == record.SubjectReport {
+					if lr := w.Sitting.LastRead; lr == nil || strconv.FormatInt(lr.Head, 10) != it.Subject.ID {
+						t.Errorf("%s: %s's last_read is %+v while its report text is about report %s", arm.Name, seat, lr, it.Subject.ID)
+					}
+				}
+			}
+			if w.Sitting.Complete == blocks {
+				t.Errorf("%s: %s's list says complete %v with an item blocking %v: %+v", arm.Name, seat, w.Sitting.Complete, blocks, w.Sitting.Open)
+			}
+			if nothingOwed && blocks {
+				t.Errorf("%s: %s's list says nothing is owed beside a blocking item: %+v", arm.Name, seat, w.Sitting.Open)
+			}
+			checked[role]++
+		}
+	}
+	for _, k := range []string{"lens", "chair", "bench", "report_text"} {
+		if checked[k] == 0 {
+			t.Errorf("no seeded arm has a %s list to check", k)
+		}
+	}
 }

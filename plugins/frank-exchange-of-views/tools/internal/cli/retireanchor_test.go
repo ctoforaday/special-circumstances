@@ -660,7 +660,7 @@ func TestRetireOnARunOlderThanRetireAnchorsIsRefusedWithTheCause(t *testing.T) {
 	if err == nil {
 		t.Fatal("a retire naming an anchor was recorded on a record with no table to hold it")
 	}
-	for _, want := range []string{"older binary", fmt.Sprintf("epoch %d", recordpb.EventSchema-1), "`feov-migrate --from <runDir> --to <freshDir>`"} {
+	for _, want := range []string{"older binary", fmt.Sprintf("epoch %d", recordpb.EventSchema-1), "`/plugin-dir/feov-migrate --from <runDir> --to <freshDir>`"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not name %s:\n%v", want, err)
 		}

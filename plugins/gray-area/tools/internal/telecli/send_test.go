@@ -176,7 +176,7 @@ func TestSendReadsTheTokenBeforeAnyContact(t *testing.T) {
 		return peer.Holder{}
 	}
 	out := w.sendFromClaude(t)
-	if !strings.Contains(out, "not woken: no daemon token file at "+filepath.ToSlash(w.tokenFile)+": the human provisions one with telepathy agy-provision") {
+	if !strings.Contains(out, "not woken: no daemon token file at "+filepath.ToSlash(w.tokenFile)+": the human provisions one with /plugin-dir/telepathy agy-provision") {
 		t.Errorf("stdout = %q", out)
 	}
 	if n := len(w.mailbox(t)); n != 1 {
@@ -299,7 +299,7 @@ func TestSendToAClaudeSessionUsesItsInboxSocket(t *testing.T) {
 	if err := json.Unmarshal([]byte(<-got), &line); err != nil {
 		t.Fatal(err)
 	}
-	want := "[telepathy] message from claude session caller-session; reply with: telepathy send caller-session '<reply>'\n\nrebase after #1730"
+	want := "[telepathy] message from claude session caller-session; reply with: /plugin-dir/telepathy send caller-session '<reply>'\n\nrebase after #1730"
 	if line.Type != "user" || line.Message.Role != "user" || line.Message.Content != want {
 		t.Errorf("line = %+v, want content %q", line, want)
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
+	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
 
 // EVERYTHING HERE IS BEST-EFFORT, AND EVERY FAILURE IS RECORDED BY STAGE.
@@ -45,8 +46,8 @@ func openCatalogue(r *report) *sql.DB {
 	case err != nil:
 		r.fail(stageBackfill, fmt.Sprintf("catalogue rebuild markers unreadable: %v", err))
 	case pending:
-		r.fail(stageBackfill, fmt.Sprintf("the catalogue was rebuilt empty at %s (it was stamped %d) and has not been backfilled since — run `telepathy backfill`",
-			at.Format(time.RFC3339), from))
+		r.fail(stageBackfill, fmt.Sprintf("the catalogue was rebuilt empty at %s (it was stamped %d) and has not been backfilled since — run `%s backfill`",
+			at.Format(time.RFC3339), from, progpath.Of("telepathy")))
 	default:
 		r.ok(stageBackfill)
 	}

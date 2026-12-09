@@ -32,7 +32,7 @@ func TestARecordWithAStaleGapViewIsRefusedAndMigrates(t *testing.T) {
 	if err == nil {
 		t.Fatalf("%s was read unmigrated at epoch %d", archive, epoch)
 	}
-	if !strings.Contains(err.Error(), "`feov-migrate --from <runDir> --to <freshDir>`") {
+	if !strings.Contains(err.Error(), "`/plugin-dir/feov-migrate --from <runDir> --to <freshDir>`") {
 		t.Errorf("the refusal does not name the way out: %v", err)
 	}
 

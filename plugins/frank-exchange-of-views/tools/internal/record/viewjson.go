@@ -1575,6 +1575,7 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 		return WorkJSON{}, err
 	}
 	w.Sitting.Open = append(textItems, w.Sitting.Open...)
+	w.Sitting.closeList(role, seatID)
 	if role == "bench" || role == "chair" {
 		// LAST, AND NEVER BLOCKING: a fact about the run, not work. The two seats that rule are the
 		// two whose prompts send them to the law.

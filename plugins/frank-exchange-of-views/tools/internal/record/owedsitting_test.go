@@ -76,14 +76,15 @@ func TestADispatchedLensThatHasNotRegisteredOwesItsSitting(t *testing.T) {
 	// and NOTHING is owed. A sitting with no acts does not owe a log — the emptiness is the clean
 	// case, derived rather than asserted (#1089), and this is the state a woken lens with no work
 	// should be able to end its turn in.
-	registered := b5Shape(t).register(voiceLens).seed()
+	// The report text the sitting owes is handed by the writer, not run by the seat (#1986).
+	registered := b5Shape(t).register(voiceLens).served(voiceLens, 7).seed()
 	s = sittingOfRunT(t, registered, "lens", voiceLens)
 	if len(owedItems(s)) != 0 || !s.Complete {
 		t.Fatalf("after its register an empty sitting still owes: complete=%v open=%+v", s.Complete, s.Open)
 	}
 	// A sitting that ACTED is offered the log — its first sitting's entry does not close the channel —
 	// and is complete without an entry: a sitting that hit nothing has nothing to file.
-	acted := b5Shape(t).register(voiceLens).
+	acted := b5Shape(t).register(voiceLens).served(voiceLens, 7).
 		mint(voiceLens, "G9", "medium").seed()
 	s = sittingOfRunT(t, acted, "lens", voiceLens)
 	if !listsItem(s, "the log is open") || !s.Complete {

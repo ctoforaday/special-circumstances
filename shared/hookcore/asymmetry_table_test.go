@@ -631,6 +631,44 @@ var harnessAsymmetries = []asymmetryRow{
 		Claude: asymMarketplaceFileURLRefusalClaude,
 		Agy:    asymMarketplaceFileURLRefusalAgy,
 	},
+	{
+		ID:              "plugin-bin-on-path",
+		Claim:           "Both harnesses put an installed plugin's `bin/` on the agent shell's PATH, and only `bin/`: an executable in the same plugin's `scripts/` or `libexec/` does not resolve by bare name on either. A binary moved out of `bin/` is reachable only by path.",
+		ClaudeBehaviour: "Claude's Bash tool resolves `bin/probe-a` to `<plugin root>/bin/probe-a`; `scripts/probe-b` and `libexec/probe-c` do not resolve (plugin installed from a local directory marketplace, which Claude runs in place).",
+		AgyBehaviour:    "agy's run_command resolves `bin/probe-a` to `~/.gemini/config/plugins/<p>/bin/probe-a` (that `bin` is a PATH entry); `scripts/probe-b` and `libexec/probe-c` do not resolve (plugin installed with `agy plugin install`).",
+		RelyingOn: []string{
+			"plugins/frank-exchange-of-views/skills/research/SKILL.md",
+			"plugins/gray-area/skills/telepathy/SKILL.md",
+			"scripts/fetchbingen/fetch-bin.sh",
+		},
+		Claude: asymPluginBinOnPathClaude,
+		Agy:    asymPluginBinOnPathAgy,
+	},
+	{
+		ID:              "skill-body-root-substitution",
+		Claim:           "Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}` and `${CLAUDE_SKILL_DIR}` into a plugin skill's body when it loads the skill; Antigravity substitutes no root token (`${CLAUDE_PLUGIN_ROOT}`, `${PLUGIN_ROOT}`, `${PLUGIN_DATA}`, `${extensionPath}` and the rest reach the model literally), and its model opens the skill by the SKILL.md install path through a tool call, so a `${CLAUDE_PLUGIN_ROOT}/…` command expands to `/…` in the agy shell and fails.",
+		ClaudeBehaviour: "A skill loaded by its slash command delivers `${CLAUDE_PLUGIN_ROOT}` as the plugin root, `${CLAUDE_PLUGIN_DATA}` as `~/.claude/plugins/data/<plugin>-<marketplace>` and `${CLAUDE_SKILL_DIR}` as `<root>/skills/<skill>`; `${PLUGIN_ROOT}`, `${PLUGIN_DATA}` and `${extensionPath}` stay literal; `\"${CLAUDE_PLUGIN_ROOT}/scripts/probe.sh\"` runs the plugin's script.",
+		AgyBehaviour:    "Every probed token reaches the model literally; the model reads `~/.gemini/config/plugins/<p>/skills/<skill>/SKILL.md` through a tool call, and `\"${CLAUDE_PLUGIN_ROOT}/scripts/probe.sh\"` does not run.",
+		RelyingOn: []string{
+			"plugins/frank-exchange-of-views/skills/research/SKILL.md",
+			"plugins/gray-area/skills/audit-checkpoint/SKILL.md",
+			"plugins/prosthetic-conscience/skills/doctor/SKILL.md",
+		},
+		Claude: asymSkillBodyRootSubstitutionClaude,
+		Agy:    asymSkillBodyRootSubstitutionAgy,
+	},
+	{
+		ID:              "agent-body-root-substitution",
+		Claim:           "Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` into a plugin agent's body (not `${CLAUDE_SKILL_DIR}`), and all three into a skill preloaded through the agent's `skills:`; Antigravity substitutes no root token in an agent body run by `agy -p --agent`, nor in a skill its `skills:` names.",
+		ClaudeBehaviour: "A subagent spawned through the Agent tool runs its body's `\"${CLAUDE_PLUGIN_ROOT}/scripts/probe.sh\"` and its preloaded skill's, both from the plugin root; the body delivers `${CLAUDE_SKILL_DIR}` literally, the preloaded skill as `<root>/skills/<skill>`.",
+		AgyBehaviour:    "`agy -p --agent` delivers every probed token in the agent body literally and the `${CLAUDE_PLUGIN_ROOT}` script does not run; when the agent runs the commands of the skill its `skills:` names, those tokens are literal too. Observed in both live runs, not asserted: the agent reads that skill by `cat`-ing its SKILL.md install path, so `skills:` hands the model a path rather than the body.",
+		RelyingOn: []string{
+			"scripts/agentgen/main.go",
+			"plugins/frank-exchange-of-views/agents",
+		},
+		Claude: asymAgentBodyRootSubstitutionClaude,
+		Agy:    asymAgentBodyRootSubstitutionAgy,
+	},
 }
 
 func halfSkipError(label string, skipped bool) error {

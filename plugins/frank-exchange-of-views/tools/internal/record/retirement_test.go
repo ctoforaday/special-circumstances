@@ -597,7 +597,7 @@ func TestALensAuditIsAnItemOnItsWorkList(t *testing.T) {
 	if listsItem(beh, "not the whole document") {
 		t.Errorf("the item tells the lens to audit a fragment, which adversarial-audit forbids: %+v", beh.Open)
 	}
-	if !listsItem(beh, "dispatched against head") {
+	if !listsItem(beh, "and the report is at head") {
 		t.Errorf("the item does not name the range the lens must audit: %+v", beh.Open)
 	}
 
@@ -612,7 +612,7 @@ func TestALensAuditIsAnItemOnItsWorkList(t *testing.T) {
 	// unchanged: nothing moved, so there is nothing to audit and the list says so by silence.
 	un := sittingOfRunT(t, retBoard(t).sit(2, evLens).sitUnserved(2, evLens).seed(), "lens", evLens)
 	if listsItem(un, "audit") {
-		t.Errorf("a lens dispatched against an UNMOVED report is told to audit it: %+v", un.Open)
+		t.Errorf("a lens whose report has not MOVED is told to audit it: %+v", un.Open)
 	}
 }
 
@@ -621,8 +621,10 @@ func TestALensAuditIsAnItemOnItsWorkList(t *testing.T) {
 // in the rest of the surface. Measured across two runs: 531 `show` calls, 331 of them a lens,
 // several against a list that had already said they were complete.
 func TestAnEmptyWorkListSaysSoRatherThanReturningNothing(t *testing.T) {
-	// a lens re-dispatched at the same head: nothing moved, nothing owed
-	un := sittingOfRunT(t, retBoard(t).sit(2, evLens).sitUnserved(2, evLens).seed(), "lens", evLens)
+	// blue's responding seat, in a sitting that recorded nothing, with no gap to answer. A lens is no
+	// such seat while a report stands: every sitting of its owes report text (CutDelivery), and once
+	// that is delivered its audit item says what the text is for (#1986).
+	un := sittingOfRunT(t, retBoard(t).register(blueRespondSeat).seed(), "blue", blueRespondSeat)
 	if len(un.Open) == 0 {
 		t.Fatal("a seat with nothing to do got an EMPTY list, which reads as a broken command")
 	}

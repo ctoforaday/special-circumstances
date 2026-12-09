@@ -139,7 +139,9 @@ func TestAWokenLensWithNothingToDoOwesNothingAndRunsNoCommands(t *testing.T) {
 	}
 	hookOpened := func() *stage { return hookOpenedAfter(false) }
 
-	s := sittingOfRunT(t, hookOpened().seed(), "lens", evLens)
+	// The writer hands the report text the sitting owes after the seat's calls, so the woken lens
+	// runs no command for it either; until it is handed, the list is not complete (#1986).
+	s := sittingOfRunT(t, hookOpened().served(evLens, 2).seed(), "lens", evLens)
 	if owed := owedItems(s); len(owed) != 0 {
 		t.Errorf("a hook-opened sitting still owes %+v — the seat would have to run a command to discharge it", owed)
 	}

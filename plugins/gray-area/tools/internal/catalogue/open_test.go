@@ -796,7 +796,7 @@ func TestAnOlderCatalogueIsRebuilt(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := fmt.Sprintf("catalogue: %s was stamped %d, rebuilt empty at shape %d — run `telepathy backfill` to re-read the corpus\n",
+			want := fmt.Sprintf("catalogue: %s was stamped %d, rebuilt empty at shape %d — run `/plugin-dir/telepathy backfill` to re-read the corpus\n",
 				p, tc.from, UserVersion)
 			if notice.String() != want {
 				t.Errorf("notice = %q, want %q", notice.String(), want)
@@ -1146,7 +1146,7 @@ func TestOpenReadRefusesEachClassInWords(t *testing.T) {
 		{"older", shape1Store(t, t.TempDir(), 2), fmt.Sprintf("is stamped 2; this binary reads shape %d. The next session start or turn end", UserVersion)},
 		{"newer", currentAt(t, UserVersion+1), fmt.Sprintf("is stamped %d by a newer gray-area (this binary writes %d)", UserVersion+1, UserVersion)},
 		{"foreign", fixture(t, `CREATE TABLE ledger(id INTEGER)`), "is not a gray-area catalogue (tables: ledger) — refusing to touch it; check `--store`"},
-		{"fresh", empty, "holds no catalogue yet — let a session run or run `telepathy backfill`"},
+		{"fresh", empty, "holds no catalogue yet — let a session run or run `/plugin-dir/telepathy backfill`"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, err := OpenRead(tc.p)

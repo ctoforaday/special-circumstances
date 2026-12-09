@@ -70,7 +70,7 @@ func TestASeatOfAnotherSessionNamesTheTakeOver(t *testing.T) {
 	writeMarker(t, proj, `{"runs":[{"runDir":"r","leadSession":"old-lead"}]}`)
 	got := InferRunDir(proj, Caller{ID: "a", Type: BenchAgentType, Session: "new-lead"})
 	detail := FaultDetail(got)
-	for _, want := range []string{"old-lead", "new-lead", "take-over", "--from-session"} {
+	for _, want := range []string{"old-lead", "new-lead", "`/plugin-dir/feov-record take-over <runDir>", "--from-session"} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("the fault must carry %q: %s", want, detail)
 		}

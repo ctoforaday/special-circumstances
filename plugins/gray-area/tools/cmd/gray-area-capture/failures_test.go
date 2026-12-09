@@ -180,6 +180,7 @@ func TestEveryStageIsRecordedShownAndClearedByItsOwnSuccess(t *testing.T) {
 		fix     func(t *testing.T, e *hookEnv)
 		broken  func(e *hookEnv) (stdin, projectDir string) // nil: the ordinary input
 		fixed   func(e *hookEnv) (stdin, projectDir string) // nil: the ordinary input
+		says    string                                      // the message also says this ("": no more)
 	}{
 		{
 			stage: stageOpen, event: "Stop",
@@ -200,6 +201,9 @@ func TestEveryStageIsRecordedShownAndClearedByItsOwnSuccess(t *testing.T) {
 		{
 			stage: stageBackfill, event: "Stop",
 			prep: createStore,
+			// The remedy names telepathy beside this hook, by path, which runs whatever the
+			// reader's PATH holds.
+			says: "run `/plugin-dir/telepathy backfill`",
 			// A store stamped one shape back is what an upgrade leaves: the next open rebuilds it empty.
 			brk: func(t *testing.T, e *hookEnv) {
 				execStore(t, e.store, fmt.Sprintf(`PRAGMA user_version = %d`, catalogue.UserVersion-1))
@@ -352,6 +356,9 @@ func TestEveryStageIsRecordedShownAndClearedByItsOwnSuccess(t *testing.T) {
 				}
 				if f.Notified.IsZero() {
 					t.Error("shown, but the entry does not record that it was")
+				}
+				if !strings.Contains(msg, tc.says) {
+					t.Errorf("%s's message does not say %q: %q", tc.event, tc.says, msg)
 				}
 			} else if msg != "" {
 				t.Errorf("%s must never print a message, printed %q", tc.event, msg)

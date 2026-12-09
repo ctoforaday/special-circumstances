@@ -625,7 +625,7 @@ func requireThisEpoch(db *sql.DB) error {
 	}
 	if !ok {
 		return fmt.Errorf("this run's record states no event-schema epoch and this binary writes %d — %s",
-			recordpb.EventSchema, olderRunAdvice)
+			recordpb.EventSchema, olderRunAdvice())
 	}
 	if epoch > recordpb.EventSchema {
 		return fmt.Errorf("this run's record was written at event-schema epoch %d and this binary writes %d — %s",
@@ -633,7 +633,7 @@ func requireThisEpoch(db *sql.DB) error {
 	}
 	if epoch < recordpb.EventSchema {
 		return fmt.Errorf("this run's record was written at event-schema epoch %d and this binary writes %d — %s",
-			epoch, recordpb.EventSchema, olderRunAdvice)
+			epoch, recordpb.EventSchema, olderRunAdvice())
 	}
 	return nil
 }
