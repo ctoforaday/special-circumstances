@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
+	"github.com/ctoforaday/special-circumstances/shared/agydaemon"
 )
 
 // provisionEnv is an Env whose configuration and agy install live in temporary directories.
@@ -25,7 +26,7 @@ func provisionEnv(t *testing.T) (*harness, string) {
 	cfg := t.TempDir()
 	h.env.GOOS = "linux"
 	h.env.TokenFile = peer.DaemonTokenFile(cfg)
-	h.env.DropInDir = filepath.Join(cfg, "systemd", "user", peer.DaemonUnit+".d")
+	h.env.DropInDir = agydaemon.DropInDir(cfg)
 	h.env.AgyTelepathy = filepath.Join(t.TempDir(), "libexec", "telepathy")
 	if err := os.MkdirAll(filepath.Dir(h.env.AgyTelepathy), 0o755); err != nil {
 		t.Fatal(err)

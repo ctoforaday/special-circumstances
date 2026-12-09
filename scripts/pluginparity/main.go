@@ -372,7 +372,7 @@ var executableMagic = [][]byte{
 // committedBinaries reports every TRACKED file IN THE REPOSITORY whose bytes are an executable.
 //
 // WHY CONTENT AND NOT .gitignore ALONE. .gitignore already said these are "never committed"
-// and had done for a long time; it covered bin/ and tools/dist/ and not the path `go build`
+// and had done for a long time; it covered the install folder and tools/dist/ and not the path `go build`
 // actually writes to. A policy with a hole is how a 6 MB feov-record reporting 0.17.0 stayed
 // tracked through nineteen version bumps, read by nothing and rebuilt by no one. .gitignore
 // stops the known names; this stops the class.

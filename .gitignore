@@ -46,7 +46,7 @@ plugins/*/libexec/
 plugins/*/.fetch/
 plugins/*/tools/dist/
 # ...and where `go build` ACTUALLY drops one. The rules above cover the INSTALL location
-# (bin/) and the release staging dir; neither covers the BUILD location. `go build
+# (libexec/) and the release staging dir; neither covers the BUILD location. `go build
 # ./cmd/feov-record` run from tools/ with no -o writes the executable to tools/<cmdname>,
 # and that is how a 6 MB feov-record reporting 0.17.0 sat tracked in this repo for nineteen
 # version bumps, read by nothing. The policy above already said "never committed" — it just

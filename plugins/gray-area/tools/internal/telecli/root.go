@@ -29,6 +29,7 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
+	"github.com/ctoforaday/special-circumstances/shared/agydaemon"
 	"github.com/ctoforaday/special-circumstances/shared/buildid"
 	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
@@ -112,25 +113,13 @@ func Defaults() Env {
 		e.DaemonRoot = filepath.Join(home, ".gemini", "antigravity-cli")
 		e.AgyTelepathy = filepath.Join(home, ".gemini", "config", "plugins", "gray-area", "libexec", "telepathy")
 	}
-	if dir := configDir(); dir != "" {
+	if dir := agydaemon.ConfigDir(); dir != "" {
 		e.TokenFile = peer.DaemonTokenFile(dir)
-		e.DropInDir = filepath.Join(dir, "systemd", "user", peer.DaemonUnit+".d")
+		e.DropInDir = agydaemon.DropInDir(dir)
 	}
 	e.BrainDirs = catalogue.DefaultAntigravityBrainDirs()
 	e.AnnotationsDirs = peer.DefaultAntigravityAnnotationsDirs()
 	return e
-}
-
-// configDir is $XDG_CONFIG_HOME when it is an absolute path, else the platform's configuration
-// directory, else "".
-func configDir() string {
-	if d := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(d) {
-		return d
-	}
-	if d, err := os.UserConfigDir(); err == nil {
-		return d
-	}
-	return ""
 }
 
 // runProgram runs path with args, bounded to 10 seconds, with no input and its output discarded.

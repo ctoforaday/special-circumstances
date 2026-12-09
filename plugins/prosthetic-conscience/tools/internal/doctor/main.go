@@ -905,7 +905,7 @@ func resolveRoot(rootFlag, envRoot string, executable func() (string, error)) st
 func run(args []string, stdout io.Writer, envRoot string, executable func() (string, error), fixFn func([]binStatus) []string) int {
 	fs := flag.NewFlagSet("sc-doctor", flag.ContinueOnError)
 	fs.SetOutput(stdout)
-	doFix := fs.Bool("fix", false, "build/fetch missing hook binaries")
+	doFix := fs.Bool("fix", false, "build/fetch missing hook binaries, and remove the suite's stray bin/ folders")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	rootFlag := fs.String("root", "", "plugin root (default: CLAUDE_PLUGIN_ROOT or the binary's parent dir)")
 	if err := fs.Parse(args); err != nil {

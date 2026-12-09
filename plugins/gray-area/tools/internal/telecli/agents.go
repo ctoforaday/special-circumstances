@@ -15,6 +15,7 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
+	"github.com/ctoforaday/special-circumstances/shared/agydaemon"
 )
 
 // bringBack is how long a restarted Remote Control server brings its own sessions back for: "about
@@ -260,7 +261,7 @@ func printWakeOff(out io.Writer, env *Env) {
 		// nothing it could have written.
 		return
 	}
-	dropIn := filepath.Join(env.DropInDir, dropInName)
+	dropIn := filepath.Join(env.DropInDir, agydaemon.DropInName)
 	b, err := os.ReadFile(dropIn)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -269,9 +270,9 @@ func printWakeOff(out io.Writer, env *Env) {
 		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s cannot be read (%v)\n", dropIn, err)
 		return
 	}
-	program, ok := dropInWakeProgram(string(b))
+	program, ok := agydaemon.WakeProgram(string(b))
 	if !ok {
-		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s holds no %s<program>%s<file> line\n", dropIn, wakeLine, wakeArgs)
+		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s holds no %s<program>%s<file> line\n", dropIn, agydaemon.WakeLine, agydaemon.WakeArgs)
 		return
 	}
 	state, err := stateOfProgram(program)

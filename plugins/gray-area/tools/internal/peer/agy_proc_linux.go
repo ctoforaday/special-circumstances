@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ctoforaday/special-circumstances/shared/agydaemon"
 )
 
 // CurrentDaemon returns the identity (MainPID and start time) of the running Antigravity
@@ -242,7 +244,7 @@ func lockHolders(locks, ino string) ([]int, error) {
 func systemdDaemonPID() (int, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "systemctl", "--user", "show", "-p", "MainPID", "--value", DaemonUnit).Output()
+	out, err := exec.CommandContext(ctx, "systemctl", "--user", "show", "-p", "MainPID", "--value", agydaemon.Unit).Output()
 	if err != nil {
 		return 0, false
 	}

@@ -234,6 +234,25 @@ func (f fetchFixture) binEntries(t *testing.T) []string {
 	return names
 }
 
+// seedLibexec puts a file of the plugin's own in libexec/ before a run that must install nothing,
+// the positive control for gainedNothing: a reader that saw no folder would report it empty.
+func (f fetchFixture) seedLibexec(t *testing.T) {
+	t.Helper()
+	mustWrite(t, filepath.Join(f.root, "libexec", "seed"), "the plugin's own\n")
+}
+
+// gainedNothing fails when libexec/ holds anything but the seed, or the run made a bin/: the
+// seed proves the folder was read, and bin/ is the one other place a binary has been written.
+func (f fetchFixture) gainedNothing(t *testing.T, what string) {
+	t.Helper()
+	if got := f.binEntries(t); len(got) != 1 || got[0] != "seed" {
+		t.Fatalf("%s: libexec/ should hold only the seed, holds %v", what, got)
+	}
+	if _, err := os.Lstat(filepath.Join(f.root, "bin")); !os.IsNotExist(err) {
+		t.Fatalf("%s: the run made a bin/ (%v)", what, err)
+	}
+}
+
 // toolPath builds a PATH holding the tools the script uses, less drop, plus any stubs.
 func toolPath(t *testing.T, drop []string, stubs map[string]string) string {
 	t.Helper()
@@ -338,12 +357,11 @@ func TestFetchBinInstallsEveryMissingBinaryFromThePinnedRelease(t *testing.T) {
 func TestFetchBinInstallsNothingWhenOneDigestIsWrong(t *testing.T) {
 	f := newFetchFixture(t, []string{"alpha", "beta"}, map[string]bool{"beta": true}, nil)
 	addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{"extra.data amd64=extra.amd64.data arm64=extra.arm64.data"}, nil, nil)
+	f.seedLibexec(t)
 	if _, _, code := f.run(t, "", "fetch"); code == 0 {
 		t.Fatal("fetch succeeded with a wrong digest")
 	}
-	if f.installed("alpha") || f.installed("beta") || f.installed("fake-helper") || f.installed("extra.data") {
-		t.Fatalf("libexec/ gained a binary from a failed fetch: %v", f.binEntries(t))
-	}
+	f.gainedNothing(t, "a failed fetch")
 	if c := f.failedCause(t); !strings.Contains(c, "checksum mismatch for "+AssetName("beta", runtime.GOOS, runtime.GOARCH)) {
 		t.Fatalf("cause should name the bad asset, is %q", c)
 	}
@@ -758,6 +776,7 @@ func TestEnsureHealsWhereverThePluginIsInstalledButNeverInACheckout(t *testing.T
 	})
 	t.Run("development checkout", func(t *testing.T) {
 		f := layout(t, true, true, "plugins", "fixture")
+		f.seedLibexec(t)
 		out, errOut, code := f.run(t, "", "ensure", "SessionStart")
 		if code != 0 || strings.TrimSpace(out) != "" || !strings.Contains(errOut, "refusing to fetch") {
 			t.Fatalf("a checkout must be refused, quietly on stdout: exit %d, stdout %q, stderr %q", code, out, errOut)
@@ -765,9 +784,7 @@ func TestEnsureHealsWhereverThePluginIsInstalledButNeverInACheckout(t *testing.T
 		if _, err := os.Stat(f.state("log")); err == nil {
 			t.Fatal("a checkout started a fetch")
 		}
-		if got := f.binEntries(t); len(got) != 0 {
-			t.Fatalf("a checkout's libexec/ gained %v", got)
-		}
+		f.gainedNothing(t, "a refused checkout")
 	})
 }
 
