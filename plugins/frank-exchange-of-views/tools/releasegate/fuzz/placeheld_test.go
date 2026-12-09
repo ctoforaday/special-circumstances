@@ -6,6 +6,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordtest"
@@ -193,5 +194,191 @@ func TestARemandsComputationTheFreezeHoldsOnTheFuzzSentenceLandsOnTheGapsOwn(t *
 	r.answerRemands("blue-respond")
 	if !r.envelopeEnds("blue-respond") || r.actErr != "" {
 		t.Fatalf("blue's envelope after its drive acted on remanded %s: %s", remanded, r.actErr)
+	}
+}
+
+// placeRun is a run staged with the two sentences the placement tests act on — the fuzz sentence
+// (held) and another (own) — its first plan read, and the seat ids the tests sit.
+func placeRun(t *testing.T) (r *runner, stageRun record.Run, lens string) {
+	t.Helper()
+	bin := buildBinary(t)
+	runDir := recordtest.TmpRun(t)
+	stageRun, err := record.NewRun(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cast, lanes := record.CastFor(1)
+	if _, err := record.Append(record.Identity{Run: stageRun, SeatID: record.HarnessSeat}, &recordpb.Cast{SeatIds: cast, LaneSeatIds: lanes}); err != nil {
+		t.Fatal(err)
+	}
+	r = newRunner(bin, runDir, newLockedRand(7))
+	r.forceVerified = true
+	if err := r.stagePart(placeHeldSentence + " " + placeOwnSentence + "\n"); err != nil {
+		t.Fatalf("record the lane's part: %v", err)
+	}
+	r.chairPlans(t)
+	return r, stageRun, fuzzLensSeats[0]
+}
+
+const placeHeldSentence, placeOwnSentence = "A § fuzz sentence the raiser rewrites.", "Volume recovered later in the year."
+
+// blueSits opens blue-respond's sitting; blueReturns covers the question and returns its envelope.
+func (r *runner) blueSits() {
+	r.dispatchOpens("blue-respond")
+	r.openUnderAgent = true
+	r.sit("blue", "blue-respond")
+	r.openUnderAgent = false
+}
+
+func (r *runner) blueReturns() {
+	r.splitQuestion("blue-respond")
+	r.coverQuestionParts("blue-respond")
+	r.dispatchReturns("blue-respond", r.envelopeEnds("blue-respond"))
+}
+
+// mintOn is lens's gap of class and check kind on subject.
+func mintOn(t *testing.T, r *runner, lens string, subject []string, class, kind, check string) string {
+	t.Helper()
+	return gapIDOf(r.mustExec(t, append(append([]string{"--json", "--seat-id", lens, "mint",
+		"--problem", "fuzz problem", "--fix", dirIgnore, "--severity", "high", "--impact", "high", "--likelihood", "high",
+		"--reason", "fuzz reason"}, subject...), "--class", class, "--check-kind", kind, "--check", check)...))
+}
+
+// docketAtImpasse files gap's docketing at impasse, as the chair's plan files it.
+func docketAtImpasse(t *testing.T, stageRun record.Run, gap string) {
+	t.Helper()
+	if _, err := record.Append(record.Identity{Run: stageRun, SeatID: "red-chair"}, &recordpb.Docketing{
+		DocketingId: proto.String(record.NewID("docketing")), GapId: proto.String(gap),
+		Cause: recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE.Enum(), Basis: proto.String("before the bench")}); err != nil {
+		t.Fatalf("docket %s: %v", gap, err)
+	}
+}
+
+// THE FUZZ SENTENCE CAN BE GONE, AND EVERY ANCHORING ACT OF THE DRIVE STILL STANDS ON THE REPORT
+// (reportQuote, placeHeld): the text replacing the whole seeded sentence leaves "§ fuzz sentence"
+// nowhere, and on seed 40 at R19 a drawn citation, a computation and three owed citations quoting it
+// were each refused as a quote the report does not hold and failed the run. Here blue's edit
+// replaces it — the drive's answer is to the report's state, whichever act left it — and a `source`
+// gap marked on the other sentence is owed its citation.
+func TestAnActOnTheFuzzSentenceTheReportNoLongerHoldsLandsOnASentenceItHolds(t *testing.T) {
+	r, _, lens := placeRun(t)
+	r.blueSits()
+	r.mustExec(t, "--json", "--seat-id", "blue-respond", "edit", "--quote", placeHeldSentence,
+		"--new", "A rewritten sentence blue states.", "--reason", "fuzz: the seeded sentence replaced")
+	r.blueReturns()
+	r.chairPlans(t)
+	r.dispatchSits("lens", lens)
+	r.mustExec(t, "--json", "--seat-id", lens, "show", "report")
+	src := mintOn(t, r, lens, []string{"--quote", placeOwnSentence}, "unsourced_claim", "source", "a source states the claim")
+	r.dispatchReturns(lens, false)
+	r.chairPlans(t)
+	r.blueSits()
+	if owes, err := r.owesNaming("blue-respond", src); err != nil || !owes {
+		t.Fatalf("blue's list owes no blocking item naming %s (%v), so nothing below is about its owed answer", src, err)
+	}
+	out, err := r.exec("--json", "cite", "--seat-id", "blue-respond", "--quote", fuzzQuote, "--url", sourceURL("/blue-shared"),
+		"--title", sourceTitle, "--source-span", sourceBody("/blue-shared"), "--answers", src, "--reason", "fuzz: on the gone sentence")
+	if env, ok := refusalEnvelopeIn(out); err == nil || !ok || env.Code != string(feov.Validation) || !strings.Contains(env.Error, "was not found in report.md") {
+		t.Fatalf("a citation quoting the fuzz sentence the report no longer holds was not refused as a quote it does not hold: %v %s", err, firstLine(out))
+	}
+
+	// THE DRAWN ACTS' QUOTE.
+	for _, verb := range []string{"cite", "compute"} {
+		if q := r.sentenceOrEdited(verb); q == fuzzQuote || !r.reportPlacesOnce(t, q) {
+			t.Errorf("the drawn %s quotes %q, which the report does not place once", verb, q)
+		}
+	}
+	r.proveExpectedError("blue-respond", src)
+	r.forceAbsentSpan = true
+	r.citeAbsentSpan("blue-respond")
+	if r.spanAdmittedErr != "" || r.spansRefused != 1 {
+		t.Errorf("the absent-span cite on the report as it stands: refused for its span %d times, %q", r.spansRefused, r.spanAdmittedErr)
+	}
+
+	// THE OWED ANSWER.
+	r.dischargeOwed("blue-respond")
+	if !r.envelopeEnds("blue-respond") || r.actErr != "" {
+		t.Fatalf("blue's envelope after its drive placed %s's answer: %s", src, r.actErr)
+	}
+	fam, err := record.FamilyOf(r.run())
+	if err != nil {
+		t.Fatal(err)
+	}
+	placed := false
+	for _, e := range fam.Events {
+		if c, ok := recordpb.BodyAs[*recordpb.Cite](e); ok && c.GetAnswers() == src {
+			placed = true
+			if c.GetLocation() != placeOwnSentence {
+				t.Errorf("the citation answering %s stands on %q, not the gap's own sentence %q", src, c.GetLocation(), placeOwnSentence)
+			}
+		}
+	}
+	if !placed {
+		t.Errorf("no citation on the record answers %s", src)
+	}
+
+	// A REFUSAL THAT IS NOT THE FREEZE'S FAILS THE RUN, on a sentence the report holds: the drive
+	// falls back past a hold, never past the record's refusal.
+	r.actErr = ""
+	if r.placeHeld("blue-respond", src, func(quote string) []string {
+		return r.do("cite", "blue-respond").set("--quote", quote).set("--url", "http://127.0.0.1:1/unreachable").
+			set("--title", sourceTitle).set("--answers", src).set("--reason", "fuzz: an unreachable source").all()
+	}) || !strings.Contains(r.actErr, "unreachable") || len(r.laterActErrs) != 0 {
+		t.Errorf("a placement the record refuses for its source: run's error %q, then %q", r.actErr, r.laterActErrs)
+	}
+}
+
+// reportPlacesOnce is whether the report as it renders now places q once.
+func (r *runner) reportPlacesOnce(t *testing.T, q string) bool {
+	t.Helper()
+	cur, err := record.RenderRun(r.run())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return placedOnce(cur, q)
+}
+
+// AN OWED ANSWER THE FREEZE HOLDS ON EVERY SENTENCE IS KEPT FOR THE ENVELOPE'S REFUSAL (placeHeld's
+// noteOwedRecheck), not the drive's error: the gap is about blue's citation on the other sentence, so
+// it has no marker a quoted span could hold it unowed by, and the raiser's text on a docketed gap on
+// each sentence holds both.
+func TestAnOwedAnswerTheFreezeHoldsOnEverySentenceIsNotedForTheEnvelope(t *testing.T) {
+	r, stageRun, lens := placeRun(t)
+	r.blueSits()
+	r.mustExec(t, "--seat-id", "blue-respond", "cite", "--quote", placeOwnSentence, "--url", sourceURL("/blue-shared"), "--title", sourceTitle,
+		"--source-span", sourceBody("/blue-shared"), "--reason", "fuzz: the citation the gap is about")
+	r.blueReturns()
+	r.chairPlans(t)
+	r.dispatchSits("lens", lens)
+	r.mustExec(t, "--json", "--seat-id", lens, "show", "report")
+	src := mintOn(t, r, lens, []string{"--about-kind", "anchor", "--about", r.someCitation()}, "unsourced_claim", "source", "a source states the claim")
+	cur, err := record.RenderRun(r.run())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownWords := strings.TrimSuffix(placeOwnSentence, ".")
+	ownRun := abuttingRun(cur, ownWords)
+	for _, s := range []struct{ quote, class, new string }{
+		{placeHeldSentence, "false_universal", "A rewritten sentence the raiser states."},
+		{ownWords + ownRun, "structure_noncompliance", "Volume the raiser restates" + ownRun},
+	} {
+		g := mintOn(t, r, lens, []string{"--quote", s.quote}, s.class, "document", "acc")
+		docketAtImpasse(t, stageRun, g)
+		r.mustExec(t, "--json", "--seat-id", lens, "closing", "--id", g, "--reason", "red's case", "--quote", s.quote, "--new", s.new)
+	}
+	r.dispatchReturns(lens, false)
+	r.chairPlans(t)
+	r.blueSits()
+	if owes, err := r.owesNaming("blue-respond", src); err != nil || !owes {
+		t.Fatalf("blue's list owes no blocking item naming %s (%v), so nothing below is about its owed answer", src, err)
+	}
+	if r.placeAnswer("blue-respond", src, "citation", "", "fuzz: the citation its sitting owes") {
+		t.Fatalf("an answer to %s was placed while the freeze holds every sentence", src)
+	}
+	if r.actErr != "" {
+		t.Errorf("the freeze's hold on every sentence was counted the drive's error: %s", r.actErr)
+	}
+	if why := r.owedRecheck["blue-respond"]; !strings.Contains(why, "held by the freeze on every sentence") || !strings.Contains(why, src) {
+		t.Errorf("the hold on every sentence was not kept for the envelope's refusal: %q", why)
 	}
 }

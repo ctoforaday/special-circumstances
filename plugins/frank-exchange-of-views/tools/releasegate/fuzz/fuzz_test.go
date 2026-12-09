@@ -1065,9 +1065,9 @@ func (c *cmd) on(pct int, flag, val string) *cmd {
 	return c
 }
 
-// sentenceOrEdited is what an anchoring act quotes: the seeded sentence no edit touches, or, one act in
-// four, the one the edit drive rewrites.
-func (r *runner) sentenceOrEdited() string {
+// sentenceOrEdited is what an anchoring act of verb quotes: the seeded sentence no edit touches
+// (reportQuote), or, one act in four, the one the edit drive rewrites.
+func (r *runner) sentenceOrEdited(verb string) string {
 	if r.coin(25) {
 		// THE EDITED SENTENCE'S WORDS, while the report holds them: the edit drive rewrites that
 		// sentence, and a cite of words it took out is refused by the report's placement.
@@ -1077,7 +1077,63 @@ func (r *runner) sentenceOrEdited() string {
 			}
 		}
 	}
-	return "§ fuzz sentence"
+	return r.reportQuote(verb, fuzzQuote)
+}
+
+// fuzzQuote is the seeded sentence's words an anchoring act of the drive quotes while the report holds
+// them once (reportQuote).
+const fuzzQuote = "§ fuzz sentence"
+
+// reportQuote is what an anchoring act of verb quotes in place of want: want while the report as it
+// renders now places it once, else the first sentence of that report that places once
+// (reportPlaces). Draws nothing.
+//
+// THE SEEDED SENTENCE DOES NOT LAST THE RUN: a raiser's text the bench applies, or blue accepts, can
+// replace the whole of it, and on seed 40 at R19 every later act quoting "§ fuzz sentence" was
+// refused as a quote the report does not hold — a drawn citation first, then every owed answer — each
+// counted as the drive's own error. Where the report places no sentence once, or cannot be rendered,
+// want is kept and the act's refusal names it.
+func (r *runner) reportQuote(verb, want string) string {
+	cur, err := record.RenderRun(r.run())
+	if err != nil || placedOnce(cur, want) {
+		return want
+	}
+	places := reportPlaces(cur, "")
+	if len(places) == 0 {
+		return want
+	}
+	noteEither([]string{verb}, "an act's quote of the seeded fuzz sentence the report no longer holds, placed on another sentence", true)
+	return places[0]
+}
+
+// placedOnce is whether report cur places quote once, as an anchoring act's --quote is placed.
+func placedOnce(cur, quote string) bool {
+	_, _, err := anchortext.LocateOnce(cur, quote, anchortext.StopAtParagraph)
+	return err == nil
+}
+
+// reportPlaces is where an anchoring act may stand in report cur, in the order tried: the fuzz
+// sentence while cur places it once, then first (a gap's own marked sentence, "" for none), then each
+// other sentence of cur — each a quote cur places once, none repeated, no heading.
+func reportPlaces(cur, first string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(q string) {
+		q = strings.TrimSpace(q)
+		if q == "" || seen[q] || strings.HasPrefix(q, "#") {
+			return
+		}
+		seen[q] = true
+		if placedOnce(cur, q) {
+			out = append(out, q)
+		}
+	}
+	add(fuzzQuote)
+	add(first)
+	for _, sp := range anchor.Sentences(cur) {
+		add(plainText(cur[sp[0]:sp[1]]))
+	}
+	return out
 }
 
 // noteInquiry remembers a tool-assigned inquiry id so the --about drive can name a real one.
@@ -3711,7 +3767,7 @@ func (r *runner) computeOwed(seatID string) {
 		n := r.owedComputations
 		r.mu.Unlock()
 		if dir, argv, err := r.writeBundle(fmt.Sprintf("fuzz-owed-computation-%d.js", n), fmt.Sprintf("console.log('fuzz: owed computation %d');", n)); err == nil {
-			if _, err := r.execCall("", true, append([]string{"compute", "--seat-id", seatID, "--quote", "§ fuzz sentence", "--dir", dir,
+			if _, err := r.execCall("", true, append([]string{"compute", "--seat-id", seatID, "--quote", r.reportQuote("compute", fuzzQuote), "--dir", dir,
 				"--reason", "fuzz: a computation its owner has not yet checked", "--"}, argv...)...); err != nil && !heldUntilItsRuling([]string{"compute", "--seat-id", seatID}, err.Error()) {
 				r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
 			}
@@ -3766,7 +3822,7 @@ func (r *runner) computeToJudgeUnsound(seatID string) {
 		r.reachedUnsoundStage("could not write the bundle: " + err.Error())
 		return
 	}
-	if _, err := r.exec(append([]string{"compute", "--seat-id", seatID, "--quote", "§ fuzz sentence",
+	if _, err := r.exec(append([]string{"compute", "--seat-id", seatID, "--quote", r.reportQuote("compute", fuzzQuote),
 		"--dir", dir, "--reason", "fuzz: the computation its owner judges unsound", "--"}, argv...)...); err != nil {
 		r.reachedUnsoundStage("compute refused: " + firstLine(err.Error()))
 		return
@@ -3824,7 +3880,7 @@ func (r *runner) citeAbsentSpan(seatID string) {
 	if !due {
 		return
 	}
-	out, err := r.do("cite", seatID).set("--quote", "§ fuzz sentence").set("--url", sourceURL("/blue-shared")).
+	out, err := r.do("cite", seatID).set("--quote", r.reportQuote("cite", fuzzQuote)).set("--url", sourceURL("/blue-shared")).
 		set("--title", sourceTitle).set("--source-span", "fuzz words the source does not hold").result()
 	r.citeSpanRefused(seatID, out, err)
 	// THE OTHER TWO SPANS THE ROTATION DRAWS, a span stopped inside its clause and one that starts inside it.
@@ -3832,7 +3888,7 @@ func (r *runner) citeAbsentSpan(seatID string) {
 		n    *int
 		span string
 	}{{&r.truncationsDriven, sourceTruncation("/blue-shared")}, {&r.fragmentsDriven, sourceFragment("/blue-shared")}} {
-		r.do("cite", seatID).set("--quote", "§ fuzz sentence").set("--url", sourceURL("/blue-shared")).
+		r.do("cite", seatID).set("--quote", r.reportQuote("cite", fuzzQuote)).set("--url", sourceURL("/blue-shared")).
 			set("--title", sourceTitle).set("--source-span", cut.span).refuse(feov.Validation)
 		r.mu.Lock()
 		*cut.n++
@@ -5028,7 +5084,7 @@ func (r *runner) mintWith(seatID, class string) string {
 	case about:
 		args = append(args, "--about-kind", aboutKind, "--about", aboutRef)
 	case !proposing:
-		args = append(args, "--quote", "A § fuzz sentence to anchor findings.")
+		args = append(args, "--quote", r.reportQuote("mint", "A § fuzz sentence to anchor findings."))
 	}
 	// A CHECK NO ANSWER TO THE SUBJECT CAN MEET IS REFUSED, and the gap is minted with the check the
 	// subject takes. A scenario settled by computing is settled by the subject's own act there.
@@ -5069,7 +5125,7 @@ func (r *runner) mintWith(seatID, class string) string {
 		}
 		// The proposal's span was not on the page, so this mint still needs an anchor of its own.
 		if !anchored {
-			args = append(args, "--quote", "A § fuzz sentence to anchor findings.")
+			args = append(args, "--quote", r.reportQuote("mint", "A § fuzz sentence to anchor findings."))
 		}
 	}
 	// A FORCED RUN'S GAPS ARE ITS VERDICT'S DRIVE, so its lens takes a pool class no open gap holds on
@@ -5985,18 +6041,24 @@ func (r *runner) proveExpectedError(seatID, id string) {
 	// nothing is refused.
 	body := "console.error('ls: cannot access /fuzz-absent: No such file or directory'); process.exit(3);"
 	if dir, argv, err := r.writeBundle("fuzz-absent-"+id+".js", body); err == nil {
-		r.admit(append([]string{"compute", "--seat-id", seatID, "--quote", "§ fuzz sentence",
+		r.admit(append([]string{"compute", "--seat-id", seatID, "--quote", r.reportQuote("compute", fuzzQuote),
 			"--dir", dir, "--expect-error",
 			"--reason", "fuzz: the absence IS the result, recorded as such", "--"}, argv...)...)
 	}
 	if dir, argv, err := r.writeBundle("fuzz-clean-"+id+".js", "console.log(1)"); err == nil {
-		r.refuse(feov.Validation, append([]string{"compute", "--seat-id", seatID, "--quote", "§ fuzz sentence",
-			"--dir", dir, "--expect-error", "--reason", "fuzz: claims a failure the run does not have", "--"}, argv...)...)
+		// REFUSED FOR THE CLAIM, NOT THE QUOTE: a quote the report does not hold is refused with the same
+		// code, so the refusal must be the one naming --expect-error.
+		args := withJSON(append([]string{"compute", "--seat-id", seatID, "--quote", r.reportQuote("compute", fuzzQuote),
+			"--dir", dir, "--expect-error", "--reason", "fuzz: claims a failure the run does not have", "--"}, argv...))
+		out, err := r.exec(args...)
+		if env, ok := refusalEnvelopeIn(out); err == nil || !ok || env.Code != string(feov.Validation) || !strings.Contains(env.Error, "--expect-error says") {
+			r.noteActErr(strings.Join(args, " ") + ": not refused as --expect-error on a run that failed nothing: " + firstLine(out))
+		}
 	}
 }
 
 // placeAnswer is seatID's anchor of kind placed as gap id's answer: a citation of the shared source
-// quoting words it holds, or a computation of bundle name, on the fuzz sentence (placeHeld).
+// quoting words it holds, or a computation of bundle name (placeHeld).
 func (r *runner) placeAnswer(seatID, id, kind, name, reason string) bool {
 	if kind == "citation" {
 		ok := r.placeHeld(seatID, id, func(quote string) []string {
@@ -6023,67 +6085,53 @@ func (r *runner) placeComputation(seatID, id, name, body, reason string) bool {
 	})
 }
 
-// placeHeld runs the placement args builds on the fuzz sentence, which the drive expects admitted.
+// placeHeld runs the placement args builds as gap id's answer on the first sentence of the report as it
+// renders now that admits it (reportPlaces): the fuzz sentence while the report holds it, the gap's own
+// marked sentence, then each other sentence the report places once. The drive expects each admitted
+// but for the freeze's hold; any other refusal is the run's failure.
 //
 // THE FREEZE HOLDS A SENTENCE, NOT THE DEMAND: a citation or computation whose token lands in a span the
-// raiser's text on a docketed gap quotes is refused until the ruling (cli/blue's roadsHold), and the first
-// "§ fuzz sentence" can stand in that span while the gap owed the answer is marked on another sentence, or
-// is about an anchor that stands elsewhere. The record still owes the answer then (record.sittingOf holds
-// it unowed only where the gap's own marker stands in a quoted span), and an answer placed on a sentence
-// no statement holds meets it, so the drive places it on the first that admits it: the gap's own sentence,
-// then each other sentence of the report. Every sentence held is kept for the envelope's refusal
-// (noteOwedRecheck), as fixFailed keeps its retire's: on seed 37 of CI run 48218955658 two holds passed
-// unsaid, and the refused envelope named none. Past the fuzz sentence, a quote the report does not place
-// once is no answer's place, and the next is tried; the last refusal is the one kept.
+// raiser's text on a docketed gap quotes is refused until the ruling (cli/blue's roadsHold), and the
+// fuzz sentence can stand in that span while the gap owed the answer is marked on another sentence, or
+// is about an anchor that stands elsewhere. The record still owes the answer then (record.sittingOf
+// holds it unowed only where the gap's own marker stands in a quoted span), and an answer placed on a
+// sentence no statement holds meets it. AND THE FUZZ SENTENCE CAN BE GONE: an applied raiser's text
+// replaces it (reportQuote), so the places are read off the report at the placement, never a constant.
+// A hold on every place, or no place at all, is kept for the envelope's refusal (noteOwedRecheck), as
+// fixFailed keeps its retire's: on seed 37 of CI run 48218955658 two holds passed unsaid, and the
+// refused envelope named none.
 func (r *runner) placeHeld(seatID, id string, args func(quote string) []string) bool {
-	a := args("§ fuzz sentence")
-	out, err := r.exec(a...)
-	switch {
-	case err == nil:
-		return true
-	case !heldUntilItsRuling(a, out+err.Error()):
-		r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
+	cur, err := record.RenderRun(r.run())
+	if err != nil {
+		r.noteActErr("the report could not be rendered to place blue's answer to " + id + ": " + err.Error())
 		return false
 	}
-	last := "on \"§ fuzz sentence\": " + firstLine(out+" "+err.Error())
-	for _, quote := range r.answerPlaces(id) {
+	places := reportPlaces(cur, r.markedSentence(id))
+	if len(places) == 0 {
+		r.noteOwedRecheck(seatID, "blue's answer to "+id+" has no place: the report as it renders places no sentence once")
+		return false
+	}
+	if places[0] != fuzzQuote {
+		noteEither(args(places[0]), "blue's owed answer with the seeded fuzz sentence gone from the report, placed on another", true)
+	}
+	last := ""
+	for i, quote := range places {
 		a := args(quote)
 		out, err := r.exec(a...)
-		noteEither(a, "blue's owed answer the freeze held on the fuzz sentence, placed on another", err == nil)
+		if i > 0 {
+			noteEither(a, "blue's owed answer the freeze held on an earlier sentence, placed on another", err == nil)
+		}
 		if err == nil {
 			return true
 		}
+		if !heldUntilItsRuling(a, out+err.Error()) {
+			r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
+			return false
+		}
 		last = "on " + strconv.Quote(quote) + ": " + firstLine(out+" "+err.Error())
 	}
-	r.noteOwedRecheck(seatID, "blue's answer to "+id+" was held by the freeze on the fuzz sentence and placed on no other; the last "+last)
+	r.noteOwedRecheck(seatID, "blue's answer to "+id+" was held by the freeze on every sentence the report places once; the last "+last)
 	return false
-}
-
-// answerPlaces is where an answer to gap id may stand besides the fuzz sentence: the gap's own marked
-// sentence first, then each other sentence of the report as it renders now, each a quote the report
-// places once, none repeated.
-func (r *runner) answerPlaces(id string) []string {
-	var out []string
-	seen := map[string]bool{"§ fuzz sentence": true}
-	cur, err := record.RenderRun(r.run())
-	if err != nil {
-		return nil
-	}
-	add := func(q string) {
-		q = strings.TrimSpace(q)
-		if q == "" || seen[q] || strings.HasPrefix(q, "#") {
-			return
-		}
-		seen[q] = true
-		if _, _, lerr := anchortext.LocateOnce(cur, q, anchortext.StopAtParagraph); lerr == nil {
-			out = append(out, q)
-		}
-	}
-	add(r.markedSentence(id))
-	for _, sp := range anchor.Sentences(cur) {
-		add(plainText(cur[sp[0]:sp[1]]))
-	}
-	return out
 }
 
 // standingCloseRefused holds a refused close of gap id, under --json, to the refusal of failed check
@@ -6488,7 +6536,7 @@ func (r *runner) extras(role, seatID string, open []string) {
 			// plan's reopened arm and the gate behind it are unreached. One cite in four: universe-m19
 			// reopened a checked anchor on 9 of its 35 edits, and the sweep's share is held near that.
 			cite := r.do("cite", seatID).
-				set("--quote", r.sentenceOrEdited()).
+				set("--quote", r.sentenceOrEdited("cite")).
 				set("--url", url).
 				set("--title", sourceTitle).
 				on(50, "--reason", "fuzz: why this source backs the claim")
@@ -6556,7 +6604,7 @@ func (r *runner) extras(role, seatID string, open []string) {
 		// logged by the tool as a defect. Driving it here proves the reject path never wedges the run.
 		r.maybe(15, func() {
 			r.do("cite", seatID).
-				set("--quote", "§ fuzz sentence").
+				set("--quote", r.reportQuote("cite", fuzzQuote)).
 				set("--url", "http://127.0.0.1:1/unreachable").
 				set("--title", sourceTitle).
 				refuse(feov.Internal)
@@ -6629,7 +6677,7 @@ func (r *runner) extras(role, seatID string, open []string) {
 			// SOME COMPUTATIONS BACK THE SENTENCE THE EDIT DRIVE REWRITES, as some citations do: anchored
 			// only in the sentence no edit touches, no judged computation is ever reopened, and the
 			// routing of a reopened computation to its owner (anchorOwnerOf) is unreached.
-			quote := r.sentenceOrEdited()
+			quote := r.sentenceOrEdited("compute")
 			pv := r.do("compute", seatID).
 				set("--quote", quote).
 				set("--dir", dir).
@@ -10719,7 +10767,7 @@ func (r *runner) blueRespondTo(seatID string, open []string) {
 			}
 			if dir, argv, err := r.writeBundle("fuzz-answer-"+id+".js", body); err == nil {
 				comp := r.do("compute", seatID).
-					set("--quote", "§ fuzz sentence").
+					set("--quote", r.reportQuote("compute", fuzzQuote)).
 					set("--dir", dir).
 					set("--answers", id).
 					set("--reason", "fuzz: computing rather than arguing").
