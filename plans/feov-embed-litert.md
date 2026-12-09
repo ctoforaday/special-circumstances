@@ -1273,16 +1273,82 @@ $ git grep -n -E "\bModelID(For)?\(" -- plugins/frank-exchange-of-views/tools | 
   - `native/frame/frame.h:12` and `nativehelper/frame.go:27`: the handshake contract, "the sha256 of each extra asset
     it loaded, in its ASSETS order". UNCHANGED (one asset).
   - `scripts/staticproof/main.go:20`: the flag help names `feov-embed`. UNCHANGED.
-  - `vecembed/vecembedtest/fake.go`: the fake embedder; it reports a `ModelID` and no engine. UNCHANGED.
-  - `nativehelper/testdata/fakehelper/main.go`: the fake helper. MODIFY if it lacks "write to stderr and exit before
-    the handshake" (B.2.3's test).
-  - `internal/setup/run.go:448-475`: `helperPreflightDetail` drops `Stderr`. MODIFY (B.2.3).
+  - `vecembed/vecembedtest/fake.go`: the fake embedder's spec; it carries the real digest and assets (L1). MODIFY:
+    `UseFake` (used by three test files in `internal/cli` and `internal/fetchcache`) also points
+    `NATIVE_HELPER_RUNTIME_DIR` at a fresh short directory and stops the fake's helper at cleanup, or every test
+    would leave a fake helper running for the idle period.
+  - `nativehelper/testdata/fakehelper/main.go`: the fake helper. MODIFY: `--serve` (B.10), and "write to stderr and
+    exit before the handshake" if it lacks it (B.2.3's test).
+  - `internal/setup/run.go:449-476`: `helperPreflightDetail` drops `Stderr`. MODIFY (B.2.3).
   - `scripts/internal/staticproof/staticproof.go:77-79`: the Mach-O figure "232 (feov-embed)". Re-measured (B.6).
-  - `fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`: the prewarm spawns (R12, F-b). UNCHANGED.
 - **OCR identity coupling** is not a grep: `nativesrc.go:65-67` with `tessocr.go:68-75`. Line 1 of the 65 goldens
-  changes (K9).
+  changes (K9; with L6's recommendation the server in `native/frame/` moves it in the same PR).
 - The full census, one row per site with its line range, is `~/.claude/scratch/litert-plan/census.md`. It is a
   read-only sweep made for this plan, and its ranges were checked against the tree.
+
+**The lifecycle census** (added 2026-12-09, run against `origin/main` at `a79da08cc`; the plan's own lines are not
+in it because it reads `origin/main`):
+
+```
+$ git grep -n -E "vecembed\.(Default|New|NewWithClient)\(" origin/main -- plugins | cut -d: -f2 | sort | uniq -c
+      1 plugins/frank-exchange-of-views/tools/internal/cli/seat/reportsearch.go
+      3 plugins/frank-exchange-of-views/tools/internal/fetchcache/sourcevectors.go
+
+$ git grep -n -E "nativehelper\.(New|NewBeside|Require)\(|vecembed\.NewWithClient" origin/main -- plugins scripts | cut -d: -f2 | sort | uniq -c
+      1 plugins/frank-exchange-of-views/tools/internal/cli/ocrcite_real_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/fetchcache/blankreceipt_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/fetchcache/corpus_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/fetchcache/deadline_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/fetchcache/enginesuccess_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/seatprobe/fixture_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/seatprobe/releaselayout_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/seatprobe/separatedbuild_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/setup/run.go
+      1 plugins/frank-exchange-of-views/tools/internal/tessocr/client.go
+      1 plugins/frank-exchange-of-views/tools/internal/tessocr/diag_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/tessocr/diagcrash_test.go
+      8 plugins/frank-exchange-of-views/tools/internal/tessocr/engine_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/tessocr/goldens_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/tessocr/textcells_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go
+      1 plugins/frank-exchange-of-views/tools/internal/vecembed/vecembed.go
+      1 plugins/frank-exchange-of-views/tools/internal/vecembed/vecembed_test.go
+
+$ git grep -n -E "KillProcessForTest|\.Running\(\)|closeGrace|EnvCapture|NATIVE_HELPER_CAPTURE" origin/main -- plugins scripts | cut -d: -f2 | sort | uniq -c
+      1 plugins/frank-exchange-of-views/native/frame/frame.cpp
+      1 plugins/frank-exchange-of-views/native/frame/frame.h
+     11 plugins/frank-exchange-of-views/tools/internal/nativehelper/client.go
+      1 plugins/frank-exchange-of-views/tools/internal/nativehelper/client_test.go
+      2 plugins/frank-exchange-of-views/tools/internal/nativehelper/realhelper_test.go
+      2 plugins/frank-exchange-of-views/tools/internal/nativehelper/testdata/fakehelper/main.go
+      1 plugins/frank-exchange-of-views/tools/internal/tessocr/client.go
+      1 plugins/frank-exchange-of-views/tools/internal/tessocr/engine_test.go
+```
+
+- **Embedder constructors**, 4 sites: `reportsearch.go:60`, `sourcevectors.go:128,153,196`. UNCHANGED in code; each
+  `defer emb.Close()` now ends a connection (B.10). The prewarm callers `fetchcache.go:867`, `pageread.go:536`,
+  `readscanned.go:234` reach `sourcevectors.go:128` and are UNCHANGED.
+- **Client constructors.** `vecembed.go:49` takes the persistent transport from `Pins.Persistent` (B.10).
+  `setup/run.go:410` likewise for `feov-embed` (B.10, preflight). `vecembed/realhelper_test.go` and
+  `vecembed_test.go` set their own `NATIVE_HELPER_RUNTIME_DIR` and stop their helper (B.8). The `tessocr`, `cli`,
+  `fetchcache` and `seatprobe` sites construct `feov-ocr` clients: UNCHANGED under L6's recommendation, MODIFY under
+  "adopt now" (B.11).
+- **Child-transport internals** (`closeGrace`, the capture variable, `Running`, `KillProcessForTest`): `client.go`
+  keeps them for the child transport and adds the socket transport's (B.10); `frame.h`/`frame.cpp` keep the capture
+  variable, which the spawner now sets to `<key>.capture`; `fakehelper/main.go` learns `--serve`;
+  `nativehelper/realhelper_test.go` and the `tessocr` sites drive `feov-ocr` and are UNCHANGED under L6's
+  recommendation.
+- **Sites no grep above reaches**, found by reading:
+  - `nativehelper/require.go:44-68`: `Require` starts the helper and closes it at cleanup; for a persistent helper it
+    calls `Stop` at cleanup (B.10).
+  - `scripts/universe.sh`: a universe's install path differs from the host's, so its helper has its own key (L1).
+    UNCHANGED.
+  - `releasegate/`: no reference to `NATIVE_HELPER` or `feov-embed` (`git grep -n 'NATIVE_HELPER\|feov-embed'
+    origin/main -- plugins/frank-exchange-of-views/tools/releasegate` prints nothing), so the release fuzz runs no
+    helper and starts none. UNCHANGED.
+  - `.github/workflows/race-nightly.yml:88` sets `NATIVE_HELPER_DIR: "none"` (its reason at `:40`), so the race run
+    starts no helper. UNCHANGED.
+  - `.github/actions/install-helpers/action.yml` stages helpers; it starts none. UNCHANGED for the lifecycle.
 
 ## IV. Risk & Mitigation
 
@@ -1291,7 +1357,7 @@ L × I is likelihood × impact.
 | # | Risk | L × I | Mitigation |
 |---|---|---|---|
 | R1 | **S6 goes red on linux-amd64 whenever the runner draws an AVX2-only CPU** (EPYC 7763), which GitHub's pool serves. The static build measured 4.83 there (windows-amd64), under 5.0; the 5.4–5.6 in bench2 was the PyPI wheel's. S6 is must-pass, so under K5's "keep 5.0" it blocks a release on a draw. Users on such CPUs get about 0.68× the ONNX helper's 7.1 | H × M | K5 (recommended: a bar per CPU class); §V.4 measures the static one-file model on linux-amd64 AVX2-only before Part B leaves draft; the drawn CPU is in every S6 log line (`cpuDesc`) |
-| R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query | M × M | §V.3 measures it before Part B merges; F-b names lazy per-signature delegation as the alternative, ruled by gblock |
+| R2 | Cold start (spawn, hash, load, allocation of 8 signatures, the wait for the socket, one embed) exceeds E4's 1.5 s cold query. Projected about 0.5 s from the parts (§I.2); never measured whole | M × M | §V.3 measures it on the three S6 targets before Part B leaves draft; a miss goes to gblock with the split. Under the persistent shape it is paid once per idle window, not per call |
 | R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the open incident: a stolen token, a forged release, or a tampered model | L × H | K2's quarantine (A.1): read-only `contents` token, no secrets, `persist-credentials: false` in every job that installs or imports Python; the release is created by a separate job that runs none of them and checks the artifact's sha256; hash lock and HF sha256; S5 against the pre-incident `ref_gte.npy`; the verifying flatbuffer load (B.2.1, §V.1) |
 | R4 | One of 16 upstream sources disappears, as onnxruntime did: 12 commit-pinned repositories, plus pthreadpool, FP16, OouraFFT and ARM_NEON_2_x86_SSE fetched at configure (§II.1) | L × H | Fetch by commit or hash, so content cannot be swapped; K6's mirror covers all 16 if chosen, and two of them already come from Google's TensorFlow mirror; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
 | R5 | The merged model was never run on Windows (U1) | M × M | A.2 runs it on all five before the release is created; native-run runs it again on every leg |
@@ -1302,8 +1368,17 @@ L × I is likelihood × impact.
 | R9 | Windows LiteRT legs (25–27 min) and the release's wait grow | M × L | `timeout-minutes: 75` (B.1); F13's cache on main pushes; F2's uncached tag build is about 27 min against ONNX Runtime's 22–31 |
 | R10 | The `build.sh` edit re-keys every cached OCR reading and all 65 goldens' line 1 | H × L | K9 limits it to once; native-run regenerates and compares per target (`plans/native-helpers.md` R9) |
 | R11 | `git` is absent from a universe host or a runner image | L × M | `universe.sh`'s tool check fails naming it (B.1); runners carry git |
-| R12 | Memory × concurrency. Each helper holds 257–303 MB with 8 signatures allocated, and `vecembed.Default()` spawns one per fetch prewarm (`fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`) and per search. N concurrent `feov-record` processes (parallel seats) hold up to N × 303 MB | M × M | §V.3 measures RSS with several seats fetching at once; F-b (lazy per-signature) if it exceeds the budget gblock sets |
+| R12 | Memory held while idle. One helper holds 257–303 MB for its whole life, idle periods included (L3), and one per install and arch in use at once (L1): two plugin versions active in two sessions hold two. Today N concurrent commands held N × that, but only while they ran | M × L | L3's idle period bounds the hold; §V.3 measures one helper's RSS under four clients (E14) |
 | R13 | The startup refusal's reason is lost in `setup`'s preflight line, so a refused model reads as an unexplained crash | H × L | B.2.3's `helperPreflightDetail` change and its test, which fails on main |
+| R14 | **A harness reaps the helper at the end of each tool call** (the Bash tool's process group, a sandbox's PID namespace, a Workflow seat's teardown, Antigravity's runner), so every search is cold, about the per-call cost, and the value case is lost silently: searches still pass | M × H | Unmeasured on any harness (U12). §V.9 probes Claude Code (sandboxed and not, Bash and a Workflow seat) and Antigravity before Part B leaves draft; E8's reuse test makes reuse observable in CI. A harness that reaps it goes to gblock with the measurement |
+| R15 | **Throughput under parallel seats.** One single-threaded engine serves every concurrent command (L4), so N seats prewarming sources at once queue where today N helpers ran on N cores; a long queue can reach a client's 120 s deadline | M × M | §V.3 measures queueing with four clients; the largest request is bounded at a quarter of the deadline (`realhelper_test.go:23-25`); L4's pool or threads if it fails, ruled by gblock |
+| R16 | **A harness forbids Unix sockets or the runtime directory** (Claude Code's sandbox restricts Unix-socket connections unless allowed; an Antigravity sandbox is unknown), so vector search fails with `helper-socket` there | M × M | E12 makes it a named error, never a silent fallback; §V.9 probes it; a refusal on a supported harness goes to gblock with the measurement (§I.4, "Not offered") |
+| R17 | A socket path over the platform's limit (104 bytes on macOS, 108 on Linux): a long `$TMPDIR`, a test's `t.TempDir()`, or a runner's temp path | M × L | L2 keeps the path short; the client refuses an over-long path by name before creating anything (B.10); tests and native-run use short directories (B.7) |
+| R18 | **Windows cannot replace a running `feov-embed.exe`.** An update in place (Antigravity installs every version at one root; `fetch-bin.sh` replaces files under it, `fetch-bin.sh:266-267`) fails while a helper is up; Claude's per-version cache directories avoid it, but removing an old version's directory fails until its helper exits | M × L | `fetch-bin.sh` installs all or none and retries on the next hook; the helper's idle exit (L3) frees the file within the idle period; `Stop` ends it at once by hand. Residue: an update on Windows Antigravity can wait up to the idle period. Unmeasured (U13) |
+| R19 | Stale state: a socket file or lock record left by a killed helper, or a client connecting while the helper exits on idle | M × L | The OS releases the lock on death; the next holder unlinks the socket before binding (B.9.2); idle exit unlinks first and drains the backlog (B.9.7); E10 and E11 test both |
+| R20 | A stuck helper (a request that never returns, a wedged loop) holds every client of the key | L × M | The watchdog exits it (L7, B.9.6); clients' deadlines name `helper-deadline` without killing; `TestAStuckRequestEndsTheHelper` |
+| R21 | A test, a universe or a fake talks to the user's live real helper because it carries the same digest | M × M | The key includes the resolved executable path (L1); the Go-side key test (B.8) |
+| R22 | A seat's environment (`FEOV_RUN`, `FEOV_AGENT_ID`, …) lives on in a long-lived helper started from that seat | L × L | The spawn environment drops every `FEOV_` variable (B.10) and a test asserts it (B.8). The helper reads none of them |
 
 ## V. Verification Plan (the checklist)
 
@@ -1325,22 +1400,32 @@ Each check names what re-arms it.
    - Command: `go -C scripts run ./check`, after `unset $(env | grep -o '^FEOV_[A-Z_]*')`.
    - Expected: 0 failures, read from the fail count, not the exit code.
    - Covered: `TestNativeDigestMatchesSources`, `nativedigest -check`, `TestNoPinNamesMicrosoft`, staticproof's
-     tests, releaseassets' tests, and `fetchbingen -check` if K3 changes `fetch-bin.sh`.
+     tests, releaseassets' tests, `fetchbingen -check` if K3 changes `fetch-bin.sh`, and the Go-side lifecycle and
+     preflight tests (B.8), which build the fake helper in serve mode.
+   - After the run, `pgrep -f 'fakehelper.*--serve'` (or the runtime directory's lock records) finds nothing: the
+     tests stopped every helper they started.
    - Re-armed by: any file in B's tree.
-3. **Cold start (U2).**
-   - Command: `TestEmbedSpeedMeetsS6` in native-run on the three S6 targets.
-   - Expected: cold query ≤ 1.5 s, logged with the target and CPU.
-   - RSS × concurrency (R12, F-b): on linux-amd64, start four `feov-embed` helpers at once on the real model and
-     record each one's peak RSS (`/usr/bin/time -v`). The total goes to gblock.
-   - Measured before Part B leaves draft, by running native-run on the PR. A failure goes to gblock with the figures
-     (F-b).
-   - Re-armed by: `main.cpp`'s load and allocate path, or the model.
+3. **Cold start, memory and queueing (U2, U11).**
+   - Command: `TestEmbedSpeedMeetsS6` in native-run on the three S6 targets, with no helper running for the key, so
+     the cold query pays spawn, hash, load, allocation, the wait for the socket and one embed.
+   - Expected: cold query ≤ 1.5 s, logged with the target, the CPU and the split (spawn to ready byte, ready to
+     handshake answered, the embed).
+   - One helper's memory under load (E14, R12, R15): on linux-amd64, four clients embed `len200.jsonl` at once
+     through one helper. Expected: one helper process for the key; its peak RSS (`/usr/bin/time -v` on the helper,
+     or `VmHWM` from `/proc/<pid>/status`) in the 257–303 MB range one helper measured; each client's per-request
+     wait logged. The figures go to gblock; a p95 wait over a quarter of the deadline returns L4 to him.
+   - Measured before Part B leaves draft, by running native-run on the PR.
+   - Re-armed by: `main.cpp`'s load and allocate path, the server loop (B.9), the client's start path (B.10), or the
+     model.
 4. **Every target, real helper, real model** (the driveable check on real data).
    - Job: `native-run` on the PR's head, all five legs plus the windows-amd64 servercore container (`hooks.yml:494-545`).
    - Expected: every `NATIVE_RUN_MUST_PASS` name passed, including the six restored ones. The step's must-pass check
      (`:451-485`, list read at `:466-468`) is the check.
-   - The new refusal tests (B.8) pass: `TestEveryRefusedModelNamesItsReason`, the knob test, and the setup preflight
-     test.
+   - The new real-helper tests (B.8, all on the must-pass list, B.7) pass on every leg and the servercore container:
+     `TestEveryRefusedModelNamesItsReason`, `TestTheDelegateKnobIsRefused`, and the lifecycle tests for E8–E12 and
+     L7. The setup preflight test and the Go-side lifecycle tests build the fake, so they run in §V.2, not here.
+   - native-run's last step finds no helper still running under the leg's `NATIVE_HELPER_RUNTIME_DIR` after the
+     tests' cleanups; one left running is a failure naming its key (a test that leaks a helper).
    - U8, the static one-file model on linux-amd64 with AVX2 only:
      - Read the drawn CPU from each linux-amd64 S6 log line (`cpuDesc` lacks `avx512f`).
      - Until one linux-amd64 leg has drawn such a part, re-run native-run on the PR's head.
@@ -1375,11 +1460,45 @@ Each check names what re-arms it.
    - Re-armed by: `native/build.sh`, `native/PINS.txt`.
 8. **Plan gate.**
    - Command: `/prosthetic-conscience:plan-audit plans/feov-embed-litert.md`.
-   - Runs again after gblock rules K1–K9 and F-a–F-c.
-9. **Release.**
-   - The first FEOV tag after Part B runs the release job's `releaseassets -check` with the model in `$DIST`. Per
-     F12 there is no dry run.
-   - The tag is gblock's call.
+   - Runs again after gblock rules K1–K9, F-a, F-c and L1–L7.
+9. **Does a helper outlive the command that started it, on each harness? (U12, R14, R16)** A probe, before Part B
+   leaves draft, because the value case rests on it and no CI job can see it.
+   - The probe is a scratch program, not shipped: a static Go binary that, when no helper answers on a Unix socket
+     under the runtime directory L2 names, starts a copy of itself detached as B.10 specifies (new session, stdin
+     from the null device, a ready byte on stdout) and exits; the copy serves its pid and uptime on the socket and
+     exits after 10 minutes idle.
+   - Run it twice, 30 s apart, as separate tool calls, on: Claude Code's Bash tool unsandboxed; the Bash tool with
+     the sandbox enabled; a Workflow seat's Bash call; Antigravity's command tool. Both harnesses, on this machine, per
+     gblock's 2026-11-22 rule that a claim about what a harness does or does not do is tested live on both.
+   - Expected: the second call reports the first call's pid, on every harness. A harness that reaps the copy, or
+     refuses the socket or the directory, is a finding for gblock with the transcript (R14, R16).
+   - Re-armed by: a client release of either harness, or a change to B.10's detach.
+10. **Warm latency against the baseline (E13, U15).**
+    - Command: `~/.claude/scratch/feov-call-cost/harness/bench.py`'s arms, pointed at Part B's built `feov-record`
+      and helper on linux-amd64, with the `search_warm` arm run against a helper started before the first round, plus
+      a new arm that only connects, handshakes and closes (the socket round trip). 15 interleaved rounds, round 0
+      dropped, load1 recorded per sample and a sample void above 8, other tenants listed (AGENTS.md "Timing").
+    - Expected: the warm search median and p90 against 424.8 / 606.9 ms, the round trip's median and p90, and the
+      helper's pid the same in every round (read from the lock record before and after). Projection: about 62 ms plus
+      the round trip (§I.2); the figures go to gblock whatever they are.
+    - Re-armed by: the server loop, the client's connect and handshake path, or `reportsearch.go`'s path.
+11. **The Windows transport (L5, U14).**
+    - Before Part B leaves draft: on `windows-2025`, `windows-11-arm` and the servercore container, a probe job on the
+      PR's branch runs the built helper's server and a Go client over the transport L5 picks: bind, connect, a
+      deadline that fires, a stale socket file reclaimed after `TerminateProcess`, and the exe's imports
+      (`dumpbin /dependents`).
+    - Expected: each step passes on all three; the imports are `kernel32`, `advapi32` and, under AF_UNIX, `ws2_32`.
+      A failure returns L5 to gblock with the error.
+    - Then E8–E12 run there in native-run on every push.
+    - Re-armed by: the Windows transport code on either side.
+12. **`feov-ocr`'s start-up cost (L6).**
+    - native-run logs, on every target, `feov-ocr`'s spawn-to-handshake time from `Require` in the existing tests.
+    - Expected: a figure per target, recorded for L6's follow-up. No bar.
+    - Re-armed by: `native/feov-ocr/**`, `native/frame/**`.
+13. **Release.**
+    - The first FEOV tag after Part B runs the release job's `releaseassets -check` with the model in `$DIST`. Per
+      F12 there is no dry run.
+    - The tag is gblock's call.
 
 ### Unverified at the time of writing (each is a check above)
 
@@ -1398,4 +1517,17 @@ Each check names what re-arms it.
   build did 4.83 on windows-amd64 (EPYC 7763); the PyPI wheel did 5.4–5.6. Covered by §V.4 (K5).
 - **U9.** `VerifyAndBuildFromBuffer` has never run on the merged file; the bench used `BuildFromFile`. Covered by §V.1.
 - **U10.** The helper binary's size and darwin local-symbol count: only the bench probe was measured. Covered by §V.6.
-- **U11.** Peak RSS with several helpers at once (R12). Covered by §V.3.
+- **U11.** One helper's peak RSS and per-request wait with four clients (E14, R15). Covered by §V.3.
+- **U12.** Whether a detached helper survives the end of the tool call that started it, and whether the socket is
+  allowed, on Claude Code (sandboxed and not, Bash and Workflow seats) and Antigravity. Nothing was probed. Covered
+  by §V.9.
+- **U13.** Whether `fetch-bin.sh`'s replacement of `feov-embed.exe` fails while the helper runs on Windows, and how
+  Claude's removal of an old version directory behaves then. Inferred from `fetch-bin.sh:266-267`, not observed.
+  Covered by §V.11's runners only in part; the update path itself is unmeasured.
+- **U14.** AF_UNIX on Windows: Go's `net` support for `unix` there and Winsock's in the servercore image are from
+  knowledge, not observed here. Covered by §V.11.
+- **U15.** The socket round trip and the warm search under the persistent helper. Projected, never measured.
+  Covered by §V.10.
+- **U16.** The 214 ms share of today's spawn attributed to the model's SHA-256 is inferred from a strace gap by
+  source order (`~/.claude/scratch/feov-call-cost/RESULT.md`); no timer wraps the hash. It sizes ruling 2's saving,
+  which E4's split (§V.3) measures directly on LiteRT.
