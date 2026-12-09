@@ -568,8 +568,10 @@ func (r *runner) citeNotTheWork(seatID string) {
 		r.noteActErr("seeding the cache with a copy that is not the work: " + err.Error())
 		return
 	}
-	out, ok := r.do("cite", seatID).set("--quote", r.reportQuote("cite", fuzzQuote)).set("--url", notTheWorkSource).set("--title", sourceTitle).
+	quote, moved := r.reportQuote(fuzzQuote)
+	out, ok := r.do("cite", seatID).set("--quote", quote).set("--url", notTheWorkSource).set("--title", sourceTitle).
 		set("--source-span", sourceBody(notTheWorkSource)).bare("--json").admit()
+	noteMovedQuote("cite", moved, ok)
 	if !ok {
 		return
 	}

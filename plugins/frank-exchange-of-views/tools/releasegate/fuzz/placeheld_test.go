@@ -284,15 +284,21 @@ func TestAnActOnTheFuzzSentenceTheReportNoLongerHoldsLandsOnASentenceItHolds(t *
 
 	// THE DRAWN ACTS' QUOTE.
 	for _, verb := range []string{"cite", "compute"} {
-		if q := r.sentenceOrEdited(verb); q == fuzzQuote || !r.reportPlacesOnce(t, q) {
+		if q, _ := r.sentenceOrEdited(); q == fuzzQuote || !r.reportPlacesOnce(t, q) {
 			t.Errorf("the drawn %s quotes %q, which the report does not place once", verb, q)
 		}
 	}
 	r.proveExpectedError("blue-respond", src)
 	r.forceAbsentSpan = true
+	// A MOVED QUOTE IS TALLIED BY WHAT ITS ACT GOT: the absent-span cite and the two cut spans are
+	// refused, each for its span, and the tally says so.
+	before := movedQuoteTally("cite")
 	r.citeAbsentSpan("blue-respond")
 	if r.spanAdmittedErr != "" || r.spansRefused != 1 {
 		t.Errorf("the absent-span cite on the report as it stands: refused for its span %d times, %q", r.spansRefused, r.spanAdmittedErr)
+	}
+	if after := movedQuoteTally("cite"); after[0] != before[0] || after[1] != before[1]+3 {
+		t.Errorf("the moved quote's cites tallied %v after %v, want three more refused and none admitted", after, before)
 	}
 
 	// THE OWED ANSWER.
@@ -326,6 +332,17 @@ func TestAnActOnTheFuzzSentenceTheReportNoLongerHoldsLandsOnASentenceItHolds(t *
 	}) || !strings.Contains(r.actErr, "unreachable") || len(r.laterActErrs) != 0 {
 		t.Errorf("a placement the record refuses for its source: run's error %q, then %q", r.actErr, r.laterActErrs)
 	}
+}
+
+// movedQuoteTally is the either tally's row for verb's acts whose quote reportQuote moved (noteMovedQuote):
+// admitted, refused.
+func movedQuoteTally(verb string) [2]int {
+	eitherMu.Lock()
+	defer eitherMu.Unlock()
+	if row := eitherRow[commandPathOf([]string{verb})+" — an act's quote of the seeded fuzz sentence the report no longer holds, placed on another sentence"]; row != nil {
+		return *row
+	}
+	return [2]int{}
 }
 
 // reportPlacesOnce is whether the report as it renders now places q once.
@@ -380,5 +397,61 @@ func TestAnOwedAnswerTheFreezeHoldsOnEverySentenceIsNotedForTheEnvelope(t *testi
 	}
 	if why := r.owedRecheck["blue-respond"]; !strings.Contains(why, "held by the freeze on every sentence") || !strings.Contains(why, src) {
 		t.Errorf("the hold on every sentence was not kept for the envelope's refusal: %q", why)
+	}
+}
+
+// A SENTENCE OUTSIDE A SECTION GAP'S SECTION IS NO PLACE FOR ITS ANSWER (placeHeld): the record admits
+// a citation or a computation as a section gap's answer only inside the section its token heads
+// (evidenceAnswers), so with the fuzz sentence inside it held by the freeze the drive places the
+// answer on a sentence inside, never on the first sentence of the report, which stands outside it
+// and whose refusal is no hold.
+func TestAnOwedAnswerToASectionGapTheFreezeHoldsLandsInsideTheSection(t *testing.T) {
+	bin := buildBinary(t)
+	runDir := recordtest.TmpRun(t)
+	stageRun, err := record.NewRun(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cast, lanes := record.CastFor(1)
+	if _, err := record.Append(record.Identity{Run: stageRun, SeatID: record.HarnessSeat}, &recordpb.Cast{SeatIds: cast, LaneSeatIds: lanes}); err != nil {
+		t.Fatal(err)
+	}
+	r := newRunner(bin, runDir, newLockedRand(7))
+	r.forceVerified = true
+	const outside, heading = "Volume fell outside the section.", "Recovery"
+	if err := r.stagePart(outside + "\n\n## " + heading + "\n\n" + placeHeldSentence + " " + placeOwnSentence + "\n"); err != nil {
+		t.Fatalf("record the lane's part: %v", err)
+	}
+	r.chairPlans(t)
+	lens := fuzzLensSeats[0]
+	r.dispatchSits("lens", lens)
+	r.mustExec(t, "--json", "--seat-id", lens, "show", "report")
+	src := mintOn(t, r, lens, []string{"--about-kind", "section", "--about", heading}, "unsourced_claim", "source", "a source states the claim")
+	frozen := mintOn(t, r, lens, []string{"--quote", placeHeldSentence}, "false_universal", "document", "acc")
+	docketAtImpasse(t, stageRun, frozen)
+	r.mustExec(t, "--json", "--seat-id", lens, "closing", "--id", frozen, "--reason", "red's case",
+		"--quote", placeHeldSentence, "--new", "A rewritten sentence the raiser states.")
+	r.dispatchReturns(lens, false)
+	r.chairPlans(t)
+	r.blueSits()
+	if owes, err := r.owesNaming("blue-respond", src); err != nil || !owes {
+		t.Fatalf("blue's list owes no blocking item naming %s (%v), so nothing below is about its owed answer", src, err)
+	}
+	out, err := r.exec("--json", "cite", "--seat-id", "blue-respond", "--quote", outside, "--url", sourceURL("/blue-shared"),
+		"--title", sourceTitle, "--source-span", sourceBody("/blue-shared"), "--answers", src, "--reason", "fuzz: outside the section")
+	if err == nil || heldUntilItsRuling([]string{"cite", "--seat-id", "blue-respond"}, out+err.Error()) {
+		t.Fatalf("a citation outside %s's section answering it was not refused for its place: %v %s", src, err, firstLine(out))
+	}
+	if !r.placeAnswer("blue-respond", src, "citation", "", "fuzz: the citation its sitting owes") || r.actErr != "" {
+		t.Fatalf("the answer to %s inside its section: run's error %q, recheck %q", src, r.actErr, r.owedRecheck["blue-respond"])
+	}
+	fam, err := record.FamilyOf(r.run())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range fam.Events {
+		if c, ok := recordpb.BodyAs[*recordpb.Cite](e); ok && c.GetAnswers() == src && c.GetLocation() != placeOwnSentence {
+			t.Errorf("the citation answering %s stands on %q, not the section's unheld sentence %q", src, c.GetLocation(), placeOwnSentence)
+		}
 	}
 }

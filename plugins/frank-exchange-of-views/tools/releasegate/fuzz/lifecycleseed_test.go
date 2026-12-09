@@ -1330,7 +1330,9 @@ func (r *runner) screenBeforeHeldOut() {
 	const blue = "blue-respond"
 	k, opened := "", r.openSitting(blue)
 	if opened {
-		k = r.lifecycleCompute(blue, r.reportQuote("compute", fuzzQuote), screenUnsoundComputationName, "", "")
+		quote, moved := r.reportQuote(fuzzQuote)
+		k = r.lifecycleCompute(blue, quote, screenUnsoundComputationName, "", "")
+		noteMovedQuote("compute", moved, k != "")
 	}
 	r.mu.Lock()
 	r.screenUnsoundComputation = cmp.Or(k, "refused")

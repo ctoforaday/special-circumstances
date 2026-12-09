@@ -1065,45 +1065,53 @@ func (c *cmd) on(pct int, flag, val string) *cmd {
 	return c
 }
 
-// sentenceOrEdited is what an anchoring act of verb quotes: the seeded sentence no edit touches
-// (reportQuote), or, one act in four, the one the edit drive rewrites.
-func (r *runner) sentenceOrEdited(verb string) string {
+// sentenceOrEdited is what an anchoring act quotes: the seeded sentence no edit touches (reportQuote,
+// whose moved it returns), or, one act in four, the one the edit drive rewrites.
+func (r *runner) sentenceOrEdited() (quote string, moved bool) {
 	if r.coin(25) {
 		// THE EDITED SENTENCE'S WORDS, while the report holds them: the edit drive rewrites that
 		// sentence, and a cite of words it took out is refused by the report's placement.
 		if cur, err := record.RenderRun(r.run()); err == nil {
 			if _, _, lerr := anchortext.LocateOnce(string(cur), "across the whole sampled corpus", anchortext.StopAtParagraph); lerr == nil {
-				return "across the whole sampled corpus"
+				return "across the whole sampled corpus", false
 			}
 		}
 	}
-	return r.reportQuote(verb, fuzzQuote)
+	return r.reportQuote(fuzzQuote)
 }
 
 // fuzzQuote is the seeded sentence's words an anchoring act of the drive quotes while the report holds
 // them once (reportQuote).
 const fuzzQuote = "§ fuzz sentence"
 
-// reportQuote is what an anchoring act of verb quotes in place of want: want while the report as it
-// renders now places it once, else the first sentence of that report that places once
-// (reportPlaces). Draws nothing.
+// reportQuote is what an anchoring act quotes in place of want: want while the report as it renders
+// now places it once, else the first sentence of that report that places once (reportPlaces), and
+// moved whether it is that other sentence. Draws nothing. The act's call site tallies a moved quote by
+// what the act got (noteMovedQuote).
 //
 // THE SEEDED SENTENCE DOES NOT LAST THE RUN: a raiser's text the bench applies, or blue accepts, can
 // replace the whole of it, and on seed 40 at R19 every later act quoting "§ fuzz sentence" was
 // refused as a quote the report does not hold — a drawn citation first, then every owed answer — each
 // counted as the drive's own error. Where the report places no sentence once, or cannot be rendered,
 // want is kept and the act's refusal names it.
-func (r *runner) reportQuote(verb, want string) string {
+func (r *runner) reportQuote(want string) (quote string, moved bool) {
 	cur, err := record.RenderRun(r.run())
 	if err != nil || placedOnce(cur, want) {
-		return want
+		return want, false
 	}
 	places := reportPlaces(cur, "")
 	if len(places) == 0 {
-		return want
+		return want, false
 	}
-	noteEither([]string{verb}, "an act's quote of the seeded fuzz sentence the report no longer holds, placed on another sentence", true)
-	return places[0]
+	return places[0], true
+}
+
+// noteMovedQuote tallies an act of verb whose quote reportQuote moved off the seeded sentence, by what
+// the act got: admitted, or refused — a refusal the drive drives included.
+func noteMovedQuote(verb string, moved, admitted bool) {
+	if moved {
+		noteEither([]string{verb}, "an act's quote of the seeded fuzz sentence the report no longer holds, placed on another sentence", admitted)
+	}
 }
 
 // placedOnce is whether report cur places quote once, as an anchoring act's --quote is placed.
@@ -3767,8 +3775,11 @@ func (r *runner) computeOwed(seatID string) {
 		n := r.owedComputations
 		r.mu.Unlock()
 		if dir, argv, err := r.writeBundle(fmt.Sprintf("fuzz-owed-computation-%d.js", n), fmt.Sprintf("console.log('fuzz: owed computation %d');", n)); err == nil {
-			if _, err := r.execCall("", true, append([]string{"compute", "--seat-id", seatID, "--quote", r.reportQuote("compute", fuzzQuote), "--dir", dir,
-				"--reason", "fuzz: a computation its owner has not yet checked", "--"}, argv...)...); err != nil && !heldUntilItsRuling([]string{"compute", "--seat-id", seatID}, err.Error()) {
+			quote, moved := r.reportQuote(fuzzQuote)
+			_, err := r.execCall("", true, append([]string{"compute", "--seat-id", seatID, "--quote", quote, "--dir", dir,
+				"--reason", "fuzz: a computation its owner has not yet checked", "--"}, argv...)...)
+			noteMovedQuote("compute", moved, err == nil)
+			if err != nil && !heldUntilItsRuling([]string{"compute", "--seat-id", seatID}, err.Error()) {
 				r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
 			}
 		}
@@ -3822,8 +3833,11 @@ func (r *runner) computeToJudgeUnsound(seatID string) {
 		r.reachedUnsoundStage("could not write the bundle: " + err.Error())
 		return
 	}
-	if _, err := r.exec(append([]string{"compute", "--seat-id", seatID, "--quote", r.reportQuote("compute", fuzzQuote),
-		"--dir", dir, "--reason", "fuzz: the computation its owner judges unsound", "--"}, argv...)...); err != nil {
+	quote, moved := r.reportQuote(fuzzQuote)
+	_, err = r.exec(append([]string{"compute", "--seat-id", seatID, "--quote", quote,
+		"--dir", dir, "--reason", "fuzz: the computation its owner judges unsound", "--"}, argv...)...)
+	noteMovedQuote("compute", moved, err == nil)
+	if err != nil {
 		r.reachedUnsoundStage("compute refused: " + firstLine(err.Error()))
 		return
 	}
@@ -3880,16 +3894,19 @@ func (r *runner) citeAbsentSpan(seatID string) {
 	if !due {
 		return
 	}
-	out, err := r.do("cite", seatID).set("--quote", r.reportQuote("cite", fuzzQuote)).set("--url", sourceURL("/blue-shared")).
+	quote, moved := r.reportQuote(fuzzQuote)
+	out, err := r.do("cite", seatID).set("--quote", quote).set("--url", sourceURL("/blue-shared")).
 		set("--title", sourceTitle).set("--source-span", "fuzz words the source does not hold").result()
+	noteMovedQuote("cite", moved, err == nil)
 	r.citeSpanRefused(seatID, out, err)
 	// THE OTHER TWO SPANS THE ROTATION DRAWS, a span stopped inside its clause and one that starts inside it.
 	for _, cut := range []struct {
 		n    *int
 		span string
 	}{{&r.truncationsDriven, sourceTruncation("/blue-shared")}, {&r.fragmentsDriven, sourceFragment("/blue-shared")}} {
-		r.do("cite", seatID).set("--quote", r.reportQuote("cite", fuzzQuote)).set("--url", sourceURL("/blue-shared")).
-			set("--title", sourceTitle).set("--source-span", cut.span).refuse(feov.Validation)
+		quote, moved := r.reportQuote(fuzzQuote)
+		noteMovedQuote("cite", moved, r.do("cite", seatID).set("--quote", quote).set("--url", sourceURL("/blue-shared")).
+			set("--title", sourceTitle).set("--source-span", cut.span).refuse(feov.Validation))
 		r.mu.Lock()
 		*cut.n++
 		r.mu.Unlock()
@@ -5061,6 +5078,7 @@ func (r *runner) mintWith(seatID, class string) string {
 		driven = ""
 	}
 	chosen := class
+	quoteMoved := false // the anchor reportQuote moved off the seeded sentence, tallied by the mint's outcome
 	switch {
 	case class != "":
 	case unclassified:
@@ -5084,7 +5102,9 @@ func (r *runner) mintWith(seatID, class string) string {
 	case about:
 		args = append(args, "--about-kind", aboutKind, "--about", aboutRef)
 	case !proposing:
-		args = append(args, "--quote", r.reportQuote("mint", "A § fuzz sentence to anchor findings."))
+		quote, moved := r.reportQuote("A § fuzz sentence to anchor findings.")
+		quoteMoved = moved
+		args = append(args, "--quote", quote)
 	}
 	// A CHECK NO ANSWER TO THE SUBJECT CAN MEET IS REFUSED, and the gap is minted with the check the
 	// subject takes. A scenario settled by computing is settled by the subject's own act there.
@@ -5096,6 +5116,7 @@ func (r *runner) mintWith(seatID, class string) string {
 		}
 	}
 	landed := false
+	defer func() { noteMovedQuote("mint", quoteMoved, landed) }()
 	if driven != "" {
 		defer func() { settleClassDrive(driven, landed) }()
 	}
@@ -5125,7 +5146,9 @@ func (r *runner) mintWith(seatID, class string) string {
 		}
 		// The proposal's span was not on the page, so this mint still needs an anchor of its own.
 		if !anchored {
-			args = append(args, "--quote", r.reportQuote("mint", "A § fuzz sentence to anchor findings."))
+			quote, moved := r.reportQuote("A § fuzz sentence to anchor findings.")
+			quoteMoved = moved
+			args = append(args, "--quote", quote)
 		}
 	}
 	// A FORCED RUN'S GAPS ARE ITS VERDICT'S DRIVE, so its lens takes a pool class no open gap holds on
@@ -6041,16 +6064,20 @@ func (r *runner) proveExpectedError(seatID, id string) {
 	// nothing is refused.
 	body := "console.error('ls: cannot access /fuzz-absent: No such file or directory'); process.exit(3);"
 	if dir, argv, err := r.writeBundle("fuzz-absent-"+id+".js", body); err == nil {
-		r.admit(append([]string{"compute", "--seat-id", seatID, "--quote", r.reportQuote("compute", fuzzQuote),
+		quote, moved := r.reportQuote(fuzzQuote)
+		_, ok := r.admit(append([]string{"compute", "--seat-id", seatID, "--quote", quote,
 			"--dir", dir, "--expect-error",
 			"--reason", "fuzz: the absence IS the result, recorded as such", "--"}, argv...)...)
+		noteMovedQuote("compute", moved, ok)
 	}
 	if dir, argv, err := r.writeBundle("fuzz-clean-"+id+".js", "console.log(1)"); err == nil {
 		// REFUSED FOR THE CLAIM, NOT THE QUOTE: a quote the report does not hold is refused with the same
 		// code, so the refusal must be the one naming --expect-error.
-		args := withJSON(append([]string{"compute", "--seat-id", seatID, "--quote", r.reportQuote("compute", fuzzQuote),
+		quote, moved := r.reportQuote(fuzzQuote)
+		args := withJSON(append([]string{"compute", "--seat-id", seatID, "--quote", quote,
 			"--dir", dir, "--expect-error", "--reason", "fuzz: claims a failure the run does not have", "--"}, argv...))
 		out, err := r.exec(args...)
+		noteMovedQuote("compute", moved, err == nil)
 		if env, ok := refusalEnvelopeIn(out); err == nil || !ok || env.Code != string(feov.Validation) || !strings.Contains(env.Error, "--expect-error says") {
 			r.noteActErr(strings.Join(args, " ") + ": not refused as --expect-error on a run that failed nothing: " + firstLine(out))
 		}
@@ -6087,8 +6114,10 @@ func (r *runner) placeComputation(seatID, id, name, body, reason string) bool {
 
 // placeHeld runs the placement args builds as gap id's answer on the first sentence of the report as it
 // renders now that admits it (reportPlaces): the fuzz sentence while the report holds it, the gap's own
-// marked sentence, then each other sentence the report places once. The drive expects each admitted
-// but for the freeze's hold; any other refusal is the run's failure.
+// marked sentence, then each other sentence the report places once — each one the gap's subject takes
+// evidence on (evidenceAnswersIn): a sentence outside a section gap's section is no place, for the
+// record refuses an answer there. The drive expects each admitted but for the freeze's hold; any other
+// refusal is the run's failure.
 //
 // THE FREEZE HOLDS A SENTENCE, NOT THE DEMAND: a citation or computation whose token lands in a span the
 // raiser's text on a docketed gap quotes is refused until the ruling (cli/blue's roadsHold), and the
@@ -6106,20 +6135,32 @@ func (r *runner) placeHeld(seatID, id string, args func(quote string) []string) 
 		r.noteActErr("the report could not be rendered to place blue's answer to " + id + ": " + err.Error())
 		return false
 	}
-	places := reportPlaces(cur, r.markedSentence(id))
-	if len(places) == 0 {
-		r.noteOwedRecheck(seatID, "blue's answer to "+id+" has no place: the report as it renders places no sentence once")
-		return false
+	kind := r.aboutKindOf(id)
+	var places []string
+	for _, q := range reportPlaces(cur, r.markedSentence(id)) {
+		if evidenceAnswersIn(cur, kind, id, q) {
+			places = append(places, q)
+		}
 	}
-	if places[0] != fuzzQuote {
-		noteEither(args(places[0]), "blue's owed answer with the seeded fuzz sentence gone from the report, placed on another", true)
+	if len(places) == 0 {
+		if !evidenceKind(kind) {
+			r.noteActErr("blue's answer to " + id + " is evidence, and the gap is about a " + recordpb.Word(kind) + ", which takes none")
+			return false
+		}
+		r.noteOwedRecheck(seatID, "blue's answer to "+id+" has no place: the report as it renders places no sentence once that its subject takes evidence on")
+		return false
 	}
 	last := ""
 	for i, quote := range places {
 		a := args(quote)
 		out, err := r.exec(a...)
-		if i > 0 {
+		// TALLIED BY WHAT THE ACT GOT, at the act: an answer held on an earlier place, or one placed off
+		// the fuzz sentence because the report no longer holds it or the gap's subject excludes it.
+		switch {
+		case i > 0:
 			noteEither(a, "blue's owed answer the freeze held on an earlier sentence, placed on another", err == nil)
+		case quote != fuzzQuote:
+			noteEither(a, "blue's owed answer placed off the seeded fuzz sentence, which the report no longer holds or the gap's subject excludes", err == nil)
 		}
 		if err == nil {
 			return true
@@ -6535,8 +6576,9 @@ func (r *runner) extras(role, seatID string, open []string) {
 			// seeded sentence no edit touches, no checked citation is ever reopened, and the
 			// plan's reopened arm and the gate behind it are unreached. One cite in four: universe-m19
 			// reopened a checked anchor on 9 of its 35 edits, and the sweep's share is held near that.
+			quote, moved := r.sentenceOrEdited()
 			cite := r.do("cite", seatID).
-				set("--quote", r.sentenceOrEdited("cite")).
+				set("--quote", quote).
 				set("--url", url).
 				set("--title", sourceTitle).
 				on(50, "--reason", "fuzz: why this source backs the claim")
@@ -6555,13 +6597,14 @@ func (r *runner) extras(role, seatID string, open []string) {
 			case bogus == spanFragment:
 				// A SPAN CUT FROM INSIDE A CLAUSE, which the source holds once: refused, and the
 				// refusal shows the sentence rather than placing the fragment.
-				cite.set("--source-span", sourceFragment(path)).refuse(feov.Validation)
+				noteMovedQuote("cite", moved, cite.set("--source-span", sourceFragment(path)).refuse(feov.Validation))
 			case bogus == spanTruncated:
 				// A SPAN STOPPED INSIDE ITS CLAUSE: refused, and the tool does not widen it to the
 				// sentence it could see.
-				cite.set("--source-span", sourceTruncation(path)).refuse(feov.Validation)
+				noteMovedQuote("cite", moved, cite.set("--source-span", sourceTruncation(path)).refuse(feov.Validation))
 			case !held:
 				out, err := cite.set("--source-span", span).result()
+				noteMovedQuote("cite", moved, err == nil)
 				r.citeSpanRefused(seatID, out, err)
 			default:
 				// EVERY SECOND HELD CITE NAMES ITS WORDS BY LINE, the peer of quoting them: the line
@@ -6589,6 +6632,7 @@ func (r *runner) extras(role, seatID string, open []string) {
 				// idempotent, and the record refuses a key naming another. Whichever locator named
 				// them, the citation holds the words, echoes them, and a search of its source agrees.
 				out, ok := cite.keyed(40, "C").bare("--json").admit()
+				noteMovedQuote("cite", moved, ok)
 				if ok {
 					if byLine {
 						r.mu.Lock()
@@ -6603,11 +6647,12 @@ func (r *runner) extras(role, seatID string, open []string) {
 		// An UNREACHABLE source is an unusable citation: the cite must be REJECTED and the failure
 		// logged by the tool as a defect. Driving it here proves the reject path never wedges the run.
 		r.maybe(15, func() {
-			r.do("cite", seatID).
-				set("--quote", r.reportQuote("cite", fuzzQuote)).
+			quote, moved := r.reportQuote(fuzzQuote)
+			noteMovedQuote("cite", moved, r.do("cite", seatID).
+				set("--quote", quote).
 				set("--url", "http://127.0.0.1:1/unreachable").
 				set("--title", sourceTitle).
-				refuse(feov.Internal)
+				refuse(feov.Internal))
 		})
 		// A SECTION OUT OF ORDER IS REFUSED: some sittings write one, and the tool refuses each.
 		r.maybe(20, func() { r.orderRefused(seatID) })
@@ -6677,7 +6722,7 @@ func (r *runner) extras(role, seatID string, open []string) {
 			// SOME COMPUTATIONS BACK THE SENTENCE THE EDIT DRIVE REWRITES, as some citations do: anchored
 			// only in the sentence no edit touches, no judged computation is ever reopened, and the
 			// routing of a reopened computation to its owner (anchorOwnerOf) is unreached.
-			quote := r.sentenceOrEdited("compute")
+			quote, moved := r.sentenceOrEdited()
 			pv := r.do("compute", seatID).
 				set("--quote", quote).
 				set("--dir", dir).
@@ -6701,7 +6746,8 @@ func (r *runner) extras(role, seatID string, open []string) {
 			if r.coin(40) {
 				pv.set("--key", contentKey("P", append(slices.Clone(pv.args), body)))
 			}
-			pv.admit()
+			_, ok := pv.admit()
+			noteMovedQuote("compute", moved, ok)
 		})
 		r.maybe(30, func() { r.retireDrawnAnchor(seatID) })
 		// BLUE'S DRAWN PURE CUT OF A CITED SENTENCE goes through cutCitingFirst (L6).
@@ -10766,8 +10812,9 @@ func (r *runner) blueRespondTo(seatID string, open []string) {
 				body = "console.log(Math.random());" // graded `variant`, and it will not re-run the same
 			}
 			if dir, argv, err := r.writeBundle("fuzz-answer-"+id+".js", body); err == nil {
+				quote, moved := r.reportQuote(fuzzQuote)
 				comp := r.do("compute", seatID).
-					set("--quote", r.reportQuote("compute", fuzzQuote)).
+					set("--quote", quote).
 					set("--dir", dir).
 					set("--answers", id).
 					set("--reason", "fuzz: computing rather than arguing").
@@ -10784,7 +10831,8 @@ func (r *runner) blueRespondTo(seatID string, open []string) {
 				if anchor := r.someCitation(); anchor != "" && r.coin(50) {
 					comp.set("--cites", anchor)
 				}
-				comp.admit()
+				_, ok := comp.admit()
+				noteMovedQuote("compute", moved, ok)
 			}
 		case dirIgnore:
 			// Deliberately nothing. The oracle asserts NO edit answers this gap, which is what

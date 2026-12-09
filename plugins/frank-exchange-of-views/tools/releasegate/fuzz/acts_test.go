@@ -113,16 +113,17 @@ func heldUntilItsRuling(args []string, refusal string) bool {
 
 // refuse runs an act the drive drives to be refused with code. --json is added so the code is the
 // envelope's field rather than a reading of the sentence.
-func (r *runner) refuse(code feov.Code, args ...string) { r.refuseAs("", code, args...) }
+func (r *runner) refuse(code feov.Code, args ...string) bool { return r.refuseAs("", code, args...) }
 
-// refuseAs is refuse under a harness agent id (execAs).
-func (r *runner) refuseAs(agent string, code feov.Code, args ...string) {
+// refuseAs is refuse under a harness agent id (execAs). admitted is whether the act landed, which the
+// run already counts its error.
+func (r *runner) refuseAs(agent string, code feov.Code, args ...string) (admitted bool) {
 	args = withJSON(args)
 	out, err := r.execAs(agent, args...)
 	argv := strings.Join(args, " ")
 	if err == nil {
 		r.noteActErr(argv + ": admitted, and the drive drives it to be refused (" + string(code) + "): " + firstLine(out))
-		return
+		return true
 	}
 	env, ok := refusalEnvelopeIn(out)
 	switch {
@@ -131,6 +132,7 @@ func (r *runner) refuseAs(agent string, code feov.Code, args ...string) {
 	case env.Code != string(code):
 		r.noteActErr(fmt.Sprintf("%s: refused with code %q, and the drive drives a %q refusal: %s", argv, env.Code, code, firstLine(env.Error)))
 	}
+	return false
 }
 
 // refuseUndelivered drives args to be refused by the delivered-text rule: a conflict whose envelope
@@ -202,9 +204,9 @@ func eitherReport(p processTally) string {
 }
 
 // The fluent builder's doors, and result for a caller that reads both of exec's results.
-func (c *cmd) admit() (string, bool)   { return c.r.admit(c.all()...) }
-func (c *cmd) refuse(code feov.Code)   { c.r.refuse(code, c.all()...) }
-func (c *cmd) result() (string, error) { return c.r.exec(c.all()...) }
+func (c *cmd) admit() (string, bool)      { return c.r.admit(c.all()...) }
+func (c *cmd) refuse(code feov.Code) bool { return c.r.refuse(code, c.all()...) }
+func (c *cmd) result() (string, error)    { return c.r.exec(c.all()...) }
 
 // all is the invocation: the flags, then the command after `--`, which stands last.
 func (c *cmd) all() []string {

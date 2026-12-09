@@ -87,16 +87,35 @@ func (r *runner) counterPair(cur, gapID string) (old, new, why string) {
 // evidenceAnswers reports whether a citation or a computation placed at quote answers gapID: one on a
 // sentence or an anchor, or on the section quote stands in.
 func (r *runner) evidenceAnswers(gapID, quote string) bool {
-	switch r.aboutKindOf(gapID) {
+	kind := r.aboutKindOf(gapID)
+	if kind != recordpb.AboutKind_ABOUT_KIND_SECTION {
+		return evidenceAnswersIn("", kind, gapID, quote)
+	}
+	cur, err := record.RenderRun(r.run())
+	if err != nil {
+		return false
+	}
+	return evidenceAnswersIn(cur, kind, gapID, quote)
+}
+
+// evidenceAnswersIn is evidenceAnswers on report cur, for a gap about a subject of kind.
+func evidenceAnswersIn(cur string, kind recordpb.AboutKind, gapID, quote string) bool {
+	switch kind {
 	case recordpb.AboutKind_ABOUT_KIND_UNSPECIFIED, recordpb.AboutKind_ABOUT_KIND_ANCHOR:
 		return true
 	case recordpb.AboutKind_ABOUT_KIND_SECTION:
-		cur, err := record.RenderRun(r.run())
-		if err != nil {
-			return false
-		}
 		h, ok := anchortext.HeadingHolding(cur, gapID)
 		return ok && strings.Contains(plainText(cur[h.Start:h.End(cur)]), quote)
+	}
+	return false
+}
+
+// evidenceKind reports whether a gap about a subject of kind takes a citation or a computation
+// anywhere: a sentence, an anchor or a section.
+func evidenceKind(kind recordpb.AboutKind) bool {
+	switch kind {
+	case recordpb.AboutKind_ABOUT_KIND_UNSPECIFIED, recordpb.AboutKind_ABOUT_KIND_ANCHOR, recordpb.AboutKind_ABOUT_KIND_SECTION:
+		return true
 	}
 	return false
 }
