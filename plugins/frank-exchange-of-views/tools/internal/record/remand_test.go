@@ -389,14 +389,16 @@ func TestARemandPastTheLimitIsRefused(t *testing.T) {
 			}
 		})
 	}
+	// One docketing stands on a gap at a time: G1 is docketed again, while the remand's exchange is owed,
+	// after the bench's remand of M1 and before its sitting ends.
 	t.Run("in the sitting that remanded it", func(t *testing.T) {
 		st := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingest().
 			register("red-chair").dispatch(2, evLens).sitClosed(evLens).mint(evLens, "G1", "high")
 		st.exchangeOn("G1").exchangeOn("G1")
 		run := st.register("red-chair").docketMotion("red-chair", "M1", "G1").
-			register("blue-respond").docketMotion("blue-respond", "M2", "G1").
-			register("red-chair").dispatch(2, "judge", "G1").register("judge").served("judge", 2).
-			add("judge", remandRuling("M1", remandDirection)).seed()
+			dispatch(2, "judge", "G1").register("judge").served("judge", 2).
+			add("judge", remandRuling("M1", remandDirection)).
+			register("red-chair").docketMotion("red-chair", "M2", "G1").seed()
 		if err := validateRun(run, "judge", recordpb.EventType_EVENT_TYPE_MOTION_RULE, remandRuling("M2", remandDirection)); err != nil {
 			t.Errorf("a second motion remanded in the sitting that remanded G1 is the same hearing, and was refused: %v", err)
 		}
@@ -485,17 +487,22 @@ func TestARemandBeforeImpasseSpendsNothing(t *testing.T) {
 	}
 }
 
-// ONE BENCH SITTING IS ONE REMAND, however many of the gap's docket motions it rules: two motions on
-// G1 remanded in the same sitting grant one exchange.
+// ONE BENCH SITTING IS ONE REMAND, however many of the gap's docketings it rules: G1 remanded, docketed
+// again before the bench's sitting ends (one docketing stands on a gap at a time), and remanded again
+// in that sitting, is granted one exchange.
 func TestTwoMotionsRemandedInOneSittingAreOneRemand(t *testing.T) {
 	st := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingest().
 		register("red-chair").dispatch(2, evLens).sitClosed(evLens).mint(evLens, "G1", "high")
 	st.exchangeOn("G1").exchangeOn("G1")
-	run := st.register("red-chair").docketMotion("red-chair", "M1", "G1").
-		register("blue-respond").docketMotion("blue-respond", "M2", "G1").
-		register("red-chair").dispatch(2, "judge", "G1").register("judge").
-		add("judge", remandRuling("M1", remandDirection)).add("judge", remandRuling("M2", remandDirection)).
-		register("red-chair").seed()
+	st.register("red-chair").docketMotion("red-chair", "M1", "G1").
+		dispatch(2, "judge", "G1").register("judge").
+		add("judge", remandRuling("M1", remandDirection)).
+		register("red-chair").docketMotion("red-chair", "M2", "G1")
+	if err := validateRun(st.seed(), "judge", recordpb.EventType_EVENT_TYPE_MOTION_RULE, remandRuling("M2", remandDirection)); err != nil {
+		t.Fatalf("the second remand in the sitting is refused: %v", err)
+	}
+	more := st.more()
+	run := more.add("judge", remandRuling("M2", remandDirection)).register("red-chair").seed()
 	plan, err := PlanDispatch(run)
 	if err != nil {
 		t.Fatal(err)

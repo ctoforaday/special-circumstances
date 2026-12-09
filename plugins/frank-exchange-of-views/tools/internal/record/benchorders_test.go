@@ -207,15 +207,31 @@ func TestAnAxisARulingDecidedStaysDecided(t *testing.T) {
 }
 
 // A BENCH REGRADE IS NO PARTY'S MOVEMENT. Inside the remand's exchange it would read as the exchange
-// moving the gap, and a second remand at impasse would be admitted past the limit.
+// moving the gap, and a second remand at impasse would be admitted past the limit. The exchange: the
+// lens keeps its grade; blue, in its sitting, records an inquiry naming G1 — its act, which moves
+// nothing — and files a regrade proposal, which the chair dockets and the bench applies for blue
+// before blue's sitting ends; the lens re-audits, ending the exchange. The bench's regrade is that
+// ruling's, in its transaction, and moves nothing: G1 is still at impasse, docketed again, and a
+// remand of it is refused at the limit.
 func TestABenchRegradeInARemandExchangeDoesNotSpendTheLimit(t *testing.T) {
 	st := remandedAtImpasse(t).lensActs("G1")
-	agent := fmt.Sprintf("blue-computes-%d", st.n)
-	st.registerAs("blue-respond", agent).blueComputes("G1")
-	st.docketMotion("blue-respond", "M2", "G1")
+	agent := fmt.Sprintf("blue-asks-%d", st.n)
 	sevCertain := certn
-	st.add("judge", &recordpb.Regrade{GapId: proto.String("G1"), Severity: &sevCertain, Basis: proto.String("the bench's grade")})
-	st.stop(agent)
+	st.registerAs("blue-respond", agent).
+		add("blue-respond", &recordpb.Inquiry{InquiryId: proto.String("Q-remand"), Answers: proto.String("G1"), Question: proto.String("does the primary table hold the figure"),
+			Status: recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY.Enum(), Reason: proto.String("the direction is being followed")}).
+		add("blue-respond", &recordpb.Motion{MotionId: proto.String("MP"), Basis: proto.String("the defect is certain"),
+			Filing: &recordpb.Motion_Docket{Docket: &recordpb.DocketMotion{GapId: proto.String("G1")}},
+			Act:    &recordpb.Motion_Regrade{Regrade: &recordpb.Regrade{GapId: proto.String("G1"), Severity: &sevCertain, Basis: proto.String("certain")}}})
+	st.register("red-chair").add("red-chair", &recordpb.Docketing{DocketingId: proto.String("M2"), GapId: proto.String("G1"),
+		Cause: recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL.Enum(), MotionId: proto.String("MP"), Basis: proto.String("the window ended")}).
+		dispatch(2, "judge", "G1").register("judge").
+		add("judge", &recordpb.Regrade{GapId: proto.String("G1"), Severity: &sevCertain, Basis: proto.String("the bench's grade")}).
+		add("judge", &recordpb.MotionRule{Opinion: proto.String("blue's grade stands"), MotionId: proto.String("MP"),
+			Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{DocketingId: proto.String("M2"),
+				SidedWith: recordpb.SidedWith_SIDED_WITH_AUTHOR.Enum(), Principle: proto.String("p"), Tension: proto.String("t"),
+				ReviewFlag: proto.String("none"), Settled: proto.String("the grade")}}})
+	st.stop(agent).reauditOn("G1")
 	run := st.register("red-chair").docketMotion("red-chair", "M3", "G1").
 		dispatch(2, "judge", "G1").register("judge").seed()
 	err := validateRun(run, "judge", recordpb.EventType_EVENT_TYPE_MOTION_RULE, remandRuling("M3", "a second direction"))
