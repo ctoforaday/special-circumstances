@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ctoforaday/special-circumstances/shared/hookfailures"
+	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
 
 // InferRunDir answers "which run am I in?" from the live-run marker instead of
@@ -186,7 +187,7 @@ func FaultDetail(i Inferred) string {
 	case Ambiguous:
 		return "the live-run marker in " + i.MarkerDir + " names " + strconv.Itoa(len(i.Live)) + " live runs led by one session (" +
 			strings.Join(i.Live, ", ") + "), so no seat's run can be told apart and none is used — close all but one " +
-			"with `feov-record capture <runDir> <transcript dir> --seat-id operator`, and launch any other run from a separate checkout"
+			"with `" + progpath.Of("feov-record") + " capture <runDir> <transcript dir> --seat-id operator`, and launch any other run from a separate checkout"
 	case Sessionless:
 		return "a hook payload carried no session_id while the live-run marker in " + i.MarkerDir + " names a live run, " +
 			"so it was attributed to none — a run's members are told by the run's lead session"
@@ -198,7 +199,7 @@ func FaultDetail(i Inferred) string {
 		return "an agent of this plugin, dispatched by session " + i.Session + ", acted in " + i.MarkerDir +
 			", whose live runs' lead sessions are " + strings.Join(leads, ", ") + "; it was attributed to none. " +
 			"If that session is resuming a run whose lead session has ended, it takes the run over first: " +
-			"`feov-record take-over <runDir> --from-session <the run's lead session, named here> --seat-id operator`"
+			"`" + progpath.Of("feov-record") + " take-over <runDir> --from-session <the run's lead session, named here> --seat-id operator`"
 	case Unlocatable:
 		return "there is nowhere to look for a live-run marker (no cwd in the payload, no CLAUDE_PROJECT_DIR, and no working directory)"
 	}

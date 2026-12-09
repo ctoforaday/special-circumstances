@@ -260,6 +260,8 @@ var tools = []gate{
 		why: "one authored fetch-bin.sh, copied into every plugin that ships binaries; a guard's event literal decides whether its message is displayed"},
 	{id: "marketplacegen", kind: kindTool, dir: "scripts", args: []string{"run", "./marketplacegen", "-check"}, ciJob: "debate-sim",
 		why: "a plugin with binaries is installed from its release tag; a version bump that left the ref behind ships main's hooks against the old release's binaries"},
+	{id: "rulesgen", kind: kindTool, dir: "scripts", args: []string{"run", "./rulesgen", "-check"}, ciJob: "debate-sim",
+		why: "Antigravity inlines rules/*.md (trigger: always_on) and never opens skills by itself; plugins/prosthetic-conscience/rules/ is generated from the Always-on SKILL.md files so a stale or hand-edited copy fails here"},
 	{id: "schemagen", kind: kindTool, dir: "scripts", args: []string{"run", "./schemagen", "-check"}, ciJob: "debate-sim",
 		why: "the binary and the plugin must read the same event-schema epoch"},
 	{id: "protogen", kind: kindTool, dir: "scripts", args: []string{"run", "./protogen", "-check"}, ciJob: "debate-sim",

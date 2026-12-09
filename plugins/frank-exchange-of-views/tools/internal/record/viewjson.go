@@ -1603,6 +1603,7 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 		return WorkJSON{}, err
 	}
 	w.Sitting.Open = append(textItems, w.Sitting.Open...)
+	w.Sitting.closeList(role, seatID)
 	if role == "lens" {
 		// The lens arm of the sitting's list states these in a sentence (availableOf); the fields
 		// are the same reader's rows, joined to the gap they are about.

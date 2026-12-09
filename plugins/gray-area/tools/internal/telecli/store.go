@@ -31,7 +31,7 @@ func (e *Env) openRead(w io.Writer) (*sql.DB, error) {
 		fmt.Fprintf(w, "telepathy: could not read the store's rebuild markers (%v) — whether it needs a backfill is not measured\n", err)
 	case pending:
 		fmt.Fprintf(w, "telepathy: the store was rebuilt at %s (it was stamped %d) and has not been backfilled since — "+
-			"sessions from before then are missing; run `telepathy backfill`\n", at.UTC().Format(time.RFC3339), from)
+			"sessions from before then are missing; run `%s backfill`\n", at.UTC().Format(time.RFC3339), from, selfPath())
 	}
 	return db, nil
 }
