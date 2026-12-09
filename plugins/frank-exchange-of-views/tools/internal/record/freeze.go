@@ -47,12 +47,12 @@ func standingRoadsAt(q recordsql.Querier) ([]Road, error) {
 	ids := win.IDs(evs)
 	var out []Road
 	seen := map[string]bool{} // gaps a standing docketing's road was read for
-	h := closingHoldsOf(closingSpansOf(evs, ids, win))
+	spans := closingSpansOf(evs, ids, win)
 	for _, k := range docketingsAt(evs, ids) {
 		if !k.Standing() {
 			continue
 		}
-		p, err := positionsOf(q, evs, ids, win, k, h.ofSpan(k.ID, ""))
+		p, err := positionsOf(q, evs, ids, win, k, holdsOf(spans, k.ID, ""))
 		if err != nil {
 			return nil, err
 		}

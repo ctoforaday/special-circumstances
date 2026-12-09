@@ -162,7 +162,7 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 	ids := win.IDs(evs)
 	for _, k := range docketingsAt(evs, ids) {
 		if k.ID == id {
-			p, err := positionsOf(q, evs, ids, win, k, closingHoldsOf(closingSpansOf(evs, ids, win)).ofSpan(k.ID, ""))
+			p, err := positionsOf(q, evs, ids, win, k, holdsOf(closingSpansOf(evs, ids, win), k.ID, ""))
 			return p, err == nil, err
 		}
 	}
@@ -170,7 +170,7 @@ func positionsAt(q recordsql.Querier, id string) (Positions, bool, error) {
 }
 
 // positionsOf is docketing d's positions on q's record, read off evs — q's events — its places ids and
-// win, with holds whether d's span holds a closing filed at a place (closingHolds): a reader asking
+// win, with holds whether d's span holds a closing filed at a place (closingSpan.holds): a reader asking
 // for several docketings' replays the record once (standingRoadsAt).
 func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex, d *Docketing, holds func(at int64) bool) (Positions, error) {
 	p := Positions{ID: d.ID, GapID: d.GapID, MotionID: d.MotionID, Cause: d.Cause, Ruled: d.Ruled(), at: d.at}
@@ -209,7 +209,7 @@ func positionsOf(q recordsql.Querier, evs []*Event, ids []int64, win WindowIndex
 			p.TextSide = recordpb.SidedWith_SIDED_WITH_RAISER
 		}
 	}
-	// EACH PARTY'S STATEMENT IS ITS CLOSING FOR THIS DOCKETING, the one its span holds (closingHolds):
+	// EACH PARTY'S STATEMENT IS ITS CLOSING FOR THIS DOCKETING, the one its span holds (closingSpan.holds):
 	// filed after its span opened — its row, or the held proposal's filing (L30) — and before its span
 	// ends: its ruling, or the act that ended it unruled (an amend of its gap among them), after which
 	// nothing is its statement. The bench's acts are read from its row to that end.

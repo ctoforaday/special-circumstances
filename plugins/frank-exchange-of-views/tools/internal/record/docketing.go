@@ -338,7 +338,7 @@ func docketingAt(q recordsql.Querier, id string) (docketingRow, bool, error) {
 
 // standingOnGap is the gap's standing docketing and standing proposal, as gap_state holds them ("" for
 // none): one docketing stands on a gap (requireDocketingShape), so it is the span a closing filed now
-// answers (closingHolds'), and every reader of the record's tables asks here.
+// answers (standingSpan's), and every reader of the record's tables asks here.
 func standingOnGap(q recordsql.Querier, gapID string) (docketing, proposal string, err error) {
 	var d, p sql.NullString
 	if _, err := queryRowAt(q, []any{&d, &p},

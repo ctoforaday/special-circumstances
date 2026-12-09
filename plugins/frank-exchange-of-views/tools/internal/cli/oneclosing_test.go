@@ -158,7 +158,7 @@ func TestASecondStandingDocketingIsRefused(t *testing.T) {
 	})
 }
 
-// EACH DOCKETING HOLDS ITS OWN CLOSINGS (closingHolds). One docketing stands on a gap, and a closing
+// EACH DOCKETING HOLDS ITS OWN CLOSINGS (closingSpan.holds). One docketing stands on a gap, and a closing
 // filed while it stands is its own: a party's second on it is refused naming that docketing and that
 // closing, and its closing duties, its positions and the author's accept read the one. A grade-movement
 // docketing states no party's position, and a second closing on it is refused as on any other. A
@@ -321,7 +321,7 @@ func TestEachDocketingHoldsItsOwnClosing(t *testing.T) {
 	})
 }
 
-// A PROPOSAL IN ITS MINTER'S WINDOW HOLDS THE CLOSING FILED THERE (closingHolds): the dispatch readies
+// A PROPOSAL IN ITS MINTER'S WINDOW HOLDS THE CLOSING FILED THERE (closingSpan.holds): the dispatch readies
 // the author for its closing beside the minter's window, and once the author has filed it, readies it
 // for no closing there.
 func TestTheProposalWindowReadsTheClosingItHolds(t *testing.T) {

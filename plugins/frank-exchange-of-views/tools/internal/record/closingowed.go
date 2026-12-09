@@ -125,7 +125,8 @@ func ClosingDuties(run Run) ([]ClosingDuty, error) {
 	}); err != nil {
 		return nil, err
 	}
-	return closingDutiesOf(evs, win.IDs(evs), win, unsat), nil
+	ids := win.IDs(evs)
+	return closingDutiesOf(closingReadsOf(evs, ids, win, unsat), closingSpansOf(evs, ids, win)), nil
 }
 
 // closingReads is what every closing duty is read against: the cast, each gap's minter and its
@@ -167,7 +168,7 @@ func closingReadsOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThro
 
 // dutiesOn is the closing rows of one span on gapID — from its opening place to end (0 while it
 // stands) — for the docketing id (the gap's minter's row where the cast seats it, then its subject's
-// author's). holds is whether the span holds a closing filed at a place (closingHolds.holds).
+// author's). holds is whether the span holds a closing filed at a place (closingSpan.holds).
 func (r closingReads) dutiesOn(gapID, docketing string, from, end int64, ruled bool, holds func(at int64) bool) []ClosingDuty {
 	row := func(party string) ClosingDuty {
 		d := ClosingDuty{GapID: gapID, Docketing: docketing, Ruled: ruled, Party: party, filed: from, ruled: end}
@@ -246,66 +247,50 @@ func closingSpansOf(evs []*Event, ids []int64, win WindowIndex) []closingSpan {
 	return out
 }
 
-// closingHolds is WHICH SPAN HOLDS A PARTY'S CLOSING ON A GAP — the one selector every reader of the
-// closing over the stream asks: its duties (closingDutiesOf), the docketing's positions (positionsOf)
-// and the refusal of a second (restatedClosing). Each party states its position once per docketing
-// (§III.B4, "its side does not restate"). A closing filed at a place answers the span standing on its
-// gap there (closingSpansOf): one docketing stands on a gap (requireDocketingShape), no proposal is
-// filed while one does (L38), and none is docketed but its own while a proposal stands (L28), so at
-// most one span stands on a gap at any place. A reader of the record's tables asks the gap view for
-// the same span (standingOnGap).
-type closingHolds struct {
-	spans []closingSpan
-}
-
-// closingHoldsOf is the selector over spans (closingSpansOf's, in its order).
-func closingHoldsOf(spans []closingSpan) closingHolds {
-	return closingHolds{spans: spans}
-}
-
-// answering is the span, by index in the docket's order, a closing on gapID filed now answers: the one
-// standing on it; false for none.
-func (h closingHolds) answering(gapID string) (int, bool) {
-	for i, sp := range h.spans {
-		if sp.gapID == gapID && sp.end == 0 {
-			return i, true
-		}
-	}
-	return 0, false
-}
-
-// holds reports whether span i holds a closing on its gap filed at place at: filed while i stands,
-// after it opens and before it ends.
-func (h closingHolds) holds(i int, at int64) bool {
-	sp := h.spans[i]
+// WHICH SPAN HOLDS A PARTY'S CLOSING ON A GAP is the one selector every reader of the closing over
+// the stream asks: its duties (closingDutiesOf), the docketing's positions (positionsOf) and the
+// refusal of a second (restatedClosing). Each party states its position once per docketing (§III.B4,
+// "its side does not restate"). A closing filed at a place answers the span standing on its gap there
+// (closingSpansOf): one docketing stands on a gap (requireDocketingShape), no proposal is filed while
+// one does (L38), and none is docketed but its own while a proposal stands (L28), so at most one span
+// stands on a gap at any place. A reader of the record's tables asks the gap view for the same span
+// (standingOnGap).
+//
+// holds reports whether sp holds a closing on its gap filed at place at: filed while sp stands, after
+// it opens and before it ends.
+func (sp closingSpan) holds(at int64) bool {
 	return sp.from < at && (sp.end == 0 || at < sp.end)
 }
 
-// of is holds asked of span i.
-func (h closingHolds) of(i int) func(at int64) bool {
-	return func(at int64) bool { return h.holds(i, at) }
+// standingSpan is the span of spans (closingSpansOf's) a closing on gapID filed now answers: the one
+// standing on it; false for none.
+func standingSpan(spans []closingSpan, gapID string) (closingSpan, bool) {
+	for _, sp := range spans {
+		if sp.gapID == gapID && sp.end == 0 {
+			return sp, true
+		}
+	}
+	return closingSpan{}, false
 }
 
-// ofSpan is holds asked of the span of docketing, or where docketing is "" of proposal's in its
-// minter's window; it holds nothing where there is no such span.
-func (h closingHolds) ofSpan(docketing, proposal string) func(at int64) bool {
-	for i, sp := range h.spans {
+// holdsOf is holds asked of the span of docketing among spans, or where docketing is "" of
+// proposal's in its minter's window; it holds nothing where there is no such span.
+func holdsOf(spans []closingSpan, docketing, proposal string) func(at int64) bool {
+	for _, sp := range spans {
 		if sp.docketing == docketing && (docketing != "" || sp.proposal == proposal) {
-			return h.of(i)
+			return sp.holds
 		}
 	}
 	return func(int64) bool { return false }
 }
 
-// closingDutiesOf is ClosingDuties over evs and its places ids: per docketing, its span from its row —
-// for a PROPOSAL docketing from the proposal's filing (L30) — to its ruling, or to the Close that ended
-// it unruled (closingSpansOf).
-func closingDutiesOf(evs []*Event, ids []int64, win WindowIndex, unsat notSatThrough) []ClosingDuty {
-	r := closingReadsOf(evs, ids, win, unsat)
-	h := closingHoldsOf(closingSpansOf(evs, ids, win))
+// closingDutiesOf is ClosingDuties over the closing reads r and the spans (closingReadsOf's and
+// closingSpansOf's of one stream): per docketing, its span from its row — for a PROPOSAL docketing
+// from the proposal's filing (L30) — to its ruling, or to the Close that ended it unruled.
+func closingDutiesOf(r closingReads, spans []closingSpan) []ClosingDuty {
 	var out []ClosingDuty
-	for i, sp := range h.spans {
-		duties := r.dutiesOn(sp.gapID, sp.docketing, sp.from, sp.end, sp.ruled, h.of(i))
+	for _, sp := range spans {
+		duties := r.dutiesOn(sp.gapID, sp.docketing, sp.from, sp.end, sp.ruled, sp.holds)
 		// A PROPOSAL IN ITS MINTER'S WINDOW OWES THE CLOSINGS ITS DOCKETING WILL: that docketing's span
 		// opens at the filing (L30), so the window sitting is the closing sitting.
 		for i := range duties {
@@ -340,7 +325,7 @@ func standingClosingDuties(duties []ClosingDuty) []ClosingDuty {
 func closingBlockersOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap) []Blocker {
 	open := openSet(gaps)
 	var out []Blocker
-	for _, d := range standingClosingDuties(closingDutiesOf(evs, ids, win, sa.unsat)) {
+	for _, d := range standingClosingDuties(closingDutiesOf(closingReadsOf(evs, ids, win, sa.unsat), closingSpansOf(evs, ids, win))) {
 		if !open[d.GapID] || (d.State != ClosingAwaited && d.State != ClosingMissing) {
 			continue
 		}
