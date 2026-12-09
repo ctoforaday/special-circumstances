@@ -514,7 +514,8 @@ with `UPDATE_GOLDENS=1`.
   Refused: before one counted exchange on G (`requireExchangedOn`, ruled 2026-11-11); while a proposal stands on G —
   one standing per gap (F5, picked 2026-11-12; it sets aside the 2026-10-24 ruling "keep admitting twins", e7db2929b,
   whose premise was two filers, and a gap now has one, and the 11-23 ride-along "twins restored"; F-TWIN, picked "One
-  proposal" 2026-11-25); while a docketing stands on G; while a ruling tombstone stands on G; on a closed G. A
+  proposal" 2026-11-25); while a docketing stands on G — one docketing stands per gap, routed by `routeOf` and refused
+  at the write (§III.B4, picked 2026-12-09); while a ruling tombstone stands on G; on a closed G. A
   proposal is no answer: it spends no exchange and moves no stall.
 - **The raiser's accept.** `regrade --accept M` and `close --accept M`, the raiser's own verbs: the tool supplies M's
   stored act, the act's verb runs every check and companion body it has (built `seat.WriteRegrade`,
@@ -603,7 +604,9 @@ it:
 #### III.B4 The docketing and the bench — `record/{docketing,benchanswer,dispatch,dispatchnext,closingowed,remand,benchgrade,grademovement,actjudge,sitting}.go`, `cli/motion/docketrule.go` [MODIFY]
 
 - **Written by the tool.** The dispatch writes `Docketing{gap, cause}` at impasse, at grade movement, and at the end
-  of the raiser's window on an unaccepted proposal; one standing per gap (`routeOf`, built); an impasse or
+  of the raiser's window on an unaccepted proposal; one standing per gap: `routeOf` routes a gap a docketing stands on
+  to the bench (built), and validate refuses a docketing on a gap where one stands, of any cause, naming the standing
+  one (`requireDocketingShape`, picked 2026-12-09), so every reader of a closing reads one span; an impasse or
   grade-movement docketing is not written while a proposal stands, and no proposal is filed while a docketing stands,
   so a docketing holds a proposal exactly when its cause is `PROPOSAL`. It carries every duty the dispatch's motion
   carried (built B2a: closings owed, `docketHeld`, `benchSatFor`, the PASS hold, the freeze), through `docketingsAt`
