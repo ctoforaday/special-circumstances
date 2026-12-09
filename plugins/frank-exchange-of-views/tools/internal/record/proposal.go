@@ -386,7 +386,7 @@ func requireAcceptedAsFiled(q recordsql.Querier, gapID, m, standing string, body
 		if answer.Valid {
 			return feov.Errorf(feov.Conflict, "motion %s is already answered (event %d): a proposal is answered once. Nothing was recorded", m, answer.Int64)
 		}
-		return feov.Errorf(feov.Conflict, "motion %s no longer stands on gap %s: an act after its filing ended it — the gap's close, or its author's accept of your statement. Nothing was recorded", m, gapID)
+		return feov.Errorf(feov.Conflict, "motion %s no longer stands on gap %s: an act after its filing ended it — the gap's close, its author's accept of your statement, an amend of the gap, or, on a gap about it, the bench's for-raiser application or your own accept. Nothing was recorded", m, gapID)
 	}
 	stored := StoredAct(p.Motion)
 	switch s := stored.(type) {

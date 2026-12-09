@@ -34,9 +34,10 @@ import (
 //   - the docketing is for grade movement: the bench keeps or restores the moved grades, and no party
 //     states a position on it;
 //   - the gap closed after the docketing: its raiser's concession, which ends the docketing with no
-//     ruling (requireRaiserActOnGap), so no closing is owed on it; and so for every other concession
-//     that ended it unruled — the raiser's accept of the proposal it holds, the author's accept of the
-//     raiser's statement;
+//     ruling (requireRaiserActOnGap), so no closing is owed on it; and so for every other act that
+//     ended it unruled — the raiser's accept of the proposal it holds, the author's accept of the
+//     raiser's statement, an amend of its gap, the bench's for-raiser application or the author's
+//     accept on a gap about its gap;
 //   - the gap's minter is no lens the cast seats — an archived run's merge mints translate to the
 //     chair — so there is no minting party to dispatch, and blue's closing is the only one owed.
 //
@@ -78,7 +79,7 @@ type ClosingDuty struct {
 	// NotOwedWhy is the exception that holds, for ClosingNotOwed; "" otherwise.
 	NotOwedWhy string
 	// filed is where the docketing's span opens — its row, or for a PROPOSAL docketing the proposal's
-	// filing — and ruled its ruling's place, or the place of the Close that ended it unruled (0 while
+	// filing — and ruled its ruling's place, or the place of the act that ended it unruled (0 while
 	// it stands).
 	filed, ruled int64
 }
@@ -86,7 +87,7 @@ type ClosingDuty struct {
 // Why a closing is not owed.
 const (
 	closingGapClosed     = "the gap closed after it was docketed, so the dispute it would argue is over"
-	closingConceded      = "a party conceded the docketing, which ended it with no ruling, so the dispute it would argue is over"
+	closingEndedUnruled  = "an act after the docketing ended it with no ruling — a party's concession, an amend of the gap, or the bench's for-raiser application or the author's accept on a gap about it — so no closing is owed on it; a later docketing of the gap owes its own"
 	closingMinterNoLens  = "the gap's minter is no lens the cast seats, so there is no minting party"
 	closingGradeMovement = "the docketing is for grade movement, which states no party's position: the bench keeps or restores the moved grades"
 )
@@ -183,10 +184,11 @@ func (r closingReads) dutiesOn(gapID, docketing string, from, end int64, ruled b
 			d.State, d.NotOwedWhy = ClosingNotOwed, closingGapClosed
 			return d
 		}
-		// A SPAN ENDED WITH NO RULING by any other concession — the raiser's accept of the proposal,
-		// the author's accept of the raiser's statement — owes nothing after it either.
+		// A SPAN ENDED WITH NO RULING by any other act — the raiser's accept of the proposal, the
+		// author's accept of the raiser's statement, an amend of the gap, the bench's for-raiser
+		// application or the author's accept on a gap about it — owes nothing after it either.
 		if end != 0 && !ruled {
-			d.State, d.NotOwedWhy = ClosingNotOwed, closingConceded
+			d.State, d.NotOwedWhy = ClosingNotOwed, closingEndedUnruled
 			return d
 		}
 		d.State = ClosingAwaited
@@ -286,7 +288,7 @@ func holdsOf(spans []closingSpan, docketing, proposal string) func(at int64) boo
 
 // closingDutiesOf is ClosingDuties over the closing reads r and the spans (closingReadsOf's and
 // closingSpansOf's of one stream): per docketing, its span from its row — for a PROPOSAL docketing
-// from the proposal's filing (L30) — to its ruling, or to the Close that ended it unruled.
+// from the proposal's filing (L30) — to its ruling, or to the act that ended it unruled.
 func closingDutiesOf(r closingReads, spans []closingSpan) []ClosingDuty {
 	var out []ClosingDuty
 	for _, sp := range spans {

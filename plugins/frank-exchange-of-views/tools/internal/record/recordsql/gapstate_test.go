@@ -550,8 +550,12 @@ func TestADocketRulingAnswersAFilingOnTheRecord(t *testing.T) {
 // process. It is held to the size of the program the board used to compile on every read: the gap
 // view that folded every gap from the bodies, whose SELECT * compiled to 1769 VDBE instructions
 // (measured 2026-11-10 on modernc SQLite, its prepare a median 1.20 ms beside the flush's 1.29 ms
-// at 1744 instructions), with an x1.22 allowance: the x1.2 its timed guard had, and the one indexed
-// lookup per gap that the bench's application on a gap about the gap costs (restatedAtSQL).
+// at 1744 instructions), with an x1.22 allowance (2158): the x1.2 its timed guard had, and the indexed
+// lookups per gap that end what stands on a gap by an application on a gap about it
+// (amendedOrAppliedAtSQL) — the bench's for-raiser application and the author's accept. Measured
+// counts: 2112 before either; 2156 with the bench's; 2101 once the author-accept arms were asked once
+// per gap (authorAcceptedAtSQL, "accepted_at"), which offsets part of it; 2157 with the author's accept
+// on a gap about the gap, keyed on the answered gap's mint.
 //
 // COUNTED, NOT TIMED: EXPLAIN of the flush insert lists the program its trigger compiles, and the
 // count is the same on a loaded box as on an idle one, where a timed ratio needs a reference

@@ -612,7 +612,9 @@ it:
   grade-movement docketing is not written while a proposal stands, and no proposal is filed while a docketing stands,
   so a docketing holds a proposal exactly when its cause is `PROPOSAL`. It carries every duty the dispatch's motion
   carried (built B2a: closings owed, `docketHeld`, `benchSatFor`, the PASS hold, the freeze), through `docketingsAt`
-  and `gap_state.standing_docketing`. It ends at its ruling, at a party's concession with no ruling (§III.B5), or at an amend of its gap (below).
+  and `gap_state.standing_docketing`. It ends at its ruling; with no ruling, at a party's concession (§III.B5) or the gap's non-carry close; and, but at
+  grade movement, at an amend of its gap, the bench's for-raiser application on a gap about it, or the author's accept
+  on a gap about it (below).
 - **Closings.** At every docketing but grade movement both parties owe a closing (picked 2026-11-21, "Red gets its
   closing", in every sitting): the raiser's states its statement, the author's its word. A raiser's closing where
   `lensSitsAfter` fails is the bench's to read; its statement cannot apply. On an inquiry kind the raiser's closing
@@ -697,11 +699,13 @@ it:
   each end D(G) and the proposals on G whatever acts they write** (picked 2026-12-09: one end rule for both parties):
   A's writes G2's whole statement — an `Amend`, a `Regrade`, or both; the bench's an `Amend`, a `Regrade`, or none where
   G already carries the statement. A's end arm is its `Regrade` of G carrying `answers` and `accepted`, written by G's
-  minter (`concessions`' `Regrade` arm, `applied` on the gap `answers` is about; `restatedAtSQL`'s regrade arm, keyed on
-  the regrade's `gap_id`, which validate holds to the gap `answers` is about, `requireGapAnswers`); its `Amend` ends them
+  minter, answering a gap about G (`concessions`' `Regrade` arm, `applied` on the gap `answers` is about where that is
+  the regrade's `gap_id`; `authorTookAtSQL`, in `amendedOrAppliedAtSQL`, keyed on the regrade's `gap_id` and the answered
+  gap's mint about it — validate holds the two to agree, `requireGapAnswers`, and the twins agree on a raw row where they
+  do not); its `Amend` ends them
   through the amend arm, written first, so the end place is the amend's where it writes both. The bench's end arm is keyed on the ruling's applied cell — a docket ruling
   sided with the raiser whose word is the text side's `repaired`, on a docketing of a gap about G — in both twins
-  (`concessions`' `applied` arm; `concededSQL`'s `restated_at`, `restatedAtSQL`, which the trigger
+  (`concessions`' `applied` arm; `concededSQL`'s `amended_or_applied_at`, `amendedOrAppliedAtSQL`, which the trigger
   `motion_rule_docket_answers_a_filing`, `DocketingStandsSQL` and `gap_state` share; `gapMarkers`' `motion_rule_docket`
   row names G), and a grade-movement docketing on G stands, as at an amend. A bench `Regrade` outside that cell — a
   restore at grade movement, a held regrade applied — ends nothing. The application restates no demand: where it writes

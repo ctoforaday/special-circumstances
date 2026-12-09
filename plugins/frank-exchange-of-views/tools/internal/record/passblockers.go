@@ -544,9 +544,10 @@ var blockerKinds = []blockerKind{
 				len(bs), strings.Join(named, ", "))
 		},
 	},
-	// A DOCKETING IS THE BENCH'S UNTIL IT RULES IT OR A PARTY CONCEDES (§III.B13). The tool wrote it — at impasse, for the
-	// board's grade movement, or for a proposal its minter did not accept — and the bench answers it,
-	// once; a party's concession ends it unruled, so a docketing stands only on an open gap, and
+	// A DOCKETING IS THE BENCH'S UNTIL IT RULES IT OR AN ACT ENDS IT UNRULED (§III.B13). The tool wrote it — at impasse,
+	// for the board's grade movement, or for a proposal its minter did not accept — and the bench answers
+	// it, once; a party's concession or the gap's close ends it unruled, and, but at grade movement, an
+	// amend of the gap or an application on a gap about it, so a docketing stands only on an open gap, and
 	// the plan states its readiness on the gap's own route.
 	{
 		kind:    BlockerDocketed,

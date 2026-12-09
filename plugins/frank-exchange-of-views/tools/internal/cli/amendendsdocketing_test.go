@@ -89,6 +89,9 @@ func TestAnAmendEndsItsDocketingAndTheProposalItHoldsUnruled(t *testing.T) {
 				if duty.Docketing == dg && (duty.State == record.ClosingAwaited || duty.State == record.ClosingMissing) {
 					t.Errorf("a closing is owed on %s after the amend ended it: %+v", dg, duty)
 				}
+				if duty.Docketing == dg && duty.State == record.ClosingNotOwed && !strings.Contains(duty.NotOwedWhy, "an amend of the gap") {
+					t.Errorf("the closing not owed on %s does not name the amend that ended it: %q", dg, duty.NotOwedWhy)
+				}
 			}
 			if out, err := answerDocketing(t, runDir, dg, "for-raiser"); err == nil {
 				t.Errorf("the bench's ruling of ended %s landed: %s", dg, out)
@@ -130,6 +133,11 @@ func TestAnAmendEndsAnUndocketedProposalAndNoGradeMovementDocketing(t *testing.T
 			}
 			if p, _ := standingCols(t, runDir, g); p != "" {
 				t.Errorf("gap_state reads proposal %q standing on %s after the amend", p, g)
+			}
+			asSeat(t, runDir, lensSeat, "register")
+			out, err := runAt(t, "regrade", "--run", runDir, "--seat-id", lensSeat, "--accept", m, "--reason", "taken")
+			if err == nil || !strings.Contains(err.Error()+out, "no longer stands on gap") || !strings.Contains(err.Error()+out, "an amend of the gap") {
+				t.Errorf("the raiser's accept of ended %s = %v\n%s; want refused naming the amend among the ends", m, err, out)
 			}
 			windowEnds(t, runDir, lensSeat)
 			asSeat(t, runDir, "red-chair", "register")

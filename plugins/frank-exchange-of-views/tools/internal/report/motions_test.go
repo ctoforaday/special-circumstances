@@ -96,3 +96,18 @@ func TestAFilerWithNoSittingIsNamedWithoutANumber(t *testing.T) {
 		t.Errorf("the bench's ruling lost its sitting:\n%s", row)
 	}
 }
+
+// A DOCKETING AN ACT ENDED UNRULED SAYS SO, naming every act that ends one: an amend of its gap ends it as
+// a close does.
+func TestADocketingEndedUnruledNamesTheEnds(t *testing.T) {
+	b := famOf(t, []*record.Event{
+		mintT(t, "red-lens-logic", "G-00000001"),
+		recordtest.Event(t, "red-chair", &recordpb.Docketing{DocketingId: proto.String("D-00000001"), GapId: proto.String("G-00000001"),
+			Cause: recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE.Enum(), Basis: proto.String("before the bench")}),
+		recordtest.Event(t, "red-lens-logic", &recordpb.Amend{GapId: proto.String("G-00000001"), Problem: proto.String("restated"), Basis: proto.String("narrower")}),
+	})
+	out := motions(b)
+	if !strings.Contains(out, "ended unruled") || !strings.Contains(out, "an amend of it") || strings.Contains(out, "NOT RULED") {
+		t.Errorf("a docketing an amend ended reads:\n%s", out)
+	}
+}

@@ -41,7 +41,7 @@ func motions(fam record.Family) string {
 }
 
 // docketingRow is a docketing's row: the gap, why it is before the bench, the basis, and the ruling —
-// or, where a Close of the gap ended it first, that, or that it stands unruled.
+// or, where an act ended it unruled first, that, or that it stands unruled.
 func docketingRow(d *record.Docketing, unruled *int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "- **%s** · docketing %s · cause %s", d.ID, d.GapID, recordpb.Word(d.Cause))
@@ -58,7 +58,7 @@ func docketingRow(d *record.Docketing, unruled *int) string {
 		*unruled++
 		b.WriteString("\n  - **NOT RULED.** The gap is before the bench and no answer is on the record.")
 	default:
-		b.WriteString("\n  - ended unruled: a close of the gap was written after it, before the bench ruled.")
+		b.WriteString("\n  - ended unruled: an act written after it, before the bench ruled, ended it — a party's concession, a close of the gap, an amend of it, or the bench's for-raiser application or the author's accept on a gap about it.")
 	}
 	return b.String()
 }

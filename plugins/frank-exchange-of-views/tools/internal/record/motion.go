@@ -386,9 +386,10 @@ func motionsAt(evs []*Event, seq []int64, win WindowIndex) []*Motion {
 	}
 
 	// PASS 3: AN ACT WRITTEN AFTER A PROPOSAL'S FILING ENDS IT UNRULED (concessions, §III.B14, L42): a
-	// non-carry Close of its gap (a carry restates an earlier epoch's closure and answers nothing), the
-	// raiser's act taking it, the author's concession, an amend of its gap, the bench's application on a gap
-	// about its gap.
+	// party's concession — the raiser's act taking it, the author's act answering its gap with accepted;
+	// a non-carry Close of its gap (a carry restates an earlier epoch's closure and answers nothing); an
+	// amend of its gap; the bench's for-raiser application on a gap about its gap; the author's accept on a
+	// gap about its gap. A proposal has no grade-movement cause, so none of these is exempt here.
 	concessions(evs, func(i int, c concession) {
 		for _, id := range order {
 			m := byID[id]

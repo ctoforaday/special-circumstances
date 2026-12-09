@@ -1291,8 +1291,10 @@ WHEN NEW."docketing_id" IS NULL OR NOT EXISTS (
            WHERE bm."about_kind" = 'gap' AND bm."about_ref" = dk."gap_id"
              AND br."sided_with" = 'raiser' AND br."disposition" = 'repaired'), 0),
       COALESCE((SELECT max(xr."event_id") FROM "regrade" xr JOIN "events" xe ON xe."id" = xr."event_id"
+           JOIN "mint" ha ON ha."gap_id" = xr."answers"
            JOIN "mint" mg ON mg."gap_id" = xr."gap_id" JOIN "events" me ON me."id" = mg."event_id"
-           WHERE xr."gap_id" = dk."gap_id" AND xr."accepted" AND xr."answers" IS NOT NULL AND xe."seat_id" = me."seat_id"), 0)) > dk."event_id")
+           WHERE xr."gap_id" = dk."gap_id" AND xr."accepted" AND ha."about_kind" = 'gap' AND ha."about_ref" = xr."gap_id"
+             AND xe."seat_id" = me."seat_id"), 0)) > dk."event_id")
     OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
                WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap'
          THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref")
@@ -2179,8 +2181,9 @@ WITH "d0" AS MATERIALIZED (
          THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref")
          ELSE 'blue-respond' END
        FROM "mint" am WHERE am."gap_id" = m."gap_id") AS "author_seat",
-    -- WHERE THE GAP WAS LAST RESTATED — amended, or the bench's application or the author's accept on a
-    -- gap about it — which ends what stands on it (concededSQL).
+    -- WHERE THE GAP WAS LAST AMENDED, OR A STATEMENT ON A GAP ABOUT IT LAST APPLIED — the bench's
+    -- for-raiser application or the author's accept — which ends what stands on it but a grade-movement
+    -- docketing (concededSQL).
     max(COALESCE((SELECT max(xa."event_id") FROM "amend" xa WHERE xa."gap_id" = m."gap_id"), 0),
       COALESCE((SELECT max(br."event_id") FROM "mint" bm
            JOIN "docketing" bd ON bd."gap_id" = bm."gap_id"
@@ -2188,8 +2191,10 @@ WITH "d0" AS MATERIALIZED (
            WHERE bm."about_kind" = 'gap' AND bm."about_ref" = m."gap_id"
              AND br."sided_with" = 'raiser' AND br."disposition" = 'repaired'), 0),
       COALESCE((SELECT max(xr."event_id") FROM "regrade" xr JOIN "events" xe ON xe."id" = xr."event_id"
+           JOIN "mint" ha ON ha."gap_id" = xr."answers"
            JOIN "mint" mg ON mg."gap_id" = xr."gap_id" JOIN "events" me ON me."id" = mg."event_id"
-           WHERE xr."gap_id" = m."gap_id" AND xr."accepted" AND xr."answers" IS NOT NULL AND xe."seat_id" = me."seat_id"), 0)) AS "restated_at"
+           WHERE xr."gap_id" = m."gap_id" AND xr."accepted" AND ha."about_kind" = 'gap' AND ha."about_ref" = xr."gap_id"
+             AND xe."seat_id" = me."seat_id"), 0)) AS "amended_or_applied_at"
   FROM "gap_dirty" g CROSS JOIN "mint" m ON m."gap_id" = g."gap_id"
 ),
 "d" AS MATERIALIZED (
@@ -2232,19 +2237,20 @@ WITH "d0" AS MATERIALIZED (
         AND NOT (EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = md."gap_id" AND c."event_id" > md."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = mo."motion_id" AND ra."event_id" > md."event_id")
-    OR (1 AND "d"."restated_at" > md."event_id")
+    OR (1 AND "d"."amended_or_applied_at" > md."event_id")
     OR "d"."accepted_at" > md."event_id")) AS "filed",
     -- THE DOCKETING STANDING: the newest docketing on the gap that no ruling names and no act written
-    -- after it ends — a party's concession, the gap's non-carry close, or an amend of the gap but at
-    -- grade movement, whose question is the grades and not the demand. A carry restates an earlier
-    -- epoch's closure and answers no docketing (record.docketingsAt states the same rule).
+    -- after it ends — a party's concession; the gap's non-carry close; and, but at grade movement, whose
+    -- question is the grades and not the demand, an amend of the gap, the bench's for-raiser application
+    -- on a gap about it, or the author's accept on a gap about it. A carry restates an earlier epoch's
+    -- closure and answers no docketing (record.docketingsAt states the same rule).
     (SELECT max(dk."event_id") FROM "docketing" dk
       WHERE dk."gap_id" = "d"."gap_id"
         AND NOT EXISTS (SELECT 1 FROM "motion_rule_docket" rd WHERE rd."docketing_id" = dk."docketing_id")
         AND NOT (EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = dk."gap_id" AND c."event_id" > dk."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = dk."motion_id" AND ra."event_id" > dk."event_id")
-    OR (dk."cause" <> 'grade_movement' AND "d"."restated_at" > dk."event_id")
+    OR (dk."cause" <> 'grade_movement' AND "d"."amended_or_applied_at" > dk."event_id")
     OR "d"."accepted_at" > dk."event_id")) AS "docketed"
   FROM "d"
 ),

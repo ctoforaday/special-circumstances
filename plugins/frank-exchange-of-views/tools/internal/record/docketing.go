@@ -152,9 +152,10 @@ func concessions(evs []*Event, f func(i int, c concession)) {
 				f(i, concession{gap: b.GetAnswers()})
 			}
 			// THE AUTHOR'S ACCEPT OF A STATEMENT ON A GAP ABOUT G′ ends what stands on G′, whatever it
-			// writes: its regrade here, by G′'s minter (authorSeat of the answered gap); its amend, written
-			// first where it writes both, through the amend arm.
-			if about := aboutGap[b.GetAnswers()]; about != "" && b.GetAccepted() && e.GetSeatId() == authorSeat(b.GetAnswers()) {
+			// writes: its regrade of G′ here, by G′'s minter (authorSeat of the answered gap), answering a gap
+			// about G′ — the gap the regrade's row names, as recordsql.authorTookAtSQL keys it; its amend,
+			// written first where it writes both, through the amend arm.
+			if about := aboutGap[b.GetAnswers()]; about != "" && about == b.GetGapId() && b.GetAccepted() && e.GetSeatId() == authorSeat(b.GetAnswers()) {
 				f(i, concession{gap: about, applied: true})
 			}
 		case *recordpb.Amend:
@@ -178,9 +179,10 @@ func concessions(evs []*Event, f func(i int, c concession)) {
 // each and the act that ended each unruled. seq is evs's places (events.id), aligned with it; nil
 // places by stream position. A ruling names its docketing by id (one per docketing: the column is
 // UNIQUE), so the first is the one that stands. An act ends a docketing when it is written after the
-// docketing's row (concessions): a Close when it is no carry (L42: a carry restates an earlier
-// epoch's closure and answers nothing); a party's concession; an amend of its gap, or the bench's
-// application on a gap about it, but at grade movement, whose question is the grades.
+// docketing's row (concessions): a party's concession; a Close of its gap when it is no carry (L42: a
+// carry restates an earlier epoch's closure and answers nothing); and, but at grade movement, whose
+// question is the grades, an amend of its gap, the bench's for-raiser application on a gap about it,
+// or the author's accept on a gap about it.
 func docketingsAt(evs []*Event, seq []int64) []*Docketing {
 	byID := map[string]*Docketing{}
 	var order []*Docketing

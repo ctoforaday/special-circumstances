@@ -371,9 +371,12 @@ func TestTheBenchsApplicationOnAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 // gap about G, with accepted ends the docketing and the proposal standing on G in every reader — a
 // grades-only accept included — and so does its amend, which the accept writes first where it writes
 // both, so the end is the amend's place. A grade-movement docketing on G stands. A regrade not accepted,
-// accepted with no answer, another seat's, or written before G's docketing ends nothing; nor does a
-// regrade of G answering H, a gap about the report, by H's author — the end is read off the gap the
-// answer is about, never the regraded gap alone (validate refuses that regrade; the twins agree on it).
+// accepted with no answer, another seat's, or written before G's docketing ends nothing. The end is read
+// off the answered gap's mint, about the regraded gap, and never off either alone: a regrade of G
+// answering H, a gap about the report, ends nothing, by H's author or by G's minter; nor one of G
+// answering S, about a section headed G, or Y, about another gap Z; nor G's minter's regrade of Z
+// answering G2, which is about G.
+// Validate refuses each of these regrades; the twins agree on them as raw rows.
 func TestTheAuthorsAcceptOfAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 	p := proto.String
 	impasse, movement, proposal := recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL
@@ -389,6 +392,11 @@ func TestTheAuthorsAcceptOfAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 		return r
 	}
 	amend := &recordpb.Amend{GapId: p("G"), Problem: p("restated"), Basis: p("taken"), Answers: p("G2"), Accepted: proto.Bool(true)}
+	regradeOf := func(gap, answers string) proto.Message {
+		r := regrade(answers, true).(*recordpb.Regrade)
+		r.GapId = p(gap)
+		return r
+	}
 	type act struct {
 		seat string
 		body proto.Message
@@ -417,12 +425,20 @@ func TestTheAuthorsAcceptOfAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 		{"another seat's regrade accepted", impasse, false, []act{{benchSeat, regrade("G2", true)}}, false, false, false},
 		{"another seat's regrade accepted, a proposal", none, false, []act{{benchSeat, regrade("G2", true)}}, false, false, false},
 		{"a regrade answering a gap about the report, by its author", impasse, false, []act{{"blue-respond", regrade("H", true)}}, false, false, false},
+		{"a regrade answering a gap about the report, by G's minter", impasse, false, []act{{evLens, regrade("H", true)}}, false, false, false},
+		{"a regrade answering a gap about another gap, by G's minter", impasse, false, []act{{evLens, regrade("Y", true)}}, false, false, false},
+		{"a regrade answering a gap about a section headed G, by G's minter", impasse, false, []act{{evLens, regrade("S", true)}}, false, false, false},
+		{"G's minter's regrade of another gap answering G2", impasse, false, []act{{evLens, regradeOf("Z", "G2")}}, false, false, false},
+		{"G's minter's regrade of another gap answering G2, a proposal", none, false, []act{{evLens, regradeOf("Z", "G2")}}, false, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newRawRecord(t)
 			r.mint("G")
 			r.mint("H")
+			r.mint("Z")
 			r.must("red-lens-logic", aboutGap("G2", "G"))
+			r.must("red-lens-logic", aboutSection("S", "G"))
+			r.must("red-lens-logic", aboutGap("Y", "Z"))
 			write := func() {
 				for _, a := range c.acts {
 					r.must(a.seat, a.body)

@@ -175,9 +175,11 @@ func docketingCause(q recordsql.Querier, k *recordpb.Docketing) error {
 }
 
 // endedRuling reports whether body is a ruling of a docketing that does not stand where it is
-// written, which the trigger motion_rule_docket_answers_a_filing refuses: a Close of its gap ended it
-// first (L42), or an Amend of its gap did — Translation 7's amend of a supersede link written after
-// the docketing's row ends it unruled, as the live amend does.
+// written, which the trigger motion_rule_docket_answers_a_filing refuses (record.DocketingStands): a
+// party's concession ended it first; a non-carry Close of its gap (L42); or, but at grade movement, an
+// Amend of its gap — Translation 7's amend of a supersede link written after the docketing's row ends
+// it unruled, as the live amend does — the bench's for-raiser application on a gap about its gap, or the
+// author's accept on a gap about its gap.
 func endedRuling(q recordsql.Querier, body proto.Message) (bool, error) {
 	r, ok := body.(*recordpb.MotionRule)
 	if !ok || r.GetDocket().GetDocketingId() == "" {
