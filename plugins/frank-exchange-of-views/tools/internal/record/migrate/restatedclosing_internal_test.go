@@ -19,7 +19,8 @@ func (s restatedSource) Files() []migration.SourceFile { return nil }
 func (s restatedSource) Close() error                  { return nil }
 
 // A PARTY'S SECOND CLOSING ON ONE DOCKETING IS LISTED, READ OFF THE REFUSAL (R13 finding C). No
-// archive holds one (TestNoArchivedClosingRestatesItsParty's census), so the eiffel run's source is
+// archive holds one (the "restated closings" row of wantDocketResidue, which
+// TestAnArchivedDocketBecomesADocketing checks per run and in its census), so the eiffel run's source is
 // replayed with each closing filed twice: every closing migrate writes has its second refused as a
 // restatement (record.RestatedClosingRefusal) and listed in DocketResidue.RestatedClosings, and no
 // other closing is listed — the seconds of closings migrate refuses for another reason among them.
