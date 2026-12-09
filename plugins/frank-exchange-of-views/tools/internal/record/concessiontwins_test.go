@@ -229,3 +229,150 @@ func TestAConcessionEndsOnlyAnUnruledDocketingBeforeIt(t *testing.T) {
 		t.Errorf("K reads ended at %d, ruled at %d after a close that followed its ruling; want ruled alone", k.ended, k.ruled)
 	}
 }
+
+// THE BENCH'S FOR-RAISER APPLICATION ON A GAP ABOUT G ENDS WHAT STANDS ON G, WHATEVER ACTS IT WRITES
+// (picked 2026-12-09): a ruling of K2, the docketing of G2 about G, for the raiser in the text side's
+// cell — its word repaired — ends the docketing and the proposal standing on G in every reader, with
+// no act of its own on G, as an amend of G does: a grade-movement docketing on G stands. Every other
+// ruling on G2 ends nothing on G — for the author, for the raiser against a regrade proposal (no
+// word), a remand, a restore at grade movement — and neither does an application written before G's
+// docketing, one on a gap about another gap, or a ruling for the raiser on a gap whose subject only
+// spells G.
+func TestTheBenchsApplicationOnAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
+	p := proto.String
+	impasse, movement, proposal := recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL
+	const none = recordpb.DocketingCause_DOCKETING_CAUSE_UNSPECIFIED
+	raiser, author := recordpb.SidedWith_SIDED_WITH_RAISER, recordpb.SidedWith_SIDED_WITH_AUTHOR
+	applies := func(d *recordpb.DocketRuling) {
+		d.SidedWith, d.Disposition, d.Final = raiser.Enum(), recordpb.Disposition_DISPOSITION_REPAIRED.Enum(), proto.Bool(true)
+	}
+	for _, c := range []struct {
+		name   string
+		cause  recordpb.DocketingCause // on G; none: the proposal stands undocketed
+		held   bool                    // G's docketing holds proposal M
+		about  *recordpb.Mint          // G2's mint: about G, or not
+		k2     recordpb.DocketingCause // G2's docketing's cause
+		before bool                    // K2 is ruled before G's docketing and proposal
+		answer func(*recordpb.DocketRuling)
+		ends   bool
+	}{
+		{"the application", impasse, false, aboutGap("G2", "G"), impasse, false, applies, true},
+		{"the application, a held proposal", proposal, true, aboutGap("G2", "G"), impasse, false, applies, true},
+		{"the application, a proposal", none, false, aboutGap("G2", "G"), impasse, false, applies, true},
+		{"the application, grade movement", movement, false, aboutGap("G2", "G"), impasse, false, applies, false},
+		{"the application before", impasse, false, aboutGap("G2", "G"), impasse, true, applies, false},
+		{"the application before, a proposal", none, false, aboutGap("G2", "G"), impasse, true, applies, false},
+		{"an application on a gap about another gap", impasse, false, aboutGap("G2", "H"), impasse, false, applies, false},
+		{"an application on a gap about another gap, a proposal", none, false, aboutGap("G2", "H"), impasse, false, applies, false},
+		{"for the raiser on a subject that spells G", impasse, false, aboutSection("G2", "G"), impasse, false, applies, false},
+		{"for the author", impasse, false, aboutGap("G2", "G"), impasse, false, func(d *recordpb.DocketRuling) {
+			d.SidedWith, d.Disposition, d.Final = author.Enum(), recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum(), proto.Bool(true)
+		}, false},
+		{"for the author, a proposal", none, false, aboutGap("G2", "G"), impasse, false, func(d *recordpb.DocketRuling) {
+			d.SidedWith, d.Disposition, d.Final = author.Enum(), recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum(), proto.Bool(true)
+		}, false},
+		{"for the raiser against a regrade proposal", impasse, false, aboutGap("G2", "G"), proposal, false, func(d *recordpb.DocketRuling) {
+			d.SidedWith = raiser.Enum()
+		}, false},
+		{"a remand", impasse, false, aboutGap("G2", "G"), impasse, false, func(d *recordpb.DocketRuling) {
+			d.Disposition, d.Direction = recordpb.Disposition_DISPOSITION_REMANDED.Enum(), p("one more exchange")
+		}, false},
+		{"a restore at grade movement", impasse, false, aboutGap("G2", "G"), movement, false, func(d *recordpb.DocketRuling) {
+			d.MovedGrades = recordpb.MovedGrades_MOVED_GRADES_RESTORED.Enum()
+		}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRawRecord(t)
+			for _, g := range []string{"G", "H"} {
+				r.mint(g)
+			}
+			r.must("red-lens-logic", c.about)
+			k2m := ""
+			if c.k2 == proposal {
+				k2m = "N"
+				r.must(evLens, &recordpb.Motion{MotionId: p(k2m), Basis: p("b"),
+					Filing: &recordpb.Motion_Docket{Docket: &recordpb.DocketMotion{GapId: p("G2")}},
+					Act:    &recordpb.Motion_Regrade{Regrade: &recordpb.Regrade{GapId: p("G2"), Severity: recordpb.Grade_GRADE_LOW.Enum(), Basis: p("lower")}}})
+			}
+			r.docket("K2", "G2", c.k2, k2m)
+			rule := func() { r.must(benchSeat, ruling("K2", k2m, c.answer)) }
+			if c.before {
+				rule()
+			}
+			proposes := c.held || c.cause == none
+			if proposes {
+				r.propose("M", "G")
+			}
+			if c.cause != none {
+				m := ""
+				if c.held {
+					m = "M"
+				}
+				r.docket("K", "G", c.cause, m)
+			}
+			if !c.before {
+				rule()
+			}
+			want := func(id string, there bool) string {
+				if there && !c.ends {
+					return id
+				}
+				return ""
+			}
+			wantK, wantM := want("K", c.cause != none), want("M", proposes)
+			if got := r.standingOf("G"); got != strings.TrimSpace(wantK+" "+wantM) {
+				t.Errorf("the gap state stands %q, want docketing %q and proposal %q", got, wantK, wantM)
+			}
+			evs, win, err := eventsAt(r.db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := win.IDs(evs)
+			if k := standingDocketings(docketingsAt(evs, ids))["G"]; (k != nil) != (wantK != "") {
+				t.Errorf("the docketings fold stands %+v, want %q", k, wantK)
+			}
+			if _, ended := proposalStates(evs, ids, win); ended["M"] != (proposes && c.ends) {
+				t.Errorf("proposalStates reads M ended %v, want %v", ended["M"], proposes && c.ends)
+			}
+			for _, m := range motionsAt(evs, ids, win) {
+				if m.ID == "M" && m.Standing() != (wantM != "") {
+					t.Errorf("the motions fold reads M standing %v, want %v", m.Standing(), wantM != "")
+				}
+			}
+			if c.cause == none {
+				return
+			}
+			if stands, err := DocketingStands(r.db, "K"); err != nil || stands != (wantK != "") {
+				t.Errorf("DocketingStands(K) = %v, %v; want %v", stands, err, wantK != "")
+			}
+			m := ""
+			if c.held {
+				m = "M"
+			}
+			err = r.add(benchSeat, ruling("K", m, func(d *recordpb.DocketRuling) {
+				if c.cause == movement {
+					d.MovedGrades = recordpb.MovedGrades_MOVED_GRADES_KEPT.Enum()
+					return
+				}
+				d.SidedWith, d.Disposition, d.Final = author.Enum(), recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum(), proto.Bool(true)
+			}))
+			if refused := err != nil && strings.Contains(err.Error(), "none stands behind this ruling"); refused != c.ends || (err != nil && !refused) {
+				t.Errorf("a ruling of K = %v, want refused %v", err, c.ends)
+			}
+		})
+	}
+}
+
+// aboutGap is gap's mint about the gap on.
+func aboutGap(gap, on string) *recordpb.Mint {
+	m := rawMint(gap)
+	m.AboutKind, m.AboutRef = recordpb.AboutKind_ABOUT_KIND_GAP.Enum(), proto.String(on)
+	return m
+}
+
+// aboutSection is gap's mint about the section headed heading.
+func aboutSection(gap, heading string) *recordpb.Mint {
+	m := rawMint(gap)
+	m.AboutKind, m.AboutRef = recordpb.AboutKind_ABOUT_KIND_SECTION.Enum(), proto.String(heading)
+	return m
+}

@@ -227,50 +227,145 @@ func TestTwoDocketedGapsOnOneGapEachLockTheOthersTake(t *testing.T) {
 	}
 }
 
-// T-B54 (from the CLI): AN AMEND OF G ENDS THE DOCKETING STANDING ON G. With D(G2) first and D(G)
-// behind it, the bench's amend from D(G2)'s for-raiser ruling ends D(G) unruled, and so does A's
-// accept of G2's statement; a statement of grades alone writes no amend and ends nothing.
+// T-B54 (from the CLI): THE BENCH'S APPLICATION ON G2, ABOUT G, ENDS WHAT STANDS ON G, AND SO DOES AN
+// AMEND OF G. With D(G2) first and D(G), or a proposal on G, behind it, the bench's --for-raiser on
+// D(G2) ends what stands on G unruled in the gap state and the Go folds alike, whatever acts it writes
+// (picked 2026-12-09): an amend of the wording G lacks, a regrade of the grades it lacks, or none
+// where G carries the whole statement. A's accept of G2's statement ends it where it writes an amend
+// of G; where G2 states grades alone A's accept writes a regrade, and what stands on G stands.
 func TestAnAmendOfAGapEndsItsDocketing(t *testing.T) {
-	for _, c := range []struct {
-		name      string
-		statement []string
-		act       func(t *testing.T, runDir, g2, d string)
-		ends      bool
+	statements := []struct {
+		name string
+		args []string
 	}{
-		{"the bench's amend", []string{"--problem", "restated"}, func(t *testing.T, runDir, g2, d string) {
-			conveneBench(t, runDir, g2)
-			if out, err := answerDocketing(t, runDir, d, "for-raiser", "--final"); err != nil {
-				t.Fatalf("--for-raiser: %v\n%s", err, out)
-			}
-		}, true},
-		{"the author's accept", []string{"--problem", "restated"}, func(t *testing.T, runDir, g2, _ string) {
-			if out, err := runAt(t, "amend", "--run", runDir, "--seat-id", lensSeat, "--accept", g2, "--reason", "r"); err != nil {
-				t.Fatalf("amend --accept: %v\n%s", err, out)
-			}
-		}, true},
-		{"the bench's regrade alone", []string{"--severity", "low"}, func(t *testing.T, runDir, g2, d string) {
-			conveneBench(t, runDir, g2)
-			if out, err := answerDocketing(t, runDir, d, "for-raiser", "--final"); err != nil {
-				t.Fatalf("--for-raiser: %v\n%s", err, out)
-			}
-		}, false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			runDir, g, g2, d2 := gapOnGapDocketed(t)
-			dg := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
-			if out, err := closingOn(t, runDir, otherLens, g2, c.statement...); err != nil {
-				t.Fatalf("the raiser's statement: %v\n%s", err, out)
-			}
-			c.act(t, runDir, g2, d2)
-			_, standing, err := record.StandingOnGap(runtest.Open(t, runDir), g)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if ended := standing != dg; ended != c.ends {
-				t.Errorf("D(G) %s standing %q after %s; want ended %v", dg, standing, c.name, c.ends)
-			}
-		})
+		{"wording new", []string{"--problem", "restated"}},
+		{"grades new", []string{"--severity", "low"}},
+		{"wording carried, grades new", []string{"--problem", "the defect", "--severity", "low"}},
+		{"wording carried alone", []string{"--problem", "the defect"}},
+		{"the whole carried", []string{"--problem", "the defect", "--severity", "medium"}},
 	}
+	for _, standing := range []string{"D(G)", "a proposal on G"} {
+		for _, actor := range []string{"the bench's --for-raiser", "A's accept"} {
+			for _, s := range statements {
+				ends := actor == "the bench's --for-raiser" || s.name != "grades new"
+				t.Run(standing+"/"+actor+"/"+s.name, func(t *testing.T) {
+					runDir, g, g2, d2 := gapOnGapDocketed(t)
+					var dg, m string
+					if standing == "D(G)" {
+						dg = docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+					} else {
+						exchangeOn(t, runDir, g)
+						m = proposeClose(t, runDir, blueSeat, g, "not_a_defect", "the section stands")
+					}
+					if out, err := closingOn(t, runDir, otherLens, g2, s.args...); err != nil {
+						t.Fatalf("the raiser's statement: %v\n%s", err, out)
+					}
+					if actor == "A's accept" {
+						asSeat(t, runDir, lensSeat, "register")
+						if out, err := runAt(t, "amend", "--run", runDir, "--seat-id", lensSeat, "--accept", g2, "--reason", "r"); err != nil {
+							t.Fatalf("amend --accept: %v\n%s", err, out)
+						}
+					} else {
+						conveneBench(t, runDir, g2)
+						if out, err := answerDocketing(t, runDir, d2, "for-raiser", "--final"); err != nil {
+							t.Fatalf("--for-raiser: %v\n%s", err, out)
+						}
+					}
+					want := func(id string) string {
+						if ends {
+							return ""
+						}
+						return id
+					}
+					proposal, docketing, err := record.StandingOnGap(runtest.Open(t, runDir), g)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if docketing != want(dg) || proposal != want(m) {
+						t.Errorf("the gap state stands docketing %q, proposal %q; want %q, %q", docketing, proposal, want(dg), want(m))
+					}
+					ms, ds, _ := partyRecord(t, runDir)
+					if dg != "" && ds[dg].Standing() == ends {
+						t.Errorf("the docketings fold reads %s standing %v, want %v", dg, ds[dg].Standing(), !ends)
+					}
+					if m != "" && ms[m].Standing() == ends {
+						t.Errorf("the motions fold reads %s standing %v, want %v", m, ms[m].Standing(), !ends)
+					}
+				})
+			}
+		}
+	}
+}
+
+// A BENCH REGRADE OUTSIDE THE APPLICATION ENDS NOTHING: with D(G) standing, the bench's --restore at
+// grade movement on G2, about G, writes its regrade of G2 and ends nothing on G, nor does its ruling
+// for the author on D(G2). D(G) docketed after an application stands. (A restore on G's own
+// grade-movement docketing beside a proposal on G is no shape a writer reaches: the docketing is
+// refused while the proposal's window stands.)
+func TestABenchRegradeOutsideTheApplicationEndsNothing(t *testing.T) {
+	stands := func(t *testing.T, runDir, g, dg, m string) {
+		t.Helper()
+		proposal, docketing, err := record.StandingOnGap(runtest.Open(t, runDir), g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if docketing != dg || proposal != m {
+			t.Errorf("the gap state stands docketing %q, proposal %q; want %q, %q", docketing, proposal, dg, m)
+		}
+		ms, ds, _ := partyRecord(t, runDir)
+		if dg != "" && !ds[dg].Standing() {
+			t.Errorf("the docketings fold reads %s ended", dg)
+		}
+		if m != "" && !ms[m].Standing() {
+			t.Errorf("the motions fold reads %s ended", m)
+		}
+	}
+	t.Run("a restore at grade movement on G2", func(t *testing.T) {
+		runDir := seatRun(t)
+		g := mintGap(t, runDir, "under", "spec_underspecification")
+		asSeat(t, runDir, otherLens, "register")
+		g2, err := mintOnGap(t, runDir, otherLens, "on-gap", g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := runAt(t, "regrade", "--run", runDir, "--seat-id", otherLens, "--id", g2, "--severity", "high", "--reason", "the move"); err != nil {
+			t.Fatalf("the raiser's move: %v\n%s", err, out)
+		}
+		d2 := docketNow(t, runDir, g2, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, "")
+		dg := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		conveneBench(t, runDir, g2)
+		if out, err := answerDocketing(t, runDir, d2, "restore"); err != nil {
+			t.Fatalf("--restore: %v\n%s", err, out)
+		}
+		if rs := benchActs(t, runDir, recordpb.EventType_EVENT_TYPE_REGRADE); len(rs) != 1 {
+			t.Fatalf("the bench wrote %d regrades, want the restore", len(rs))
+		}
+		stands(t, runDir, g, dg, "")
+	})
+	t.Run("a ruling for the author on D(G2)", func(t *testing.T) {
+		runDir, g, g2, d2 := gapOnGapDocketed(t)
+		dg := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		if out, err := closingOn(t, runDir, otherLens, g2, "--severity", "low"); err != nil {
+			t.Fatalf("the raiser's statement: %v\n%s", err, out)
+		}
+		conveneBench(t, runDir, g2)
+		if out, err := answerDocketing(t, runDir, d2, "for-author", "--final"); err != nil {
+			t.Fatalf("--for-author: %v\n%s", err, out)
+		}
+		stands(t, runDir, g, dg, "")
+	})
+	t.Run("D(G) docketed after the application", func(t *testing.T) {
+		runDir, g, g2, d2 := gapOnGapDocketed(t)
+		if out, err := closingOn(t, runDir, otherLens, g2, "--severity", "low"); err != nil {
+			t.Fatalf("the raiser's statement: %v\n%s", err, out)
+		}
+		conveneBench(t, runDir, g2)
+		if out, err := answerDocketing(t, runDir, d2, "for-raiser", "--final"); err != nil {
+			t.Fatalf("--for-raiser: %v\n%s", err, out)
+		}
+		dg := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		stands(t, runDir, g, dg, "")
+	})
 }
 
 // AT GRADE MOVEMENT ON A GAP ABOUT A GAP, --restore WRITES THE DOCKETED GAP'S OWN GRADE BACK: the bench's

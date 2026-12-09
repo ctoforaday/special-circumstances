@@ -1284,7 +1284,12 @@ WHEN NEW."docketing_id" IS NULL OR NOT EXISTS (
     AND NOT (EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = dk."gap_id" AND c."event_id" > dk."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = dk."motion_id" AND ra."event_id" > dk."event_id")
-    OR (dk."cause" <> 'grade_movement' AND EXISTS (SELECT 1 FROM "amend" xa WHERE xa."gap_id" = dk."gap_id" AND xa."event_id" > dk."event_id"))
+    OR (dk."cause" <> 'grade_movement' AND max(COALESCE((SELECT max(xa."event_id") FROM "amend" xa WHERE xa."gap_id" = dk."gap_id"), 0),
+      COALESCE((SELECT max(br."event_id") FROM "mint" bm
+           JOIN "docketing" bd ON bd."gap_id" = bm."gap_id"
+           JOIN "motion_rule_docket" br ON br."docketing_id" = bd."docketing_id"
+           WHERE bm."about_kind" = 'gap' AND bm."about_ref" = dk."gap_id"
+             AND br."sided_with" = 'raiser' AND br."disposition" = 'repaired'), 0)) > dk."event_id")
     OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
                WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap'
          THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref")
@@ -1306,7 +1311,7 @@ WHEN NEW."docketing_id" IS NULL OR NOT EXISTS (
          ELSE 'blue-respond' END
        FROM "mint" am WHERE am."gap_id" = dk."gap_id"))))
 BEGIN
-  SELECT RAISE(ABORT, 'a docket ruling answers a standing docketing: none stands behind this ruling — no docketing on the record has this id, or a party conceded it, or a close or an amend of its gap ended it');
+  SELECT RAISE(ABORT, 'a docket ruling answers a standing docketing: none stands behind this ruling — no docketing on the record has this id, or a party conceded it, or a close or an amend of its gap, or the bench''s application on a gap about its gap, ended it');
 END;
 -- AND A FILING COMES BEFORE ITS RULING: a docket filing whose motion id a ruling already answers is refused.
 CREATE TRIGGER "motion_docket_precedes_its_ruling" BEFORE INSERT ON "motion_docket"
@@ -1353,7 +1358,9 @@ CREATE TRIGGER "gap_dirty_docketing" AFTER INSERT ON "docketing" BEGIN
 END;
 CREATE TRIGGER "gap_dirty_motion_rule_docket" AFTER INSERT ON "motion_rule_docket" BEGIN
   INSERT OR IGNORE INTO "gap_dirty" ("gap_id")
-  SELECT "x" FROM (SELECT NULL AS "x" WHERE 0 UNION SELECT dk."gap_id" FROM "docketing" dk WHERE dk."docketing_id" = NEW."docketing_id") WHERE "x" IS NOT NULL;
+  SELECT "x" FROM (SELECT NULL AS "x" WHERE 0 UNION SELECT dk."gap_id" FROM "docketing" dk WHERE dk."docketing_id" = NEW."docketing_id"
+      UNION SELECT m."about_ref" FROM "docketing" dk JOIN "mint" m ON m."gap_id" = dk."gap_id"
+      WHERE dk."docketing_id" = NEW."docketing_id" AND m."about_kind" = 'gap') WHERE "x" IS NOT NULL;
 END;
 CREATE TRIGGER "gap_dirty_motion_rule_position_gap_ids" AFTER INSERT ON "motion_rule_position_gap_ids" BEGIN
   INSERT OR IGNORE INTO "gap_dirty" ("gap_id")
@@ -2168,7 +2175,15 @@ WITH "d" AS MATERIALIZED (
     (SELECT CASE WHEN am."about_kind" = 'gap'
          THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref")
          ELSE 'blue-respond' END
-       FROM "mint" am WHERE am."gap_id" = m."gap_id") AS "author_seat"
+       FROM "mint" am WHERE am."gap_id" = m."gap_id") AS "author_seat",
+    -- WHERE THE GAP WAS LAST RESTATED — amended, or the bench's application on a gap about it — which
+    -- ends what stands on it (concededSQL).
+    max(COALESCE((SELECT max(xa."event_id") FROM "amend" xa WHERE xa."gap_id" = m."gap_id"), 0),
+      COALESCE((SELECT max(br."event_id") FROM "mint" bm
+           JOIN "docketing" bd ON bd."gap_id" = bm."gap_id"
+           JOIN "motion_rule_docket" br ON br."docketing_id" = bd."docketing_id"
+           WHERE bm."about_kind" = 'gap' AND bm."about_ref" = m."gap_id"
+             AND br."sided_with" = 'raiser' AND br."disposition" = 'repaired'), 0)) AS "restated_at"
   FROM "gap_dirty" g CROSS JOIN "mint" m ON m."gap_id" = g."gap_id"
 ),
 "bench" AS MATERIALIZED (
@@ -2199,7 +2214,7 @@ WITH "d" AS MATERIALIZED (
         AND NOT (EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = md."gap_id" AND c."event_id" > md."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = mo."motion_id" AND ra."event_id" > md."event_id")
-    OR (1 AND EXISTS (SELECT 1 FROM "amend" xa WHERE xa."gap_id" = md."gap_id" AND xa."event_id" > md."event_id"))
+    OR (1 AND "d"."restated_at" > md."event_id")
     OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
                WHERE x."answers" = md."gap_id" AND x."event_id" > md."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
     OR EXISTS (SELECT 1 FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id"
@@ -2218,7 +2233,7 @@ WITH "d" AS MATERIALIZED (
         AND NOT (EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = dk."gap_id" AND c."event_id" > dk."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = dk."motion_id" AND ra."event_id" > dk."event_id")
-    OR (dk."cause" <> 'grade_movement' AND EXISTS (SELECT 1 FROM "amend" xa WHERE xa."gap_id" = dk."gap_id" AND xa."event_id" > dk."event_id"))
+    OR (dk."cause" <> 'grade_movement' AND "d"."restated_at" > dk."event_id")
     OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
                WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
     OR EXISTS (SELECT 1 FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id"

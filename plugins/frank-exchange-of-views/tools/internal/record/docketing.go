@@ -92,10 +92,14 @@ func DocketingsOf(evs []*Event) []*Docketing { return docketingsAt(evs, nil) }
 // concession is what one act ends with no ruling (recordsql.concededSQL's twin): the docketing and
 // the proposal standing on gap, ended by the gap's non-carry close, the author's act answering it with
 // accepted, or an amend of it (which ends no grade-movement docketing); and the docketing holding
-// motion, which the raiser's act takes (accepts).
+// motion, which the raiser's act takes (accepts). amend is an amend of gap; applied is the bench's
+// for-raiser application on a gap about gap, which ends what stands on gap as the amend does, grade
+// movement excepted, whatever acts its ruling's transaction writes (recordsql.benchAppliedAtSQL). An
+// application restates no demand of its own: the readers that floor at an amend (statementAt,
+// amendEndPlaces) read the amend the application writes, where it writes one.
 type concession struct {
-	gap, motion string
-	amend       bool
+	gap, motion    string
+	amend, applied bool
 }
 
 // concessions reads each act's concession off the stream, in order: f is called with the act's place
@@ -107,12 +111,34 @@ func concessions(evs []*Event, f func(i int, c concession)) {
 	authorAccept := func(e *Event, answers string, accepted bool) bool {
 		return accepted && answers != "" && e.GetSeatId() == authorSeat(answers)
 	}
+	// aboutGap is the gap each gap about a gap is about; docketed is each docketing's gap. Both are
+	// written before any ruling that reads them.
+	aboutGap, docketed := map[string]string{}, map[string]string{}
 	for i, e := range evs {
 		body, ok := recordpb.Body(e)
 		if !ok {
 			continue
 		}
 		switch b := body.(type) {
+		case *recordpb.Mint:
+			if b.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_GAP && b.GetGapId() != "" {
+				if _, seen := aboutGap[b.GetGapId()]; !seen {
+					aboutGap[b.GetGapId()] = b.GetAboutRef()
+				}
+			}
+		case *recordpb.Docketing:
+			if _, seen := docketed[b.GetDocketingId()]; !seen {
+				docketed[b.GetDocketingId()] = b.GetGapId()
+			}
+		case *recordpb.MotionRule:
+			// THE BENCH'S APPLICATION ON A GAP ABOUT G′: a ruling for the raiser in the text side's cell
+			// (its word repaired) ends what stands on G′, as an amend of G′ does.
+			r := b.GetDocket()
+			if r.GetSidedWith() == recordpb.SidedWith_SIDED_WITH_RAISER && r.GetDisposition() == recordpb.Disposition_DISPOSITION_REPAIRED {
+				if about := aboutGap[docketed[r.GetDocketingId()]]; about != "" {
+					f(i, concession{gap: about, applied: true})
+				}
+			}
 		case *recordpb.Close:
 			if b.GetCarriedFrom() == "" {
 				f(i, concession{gap: b.GetGapId()})
@@ -146,8 +172,8 @@ func concessions(evs []*Event, f func(i int, c concession)) {
 // places by stream position. A ruling names its docketing by id (one per docketing: the column is
 // UNIQUE), so the first is the one that stands. An act ends a docketing when it is written after the
 // docketing's row (concessions): a Close when it is no carry (L42: a carry restates an earlier
-// epoch's closure and answers nothing); a party's concession; an amend of its gap, but at grade
-// movement, whose question is the grades.
+// epoch's closure and answers nothing); a party's concession; an amend of its gap, or the bench's
+// application on a gap about it, but at grade movement, whose question is the grades.
 func docketingsAt(evs []*Event, seq []int64) []*Docketing {
 	byID := map[string]*Docketing{}
 	var order []*Docketing
@@ -189,7 +215,7 @@ func docketingsAt(evs []*Event, seq []int64) []*Docketing {
 		end := func(ds []*Docketing) {
 			for _, d := range ds {
 				if (d.Ruling == nil || d.ruled > at) && d.ended == 0 && d.at < at &&
-					!(c.amend && d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT) {
+					!((c.amend || c.applied) && d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT) {
 					d.ended = at
 				}
 			}
