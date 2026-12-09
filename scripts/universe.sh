@@ -780,18 +780,21 @@ cmd_doctor() {
 # control group (a Remote Control server, for an agent), and stopping that service kills every process
 # in the group, setsid or not. Measured 2026-12-09: the nightly client update restarted
 # claude-rc@special-circumstances at 03:13 and its KillMode=control-group sent SIGTERM to a smoke
-# forty minutes in, which ended EXIT 143 with two sittings open. So where a user manager answers, the
-# run gets a transient scope of its own, and a stop of the launcher's unit cannot reach it. Where none
-# does, there is no unit to stop, and the session is the whole of the detachment.
+# forty minutes in, which ended EXIT 143 with two sittings open. So where the launcher's control group
+# is under its user manager (user@UID.service), the run gets a transient scope of that manager's, and
+# a stop of the launcher's unit cannot reach it. Anywhere else no user unit holds the launcher, and a
+# user scope cannot take it either: a GitHub runner has a user manager, but its jobs run in
+# system.slice, where the scope leaves the run in the launcher's group. A scope that did not take
+# is said at launch, never assumed.
 #
 # THE SUPERVISOR WRITES ITS OWN PID. `setsid` forks when its caller leads a process group, so `$!` is
 # not always the session; the session leader is the one process that can say for certain.
 launch_detached() {
   local stamp="$1" mode="$2" session="${3:-}"
   command -v setsid >/dev/null || die "setsid not on PATH: a run cannot be detached from its launcher"
-  local scope=()
-  if command -v systemd-run >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
-    scope=(systemd-run --user --scope --quiet --collect --unit="universe-$stamp-$$")
+  local scope=() unit="universe-$stamp-$$"
+  if command -v systemd-run >/dev/null && grep -q "/user@$(id -u)\.service/" /proc/self/cgroup 2>/dev/null; then
+    scope=(systemd-run --user --scope --quiet --collect --unit="$unit")
   fi
   rm -f "$PID_FILE"
   ln -sfn "run-$stamp.log" "$CURRENT_LOG"
@@ -803,6 +806,9 @@ launch_detached() {
     [ "$tries" -le 100 ] || die "the supervisor wrote no pid file in 10s: see $WORKDIR/run-$stamp.log"
     sleep 0.1
   done
+  if [ "${#scope[@]}" -gt 0 ] && ! grep -q "/$unit\.scope\$" "/proc/$(cat "$PID_FILE")/cgroup" 2>/dev/null; then
+    log "WARNING: the scope $unit did not take; the run is in its launcher's control group, and a stop of that unit kills it"
+  fi
 }
 
 # The stamp names this launch's log, stream and prompt. It has to be unused: two launches in one

@@ -435,11 +435,15 @@ func TestKillingTheFollowerLeavesTheRunRunning(t *testing.T) {
 	}
 }
 
-// Stopping the launcher's systemd unit kills its whole control group, setsid or not, so a run gets a
-// scope of its own wherever a user manager answers.
+// Stopping the launcher's systemd unit kills its whole control group, setsid or not, so a run
+// launched from under a user manager gets a scope of its own.
 func TestARunIsOutsideItsLaunchersControlGroup(t *testing.T) {
-	if exec.Command("systemctl", "--user", "show-environment").Run() != nil {
-		t.Skip("no systemd user manager answers here, so there is no launcher unit whose stop could reach the run")
+	self, err := os.ReadFile("/proc/self/cgroup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(self), "/user@"+strconv.Itoa(os.Getuid())+".service/") {
+		t.Skipf("this test runs outside its user manager (%s), so no user unit holds it and no user scope can take the run", strings.TrimSpace(string(self)))
 	}
 	u := newUniverse(t)
 	u.record("")
