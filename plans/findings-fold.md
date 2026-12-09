@@ -704,10 +704,11 @@ it:
   (`concessions`' `applied` arm; `concededSQL`'s `restated_at`, `restatedAtSQL`, which the trigger
   `motion_rule_docket_answers_a_filing`, `DocketingStandsSQL` and `gap_state` share; `gapMarkers`' `motion_rule_docket`
   row names G), and a grade-movement docketing on G stands, as at an amend. A bench `Regrade` outside that cell — a
-  restore at grade movement, a held regrade applied — ends nothing. Neither end restates a demand: where it writes
+  restore at grade movement, a held regrade applied — ends nothing. The application restates no demand: where it writes
   no amend, G's count is not restarted (`amendEndPlaces` and `statementAt` floor at an amend), so G still material
   at impasse is docketed again at the next plan with its closings owed from the new row; a regrade that leaves G
-  not material leaves it readying nobody, as any gap below materiality. The amend is the author's turn, so the exchange on G restarts: `impasseOf`
+  not material leaves it readying nobody, as any gap below materiality. A's grades-only accept writes no amend
+  either, and restarts no count through `amendEndPlaces`; whether G at impasse is then docketed again is not measured. The amend is the author's turn, so the exchange on G restarts: `impasseOf`
   (`remand.go:102`) counts G's rounds from the latest amend that ended a docketing on G, as it counts from a remand
   ruling but with no first exchange owed, so no docketing is written on G before S's author answers the amended demand
   and K or KMax is met again; a fresh impasse or an unaccepted proposal writes a new docketing, whose closings are owed and read from its own

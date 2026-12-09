@@ -371,7 +371,9 @@ func TestTheBenchsApplicationOnAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 // gap about G, with accepted ends the docketing and the proposal standing on G in every reader — a
 // grades-only accept included — and so does its amend, which the accept writes first where it writes
 // both, so the end is the amend's place. A grade-movement docketing on G stands. A regrade not accepted,
-// accepted with no answer, another seat's, or written before G's docketing ends nothing.
+// accepted with no answer, another seat's, or written before G's docketing ends nothing; nor does a
+// regrade of G answering H, a gap about the report, by H's author — the end is read off the gap the
+// answer is about, never the regraded gap alone (validate refuses that regrade; the twins agree on it).
 func TestTheAuthorsAcceptOfAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 	p := proto.String
 	impasse, movement, proposal := recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL
@@ -414,10 +416,12 @@ func TestTheAuthorsAcceptOfAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 		{"a regrade accepted, answering nothing", impasse, false, []act{{evLens, regrade("", true)}}, false, false, false},
 		{"another seat's regrade accepted", impasse, false, []act{{benchSeat, regrade("G2", true)}}, false, false, false},
 		{"another seat's regrade accepted, a proposal", none, false, []act{{benchSeat, regrade("G2", true)}}, false, false, false},
+		{"a regrade answering a gap about the report, by its author", impasse, false, []act{{"blue-respond", regrade("H", true)}}, false, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newRawRecord(t)
 			r.mint("G")
+			r.mint("H")
 			r.must("red-lens-logic", aboutGap("G2", "G"))
 			write := func() {
 				for _, a := range c.acts {
