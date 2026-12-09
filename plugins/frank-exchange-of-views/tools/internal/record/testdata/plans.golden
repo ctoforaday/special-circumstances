@@ -98,6 +98,12 @@
           CORRELATED SCALAR SUBQUERY
             SEARCH ag USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
             SEARCH ae USING INTEGER PRIMARY KEY (rowid=?)
+        CORRELATED SCALAR SUBQUERY
+          SEARCH xa USING COVERING INDEX amend_gap (gap_id=?)
+        CORRELATED SCALAR SUBQUERY
+          SEARCH bm USING INDEX mint_about (about_kind=? AND about_ref=?)
+          SEARCH bd USING INDEX docketing_gap (gap_id=?)
+          SEARCH br USING INDEX sqlite_autoindex_motion_rule_docket_1 (docketing_id=?)
       SCAN d
       CORRELATED SCALAR SUBQUERY
         SEARCH c USING COVERING INDEX close_gap (gap_id=?)
@@ -126,8 +132,6 @@
         CORRELATED SCALAR SUBQUERY
           SEARCH ra USING COVERING INDEX regrade_accepts (accepts=? AND rowid>?)
         CORRELATED SCALAR SUBQUERY
-          SEARCH xa USING COVERING INDEX amend_gap (gap_id=? AND event_id>?)
-        CORRELATED SCALAR SUBQUERY
           SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
           SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
         CORRELATED SCALAR SUBQUERY
@@ -147,8 +151,6 @@
           SEARCH c USING INDEX close_gap (gap_id=? AND rowid>?)
         CORRELATED SCALAR SUBQUERY
           SEARCH ra USING COVERING INDEX regrade_accepts (accepts=? AND rowid>?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH xa USING COVERING INDEX amend_gap (gap_id=? AND event_id>?)
         CORRELATED SCALAR SUBQUERY
           SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
           SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
@@ -2688,8 +2690,8 @@
 -- SELECT DISTINCT type FROM events
   SCAN events USING COVERING INDEX events_type
 
-== stmt a3d97098d609
--- SELECT EXISTS (SELECT 1 FROM "docketing" dk WHERE dk."docketing_id" = ?1 AND NOT EXISTS (SELECT 1 FROM "motion_rule_docket" rd WHERE rd."docketing_id" = dk."docketing_id") AND NOT (EXISTS (SELECT 1 FROM "close" c WHERE c."gap_id" = dk."gap_id" AND c."event_id" > dk."event_id" AND c."carried_from" IS NULL) OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = dk."motion_id" AND ra."event_id" > dk."event_id") OR (dk."cause" <> 'grade_movement' AND EXISTS (SELECT 1 FROM "amend" xa WHERE xa."gap_id" = dk."gap_id" AND xa."event_id" > dk."event_id")) OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id")) OR EXISTS (SELECT 1 FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id")) OR EXISTS (SELECT 1 FROM "regrade" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id")) OR EXISTS (SELECT 1 FROM "amend" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id"))))
+== stmt b44a8b4a4bc7
+-- SELECT EXISTS (SELECT 1 FROM "docketing" dk WHERE dk."docketing_id" = ?1 AND NOT EXISTS (SELECT 1 FROM "motion_rule_docket" rd WHERE rd."docketing_id" = dk."docketing_id") AND NOT (EXISTS (SELECT 1 FROM "close" c WHERE c."gap_id" = dk."gap_id" AND c."event_id" > dk."event_id" AND c."carried_from" IS NULL) OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = dk."motion_id" AND ra."event_id" > dk."event_id") OR (dk."cause" <> 'grade_movement' AND max(COALESCE((SELECT max(xa."event_id") FROM "amend" xa WHERE xa."gap_id" = dk."gap_id"), 0), COALESCE((SELECT max(br."event_id") FROM "mint" bm JOIN "docketing" bd ON bd."gap_id" = bm."gap_id" JOIN "motion_rule_docket" br ON br."docketing_id" = bd."docketing_id" WHERE bm."about_kind" = 'gap' AND bm."about_ref" = dk."gap_id" AND br."sided_with" = 'raiser' AND br."disposition" = 'repaired'), 0)) > dk."event_id") OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id")) OR EXISTS (SELECT 1 FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id")) OR EXISTS (SELECT 1 FROM "regrade" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id")) OR EXISTS (SELECT 1 FROM "amend" x JOIN "events" xe ON xe."id" = x."event_id" WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = (SELECT CASE WHEN am."about_kind" = 'gap' THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref") ELSE 'blue-respond' END FROM "mint" am WHERE am."gap_id" = dk."gap_id"))))
   SCAN CONSTANT ROW
   SCALAR SUBQUERY
     SEARCH dk USING INDEX sqlite_autoindex_docketing_1 (docketing_id=?)
@@ -2700,7 +2702,11 @@
     CORRELATED SCALAR SUBQUERY
       SEARCH ra USING COVERING INDEX regrade_accepts (accepts=? AND rowid>?)
     CORRELATED SCALAR SUBQUERY
-      SEARCH xa USING COVERING INDEX amend_gap (gap_id=? AND event_id>?)
+      SEARCH xa USING COVERING INDEX amend_gap (gap_id=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH bm USING INDEX mint_about (about_kind=? AND about_ref=?)
+      SEARCH bd USING INDEX docketing_gap (gap_id=?)
+      SEARCH br USING INDEX sqlite_autoindex_motion_rule_docket_1 (docketing_id=?)
     CORRELATED SCALAR SUBQUERY
       SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
       CORRELATED SCALAR SUBQUERY

@@ -159,10 +159,16 @@ func TestALaterApplicationMovesNoAxisAnEarlierRulingDecided(t *testing.T) {
 			later(t, runDir, g2, dg, d2, "for-raiser", "for-author", "--final")
 		})
 	}
+	// The application ends a proposal on G filed before it (§III.B4, picked 2026-12-09), so the
+	// regrade proposal is filed after the ruling.
 	t.Run("a gap-on-gap grade, then a regrade proposal for its author", func(t *testing.T) {
 		runDir := seatRun(t)
 		g := mintGap(t, runDir, "under", "spec_underspecification")
 		g2, d2 := onGap(t, runDir, g)
+		conveneBench(t, runDir, g2)
+		if out, err := answerDocketing(t, runDir, d2, "for-raiser", "--final"); err != nil {
+			t.Fatalf("the first ruling: %v\n%s", err, out)
+		}
 		exchangeOn(t, runDir, g)
 		out, err := propose(t, runDir, blueSeat, "regrade", g, "--severity", "low")
 		if err != nil && strings.Contains(err.Error()+out, "changed after your sitting opened") {
@@ -172,10 +178,6 @@ func TestALaterApplicationMovesNoAxisAnEarlierRulingDecided(t *testing.T) {
 			t.Fatal(err)
 		}
 		dg := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL, filedMotionID(t, out))
-		conveneBench(t, runDir, g2, g)
-		if out, err := answerDocketing(t, runDir, d2, "for-raiser", "--final"); err != nil {
-			t.Fatalf("the first ruling: %v\n%s", err, out)
-		}
 		later(t, runDir, g, d2, dg, "for-author", "for-raiser")
 	})
 }

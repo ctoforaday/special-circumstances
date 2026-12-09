@@ -111,8 +111,9 @@ func TestAnAmendEndsItsDocketingAndTheProposalItHoldsUnruled(t *testing.T) {
 }
 
 // T-B54: AN UNDOCKETED PROPOSAL ON G ENDS WITH THE AMEND, in both twins, and is docketed nowhere by the
-// next plan; the author files on G again. A grade-movement docketing on G stands through either amend,
-// and an amendment of G's grades alone ends neither a docketing nor a proposal.
+// next plan; the author files on G again. A grade-movement docketing on G stands through either amend.
+// A statement of G's grades alone: the bench's application of it ends the proposal (picked
+// 2026-12-09), and A's accept of it, a regrade, ends nothing.
 func TestAnAmendEndsAnUndocketedProposalAndNoGradeMovementDocketing(t *testing.T) {
 	for _, c := range amendingActs {
 		t.Run(c.name+": an undocketed proposal", func(t *testing.T) {
@@ -153,21 +154,28 @@ func TestAnAmendEndsAnUndocketedProposalAndNoGradeMovementDocketing(t *testing.T
 			}
 		})
 	}
-	t.Run("the bench's regrade: a proposal", func(t *testing.T) {
-		runDir, g, g2, d2 := gapOnGapDocketed(t)
-		exchangeOn(t, runDir, g)
-		m := proposesRegrade(t, runDir, g, "low")
-		if out, err := closingOn(t, runDir, otherLens, g2, "--impact", "low"); err != nil {
-			t.Fatalf("the raiser's statement: %v\n%s", err, out)
-		}
-		amendingActs[0].act(t, runDir, g2, d2)
-		if ms, _, _ := partyRecord(t, runDir); ms[m] == nil || !ms[m].Standing() {
-			t.Errorf("proposal %s reads %+v after the bench's regrade alone; want standing", m, ms[m])
-		}
-		if p, _ := standingCols(t, runDir, g); p != m {
-			t.Errorf("gap_state reads proposal %q on %s after the bench's regrade alone; want %s", p, g, m)
-		}
-	})
+	for i, c := range amendingActs {
+		ends := i == 0
+		t.Run(c.name+", grades alone: a proposal", func(t *testing.T) {
+			runDir, g, g2, d2 := gapOnGapDocketed(t)
+			exchangeOn(t, runDir, g)
+			m := proposesRegrade(t, runDir, g, "low")
+			if out, err := closingOn(t, runDir, otherLens, g2, "--impact", "low"); err != nil {
+				t.Fatalf("the raiser's statement: %v\n%s", err, out)
+			}
+			c.act(t, runDir, g2, d2)
+			if ms, _, _ := partyRecord(t, runDir); ms[m] == nil || ms[m].Standing() == ends {
+				t.Errorf("proposal %s reads %+v after %s of grades alone; want ended %v", m, ms[m], c.name, ends)
+			}
+			want := m
+			if ends {
+				want = ""
+			}
+			if p, _ := standingCols(t, runDir, g); p != want {
+				t.Errorf("gap_state reads proposal %q on %s after %s of grades alone; want %q", p, g, c.name, want)
+			}
+		})
+	}
 }
 
 // T-B54, D(G) FIRST: its ruling stands, and D(G2)'s for-raiser then amends G where the ruling left it
