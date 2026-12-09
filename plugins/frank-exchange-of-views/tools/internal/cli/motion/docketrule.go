@@ -250,8 +250,8 @@ func applyText(s seat.Context, run record.Run, p record.Positions, ruling record
 // applyGapStatement writes the raiser's statement on a gap about a gap G′ as the bench's acts, then the
 // ruling (§III.B0's last row): its amend of G′'s wording where the statement names one G′ does not
 // carry, and its regrade of G′'s grades where it names grades G′ does not carry, each answering the
-// docketed gap. G′ keeps its id and its minter; the amend ends what stands on G′ unruled, as any amend
-// of it does. A part G′ already carries — its author took it, or the statement restates what G′
+// docketed gap. G′ keeps its id and its minter; the ruling ends what stands on G′ unruled whatever acts
+// it writes (record.concessions' applied arm). A part G′ already carries — its author took it, or the statement restates what G′
 // holds — is written by no act, and where G′ carries the whole statement the answer writes its ruling
 // alone.
 func applyGapStatement(s seat.Context, run record.Run, p record.Positions, ruling record.Act, opinion string) error {
