@@ -11,6 +11,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/ctoforaday/special-circumstances/shared/pluginroot"
@@ -448,6 +450,11 @@ func Read(event string, stdin io.Reader) Request {
 	// Tool response & errors
 	if errVal, ok := env["error"].(string); ok {
 		req.ToolError = errVal
+	}
+	if req.Engine == EngineAntigravity && req.ToolName == "Bash" && req.ToolError == "" {
+		if resVal, ok := env["result"].(string); ok && resVal != "" {
+			req.ToolError = extractBashResultError(resVal)
+		}
 	}
 
 	// Path resolutions
@@ -983,4 +990,34 @@ func respondAntigravity(req Request, resp Response, stdout, stderr io.Writer) in
 		fmt.Fprintln(stdout, "{}")
 		return 0
 	}
+}
+
+var reCommandExitCode = regexp.MustCompile(`(?m)^(?:The )?[Cc]ommand exited with code (\d+)\.\r?$`)
+
+// extractBashResultError parses Antigravity's PostToolUse result string for a failing run_command
+// header ("Command exited with code N.") and normalizes it into Claude Code's "Exit code N\n<output>"
+// shape so downstream consumers see uniform Bash errors without scanning transcripts.
+func extractBashResultError(result string) string {
+	header, after, hasOutput := strings.Cut(result, "Command output:\n")
+	if !hasOutput {
+		header = result
+	}
+	m := reCommandExitCode.FindStringSubmatchIndex(header)
+	if m == nil {
+		return ""
+	}
+	code, err := strconv.Atoi(header[m[2]:m[3]])
+	if err != nil || code == 0 {
+		return ""
+	}
+	var out string
+	if hasOutput {
+		out = strings.TrimSpace(after)
+	} else {
+		out = strings.TrimSpace(header[:m[0]] + header[m[1]:])
+	}
+	if out == "" {
+		return fmt.Sprintf("Exit code %d", code)
+	}
+	return fmt.Sprintf("Exit code %d\n%s", code, out)
 }

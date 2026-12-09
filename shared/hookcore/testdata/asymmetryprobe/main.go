@@ -35,8 +35,7 @@ type probeEvent struct {
 	Error                  string            `json:"error"`
 	HasResultField         bool              `json:"has_result_field"`
 	StopHookActive         bool              `json:"stop_hook_active,omitempty"`
-	DrainFailedCount       int               `json:"drain_failed_count,omitempty"`
-	DrainErr               string            `json:"drain_err,omitempty"`
+	ToolError              string            `json:"tool_error,omitempty"`
 	InvocationNum          *int              `json:"invocation_num,omitempty"`
 	EnvNames               []string          `json:"env_names,omitempty"`
 	EnvValues              map[string]string `json:"env_values,omitempty"`
@@ -98,16 +97,6 @@ func main() {
 	if n, ok := rawMap["invocationNum"].(float64); ok {
 		v := int(n)
 		invNum = &v
-	}
-
-	var drainFailed []hookcore.FailedToolStep
-	var drainErrStr string
-	if *evFlag == "PreInvocation" && os.Getenv("ASYMMETRY_DRAIN_FAILED_STEPS") == "1" {
-		var derr error
-		drainFailed, derr = hookcore.DrainFailedToolSteps(req)
-		if derr != nil {
-			drainErrStr = derr.Error()
-		}
 	}
 
 	var transcriptExists bool
@@ -172,8 +161,7 @@ func main() {
 		Error:                  errStr,
 		HasResultField:         hasResult,
 		StopHookActive:         req.StopHookActive,
-		DrainFailedCount:       len(drainFailed),
-		DrainErr:               drainErrStr,
+		ToolError:              req.ToolError,
 		InvocationNum:          invNum,
 		EnvNames:               envNames,
 		EnvValues:              envValues,
@@ -283,18 +271,6 @@ func main() {
 		childOnly := os.Getenv("ASYMMETRY_CHILD_ONLY") != "1" || req.AgentID != "" || (req.Engine == hookcore.EngineAntigravity && lastInput == "")
 		if childOnly && (tEv == "" || tEv == *evFlag) {
 			resp.AdditionalContext = ctx
-		}
-	}
-	if *evFlag == "PreInvocation" && os.Getenv("ASYMMETRY_DRAIN_FAILED_STEPS") == "1" {
-		var parts []string
-		if drainErrStr != "" {
-			parts = append(parts, "DRAIN_ERR:"+drainErrStr)
-		}
-		for _, st := range drainFailed {
-			parts = append(parts, fmt.Sprintf("DRAINED_CODE_%d:%s", st.ExitCode, st.Command))
-		}
-		if len(parts) > 0 {
-			resp.AdditionalContext = strings.Join(parts, "; ")
 		}
 	}
 	if *evFlag == "Stop" && !req.StopHookActive {
