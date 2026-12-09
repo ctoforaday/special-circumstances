@@ -234,7 +234,7 @@ func TestAConcessionEndsOnlyAnUnruledDocketingBeforeIt(t *testing.T) {
 // (picked 2026-12-09): a ruling of K2, the docketing of G2 about G, for the raiser in the text side's
 // cell — its word repaired — ends the docketing and the proposal standing on G in every reader, with
 // no act of its own on G, as an amend of G does: a grade-movement docketing on G stands. Every other
-// ruling on G2 ends nothing on G — for the author, for the raiser against a regrade proposal (no
+// ruling on G2 ends nothing on G — for the author, its word repaired included, for the raiser against a regrade proposal (no
 // word), a remand, a restore at grade movement — and neither does an application written before G's
 // docketing, one on a gap about another gap, or a ruling for the raiser on a gap whose subject only
 // spells G.
@@ -267,6 +267,9 @@ func TestTheBenchsApplicationOnAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 		{"for the raiser on a subject that spells G", impasse, false, aboutSection("G2", "G"), impasse, false, applies, false},
 		{"for the author", impasse, false, aboutGap("G2", "G"), impasse, false, func(d *recordpb.DocketRuling) {
 			d.SidedWith, d.Disposition, d.Final = author.Enum(), recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum(), proto.Bool(true)
+		}, false},
+		{"for the author, its word repaired", impasse, false, aboutGap("G2", "G"), impasse, false, func(d *recordpb.DocketRuling) {
+			d.SidedWith, d.Disposition, d.Final = author.Enum(), recordpb.Disposition_DISPOSITION_REPAIRED.Enum(), proto.Bool(true)
 		}, false},
 		{"for the author, a proposal", none, false, aboutGap("G2", "G"), impasse, false, func(d *recordpb.DocketRuling) {
 			d.SidedWith, d.Disposition, d.Final = author.Enum(), recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum(), proto.Bool(true)
