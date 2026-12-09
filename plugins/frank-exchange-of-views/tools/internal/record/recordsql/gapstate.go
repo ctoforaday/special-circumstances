@@ -113,7 +113,8 @@ END;
 // docketingConcededSQL is whether an act written after docketing dk's row ended it unruled
 // (concededSQL, an amend ending it but at grade movement): the trigger
 // motion_rule_docket_answers_a_filing's predicate and DocketingStandsSQL's, one expression.
-var docketingConcededSQL = concededSQL(`dk."gap_id"`, `dk."event_id"`, `dk."motion_id"`, `dk."cause" <> 'grade_movement'`, authorSeatSQL(`dk."gap_id"`), restatedAtSQL(`dk."gap_id"`))
+var docketingConcededSQL = concededSQL(`dk."gap_id"`, `dk."event_id"`, `dk."motion_id"`, `dk."cause" <> 'grade_movement'`, restatedAtSQL(`dk."gap_id"`),
+	authorAcceptedAfterSQL(`dk."gap_id"`, `dk."event_id"`, authorSeatSQL(`dk."gap_id"`)))
 
 // DocketingStandsSQL is whether docketing ?1 stands: on the record, named by no ruling, and ended by
 // no act written after it (docketingConcededSQL) — the predicate the trigger
@@ -144,24 +145,44 @@ var authorAcceptTables = []string{"blue_edit", "retire", "regrade", "amend"}
 
 // concededSQL is whether an act written after event `after` ends the docketing or proposal standing
 // on gap with no ruling (each an SQL expression): the gap's non-carry close; the raiser's act taking
-// motion (accepts), where one is held; the author's act answering the gap with accepted, under
-// authorSeat (authorSeatSQL of the gap), so the bench's application never matches; and, where
+// motion (accepts), where one is held; the author's act answering the gap with accepted after `after`
+// (authorAccepted: authorAcceptedAfterSQL, or a comparison with authorAcceptedAtSQL's place asked once
+// per gap), under the seat of the gap's author, so the bench's application never matches; and, where
 // amendEnds holds, the gap restated after `after`: restated is the place of its latest restating
 // (restatedAtSQL) — an amend of the gap, by any writer, a change to the demand the parties stated
 // against; or the bench's for-raiser application on a gap about the gap.
-func concededSQL(gap, after, motion, amendEnds, authorSeat, restated string) string {
-	var b strings.Builder
-	b.WriteString(`(EXISTS (SELECT 1 FROM "close" c
+func concededSQL(gap, after, motion, amendEnds, restated, authorAccepted string) string {
+	return `(EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = ` + gap + ` AND c."event_id" > ` + after + ` AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = ` + motion + ` AND ra."event_id" > ` + after + `)
-    OR (` + amendEnds + ` AND ` + restated + ` > ` + after + `)`)
-	for _, t := range authorAcceptTables {
-		fmt.Fprintf(&b, `
-    OR EXISTS (SELECT 1 FROM "%[1]s" x JOIN "events" xe ON xe."id" = x."event_id"
+    OR (` + amendEnds + ` AND ` + restated + ` > ` + after + `)
+    OR ` + authorAccepted + `)`
+}
+
+// authorAcceptedAfterSQL is whether an act of authorSeat's answering gap with accepted is written
+// after event `after` (each an SQL expression): one EXISTS per authorAcceptTables row, OR'd, each read
+// through that table's answers index.
+func authorAcceptedAfterSQL(gap, after, authorSeat string) string {
+	arms := make([]string, len(authorAcceptTables))
+	for i, t := range authorAcceptTables {
+		arms[i] = fmt.Sprintf(`EXISTS (SELECT 1 FROM "%[1]s" x JOIN "events" xe ON xe."id" = x."event_id"
                WHERE x."answers" = %[2]s AND x."event_id" > %[3]s AND x."accepted" AND xe."seat_id" = %[4]s)`, t, gap, after, authorSeat)
 	}
-	b.WriteString(`)`)
-	return b.String()
+	return strings.Join(arms, `
+    OR `)
+}
+
+// authorAcceptedAtSQL is the place of authorSeat's latest act answering gap with accepted (an SQL
+// expression), 0 with none: authorAcceptedAfterSQL's arms as one place, which gap_refresh asks once per
+// gap where its proposal and its docketing each compare against it.
+func authorAcceptedAtSQL(gap, authorSeat string) string {
+	arms := make([]string, len(authorAcceptTables))
+	for i, t := range authorAcceptTables {
+		arms[i] = fmt.Sprintf(`COALESCE((SELECT max(x."event_id") FROM "%[1]s" x JOIN "events" xe ON xe."id" = x."event_id"
+        WHERE x."answers" = %[2]s AND x."accepted" AND xe."seat_id" = %[3]s), 0)`, t, gap, authorSeat)
+	}
+	return `max(` + strings.Join(arms, `,
+      `) + `)`
 }
 
 // restatedAtSQL is the place gap was last restated (an SQL expression), 0 where it never was: its
@@ -289,13 +310,18 @@ func GapRefreshViewDDL() string {
 -- gap_state's column order. The flush trigger is its one reader; between appends it reads nothing.
 -- recordsql.GapStateDDL says why the state is stored.
 CREATE VIEW "gap_refresh" AS
-WITH "d" AS MATERIALIZED (
+WITH "d0" AS MATERIALIZED (
   SELECT m."gap_id" AS "gap_id", m."event_id" AS "minted", m."check_kind" AS "check_kind", m."class_material" AS "class_material",
     ` + authorSeatSQL(`m."gap_id"`) + ` AS "author_seat",
     -- WHERE THE GAP WAS LAST RESTATED — amended, or the bench's application on a gap about it — which
     -- ends what stands on it (concededSQL).
     ` + restatedAtSQL(`m."gap_id"`) + ` AS "restated_at"
   FROM "gap_dirty" g CROSS JOIN "mint" m ON m."gap_id" = g."gap_id"
+),
+"d" AS MATERIALIZED (
+  -- WHERE THE GAP'S AUTHOR LAST ANSWERED IT WITH ACCEPTED, which ends what stands on it (concededSQL):
+  -- asked once per gap, where the proposal and the docketing each compare against it.
+  SELECT d0.*, ` + authorAcceptedAtSQL(`d0."gap_id"`, `d0."author_seat"`) + ` AS "accepted_at" FROM "d0"
 ),
 "bench" AS MATERIALIZED (
   -- THE BENCH'S CLOSING RULINGS on each gap: a ruling of a docketing on the gap whose disposition
@@ -322,7 +348,7 @@ WITH "d" AS MATERIALIZED (
     (SELECT max(md."event_id") FROM "motion_docket" md JOIN "motion" mo ON mo."event_id" = md."event_id"
       WHERE md."gap_id" = "d"."gap_id"
         AND NOT EXISTS (SELECT 1 FROM "motion_rule" mr WHERE mr."motion_id" = mo."motion_id")
-        AND NOT ` + concededSQL(`md."gap_id"`, `md."event_id"`, `mo."motion_id"`, `1`, `"d"."author_seat"`, `"d"."restated_at"`) + `) AS "filed",
+        AND NOT ` + concededSQL(`md."gap_id"`, `md."event_id"`, `mo."motion_id"`, `1`, `"d"."restated_at"`, `"d"."accepted_at" > md."event_id"`) + `) AS "filed",
     -- THE DOCKETING STANDING: the newest docketing on the gap that no ruling names and no act written
     -- after it ends — a party's concession, the gap's non-carry close, or an amend of the gap but at
     -- grade movement, whose question is the grades and not the demand. A carry restates an earlier
@@ -330,7 +356,7 @@ WITH "d" AS MATERIALIZED (
     (SELECT max(dk."event_id") FROM "docketing" dk
       WHERE dk."gap_id" = "d"."gap_id"
         AND NOT EXISTS (SELECT 1 FROM "motion_rule_docket" rd WHERE rd."docketing_id" = dk."docketing_id")
-        AND NOT ` + concededSQL(`dk."gap_id"`, `dk."event_id"`, `dk."motion_id"`, `dk."cause" <> 'grade_movement'`, `"d"."author_seat"`, `"d"."restated_at"`) + `) AS "docketed"
+        AND NOT ` + concededSQL(`dk."gap_id"`, `dk."event_id"`, `dk."motion_id"`, `dk."cause" <> 'grade_movement'`, `"d"."restated_at"`, `"d"."accepted_at" > dk."event_id"`) + `) AS "docketed"
   FROM "d"
 ),
 "k" AS MATERIALIZED (

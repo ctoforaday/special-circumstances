@@ -91,19 +91,33 @@
   MATERIALIZE k
     MATERIALIZE closure
       MATERIALIZE d
-        SCAN g
-        SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH am USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+        MATERIALIZE d0
+          SCAN g
+          SEARCH m USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
           CORRELATED SCALAR SUBQUERY
-            SEARCH ag USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
-            SEARCH ae USING INTEGER PRIMARY KEY (rowid=?)
+            SEARCH am USING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+            CORRELATED SCALAR SUBQUERY
+              SEARCH ag USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+              SEARCH ae USING INTEGER PRIMARY KEY (rowid=?)
+          CORRELATED SCALAR SUBQUERY
+            SEARCH xa USING COVERING INDEX amend_gap (gap_id=?)
+          CORRELATED SCALAR SUBQUERY
+            SEARCH bm USING INDEX mint_about (about_kind=? AND about_ref=?)
+            SEARCH bd USING INDEX docketing_gap (gap_id=?)
+            SEARCH br USING INDEX sqlite_autoindex_motion_rule_docket_1 (docketing_id=?)
+        SCAN d0
         CORRELATED SCALAR SUBQUERY
-          SEARCH xa USING COVERING INDEX amend_gap (gap_id=?)
+          SEARCH x USING INDEX blue_edit_answers (answers=?)
+          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid=?)
         CORRELATED SCALAR SUBQUERY
-          SEARCH bm USING INDEX mint_about (about_kind=? AND about_ref=?)
-          SEARCH bd USING INDEX docketing_gap (gap_id=?)
-          SEARCH br USING INDEX sqlite_autoindex_motion_rule_docket_1 (docketing_id=?)
+          SEARCH x USING INDEX retire_answers (answers=?)
+          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid=?)
+        CORRELATED SCALAR SUBQUERY
+          SEARCH x USING INDEX regrade_answers (answers=?)
+          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid=?)
+        CORRELATED SCALAR SUBQUERY
+          SEARCH x USING INDEX amend_answers (answers=?)
+          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid=?)
       SCAN d
       CORRELATED SCALAR SUBQUERY
         SEARCH c USING COVERING INDEX close_gap (gap_id=?)
@@ -131,18 +145,6 @@
           SEARCH c USING INDEX close_gap (gap_id=? AND rowid>?)
         CORRELATED SCALAR SUBQUERY
           SEARCH ra USING COVERING INDEX regrade_accepts (accepts=? AND rowid>?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
-          SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
-          SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
-          SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
-          SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
       CORRELATED SCALAR SUBQUERY
         SEARCH dk USING INDEX docketing_gap (gap_id=?)
         CORRELATED SCALAR SUBQUERY
@@ -151,18 +153,6 @@
           SEARCH c USING INDEX close_gap (gap_id=? AND rowid>?)
         CORRELATED SCALAR SUBQUERY
           SEARCH ra USING COVERING INDEX regrade_accepts (accepts=? AND rowid>?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
-          SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
-          SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
-          SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH xe USING COVERING INDEX events_seat (seat_id=? AND rowid>?)
-          SEARCH x USING INTEGER PRIMARY KEY (rowid=?)
     SCAN c
   MATERIALIZE met
     MERGE (UNION)

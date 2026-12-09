@@ -2170,7 +2170,7 @@ JOIN "head_move" h ON h."event_id" > b."after";
 -- gap_state's column order. The flush trigger is its one reader; between appends it reads nothing.
 -- recordsql.GapStateDDL says why the state is stored.
 CREATE VIEW "gap_refresh" AS
-WITH "d" AS MATERIALIZED (
+WITH "d0" AS MATERIALIZED (
   SELECT m."gap_id" AS "gap_id", m."event_id" AS "minted", m."check_kind" AS "check_kind", m."class_material" AS "class_material",
     (SELECT CASE WHEN am."about_kind" = 'gap'
          THEN (SELECT ae."seat_id" FROM "mint" ag JOIN "events" ae ON ae."id" = ag."event_id" WHERE ag."gap_id" = am."about_ref")
@@ -2185,6 +2185,18 @@ WITH "d" AS MATERIALIZED (
            WHERE bm."about_kind" = 'gap' AND bm."about_ref" = m."gap_id"
              AND br."sided_with" = 'raiser' AND br."disposition" = 'repaired'), 0)) AS "restated_at"
   FROM "gap_dirty" g CROSS JOIN "mint" m ON m."gap_id" = g."gap_id"
+),
+"d" AS MATERIALIZED (
+  -- WHERE THE GAP'S AUTHOR LAST ANSWERED IT WITH ACCEPTED, which ends what stands on it (concededSQL):
+  -- asked once per gap, where the proposal and the docketing each compare against it.
+  SELECT d0.*, max(COALESCE((SELECT max(x."event_id") FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
+        WHERE x."answers" = d0."gap_id" AND x."accepted" AND xe."seat_id" = d0."author_seat"), 0),
+      COALESCE((SELECT max(x."event_id") FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id"
+        WHERE x."answers" = d0."gap_id" AND x."accepted" AND xe."seat_id" = d0."author_seat"), 0),
+      COALESCE((SELECT max(x."event_id") FROM "regrade" x JOIN "events" xe ON xe."id" = x."event_id"
+        WHERE x."answers" = d0."gap_id" AND x."accepted" AND xe."seat_id" = d0."author_seat"), 0),
+      COALESCE((SELECT max(x."event_id") FROM "amend" x JOIN "events" xe ON xe."id" = x."event_id"
+        WHERE x."answers" = d0."gap_id" AND x."accepted" AND xe."seat_id" = d0."author_seat"), 0)) AS "accepted_at" FROM "d0"
 ),
 "bench" AS MATERIALIZED (
   -- THE BENCH'S CLOSING RULINGS on each gap: a ruling of a docketing on the gap whose disposition
@@ -2215,14 +2227,7 @@ WITH "d" AS MATERIALIZED (
                     WHERE c."gap_id" = md."gap_id" AND c."event_id" > md."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = mo."motion_id" AND ra."event_id" > md."event_id")
     OR (1 AND "d"."restated_at" > md."event_id")
-    OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
-               WHERE x."answers" = md."gap_id" AND x."event_id" > md."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
-    OR EXISTS (SELECT 1 FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id"
-               WHERE x."answers" = md."gap_id" AND x."event_id" > md."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
-    OR EXISTS (SELECT 1 FROM "regrade" x JOIN "events" xe ON xe."id" = x."event_id"
-               WHERE x."answers" = md."gap_id" AND x."event_id" > md."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
-    OR EXISTS (SELECT 1 FROM "amend" x JOIN "events" xe ON xe."id" = x."event_id"
-               WHERE x."answers" = md."gap_id" AND x."event_id" > md."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat"))) AS "filed",
+    OR "d"."accepted_at" > md."event_id")) AS "filed",
     -- THE DOCKETING STANDING: the newest docketing on the gap that no ruling names and no act written
     -- after it ends — a party's concession, the gap's non-carry close, or an amend of the gap but at
     -- grade movement, whose question is the grades and not the demand. A carry restates an earlier
@@ -2234,14 +2239,7 @@ WITH "d" AS MATERIALIZED (
                     WHERE c."gap_id" = dk."gap_id" AND c."event_id" > dk."event_id" AND c."carried_from" IS NULL)
     OR EXISTS (SELECT 1 FROM "regrade" ra WHERE ra."accepts" = dk."motion_id" AND ra."event_id" > dk."event_id")
     OR (dk."cause" <> 'grade_movement' AND "d"."restated_at" > dk."event_id")
-    OR EXISTS (SELECT 1 FROM "blue_edit" x JOIN "events" xe ON xe."id" = x."event_id"
-               WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
-    OR EXISTS (SELECT 1 FROM "retire" x JOIN "events" xe ON xe."id" = x."event_id"
-               WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
-    OR EXISTS (SELECT 1 FROM "regrade" x JOIN "events" xe ON xe."id" = x."event_id"
-               WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat")
-    OR EXISTS (SELECT 1 FROM "amend" x JOIN "events" xe ON xe."id" = x."event_id"
-               WHERE x."answers" = dk."gap_id" AND x."event_id" > dk."event_id" AND x."accepted" AND xe."seat_id" = "d"."author_seat"))) AS "docketed"
+    OR "d"."accepted_at" > dk."event_id")) AS "docketed"
   FROM "d"
 ),
 "k" AS MATERIALIZED (
