@@ -361,15 +361,9 @@ func (r *runner) answerRemands(seatID string) {
 			if !r.placeAnswer(seatID, g.ID, "citation", "", "fuzz: what the remand's direction found for "+g.ID) {
 				continue
 			}
-		} else {
-			dir, argv, err := r.writeBundle("fuzz-remand-"+g.ID+".js", "console.log('the remand direction for "+g.ID+"');")
-			if err != nil {
-				continue
-			}
-			if _, ok := r.admit(append([]string{"compute", "--seat-id", seatID, "--quote", "§ fuzz sentence", "--dir", dir, "--answers", g.ID,
-				"--reason", "fuzz: what the remand's direction found for " + g.ID, "--"}, argv...)...); !ok {
-				continue
-			}
+		} else if !r.placeComputation(seatID, g.ID, "fuzz-remand-"+g.ID+".js", "console.log('the remand direction for "+g.ID+"');",
+			"fuzz: what the remand's direction found for "+g.ID) {
+			continue
 		}
 		if w2, err := record.WorkOfSeat(r.run(), role, seatID); err == nil && blocksOn(w2.Sitting, g.ID, g.DocketDirection) {
 			r.noteActErr(fmt.Sprintf("%s recorded an act on remanded gap %s and the remand's item still blocks its list", seatID, g.ID))

@@ -5941,24 +5941,95 @@ func (r *runner) proveExpectedError(seatID, id string) {
 	}
 }
 
-// placeAnswer is seatID's anchor of kind placed on the fuzz sentence as gap id's answer: a citation of
-// the shared source quoting words it holds, or a computation of bundle name.
+// placeAnswer is seatID's anchor of kind placed as gap id's answer: a citation of the shared source
+// quoting words it holds, or a computation of bundle name, on the fuzz sentence (placeHeld).
 func (r *runner) placeAnswer(seatID, id, kind, name, reason string) bool {
 	if kind == "citation" {
-		_, ok := r.do("cite", seatID).set("--quote", "§ fuzz sentence").set("--url", sourceURL("/blue-shared")).set("--title", sourceTitle).
-			set("--source-span", sourceBody("/blue-shared")).set("--answers", id).set("--reason", reason).admit()
+		ok := r.placeHeld(seatID, id, func(quote string) []string {
+			return r.do("cite", seatID).set("--quote", quote).set("--url", sourceURL("/blue-shared")).set("--title", sourceTitle).
+				set("--source-span", sourceBody("/blue-shared")).set("--answers", id).set("--reason", reason).all()
+		})
 		if ok {
 			r.countLifecycle(func(c *lifecycleCounts) { c.sourceAnswers++ })
 		}
 		return ok
 	}
-	dir, argv, err := r.writeBundle(name, "console.log('answers "+id+"');")
+	return r.placeComputation(seatID, id, name, "console.log('answers "+id+"');", reason)
+}
+
+// placeComputation is seatID's computation of bundle name, running body, placed as gap id's answer
+// (placeHeld).
+func (r *runner) placeComputation(seatID, id, name, body, reason string) bool {
+	dir, argv, err := r.writeBundle(name, body)
 	if err != nil {
 		return false
 	}
-	_, ok := r.admit(append([]string{"compute", "--seat-id", seatID, "--quote", "§ fuzz sentence",
-		"--dir", dir, "--answers", id, "--reason", reason, "--"}, argv...)...)
-	return ok
+	return r.placeHeld(seatID, id, func(quote string) []string {
+		return append([]string{"compute", "--seat-id", seatID, "--quote", quote, "--dir", dir, "--answers", id, "--reason", reason, "--"}, argv...)
+	})
+}
+
+// placeHeld runs the placement args builds on the fuzz sentence, which the drive expects admitted.
+//
+// THE FREEZE HOLDS A SENTENCE, NOT THE DEMAND: a citation or computation whose token lands in a span the
+// raiser's text on a docketed gap quotes is refused until the ruling (cli/blue's roadsHold), and the first
+// "§ fuzz sentence" can stand in that span while the gap owed the answer is marked on another sentence, or
+// is about an anchor that stands elsewhere. The record still owes the answer then (record.sittingOf holds
+// it unowed only where the gap's own marker stands in a quoted span), and an answer placed on a sentence
+// no statement holds meets it, so the drive places it on the first that admits it: the gap's own sentence,
+// then each other sentence of the report. Every sentence held is kept for the envelope's refusal
+// (noteOwedRecheck), as fixFailed keeps its retire's: on seed 37 of CI run 48218955658 two holds passed
+// unsaid, and the refused envelope named none. Past the fuzz sentence, a quote the report does not place
+// once is no answer's place, and the next is tried; the last refusal is the one kept.
+func (r *runner) placeHeld(seatID, id string, args func(quote string) []string) bool {
+	a := args("§ fuzz sentence")
+	out, err := r.exec(a...)
+	switch {
+	case err == nil:
+		return true
+	case !heldUntilItsRuling(a, out+err.Error()):
+		r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
+		return false
+	}
+	last := "on \"§ fuzz sentence\": " + firstLine(out+" "+err.Error())
+	for _, quote := range r.answerPlaces(id) {
+		a := args(quote)
+		out, err := r.exec(a...)
+		noteEither(a, "blue's owed answer the freeze held on the fuzz sentence, placed on another", err == nil)
+		if err == nil {
+			return true
+		}
+		last = "on " + strconv.Quote(quote) + ": " + firstLine(out+" "+err.Error())
+	}
+	r.noteOwedRecheck(seatID, "blue's answer to "+id+" was held by the freeze on the fuzz sentence and placed on no other; the last "+last)
+	return false
+}
+
+// answerPlaces is where an answer to gap id may stand besides the fuzz sentence: the gap's own marked
+// sentence first, then each other sentence of the report as it renders now, each a quote the report
+// places once, none repeated.
+func (r *runner) answerPlaces(id string) []string {
+	var out []string
+	seen := map[string]bool{"§ fuzz sentence": true}
+	cur, err := record.RenderRun(r.run())
+	if err != nil {
+		return nil
+	}
+	add := func(q string) {
+		q = strings.TrimSpace(q)
+		if q == "" || seen[q] || strings.HasPrefix(q, "#") {
+			return
+		}
+		seen[q] = true
+		if _, _, lerr := anchortext.LocateOnce(cur, q, anchortext.StopAtParagraph); lerr == nil {
+			out = append(out, q)
+		}
+	}
+	add(r.markedSentence(id))
+	for _, sp := range anchor.Sentences(cur) {
+		add(plainText(cur[sp[0]:sp[1]]))
+	}
+	return out
 }
 
 // standingCloseRefused holds a refused close of gap id, under --json, to the refusal of failed check
