@@ -2080,10 +2080,6 @@
   SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
   SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
 
-== stmt a9e4dcb77958
--- SELECT "docketing_id" FROM "docketing" WHERE "gap_id" = ? AND "docketing_id" <> ?
-  SEARCH docketing USING INDEX docketing_gap (gap_id=?)
-
 == stmt f82df4d27e93
 -- SELECT "epoch" FROM "events" WHERE "id" = (SELECT MIN("id") FROM "events") OR "id" = (SELECT MAX("id") FROM "events") ORDER BY "id"
   SEARCH events USING INTEGER PRIMARY KEY (rowid=?)
@@ -2925,11 +2921,6 @@
 == stmt 1b39457d2243
 -- SELECT count(*) FROM sqlite_master WHERE type='table' AND name='events'
   SCAN sqlite_master
-
-== stmt 435cb0a971d3
--- SELECT d."cause" FROM "gap_state" s JOIN "docketing" d ON d."docketing_id" = s."standing_docketing" WHERE s."gap_id" = ?
-  SEARCH s USING INDEX sqlite_autoindex_gap_state_1 (gap_id=?)
-  SEARCH d USING INDEX sqlite_autoindex_docketing_1 (docketing_id=?)
 
 == stmt a8a6c806e2ea
 -- SELECT e."epoch" FROM "close" c JOIN "events" e ON e."id" = c."event_id" WHERE c."gap_id" = ? ORDER BY c."event_id"

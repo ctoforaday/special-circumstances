@@ -247,98 +247,38 @@ func closingSpansOf(evs []*Event, ids []int64, win WindowIndex) []closingSpan {
 }
 
 // closingHolds is WHICH SPAN HOLDS A PARTY'S CLOSING ON A GAP — the one selector every reader of the
-// closing asks: its duties (closingDutiesOf), the docketing's positions (positionsOf), the refusal of
-// a second (restatedClosing), and the question a closing filed now answers (closingHeadAt, which
-// closingTakesText and requireClosingStatement read). Each party states its position once per
-// docketing (§III.B4, "its side does not restate").
-//
-// A closing filed at a place answers the spans standing on its gap there (closingSpansOf) that state a
-// party's position, or, where none does, the grade-movement spans standing alone: grade movement
-// states no position (closingDutiesOf), so a closing it holds is no statement a docketing that owes
-// one could restate. The first it answers, in the docket's order, is the HEAD, whose question the
-// closing states. Spans of one kind standing at once are one GROUP, joined transitively by overlap: a
-// closing one of them holds is each one's, so a party states its position once across the group and
-// every span in it reads that one closing, up to its own end. One docketing stands per gap
-// (routeOf), so on every record the dispatch writes a group is one span; validate admits a second
-// written by hand, and this reads it.
+// closing over the stream asks: its duties (closingDutiesOf), the docketing's positions (positionsOf)
+// and the refusal of a second (restatedClosing). Each party states its position once per docketing
+// (§III.B4, "its side does not restate"). A closing filed at a place answers the span standing on its
+// gap there (closingSpansOf): one docketing stands on a gap (requireDocketingShape), no proposal is
+// filed while one does (L38), and none is docketed but its own while a proposal stands (L28), so at
+// most one span stands on a gap at any place. A reader of the record's tables asks the gap view for
+// the same span (standingOnGap).
 type closingHolds struct {
 	spans []closingSpan
-	group []int // each span's group: the index of its group's first span
 }
 
-// closingHoldsOf groups spans (closingSpansOf's, in its order) by gap, kind and overlap.
+// closingHoldsOf is the selector over spans (closingSpansOf's, in its order).
 func closingHoldsOf(spans []closingSpan) closingHolds {
-	h := closingHolds{spans: spans, group: make([]int, len(spans))}
-	find := func(i int) int {
-		for h.group[i] != i {
-			i = h.group[i]
-		}
-		return i
-	}
-	for i := range spans {
-		h.group[i] = i
-		for j := range i {
-			a, b := spans[i], spans[j]
-			if a.gapID == b.gapID && positional(a) == positional(b) && overlaps(a, b) {
-				if ri, rj := find(i), find(j); ri != rj {
-					h.group[max(ri, rj)] = min(ri, rj)
-				}
-			}
-		}
-	}
-	for i := range spans {
-		h.group[i] = find(i)
-	}
-	return h
+	return closingHolds{spans: spans}
 }
 
-// positional reports whether a span states a party's position: every span but grade movement's.
-func positional(sp closingSpan) bool {
-	return sp.cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT
-}
-
-// overlaps reports whether two spans stand at once: each opens before the other ends.
-func overlaps(a, b closingSpan) bool {
-	return (b.end == 0 || a.from < b.end) && (a.end == 0 || b.from < a.end)
-}
-
-// answering is the spans, by index in the docket's order, a closing on gapID filed at place at answers
-// (at 0: one filed now): those standing there that state a position, else the grade-movement spans
-// standing there alone. The first is the head.
-func (h closingHolds) answering(gapID string, at int64) []int {
-	var pos, gm []int
+// answering is the span, by index in the docket's order, a closing on gapID filed now answers: the one
+// standing on it; false for none.
+func (h closingHolds) answering(gapID string) (int, bool) {
 	for i, sp := range h.spans {
-		standing := sp.end == 0
-		if at != 0 {
-			standing = sp.from < at && (sp.end == 0 || at < sp.end)
-		}
-		if sp.gapID != gapID || !standing {
-			continue
-		}
-		if positional(sp) {
-			pos = append(pos, i)
-		} else {
-			gm = append(gm, i)
+		if sp.gapID == gapID && sp.end == 0 {
+			return i, true
 		}
 	}
-	if len(pos) > 0 {
-		return pos
-	}
-	return gm
+	return 0, false
 }
 
-// holds reports whether span i holds a closing on its gap filed at place at: filed before i ends, and
-// answering a span of i's group.
+// holds reports whether span i holds a closing on its gap filed at place at: filed while i stands,
+// after it opens and before it ends.
 func (h closingHolds) holds(i int, at int64) bool {
-	if sp := h.spans[i]; sp.end != 0 && at >= sp.end {
-		return false
-	}
-	for _, k := range h.answering(h.spans[i].gapID, at) {
-		if h.group[k] == h.group[i] {
-			return true
-		}
-	}
-	return false
+	sp := h.spans[i]
+	return sp.from < at && (sp.end == 0 || at < sp.end)
 }
 
 // of is holds asked of span i.

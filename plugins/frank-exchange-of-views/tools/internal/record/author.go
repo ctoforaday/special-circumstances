@@ -1,8 +1,6 @@
 package record
 
 import (
-	"database/sql"
-
 	"google.golang.org/protobuf/proto"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
@@ -172,12 +170,12 @@ func requireAuthorAccept(q recordsql.Querier, seatID string, body proto.Message)
 				"--accept %s takes the grades its raiser's closing states for your gap, exactly — and the regrade is not those grades, or the closing states none. Nothing was recorded", g)
 		}
 	}
-	var cause sql.NullString
-	if _, err := queryRowAt(q, []any{&cause},
-		`SELECT d."cause" FROM "gap_state" s JOIN "docketing" d ON d."docketing_id" = s."standing_docketing" WHERE s."gap_id" = ?`, g); err != nil {
+	// THE ONE DOCKETING STANDING ON THE GAP is the question the accept would concede (standingDocketing).
+	k, found, err := standingDocketing(q, g)
+	if err != nil || !found {
 		return err
 	}
-	if cause.String == recordpb.Word(recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT) {
+	if k.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
 		return feov.Errorf(feov.Conflict,
 			"gap %s is docketed for grade movement: the bench keeps or restores its grades, and no party concedes that question, so your accept of its raiser's statement waits until it is ruled. Nothing was recorded", g)
 	}

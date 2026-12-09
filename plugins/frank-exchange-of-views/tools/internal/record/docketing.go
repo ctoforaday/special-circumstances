@@ -2,7 +2,6 @@ package record
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -338,7 +337,8 @@ func docketingAt(q recordsql.Querier, id string) (docketingRow, bool, error) {
 }
 
 // standingOnGap is the gap's standing docketing and standing proposal, as gap_state holds them ("" for
-// none).
+// none): one docketing stands on a gap (requireDocketingShape), so it is the span a closing filed now
+// answers (closingHolds'), and every reader of the record's tables asks here.
 func standingOnGap(q recordsql.Querier, gapID string) (docketing, proposal string, err error) {
 	var d, p sql.NullString
 	if _, err := queryRowAt(q, []any{&d, &p},
@@ -348,66 +348,24 @@ func standingOnGap(q recordsql.Querier, gapID string) (docketing, proposal strin
 	return d.String, p.String, nil
 }
 
-// closingHeadAt is the span whose question a closing on gapID filed now answers (closingHolds'
-// head): its docketing, else "" and the proposal standing in its minter's window, else both "". One
-// docketing stands per gap (routeOf), and where at most one stands it is the gap view's, read off its
-// row; only where validate admitted a second is the stream replayed for closingHolds to pick.
-func closingHeadAt(q recordsql.Querier, gapID string) (docketing, proposal string, err error) {
-	if docketing, proposal, err = standingOnGap(q, gapID); err != nil || docketing == "" {
-		return docketing, proposal, err
+// standingDocketing is the one docketing standing on gapID (standingOnGap), its row; found is false
+// where none stands.
+func standingDocketing(q recordsql.Querier, gapID string) (k docketingRow, found bool, err error) {
+	id, _, err := standingOnGap(q, gapID)
+	if err != nil || id == "" {
+		return docketingRow{}, false, err
 	}
-	second, err := anotherDocketingStands(q, gapID, docketing)
-	if err != nil {
-		return "", "", err
-	}
-	if !second {
-		return docketing, proposal, nil
-	}
-	evs, win, err := eventsAt(q)
-	if err != nil {
-		return "", "", err
-	}
-	ids := win.IDs(evs)
-	h := closingHoldsOf(closingSpansOf(evs, ids, win))
-	if a := h.answering(gapID, 0); len(a) > 0 {
-		return h.spans[a[0]].docketing, h.spans[a[0]].proposal, nil
-	}
-	return "", "", nil
+	return docketingAt(q, id)
 }
 
-// anotherDocketingStands reports whether a docketing on gapID other than docketing stands
-// (DocketingStands), read off the docketing table's gap index.
-func anotherDocketingStands(q recordsql.Querier, gapID, docketing string) (bool, error) {
-	rows, err := q.Query(`SELECT "docketing_id" FROM "docketing" WHERE "gap_id" = ? AND "docketing_id" <> ?`, gapID, docketing)
-	if err != nil {
-		return false, err
-	}
-	var others []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return false, err
-		}
-		others = append(others, id)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return false, err
-	}
-	for _, id := range others {
-		if stands, err := DocketingStands(q, id); err != nil || stands {
-			return stands, err
-		}
-	}
-	return false, nil
-}
-
-// requireDocketingShape is validate's arm for a Docketing: its shape and L28, and nothing more. A
-// docketing is written by the tool, and by no verb; the arm cannot tell the dispatch's row from another
-// writer's, and does not try. The CHECK holds the cause and the proposal together; the refusal here is
-// the one in words. The gap is a gap; a PROPOSAL docketing holds the proposal standing on it; and no
-// proposal stands on the gap of any other docketing (L28: a proposal in its minter's window
-// outranks impasse and grade movement).
+// requireDocketingShape is validate's arm for a Docketing: a docketing is written by the tool, and by
+// no verb, and the arm refuses a row the dispatch would not write, whichever writer wrote it. The
+// gap is a gap. A PROPOSAL docketing holds the proposal standing on it, and the CHECK holds cause
+// and proposal together; the refusal here is the one in words. ONE DOCKETING STANDS ON A GAP: a
+// docketing on a gap where one stands, of any cause, is refused naming the standing one — the bench
+// answers that one first, and the dispatch routes the gap to the bench while it stands (routeOf). No
+// proposal stands on the gap of any other docketing (L28: a proposal in its minter's window outranks
+// impasse and grade movement).
 func requireDocketingShape(q recordsql.Querier, d *recordpb.Docketing) error {
 	if err := requireGap(q, d.GetGapId(), "gap_id"); err != nil {
 		return err
@@ -416,11 +374,13 @@ func requireDocketingShape(q recordsql.Querier, d *recordpb.Docketing) error {
 	if proposalCause != (d.GetMotionId() != "") {
 		return fmt.Errorf("a docketing holds a proposal exactly when its cause is the proposal its raiser did not accept: cause %s with motion %q", recordpb.Word(d.GetCause()), d.GetMotionId())
 	}
-	_, proposal, err := standingOnGap(q, d.GetGapId())
+	standing, proposal, err := standingOnGap(q, d.GetGapId())
 	if err != nil {
 		return err
 	}
 	switch {
+	case standing != "":
+		return fmt.Errorf("docketing %s stands on %s, and one docketing stands on a gap: the %s waits until the bench answers %s or an act ends it", standing, d.GetGapId(), recordpb.Word(d.GetCause()), standing)
 	case proposalCause && d.GetMotionId() != proposal:
 		return fmt.Errorf("a proposal docketing on %s holds the proposal standing on it; motion %s is no docket motion standing unanswered on that gap", d.GetGapId(), d.GetMotionId())
 	case !proposalCause && proposal != "":
@@ -559,7 +519,7 @@ func closingTakesText(q recordsql.Querier, gapID string) (takes bool, aboutKind 
 			return false, about.String, err
 		}
 	}
-	docketing, motion, err := closingHeadAt(q, gapID)
+	docketing, motion, err := standingOnGap(q, gapID)
 	if err != nil {
 		return false, about.String, err
 	}
@@ -609,7 +569,7 @@ func requireClosingStatement(q recordsql.Querier, seatID string, c *recordpb.Clo
 		if c.ClosureClass == nil {
 			return nil
 		}
-		docketing, _, err := closingHeadAt(q, c.GetGapId())
+		docketing, _, err := standingOnGap(q, c.GetGapId())
 		if err != nil {
 			return err
 		}

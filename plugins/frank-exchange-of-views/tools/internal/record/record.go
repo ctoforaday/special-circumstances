@@ -1809,16 +1809,12 @@ func requireOriginator(q recordsql.Querier, gapID, seatID, act string) error {
 // is the bench's, and each party's position at it is its closing. A docketing holds a proposal exactly
 // when its cause is PROPOSAL, and that one was filed before it.
 func requireNoDocketingOnFiling(q recordsql.Querier, gapID string) error {
-	docketing, _, err := standingOnGap(q, gapID)
-	if err != nil || docketing == "" {
+	k, found, err := standingDocketing(q, gapID)
+	if err != nil || !found {
 		return err
 	}
 	// THE AUTHOR'S CONCESSION is its accept of the statement the raiser made, where one stands; a
 	// grade-movement docketing has no parties, and takes none.
-	k, _, err := docketingAt(q, docketing)
-	if err != nil {
-		return err
-	}
 	st, _, err := statementAt(q, gapID)
 	if err != nil {
 		return err
@@ -1829,7 +1825,7 @@ func requireNoDocketingOnFiling(q recordsql.Querier, gapID string) error {
 	}
 	return feov.Errorf(feov.Conflict,
 		"gap %s is docketed for the bench: docketing %s stands on it, and no proposal is filed on a docketed gap — your position goes in your closing on %s, which the bench reads before it rules for a side.%s Nothing was recorded",
-		gapID, docketing, gapID, concede)
+		gapID, k.ID, gapID, concede)
 }
 
 // closingThisSittingSQL is the seat's closing on a gap attributed to its current sitting, or no row
@@ -1936,8 +1932,8 @@ func (r *RestatedClosingRefusal) Error() string {
 // A STATEMENT IS NOT RESTATED (§III.B4: "its side does not restate"): each party files one closing per
 // docketing, which the bench rules on, the freeze holds and the author's accept takes, so a second one
 // is refused (closingPartyRefusal) and every reader reads the one. Which span holds a closing is
-// closingHolds': a closing filed now answers every span it would be held by, so one any of them
-// already holds would be a second there.
+// closingHolds': a closing filed now answers the span standing on its gap, so one it already holds
+// would be a second there.
 func restatedClosing(q recordsql.Querier, seatID, gapID string) (first int64, by string, found bool, err error) {
 	// A SEAT WITH NO CLOSING ON THE GAP RESTATES NOTHING, read off the closing table: the replay below
 	// is asked only of a seat that has filed one, which every first closing — and migrate's replay of
@@ -1951,16 +1947,14 @@ func restatedClosing(q recordsql.Querier, seatID, gapID string) (first int64, by
 		return 0, "", false, err
 	}
 	ids := win.IDs(evs)
-	// THE HEAD IS ASKED FOR THE WHOLE GROUP: every span a closing filed now answers stands now, so
-	// they overlap and are one group, and each holds what the head holds.
 	h := closingHoldsOf(closingSpansOf(evs, ids, win))
-	a := h.answering(gapID, 0)
-	if len(a) == 0 {
+	k, ok := h.answering(gapID)
+	if !ok {
 		return 0, "", false, nil
 	}
-	head := h.spans[a[0]]
+	head := h.spans[k]
 	for i, e := range evs {
-		if e.GetSeatId() != seatID || !h.holds(a[0], ids[i]) {
+		if e.GetSeatId() != seatID || !h.holds(k, ids[i]) {
 			continue
 		}
 		if c, ok := mustBody(e).(*recordpb.Closing); ok && c.GetGapId() == gapID {
