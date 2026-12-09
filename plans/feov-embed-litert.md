@@ -1,13 +1,22 @@
 # `feov-embed` moves from ONNX Runtime to LiteRT
 
-> STATUS: draft for gblock, 2026-12-05. gblock approved writing this plan on 2026-12-05; no code moves until he
-> approves it. The forks in §I.4 are open and are his; every other choice here is the lead's, reversible, and
-> disclosed. The plan-audit gate runs after the forks are ruled (§V.8), not before.
-> Line numbers are against `origin/main` at `1ca13dc5d` unless a line says otherwise. The bench branches are read at
-> `bench/litert-shrink` `e477c87e4` (which carries `bench/embed-static` `26eadd54f`) and `bench/embed-engines-2`.
+> STATUS: draft for gblock, rewritten 2026-12-09. gblock approved writing this plan on 2026-12-05; no code moves
+> until he approves it. The forks in §I.4 are open and are his; every other choice here is the lead's, reversible,
+> and disclosed. The plan-audit gate runs after the forks are ruled (§V.8), not before.
+> **What changed on 2026-12-09.** The version that passed plan-audit at `c040eb092` kept today's runtime shape: Go
+> spawns a fresh `feov-embed` per command. gblock then ruled a different shape (§I.1, "Rulings"), and this rewrite
+> carries it: a persistent helper that keeps the model loaded and serves `feov-record` over a local socket. Part A,
+> the static five-target LiteRT build, its 16 pinned sources, the one-file 8-signature model and the census method
+> are kept. F-b (eager or lazy allocation per spawned process) is gone with the per-call shape; L1–L7 are new.
+> Line numbers are against `origin/main` at `a79da08cc` unless a line says otherwise. The files this plan cited at
+> the previous base, `1ca13dc5d`, are unchanged since except `setup/run.go` (`helperPreflightDetail` moved from
+> `:448-475` to `:449-476`), `hooks.yml` past line 1953 (+3), and `scripts/check/gates.go` (+2); those cites are
+> updated. The bench branches are read at `bench/litert-shrink` `e477c87e4` (which carries `bench/embed-static`
+> `26eadd54f`) and `bench/embed-engines-2`.
 > This plan amends `plans/native-helpers.md` (approved 2026-11-06): it replaces that plan's Part 3 engine, F10's
-> per-arch exports, L2, and `feov-embed`'s share of F3. Everything else there (the frame protocol, provisioning,
-> identity, the native jobs, F1–F20 otherwise) stands and is reused unchanged.
+> per-arch exports, L2, `feov-embed`'s share of F3, and, for `feov-embed` only, the child-process lifecycle of its
+> §II (spawn per client, stdin EOF ends the helper). The frame wire format, provisioning, identity, the native jobs,
+> and F1–F20 otherwise stand.
 
 ## I. Summary & Goals
 
@@ -19,6 +28,23 @@ gte-small converted with dynamic-range int8 quantization into one `.tflite` hold
 (64, 128, …, 512 tokens), the same file on every target. With the engine replaced, CI builds `feov-embed` again, the
 pause comes off, and a FEOV release can be tagged.
 
+`feov-embed` also stops being a child of each command. It becomes a **persistent helper**: the same static
+executable, started on first need by whichever `feov-record` needs it, keeps the model loaded, serves every
+`feov-record` of the same user and install over a local socket, and exits after an idle period (§III.B.9–B.10).
+
+**Rulings this plan carries (gblock, 2026-12-09):**
+1. `feov-embed` is a persistent helper: one static LiteRT executable, started lazily, serving `feov-record` over a
+   local socket (a Unix socket on Linux and macOS; Windows is fork L5), exiting after an idle period. `feov-record`
+   stays CGO-off and static, musl and Alpine keep working, and a crash stays inside the helper.
+2. The model's sha256 is computed once per helper process start, plus the install-time `SHA256SUMS` check
+   (`fetch-bin.sh`, `scripts/fetchbingen/fetch-bin.sh:314-322`), never per request.
+3. Rejected, and not offered again: loading LiteRT in process through purego (it made Linux binaries
+   glibc-dynamic, `~/.claude/scratch/delayed-bind-probe`, and still paid about 185 ms of model load per search), a
+   SQL or record daemon, and an MCP interface.
+4. The engine and the model are delivered at install by `fetch-bin.sh` and `sc-doctor -fix`, consistent with draft
+   plan #1994 moving binaries to `libexec/` (§II.6). With a static executable there is no separate library file:
+   LiteRT is linked into `feov-embed`, and "the library" is that executable.
+
 **Why now.** `github.com/microsoft/onnxruntime` has answered 404 since 2026-11-17. `feov-embed`'s only ONNX Runtime
 source is `onnxruntime-1.31.1.tar.gz` from that repository (`native/feov-embed/PINS.txt:12`), so `native-build` cannot
 fetch it. #1903 paused the helper (`.github/workflows/hooks.yml:36-42`, `NATIVE_HELPERS_PAUSED: feov-embed`), and a
@@ -26,11 +52,15 @@ release tag refuses while any helper is paused (`hooks.yml:39-40`: "A release ta
 listed: dist demands every helper"). The last FEOV release, `frank-exchange-of-views--v1.75.0` (2026-11-14), shipped
 `feov-embed` and both ONNX exports as its own assets; no FEOV release has been possible since.
 
-The Go side does not move. The frame op (`embed`, op 16), its arguments (int64 ids and an all-ones int64 mask per
-text, exact length, at most 512 ids: `internal/vecembed/vecembed.go:16`, `:23`, and the request loop at
-`vecembed.go:109-117`) and its result (384 float32, mean-pooled, L2-normalized) are unchanged. Everything that
-changes is under `native/`, in the per-arch `ASSETS` machinery (fork K3), in `hooks.yml`'s native jobs, and in tests and
-text that name ONNX Runtime or the `.ort` exports.
+The op does not move. The frame op (`embed`, op 16), its arguments (int64 ids and an all-ones int64 mask per text,
+exact length, at most 512 ids: `internal/vecembed/vecembed.go:16`, `:23`, and the request loop at
+`vecembed.go:109-117`), its result (384 float32, mean-pooled, L2-normalized), the frame's bytes
+(`nativehelper/frame.go:10-27`) and `ProtocolVersion` are unchanged. What changes:
+- the engine, under `native/`, in the per-arch `ASSETS` machinery (fork K3), in `hooks.yml`'s native jobs, and in
+  tests and text that name ONNX Runtime or the `.ort` exports;
+- the transport and lifecycle: `nativehelper`'s client, which today spawns and owns one child per `Client`
+  (`nativehelper/client.go:72-83`, `:454-492`), gains a socket client for `feov-embed`; the helper's main loop gains a
+  socket server (§III.B.9–B.10).
 
 ### 2. Why not something else (the value case)
 
@@ -66,13 +96,51 @@ The naive alternatives, and what this plan beats each by:
     whenever one is drawn (R1, fork K5). The static one-file model on linux-amd64 AVX2-only is unmeasured (U8).
 - Peak RSS of the one-file model with all 8 signatures allocated: 257 MB linux-amd64, 258 MB linux-arm64, 303 MB
   darwin-arm64 (`litert-shrink/runs/47553435758/tally/summary.md`). The ONNX Runtime helper's RSS was never measured,
-  so this is a figure, not a comparison.
+  so this is a figure, not a comparison. Under the persistent shape it is held by one process per user and install
+  for as long as the helper lives, idle periods included (fork L3), instead of once per concurrent command.
+- **A short query embeds slower.** LiteRT pads to the nearest signature, so a 32-token query costs 30.2 ms (the L64
+  bucket) against ONNX Runtime's 12.7 ms at its exact length; at 512 tokens they are level, 306.6 against 314.2 ms
+  (`~/.claude/scratch/feov-call-cost/RESULT.md`, table).
 
 The value case is that the alternatives either do not unblock a release on a known date, rest on a copy of the
 source whose provenance is the thing in question, or miss S6. LiteRT is the only measured engine that clears S5 on every
 target, clears S6 on the CPUs each S6 target drew, and builds static on all five. It raises fidelity from the S5
 floor to 0.9996. Its price is speed on AVX2-only x64, where it is under the bar (4.83 against 5.0) and about 0.68× of
 ONNX Runtime. Whether that is acceptable is K5, which is gblock's.
+
+**The runtime shape (ruled 2026-12-09; the numbers it was ruled on).** Source:
+`~/.claude/scratch/feov-call-cost/RESULT.md`, 15 interleaved rounds on linux-amd64 with load1 3.1–8.0, re-summarised
+from `harness/main.csv` with `harness/summarize.py` for this plan (the table it prints matches `RESULT.md`'s). The
+installed FEOV 1.75.0 was measured (ONNX Runtime helper, epoch 74), not main.
+
+| Phase (median, ms) | Measured, ONNX, per call | Projected, LiteRT, per call (the shape the old plan kept) | Projected, LiteRT, persistent, helper warm |
+|---|---:|---:|---:|
+| `feov-record` work (start, DB open, report, vector-cache read, ranking) | ≈ 32 (27.6 before the spawn + 4.1 after the helper exits, strace split) | ≈ 32 | ≈ 32 |
+| Helper spawn to handshake | 376.2, of which ≈ 214 is the model's SHA-256 (**inferred** from a strace gap by source order, `main.cpp:187`; no timer wraps it), 141.9 session creation, 32.2 file read | ≈ 229 SHA-256 of 36.16 MB (214 scaled by size; an inference from an inference) + 185.0 load and allocate 8 signatures | 0: started earlier, by an earlier command |
+| Socket connect + handshake | — | — | **unmeasured** (§V.10) |
+| Query embed | 3.9 (strace) / 12.7 (direct, 32 tokens) | 30.2 | 30.2 |
+| Helper exit | 13.2 | ≈ 31 (probe exit) | 0 |
+| **Warm report search** | **424.8** (p90 606.9) | ≈ 480 | **≈ 62 + the socket round trip** |
+
+- The 89% share is measured: spawn and handshake are 376.2 of 424.8 ms. Under the old plan's per-call shape a
+  LiteRT search would have paid the hash, the load and the allocation every time, about 480 ms.
+- The persistent helper pays them once per helper start: the first search after an idle exit costs about the
+  per-call figure plus the wait for the socket (E4 holds that cold query to 1.5 s), and every later search in the
+  idle window about 62 ms plus a round trip nobody has measured. That projection is the value case of the ruling;
+  §V.10 measures it against the 424.8 ms baseline.
+- A plain read (`count-claims`) is 16.1 ms, 11.7 of it Go process start, and does not touch the helper. A SQL daemon
+  could save at most a few ms of it, which is why ruling 3 drops one.
+- The fetch prewarm path (`fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`) was not timed.
+- The figures the ruling was relayed with (16.4, 184, 308 ms) differ from the re-summarised medians (16.1, 185.0,
+  306.6) by under 2%; this plan cites the latter.
+
+**What the persistent shape costs** (each is a risk in §IV or a fork in §I.4):
+- One single-threaded engine serves every concurrent `feov-record` of the user. Today N parallel seats run N helpers
+  on N cores; under this shape their embeds queue (fork L4, R15).
+- A process that outlives the command that started it: a lock, a socket file, a log, an idle timer, and a harness
+  that may reap it (R14). If a harness kills it at the end of every tool call, every search is cold, about 480 ms,
+  which is the per-call figure: no gain, and no loss beyond the wait for the socket.
+- On Windows a running `feov-embed.exe` cannot be replaced, so an in-place update waits for the idle exit (R18).
 
 ### 3. Success criteria
 
@@ -85,18 +153,44 @@ S1–S10 of `plans/native-helpers.md` stand. This plan holds `feov-embed` to the
 - **E3.** S5 on every target, measured in `native-run` on the helper and the one model the release publishes. The bar
   is fork K4.
 - **E4.** S6 on linux-amd64, linux-arm64 and darwin-arm64 in `native-run`: 5 chunks/s on `len200.jsonl` and a cold
-  query within 1.5 s (`vecembed/realhelper_test.go:28-33`). The cold query on the one-file model is **unmeasured**
-  (R2).
-- **E5.** Every signature the helper serves runs through the XNNPACK delegate. At startup the helper refuses a model
-  that fails the check fork F-a picks: the exact measured plan, or every heavy op delegated (§III.B.2). It refuses by
-  exiting with its reason on stderr before the handshake. Go reports `helper-crashed` carrying that stderr, and
-  `setup`'s preflight line prints the reason: today `helperPreflightDetail` drops `Stderr`
-  (`internal/setup/run.go:448-475`), and B.2.3 changes it. A builtin fallback returns plausible vectors slowly, and it
-  must never pass silently.
+  query within 1.5 s (`vecembed/realhelper_test.go:28-33`). "Cold" now means no helper is running for the key
+  (§III.B.9): the query pays spawn, hash, load, allocation of 8 signatures, the wait for the socket and one embed.
+  It is **unmeasured** on the one-file model (R2).
+- **E5.** Every signature the helper serves runs through the XNNPACK delegate. At startup, before it binds its
+  socket, the helper refuses a model that fails the check fork F-a picks: the exact measured plan, or every heavy op
+  delegated (§III.B.2). It refuses by exiting non-zero with its reason as the **last line it writes to stderr**. The
+  `feov-record` that spawned it holds that stderr until the helper is ready or gone (§III.B.10), so Go reports
+  `helper-crashed` on the handshake op carrying that stderr, and `setup`'s preflight line prints the reason: today
+  `helperPreflightDetail` drops `Stderr` (`internal/setup/run.go:449-476`), and B.2.3 changes it. A builtin fallback
+  returns plausible vectors slowly, and it must never pass silently.
 - **E6.** `NATIVE_HELPERS_PAUSED` is empty or gone (fork K1), feov-embed's six tests are back in `NATIVE_RUN_MUST_PASS`,
   and the release job's `dist` step accepts a FEOV tag.
 - **E7.** One model file, pinned by sha256 in `native/feov-embed/PINS.txt`; the conversion that produced it is
-  recorded with every input pinned by hash (§III.A).
+  recorded with every input pinned by hash (§III.A). The released file's sha256 equals the sha256 the probe legs
+  hashed and ran (A.3).
+
+The persistent helper adds (§III.B.9–B.10; each is a native-run test on all five targets and the servercore
+container unless it says otherwise, and each name joins `NATIVE_RUN_MUST_PASS`, B.7):
+- **E8. Reuse.** A second `feov-record` process, started after the first has exited, is served by the helper the
+  first started: the lock record's pid and start time are unchanged, and it hashes the model once
+  (`TestASecondCommandReusesTheHelper`).
+- **E9. One helper per key.** Eight clients started together against no running helper are all served, and exactly
+  one helper process holds the key's lock (`TestConcurrentFirstUsesStartOneHelper`).
+- **E10. Idle exit.** With the idle period set short by the test, the helper exits after it with no connection open,
+  removes its socket file, and the next call starts a new one (`TestAnIdleHelperExitsAndRestarts`).
+- **E11. Stale state.** A socket file and lock record left by a helper killed with SIGKILL (TerminateProcess on
+  Windows) do not fail the next call: the next start reclaims them (`TestAKilledHelperLeavesNothingThatFailsTheNext`).
+- **E12. Containment and names.** A helper killed mid-request fails that request as `helper-crashed` with the
+  helper's log and capture tail, never as an empty or partial result; `feov-record` stays up, and the next call
+  starts a fresh helper (`TestAHelperCrashIsContainedAndNamed`). A socket the OS refuses (permission, a path over
+  the platform's limit) is a named error naming the path and the OS's reason, never a silent fall back to a
+  per-call child (§I.4, "Not offered"). The persistent helper's crash must not take `feov-record` down
+  (ruling 1): it is another process, and the client sees only a closed connection.
+- **E13. Warm latency.** Measured, not asserted: a warm `show report --search` against the 424.8 ms baseline, with
+  the helper's pid proven unchanged across the rounds, and the socket round trip on its own (§V.10). The figures go
+  to gblock.
+- **E14. One process's memory.** With four clients embedding at once, one helper process exists and its peak RSS is
+  that of one helper (§V.3).
 ### 4. Open forks for gblock
 
 Each fork is a question with the lead's recommendation first. None is decided here. The option wording is the
@@ -216,20 +310,110 @@ agent's.
     hard-refuses vector search on any user CPU where XNNPACK makes a different partition. CI draws only the CPUs it
     draws, so such a CPU may never have been seen before a user hits it. The refusal is loud, but it takes away a
     feature that would have worked.
-- **F-b. Allocation: all 8 signatures eagerly, or lazily per signature?**
-  - The measured shape is eager: peak RSS 257–303 MB per helper process.
-  - `vecembed.Default()` spawns a helper per use:
-    - per fetch prewarm: `fetchcache.go:867` (`prewarmSourceVectors`), `pageread.go:536` and `readscanned.go:234`
-      (`prewarmReadingVectors`);
-    - per search.
-  - Concurrent `feov-record` processes (parallel seats) can therefore hold several helpers at once (R12).
-  - **Recommended: lazy, if §V.3 shows it is needed.** Ship eager, as measured, and measure cold start and RSS × the
-    number of concurrent seats in §V.3. If either fails (cold query over 1.5 s, or RSS × concurrency over the budget
-    gblock sets), move to lazy per-signature delegation.
-    - Lazy delegation means one interpreter per signature, or `ModifyGraphWithDelegate` per subgraph. That is a
-      design change, and it returns to gblock with the numbers.
-  - Lazy from the start: less memory and a faster cold start, but an unmeasured path, and an XNNPACK weight pack on
-    the first use of each length inside a request's deadline.
+  - Under the persistent shape the check runs once per helper start, before the socket is bound, so its cost is
+    paid once per idle window and its refusal reaches the `feov-record` that started the helper (E5).
+- **Allocation is eager, and not a fork.** The old F-b asked whether each spawned process should allocate all 8
+  signatures or only the ones it used, because every command paid the allocation. A persistent helper pays it once per
+  start, and the eager shape is the measured one (185.0 ms, RSS 257–303 MB). It stays eager; E4's cold query
+  measures the one cost it still adds.
+- **L1. The helper's key: who shares one helper?**
+  - The key names one helper: the user, the resolved path of the helper executable `Locate` found
+    (`client.go:181-210`), the compiled source digest and asset sha256s, and `GOOS-GOARCH`. It is hashed to 16 hex
+    digits, which name the socket, lock, log and capture files (§III.B.9).
+  - **Recommended: per user and install, as above.** Every seat and every session of one user running one installed
+    version shares one helper, which is what makes the memory one process (E14) and the warm path warm.
+    - The path is in the key because a fake helper carries the real digest under the real name
+      (`vecembedtest/fake.go:13-20`): keyed by digest alone, a test, or a universe's isolated install, would connect to
+      the user's live real helper and pass against it. With the path, each install, each test directory and each
+      universe has its own helper.
+    - The arch is in the key because one model now serves every arch, so the handshake's asset sha256 no longer
+      tells an amd64 helper from an arm64 one (Rosetta), and `ModelIDFor` keys vectors by target
+      (`vecembed.go:75-77`).
+  - Per session: one helper per Claude or Antigravity session. Memory multiplies by sessions, and the session id is
+    not something `feov-record` can read reliably for every caller (hooks, setup, tests).
+  - Per run directory: the socket in the run's directory. Seats of one run share; the lifetime is tied to the run.
+    Run directories are deep, and macOS's socket path limit is 104 bytes (R17).
+- **L2. Where the socket lives.**
+  - **Recommended: a per-user runtime directory, created mode 0700, the files named by the key.**
+    - Linux: `$XDG_RUNTIME_DIR/feov/` when it is set, otherwise `os.TempDir()/feov-<uid>/`.
+    - macOS: `os.TempDir()/feov/` (`$TMPDIR` is per user under `/var/folders`, about 49 bytes, leaving the path under
+      104).
+    - Windows: `os.TempDir()\feov\` (per user).
+    - The client refuses a directory it does not own or that others can write, naming it, rather than connecting
+      through it. `NATIVE_HELPER_RUNTIME_DIR` overrides the directory for tests; like `NATIVE_HELPER_DIR`
+      (`client.go:26-29`) it has no `FEOV_` prefix, so the agent sessions' environment sweep does not unset it.
+  - Under the plugin root, beside the executable: one directory per install, but Claude's cache paths
+    (`~/.claude/plugins/cache/special-circumstances/frank-exchange-of-views/<version>/libexec/`) leave little of
+    macOS's 104 bytes, and an installed plugin root is not a place for per-user runtime state.
+- **L3. The idle period.**
+  - **Recommended: 10 minutes**, a Go constant passed to the helper on its command line by the client that starts it.
+    A test passes a short one.
+    - The cost of a wrong guess either way is bounded: too short, and the next search pays a cold start, about 0.5 s
+      (E4); too long, and about 260–300 MB stay resident on an idle machine.
+    - A debate's seats search intermittently within sittings; the gaps between one seat's calls were not measured.
+  - 2 minutes: less idle memory, more cold starts inside a sitting.
+  - 60 minutes: nearly always warm across a run; the memory is held through the lead's long pauses.
+- **L4. Concurrency inside the helper.**
+  - The helper today serves one request at a time on one thread (`SetIntraOpNumThreads(1)`, `main.cpp:211`;
+    `frame.cpp:397-475`), and the per-request stderr capture repoints fd 1 and fd 2 process-wide
+    (`frame.h:91-105`), so two requests cannot run at once in one process without losing each other's stderr.
+  - **Recommended: one engine, requests served one at a time across connections, in arrival order.** A single
+    thread polls the listening socket and every open connection and serves one whole request before reading the
+    next, so a long-lived connection cannot starve the others (§III.B.9).
+    - Memory stays one helper (E14). The capture keeps working unchanged.
+    - Throughput under load drops: N seats embedding together share one core's worth of engine, where today they get
+      N helpers. A queued request waits for the ones ahead; the largest request is bounded by a quarter of the
+      deadline (`vecembed/realhelper_test.go:23-25`), and a 16-text batch of 200-word chunks takes about 3 s at S6's
+      5 chunks/s. §V.3 measures queueing with four clients.
+  - A pool of k engines: k × 257–303 MB, k requests at once, each with its own capture; more code in the helper.
+  - One engine with XNNPACK threads (`SetNumThreads(k)`): faster single requests, one request at a time. Unmeasured
+    for this model, and threads compete with the seats' own work.
+- **L5. Windows transport: AF_UNIX sockets, or named pipes?** No Windows measurement exists for either, and this
+  machine cannot take one.
+  - **Recommended: AF_UNIX on Windows as on Linux and macOS**, proven by §V.11 on both Windows legs and the
+    servercore container before Part B leaves draft; a failure there returns this fork to gblock with the error.
+    - One code path in the helper (BSD sockets; Winsock's AF_UNIX is in Windows 10 1803 and Server 2019 and later)
+      and one in Go: `net.Dial("unix", …)` and `net.Conn` deadlines. That Go's `net` supports `unix` on Windows is
+      from knowledge, not observed here (U14).
+    - Cost: `feov-embed.exe` imports `ws2_32.dll`, which `PELibAllowed` must admit for `feov-embed`
+      (`scripts/internal/staticproof/staticproof.go:158-172`). The stale-socket cleanup is the same as on Unix.
+  - Named pipes: no stale file, exclusivity from `FILE_FLAG_FIRST_PIPE_INSTANCE`, per-user default ACL, and only
+    `kernel32.dll`. But a second code path on both sides: the helper's overlapped pipe server, and on the Go side,
+    with CGO off, `golang.org/x/sys/windows` (already in `tools/go.mod:20`) driving `CreateFile` on `\\.\pipe\…`,
+    whose deadline behaviour through `os.File` is unverified. The `go-winio` package that wraps it is Microsoft's.
+- **L6. `feov-ocr`: adopt the persistent lifecycle now, or stay a child per command?**
+  - `feov-ocr`'s start-up cost was never measured, and `tessocr` already keeps one client for the life of a process
+    (`tessocr/client.go:46-58`), so a multi-page reading spawns once.
+  - Where the socket server lives follows from this fork. `native/frame/**` is in every helper's digest
+    (`nativesrc/nativesrc.go:65-67`), and `feov-ocr`'s digest is in every OCR golden's line 1 and every cached reading
+    (`tessocr/tessocr.go:68-75`; `scripts/check/gates.go:336-337`).
+  - **Recommended: `feov-ocr` stays a child per command for now.** The server is written once, as a transport over
+    `frame`'s codec, and lives in `native/frame/`, because it is the frame protocol's and a second helper may take it;
+    Part B already moves the OCR goldens once (K9), so putting it there costs no extra re-key now. §V.12 measures
+    `feov-ocr`'s spawn-to-handshake on every target, and a follow-up proposes the switch if that cost is material.
+    `nativehelper` then holds two transports behind one `Client`, chosen by a field on the helper's compiled pins,
+    never by its name (§III.B.10).
+  - Adopt now: one lifecycle for both helpers, one transport in `nativehelper`. It changes OCR's crash semantics
+    (a page that crashes Tesseract fails every queued reader), holds Tesseract's memory across idle periods, and
+    rests on no measurement.
+  - Keep the server under `native/feov-embed/`: no OCR re-key from later server edits, but the frame protocol's
+    transport lives in one helper's directory.
+- **L7. A stuck helper: who kills it?** A client is not the helper's parent unless it started it, so it cannot reap
+  it, and killing it fails every other client's queued request.
+  - **Recommended: the helper kills itself.** A watchdog thread exits the helper, writing the reason as its last log
+    line, when one request has executed for longer than `DefaultDeadline` (120 s, `client.go:37-39`) or the serving
+    loop has not returned to its poll for that long. The client's own deadline stays 120 s, now counting the wait in
+    the queue; when it passes, the client reports `helper-deadline` and closes its connection, and kills nothing.
+    - It is exact about execution time, which only the helper can see, and it never kills on queue length.
+    - `TestADeadlineKillsAndNames` (`client_test.go:154`) splits in two: the client's deadline names and closes; the
+      helper's watchdog exits and names. `OpSelftestSleep` (`frame.go:63`) drives both.
+  - The client kills by pid on its deadline: the pid comes from the lock record, valid only while the lock is held.
+    It also kills a helper whose queue is merely long, failing every other seat's request.
+  - Both: the watchdog, and a client kill only when the handshake itself goes unanswered for the deadline.
+- **Not offered.** A per-call fallback when the socket cannot be used (permission, path length, a harness that
+  forbids Unix sockets): it would make a broken persistent helper read as a slow search, and keep two lifecycles for
+  one helper. Such a failure is a named error (E12); if a harness this suite supports forbids the socket, that is a
+  finding for gblock with the measurement (R16), not a code path.
 - **F-c. K3's grammar change: inside Part B, or its own PR after it?**
   - **Recommended: its own PR, after Part B.** Part B keeps the per-arch grammar, with both arches naming one file.
     The unpause and the FEOV release then wait on nothing cross-plugin. K3's simplification lands next, with its
@@ -240,7 +424,9 @@ agent's.
   digest covers `native/build.sh` and `native/PINS.txt` (`nativesrc/nativesrc.go:65-67`), and `tessocr.Identity()` carries
   `feov-ocr@<digest[:12]>` (`internal/tessocr/tessocr.go:68-75`). So any edit to `build.sh` moves `feov-ocr`'s
   identity, line 1 of all 65 corpus goldens (13 pages × 5 targets), and every cached OCR reading
-  (`scripts/check/gates.go:335` says the same). Part B edits `build.sh` once either way, to delete ONNX Runtime.
+  (`scripts/check/gates.go:336-337` says the same). Part B edits `build.sh` once either way, to delete ONNX Runtime.
+  Under L6's recommendation Part B also adds the socket server to `native/frame/`, which moves `feov-ocr`'s digest in
+  the same PR, so the goldens still move once; every later edit to the server moves them again, which L6 accepts.
   - **Recommended: split.** Part B moves the LiteRT build into `native/feov-embed/build.sh`. `native/build.sh` keeps
     the shared toolchain and dispatch, and it sources the helper's script. `nativesrc.Inputs` is unchanged: the new file
     is under `native/feov-embed/**`. The OCR goldens move once, in Part B. A later change to the LiteRT build recipe (a flag, a
