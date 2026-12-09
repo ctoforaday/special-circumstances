@@ -20,8 +20,8 @@ Usage:
   telepathy sql <query> [flags]
 
 Examples:
-  telepathy sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"
-  telepathy sql "SELECT text FROM v_thought WHERE session_id = 'abc' ORDER BY block_seq"
+  /plugin-dir/telepathy sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"
+  /plugin-dir/telepathy sql "SELECT text FROM v_thought WHERE session_id = 'abc' ORDER BY block_seq"
 
 Flags:
   -h, --help        help for sql

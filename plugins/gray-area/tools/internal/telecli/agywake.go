@@ -43,9 +43,10 @@ when a start command outlives the start timeout; the local reads (systemctl, /pr
 the mailboxes) are not cut, so the run ends at the bound plus at most the last of
 them. A conversation not reached in time is named. --token-file names the token
 file (the drop-in passes the one agy-provision wrote); without it, the default
-path telepathy send reads. It prints one line per conversation to stderr (the
-daemon's journal) and exits 0 whatever it found, so it never fails the daemon's
-start.
+path telepathy send reads, and none under a $XDG_CONFIG_HOME other than ~/.config,
+where agy-provision writes nothing. It prints one line per conversation to stderr
+(the daemon's journal) and exits 0 whatever it found, so it never fails the
+daemon's start.
 
 WHAT IT CANNOT TELL YOU. That a woken turn ran: a wake answered 200 says only that
 the daemon took it. It keeps no record between runs, so every daemon start wakes
@@ -54,20 +55,27 @@ every conversation still holding unread mail, however old.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if tokenFile != "" {
 				env.TokenFile = tokenFile
+			} else if why := env.daemonFilesElsewhere(); why != "" {
+				// The default token file is not provision's: no token is read from it.
+				fmt.Fprintf(cmd.ErrOrStderr(), agyWakeSays+"not run: %s, so no token is read; pass --token-file\n", why)
+				return nil
 			}
 			runAgyWake(env, cmd.ErrOrStderr())
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&tokenFile, "token-file", "", "the daemon's token file (default $XDG_CONFIG_HOME/gray-area/antigravity-daemon.env)")
+	cmd.Flags().StringVar(&tokenFile, "token-file", "", "the daemon's token file (default ~/.config/gray-area/antigravity-daemon.env)")
 	return cmd
 }
+
+// agyWakeSays opens every line agy-wake prints, in the daemon's journal.
+const agyWakeSays = "telepathy agy-wake: "
 
 // runAgyWake is agy-wake's whole run, every line to log. Nothing it meets fails it.
 func runAgyWake(env *Env, log io.Writer) {
 	start := env.Now()
 	deadline := start.Add(env.wakeBound())
-	say := func(format string, a ...any) { fmt.Fprintf(log, "telepathy agy-wake: "+format+"\n", a...) }
+	say := func(format string, a ...any) { fmt.Fprintf(log, agyWakeSays+format+"\n", a...) }
 	left := func() time.Duration { return deadline.Sub(env.Now()) }
 	// A request's timeout is the time left, at most SendTimeout, and never zero, which an
 	// http.Client reads as no timeout at all.
