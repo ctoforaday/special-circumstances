@@ -114,7 +114,7 @@ func TestAGradesOnlyEndRedocketsTheGapAtTheNextPlan(t *testing.T) {
 			}
 			p, found, err := record.PositionsOf(runtest.Open(t, runDir), fresh)
 			if err != nil || !found {
-				t.Fatal(err)
+				t.Fatalf("positions of %s: found=%v err=%v", fresh, found, err)
 			}
 			if p.Road != nil || p.AuthorWord != nil {
 				t.Errorf("the fresh docketing's positions read a closing stated before the end: raiser %v, author %v", p.Road, p.AuthorWord)

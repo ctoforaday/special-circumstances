@@ -402,6 +402,18 @@ func TestTheAuthorsAcceptOfAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 		body proto.Message
 	}
 	accept := []act{{evLens, regrade("G2", true)}}
+	// THE ANSWERED GAP'S MINT PRECEDES EVERY ACT ANSWERING IT: Regrade.answers references mint.gap_id,
+	// so the accept written before G2's mint is refused at the insert, and no record holds the row on
+	// which concessions' aboutGap, filled while walking, and authorTookAtSQL's unordered join of the
+	// answered gap's mint would part.
+	t.Run("the accept before the mint it answers", func(t *testing.T) {
+		r := newRawRecord(t)
+		r.mint("G")
+		r.docket("K", "G", impasse, "")
+		if err := r.add(evLens, regrade("G2", true)); err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") {
+			t.Fatalf("G's minter's accept answering G2 before G2's mint: %v, want refused by the reference", err)
+		}
+	})
 	for _, c := range []struct {
 		name   string
 		cause  recordpb.DocketingCause // on G; none: the proposal stands undocketed

@@ -805,11 +805,11 @@ func (r *runner) rulesOffFirst(seatID string) {
 		return
 	}
 	last := ds[len(ds)-1]
-	// AN ANSWER THE RECORD WOULD ADMIT BUT FOR THE DOCKET'S FIRST, so the refusal is that one: a side
-	// that stated something, and --final only where the ruling for it writes a closing word
-	// (Positions.AnswerWord), as benchRules' own rulings pass it. --final on a ruling that closes
-	// nothing is refused first, for itself, and on a docketing for a proposal the author's side writes
-	// none (seed 37 of CI run 47484099917).
+	// AN ANSWER THE RECORD WOULD ADMIT BUT FOR THE DOCKET'S FIRST, so the refusal is that one: the
+	// author's side, which always states (Positions.Stated: only the raiser's is a text side), and
+	// --final only where the ruling for it writes a closing word (Positions.AnswerWord), as benchRules'
+	// own rulings pass it. --final on a ruling that closes nothing is refused first, for itself, and on
+	// a docketing for a proposal the author's side writes none (seed 37 of CI run 47484099917).
 	answer := []string{"--keep"}
 	if last.Cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
 		p, found, err := record.PositionsOf(r.run(), last.ID)
@@ -818,9 +818,6 @@ func (r *runner) rulesOffFirst(seatID string) {
 			return
 		}
 		side := recordpb.SidedWith_SIDED_WITH_AUTHOR
-		if !p.Stated(side) && p.Stated(recordpb.SidedWith_SIDED_WITH_RAISER) {
-			side = recordpb.SidedWith_SIDED_WITH_RAISER
-		}
 		answer = []string{"--for-" + recordpb.Word(side)}
 		if p.AnswerWord(side) != nil {
 			answer = append(answer, "--final")

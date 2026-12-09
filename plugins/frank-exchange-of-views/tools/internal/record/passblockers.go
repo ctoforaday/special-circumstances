@@ -547,8 +547,8 @@ var blockerKinds = []blockerKind{
 	// A DOCKETING IS THE BENCH'S UNTIL IT RULES IT OR AN ACT ENDS IT UNRULED (§III.B13). The tool wrote it — at impasse,
 	// for the board's grade movement, or for a proposal its minter did not accept — and the bench answers
 	// it, once; a party's concession or the gap's close ends it unruled, and, but at grade movement, an
-	// amend of the gap or an application on a gap about it, so a docketing stands only on an open gap, and
-	// the plan states its readiness on the gap's own route.
+	// amend of the gap, the bench's for-raiser application or the author's accept on a gap about it, so a
+	// docketing stands only on an open gap, and the plan states its readiness on the gap's own route.
 	{
 		kind:    BlockerDocketed,
 		subject: SubjectGap,

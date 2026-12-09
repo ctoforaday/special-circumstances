@@ -311,7 +311,8 @@ func closingDutiesOf(r closingReads, spans []closingSpan) []ClosingDuty {
 }
 
 // standingClosingDuties is the duties of each gap's standing docketing: one docketing stands per gap,
-// and one ended by a Close owes nothing more.
+// and one ended — ruled, or unruled by a Close of its gap, a party's concession, an amend of the gap,
+// or the bench's for-raiser application or the author's accept on a gap about it — owes nothing more.
 func standingClosingDuties(duties []ClosingDuty) []ClosingDuty {
 	var out []ClosingDuty
 	for _, d := range duties {
