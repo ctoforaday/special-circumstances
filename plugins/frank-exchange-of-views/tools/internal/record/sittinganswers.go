@@ -131,6 +131,11 @@ const pinBeforeSQL = pinSQL + ` AND "event_id" < ?2`
 // (sittingFor), and the pin before it is its pin over the deliveries that precede that opening
 // (pinBeforeSQL): a delivery in a sitting that never closed moves none. evs and win are the stream
 // on q's snapshot.
+//
+// THE HEAD IS THE REPORT'S AS OF THE READ (ReportHeadAt), not the one D was issued against: the
+// report text is cut there (CutDelivery), the report-text item speaks of it, and the PASS gate holds
+// a lens behind it. Read against D's head, a lens whose report moved after its dispatch was told it
+// was unchanged beside report text owed up to the new head (#1986).
 func lastReadAt(q recordsql.Querier, evs []*Event, win WindowIndex, seatID string) (LastReadJSON, error) {
 	ds, openings := dispatchLedger(evs, win.IDs(evs), win)
 	var cur *dispatchRow
@@ -148,7 +153,11 @@ func lastReadAt(q recordsql.Querier, evs []*Event, win WindowIndex, seatID strin
 	if sitting {
 		before = now
 	}
-	ls := LastReadJSON{Head: cur.pin}
+	head, err := ReportHeadAt(q)
+	if err != nil {
+		return LastReadJSON{}, err
+	}
+	ls := LastReadJSON{Head: head}
 	if err := q.QueryRow(pinBeforeSQL, seatID, before).Scan(&ls.Pin); err != nil {
 		return LastReadJSON{}, fmt.Errorf("asking %s's pin before its sitting: %w", seatID, err)
 	}
@@ -166,7 +175,7 @@ func lastReadAt(q recordsql.Querier, evs []*Event, win WindowIndex, seatID strin
 	case ls.Kind != "":
 	case ls.Pin == 0:
 		ls.Kind = "first"
-	case ls.Pin < cur.pin:
+	case ls.Pin < head:
 		ls.Kind = "behind"
 	default:
 		ls.Kind = "unchanged"
