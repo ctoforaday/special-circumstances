@@ -378,7 +378,7 @@ Each unit links to the risks it mitigates (§IV).
 - **B2. The installers.**
   - [MODIFY] `scripts/fetchbingen/fetch-bin.sh` (10 lines), then regenerate the 3 copies.
   - [MODIFY] `doctor/main.go:351,783,865,868`. Rename the concept `EMPTY-BIN WINDOW` (`:609-635`, `builtfrom.go:5`; grep `empty[- ]bin`) to the new folder's name.
-  - [MODIFY] `sc-doctor` reports a stray `bin/` under an agy plugin root and removes it under `-fix` (R6).
+  - [MODIFY] `sc-doctor` reports a stray `bin/` under one of this suite's plugin roots (the marketplace manifest names it) and removes it under `-fix` (R6): never through a symlink, and never one holding the program the daemon's drop-in runs, whose remedy it prints (R5). The drop-in's location and format move to `shared/agydaemon`, read by telepathy and the doctor alike.
   - [MODIFY] `fetchbingen/main.go:199,292` (guard detectors).
 - **B3. The hook commands.**
   - [MODIFY] the 32 hooks.json lines (K1): `${CLAUDE_PLUGIN_ROOT}/libexec/<name>` and `"$R/libexec/<name>"`.
@@ -394,7 +394,7 @@ Each unit links to the risks it mitigates (§IV).
   - Frontmatter `description:` lines (`restart-recovery:3`, `telepathy:3`) name the act, not a command.
 - **B6. gray-area agy (rest).** [MODIFY] `telecli/root.go:103` → `…/gray-area/libexec/telepathy`; help `agyprovision.go:41`; regenerate `help-agy-provision.golden`.
 - **B7. Dev tooling.**
-  - `scripts/universe.sh:513,671,687,688,697,760,763`. `hermetic_path :424-458` no longer has plugin dirs to strip, and its block is deleted, with the reason in the commit.
+  - `scripts/universe.sh:513,671,687,688,697,760,763`. `hermetic_path :424-458` is kept: host caches at pre-move versions still put a plugin `bin/` on PATH until L3 and L4 reach them, and it keeps a third-party host plugin's `bin/` off the universe's PATH as well. L4 holds the re-decision.
   - `scripts/bootstrap-plugins.sh:91,94,100`.
   - `scripts/installshape` (`stage_test.go:38` and the contract's (i) and (iv) wording).
   - [MODIFY] `scripts/installshape/clients.json`: `claude.version` → a client ≥ 2.1.336. It lands here, not earlier: before `bin/` is empty, the pinned client fails `pluginparity` on every pull request.
@@ -410,6 +410,8 @@ Each unit links to the risks it mitigates (§IV).
 
 **L3. The release (B10), the human's call.** One release of prosthetic-conscience, frank-exchange-of-views and gray-area together, from one commit:
 
+- L3 follows L2's merge promptly. Until it lands, the README's clone install, `docs/setup-script.md` and `scripts/bootstrap-plugins.sh` run `main`'s `libexec/` text against pre-move released binaries: the released `sc-doctor` looks in `bin/`, reports every binary missing, and `-fix` downloads into a stray `bin/`; the released telepathy's agy path is `bin/telepathy`. The hooks still run.
+
 - The release PR changes each plugin's `version` in `plugin.json` and its `ref` in `.claude-plugin/marketplace.json` (`go -C scripts run ./marketplacegen`), and nothing else. ANNOTATED tags `<plugin>--v<version>` go on its merge commit.
 - Why all three move: the marketplace pins each to its release tag, so a consumer gets `libexec/` hooks only with a tag. A plugin whose hooks.json says `libexec/` must download binaries built from the same commit, and the folder `sc-doctor`/`fetch-bin.sh` install into is part of the binary/text contract (R8). claude.ai and Cowork installability arrives at the tag, not at L2's merge.
 - sleeper-service is never tagged; L0 already shipped its change.
@@ -420,6 +422,7 @@ Each unit links to the risks it mitigates (§IV).
 - agy: run the new `sc-doctor -fix` (or `/plugin update` first, then `-fix`) so the reinstall lands `libexec/`. Remove a stray `bin/` an old `-fix` left (R6).
 - agy: re-run `telepathy agy-provision` by its new path, so the systemd drop-in names `libexec/telepathy` (R5).
 - Claude: nothing. The new version's cache directory has no `libexec/` until its first hook runs `fetch-bin.sh` (R7).
+- After L4 reaches every install, decide whether `hermetic_path` (`scripts/universe.sh`) is still needed. L2 kept it because host caches at pre-move versions keep a plugin `bin/` on PATH until then; whether it should stay for third-party host plugins' `bin/` alone is the decision.
 
 Contracts changed, with their consumer census:
 
