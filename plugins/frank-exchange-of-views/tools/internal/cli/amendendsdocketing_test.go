@@ -112,8 +112,8 @@ func TestAnAmendEndsItsDocketingAndTheProposalItHoldsUnruled(t *testing.T) {
 
 // T-B54: AN UNDOCKETED PROPOSAL ON G ENDS WITH THE AMEND, in both twins, and is docketed nowhere by the
 // next plan; the author files on G again. A grade-movement docketing on G stands through either amend.
-// A statement of G's grades alone: the bench's application of it ends the proposal (picked
-// 2026-12-09), and A's accept of it, a regrade, ends nothing.
+// A statement of G's grades alone: the bench's application of it and A's accept of it, a regrade, each
+// end the proposal (picked 2026-12-09, one end rule for both parties).
 func TestAnAmendEndsAnUndocketedProposalAndNoGradeMovementDocketing(t *testing.T) {
 	for _, c := range amendingActs {
 		t.Run(c.name+": an undocketed proposal", func(t *testing.T) {
@@ -154,8 +154,8 @@ func TestAnAmendEndsAnUndocketedProposalAndNoGradeMovementDocketing(t *testing.T
 			}
 		})
 	}
-	for i, c := range amendingActs {
-		ends := i == 0
+	for _, c := range amendingActs {
+		const ends = true
 		t.Run(c.name+", grades alone: a proposal", func(t *testing.T) {
 			runDir, g, g2, d2 := gapOnGapDocketed(t)
 			exchangeOn(t, runDir, g)

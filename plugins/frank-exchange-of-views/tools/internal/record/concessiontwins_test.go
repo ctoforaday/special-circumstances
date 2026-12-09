@@ -366,6 +366,136 @@ func TestTheBenchsApplicationOnAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
 	}
 }
 
+// THE AUTHOR'S ACCEPT OF A STATEMENT ON A GAP ABOUT G ENDS WHAT STANDS ON G, WHATEVER IT WRITES (picked
+// 2026-12-09, the end rule the bench's application shares): G's minter's regrade of G answering G2, a
+// gap about G, with accepted ends the docketing and the proposal standing on G in every reader — a
+// grades-only accept included — and so does its amend, which the accept writes first where it writes
+// both, so the end is the amend's place. A grade-movement docketing on G stands. A regrade not accepted,
+// accepted with no answer, another seat's, or written before G's docketing ends nothing.
+func TestTheAuthorsAcceptOfAGapAboutItEndsWhatStandsOnIt(t *testing.T) {
+	p := proto.String
+	impasse, movement, proposal := recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, recordpb.DocketingCause_DOCKETING_CAUSE_PROPOSAL
+	const none = recordpb.DocketingCause_DOCKETING_CAUSE_UNSPECIFIED
+	regrade := func(answers string, accepted bool) proto.Message {
+		r := &recordpb.Regrade{GapId: p("G"), Severity: recordpb.Grade_GRADE_LOW.Enum(), Basis: p("taken")}
+		if answers != "" {
+			r.Answers = p(answers)
+		}
+		if accepted {
+			r.Accepted = proto.Bool(true)
+		}
+		return r
+	}
+	amend := &recordpb.Amend{GapId: p("G"), Problem: p("restated"), Basis: p("taken"), Answers: p("G2"), Accepted: proto.Bool(true)}
+	type act struct {
+		seat string
+		body proto.Message
+	}
+	accept := []act{{evLens, regrade("G2", true)}}
+	for _, c := range []struct {
+		name   string
+		cause  recordpb.DocketingCause // on G; none: the proposal stands undocketed
+		held   bool                    // G's docketing holds proposal M
+		acts   []act
+		before bool // the acts are written before G's docketing and proposal
+		ends   bool
+		amends bool // the end is an amend's place
+	}{
+		{"the accept, grades alone", impasse, false, accept, false, true, false},
+		{"the accept, grades alone, a held proposal", proposal, true, accept, false, true, false},
+		{"the accept, grades alone, a proposal", none, false, accept, false, true, false},
+		{"the accept, grades alone, grade movement", movement, false, accept, false, false, false},
+		{"the accept, wording alone", impasse, false, []act{{evLens, amend}}, false, true, true},
+		{"the accept, wording and grades", impasse, false, []act{{evLens, amend}, {evLens, regrade("G2", true)}}, false, true, true},
+		{"the accept before", impasse, false, accept, true, false, false},
+		{"the accept before, a proposal", none, false, accept, true, false, false},
+		{"a regrade answering, not accepted", impasse, false, []act{{evLens, regrade("G2", false)}}, false, false, false},
+		{"a regrade answering, not accepted, a proposal", none, false, []act{{evLens, regrade("G2", false)}}, false, false, false},
+		{"a regrade accepted, answering nothing", impasse, false, []act{{evLens, regrade("", true)}}, false, false, false},
+		{"another seat's regrade accepted", impasse, false, []act{{benchSeat, regrade("G2", true)}}, false, false, false},
+		{"another seat's regrade accepted, a proposal", none, false, []act{{benchSeat, regrade("G2", true)}}, false, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRawRecord(t)
+			r.mint("G")
+			r.must("red-lens-logic", aboutGap("G2", "G"))
+			write := func() {
+				for _, a := range c.acts {
+					r.must(a.seat, a.body)
+				}
+			}
+			if c.before {
+				write()
+			}
+			proposes := c.held || c.cause == none
+			if proposes {
+				r.propose("M", "G")
+			}
+			if c.cause != none {
+				m := ""
+				if c.held {
+					m = "M"
+				}
+				r.docket("K", "G", c.cause, m)
+			}
+			if !c.before {
+				write()
+			}
+			want := func(id string, there bool) string {
+				if there && !c.ends {
+					return id
+				}
+				return ""
+			}
+			wantK, wantM := want("K", c.cause != none), want("M", proposes)
+			if got := r.standingOf("G"); got != strings.TrimSpace(wantK+" "+wantM) {
+				t.Errorf("the gap state stands %q, want docketing %q and proposal %q", got, wantK, wantM)
+			}
+			evs, win, err := eventsAt(r.db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := win.IDs(evs)
+			if k := standingDocketings(docketingsAt(evs, ids))["G"]; (k != nil) != (wantK != "") {
+				t.Errorf("the docketings fold stands %+v, want %q", k, wantK)
+			}
+			if _, ended := proposalStates(evs, ids, win); ended["M"] != (proposes && c.ends) {
+				t.Errorf("proposalStates reads M ended %v, want %v", ended["M"], proposes && c.ends)
+			}
+			for _, m := range motionsAt(evs, ids, win) {
+				if m.ID == "M" && m.Standing() != (wantM != "") {
+					t.Errorf("the motions fold reads M standing %v, want %v", m.Standing(), wantM != "")
+				}
+			}
+			if c.cause == none {
+				return
+			}
+			// THE END IS THE AMEND'S PLACE where the accept writes one, so the readers that floor at an
+			// amend (amendEndPlaces) restart G's count there; a grades-only end restarts nothing.
+			if got := len(amendEndPlaces(evs, ids)["G"]); got != map[bool]int{true: 1, false: 0}[c.amends] {
+				t.Errorf("amendEndPlaces holds %d places on G, want %v", got, c.amends)
+			}
+			if stands, err := DocketingStands(r.db, "K"); err != nil || stands != (wantK != "") {
+				t.Errorf("DocketingStands(K) = %v, %v; want %v", stands, err, wantK != "")
+			}
+			m := ""
+			if c.held {
+				m = "M"
+			}
+			err = r.add(benchSeat, ruling("K", m, func(d *recordpb.DocketRuling) {
+				if c.cause == movement {
+					d.MovedGrades = recordpb.MovedGrades_MOVED_GRADES_KEPT.Enum()
+					return
+				}
+				d.SidedWith, d.Disposition, d.Final = recordpb.SidedWith_SIDED_WITH_AUTHOR.Enum(), recordpb.Disposition_DISPOSITION_NOT_A_DEFECT.Enum(), proto.Bool(true)
+			}))
+			if refused := err != nil && strings.Contains(err.Error(), "none stands behind this ruling"); refused != c.ends || (err != nil && !refused) {
+				t.Errorf("a ruling of K = %v, want refused %v", err, c.ends)
+			}
+		})
+	}
+}
+
 // aboutGap is gap's mint about the gap on.
 func aboutGap(gap, on string) *recordpb.Mint {
 	m := rawMint(gap)

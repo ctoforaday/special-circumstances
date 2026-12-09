@@ -97,7 +97,7 @@ WHEN NEW."docketing_id" IS NULL OR NOT EXISTS (
   WHERE dk."docketing_id" = NEW."docketing_id"
     AND NOT ` + docketingConcededSQL + `)
 BEGIN
-  SELECT RAISE(ABORT, 'a docket ruling answers a standing docketing: none stands behind this ruling — no docketing on the record has this id, or a party conceded it, or a close or an amend of its gap, or the bench''s application on a gap about its gap, ended it');
+  SELECT RAISE(ABORT, 'a docket ruling answers a standing docketing: none stands behind this ruling — no docketing on the record has this id, or a party conceded it, or a close or an amend of its gap, or the bench''s application or the author''s accept on a gap about its gap, ended it');
 END;
 -- AND A FILING COMES BEFORE ITS RULING: a docket filing whose motion id a ruling already answers is refused.
 CREATE TRIGGER "motion_docket_precedes_its_ruling" BEFORE INSERT ON "motion_docket"
@@ -150,7 +150,8 @@ var authorAcceptTables = []string{"blue_edit", "retire", "regrade", "amend"}
 // per gap), under the seat of the gap's author, so the bench's application never matches; and, where
 // amendEnds holds, the gap restated after `after`: restated is the place of its latest restating
 // (restatedAtSQL) — an amend of the gap, by any writer, a change to the demand the parties stated
-// against; or the bench's for-raiser application on a gap about the gap.
+// against; the bench's for-raiser application on a gap about the gap; or the author's accept of a
+// raiser's statement on a gap about the gap.
 func concededSQL(gap, after, motion, amendEnds, restated, authorAccepted string) string {
 	return `(EXISTS (SELECT 1 FROM "close" c
                     WHERE c."gap_id" = ` + gap + ` AND c."event_id" > ` + after + ` AND c."carried_from" IS NULL)
@@ -186,11 +187,27 @@ func authorAcceptedAtSQL(gap, authorSeat string) string {
 }
 
 // restatedAtSQL is the place gap was last restated (an SQL expression), 0 where it never was: its
-// latest amend, or the bench's latest application on a gap about it (benchAppliedAtSQL). Each reads
-// an index: amend_gap, and benchAppliedAtSQL's.
+// latest amend; the bench's latest application on a gap about it (benchAppliedAtSQL); or the author's
+// latest accept of a gap about it (authorTookAtSQL). Each reads an index: amend_gap, and the two
+// helpers'.
 func restatedAtSQL(gap string) string {
 	return `max(COALESCE((SELECT max(xa."event_id") FROM "amend" xa WHERE xa."gap_id" = ` + gap + `), 0),
-      COALESCE(` + benchAppliedAtSQL(gap) + `, 0))`
+      COALESCE(` + benchAppliedAtSQL(gap) + `, 0),
+      COALESCE(` + authorTookAtSQL(gap) + `, 0))`
+}
+
+// authorTookAtSQL is the place of the author's latest accept of a raiser's statement on a gap about gap
+// (an SQL expression), NULL with none: a regrade of gap carrying answers and accepted, written by gap's
+// minter — the author of every gap about gap. Validate holds a regrade's answers to a gap about the
+// gap it regrades (record.requireGapAnswers), so the regrade's gap_id is the gap its answer is about.
+// It ends what stands on gap whatever the accept writes, under the end rule the bench's application
+// shares (picked 2026-12-09); the accept's amend of gap, written first where it writes both, ends it as
+// any amend does. The bench's regrade in its application is not the minter's. Read through regrade_gap
+// and the mint's UNIQUE gap_id.
+func authorTookAtSQL(gap string) string {
+	return `(SELECT max(xr."event_id") FROM "regrade" xr JOIN "events" xe ON xe."id" = xr."event_id"
+           JOIN "mint" mg ON mg."gap_id" = xr."gap_id" JOIN "events" me ON me."id" = mg."event_id"
+           WHERE xr."gap_id" = ` + gap + ` AND xr."accepted" AND xr."answers" IS NOT NULL AND xe."seat_id" = me."seat_id")`
 }
 
 // benchAppliedAtSQL is the place of the bench's latest application of a raiser's statement on a gap
@@ -242,8 +259,9 @@ func gapMarkers() []gapMarker {
 		{"mint", `SELECT NEW."gap_id"`},
 		// A close closes its gap; one taking a motion (accepts) answers that motion's gap's proposal.
 		{"close", `SELECT NEW."gap_id" UNION ` + acceptsGapSQL},
-		// A regrade moves its gap's grades; one taking a motion answers that motion's gap's proposal, and
-		// one answering a gap about its gap may end the docketing standing on that gap.
+		// A regrade moves its gap's grades; one taking a motion answers that motion's gap's proposal; one
+		// answering a gap about its gap may end the docketing standing on that gap, and, the author's
+		// accept, ends what stands on its own gap.
 		{"regrade", `SELECT NEW."gap_id" UNION ` + acceptsGapSQL + ` UNION ` + answersGapSQL},
 		// An amend restates the gap's wording, ending the docketing and proposal standing on it, and may
 		// answer a gap about it.
@@ -313,8 +331,8 @@ CREATE VIEW "gap_refresh" AS
 WITH "d0" AS MATERIALIZED (
   SELECT m."gap_id" AS "gap_id", m."event_id" AS "minted", m."check_kind" AS "check_kind", m."class_material" AS "class_material",
     ` + authorSeatSQL(`m."gap_id"`) + ` AS "author_seat",
-    -- WHERE THE GAP WAS LAST RESTATED — amended, or the bench's application on a gap about it — which
-    -- ends what stands on it (concededSQL).
+    -- WHERE THE GAP WAS LAST RESTATED — amended, or the bench's application or the author's accept on a
+    -- gap about it — which ends what stands on it (concededSQL).
     ` + restatedAtSQL(`m."gap_id"`) + ` AS "restated_at"
   FROM "gap_dirty" g CROSS JOIN "mint" m ON m."gap_id" = g."gap_id"
 ),

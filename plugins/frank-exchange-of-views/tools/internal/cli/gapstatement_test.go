@@ -231,8 +231,9 @@ func TestTwoDocketedGapsOnOneGapEachLockTheOthersTake(t *testing.T) {
 // AMEND OF G. With D(G2) first and D(G), or a proposal on G, behind it, the bench's --for-raiser on
 // D(G2) ends what stands on G unruled in the gap state and the Go folds alike, whatever acts it writes
 // (picked 2026-12-09): an amend of the wording G lacks, a regrade of the grades it lacks, or none
-// where G carries the whole statement. A's accept of G2's statement ends it where it writes an amend
-// of G; where G2 states grades alone A's accept writes a regrade, and what stands on G stands.
+// where G carries the whole statement. A's accept of G2's statement ends it likewise in every shape,
+// whatever it writes — an amend, a regrade where G2 states grades alone, or both (picked 2026-12-09,
+// one end rule for both parties).
 func TestAnAmendOfAGapEndsItsDocketing(t *testing.T) {
 	statements := []struct {
 		name string
@@ -247,7 +248,7 @@ func TestAnAmendOfAGapEndsItsDocketing(t *testing.T) {
 	for _, standing := range []string{"D(G)", "a proposal on G"} {
 		for _, actor := range []string{"the bench's --for-raiser", "A's accept"} {
 			for _, s := range statements {
-				ends := actor == "the bench's --for-raiser" || s.name != "grades new"
+				const ends = true
 				t.Run(standing+"/"+actor+"/"+s.name, func(t *testing.T) {
 					runDir, g, g2, d2 := gapOnGapDocketed(t)
 					var dg, m string
@@ -293,6 +294,78 @@ func TestAnAmendOfAGapEndsItsDocketing(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+// THE AUTHOR'S ACCEPT ENDS NO GRADE-MOVEMENT DOCKETING ON ITS GAP, AND ITS OTHER REGRADES OF THE GAP
+// DO NOT LAND WHILE ANYTHING STANDS THERE. With D(G) at grade movement, A's accept of G2's grades lands
+// and D(G) stands. A's regrade of G that takes no statement — naming no gap, or answering G2 without
+// --accept — is refused while D(G) stands, while D(G2) locks G, and while a proposal stands on G: no
+// such regrade lands after what stands on G is written, so none is there for the end rule to read.
+func TestTheAuthorsAcceptEndsNoGradeMovementDocketingAndItsOtherRegradesAreRefused(t *testing.T) {
+	t.Run("D(G) at grade movement stands at A's accept", func(t *testing.T) {
+		runDir := seatRun(t)
+		g := mintGap(t, runDir, "under", "spec_underspecification")
+		if out, err := runAt(t, "regrade", "--run", runDir, "--seat-id", lensSeat, "--id", g, "--severity", "high", "--reason", "the move"); err != nil {
+			t.Fatalf("the raiser's move: %v\n%s", err, out)
+		}
+		dg := docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, "")
+		asSeat(t, runDir, otherLens, "register")
+		g2, err := mintOnGap(t, runDir, otherLens, "on-gap", g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		docketNow(t, runDir, g2, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "")
+		if out, err := closingOn(t, runDir, otherLens, g2, "--severity", "low"); err != nil {
+			t.Fatalf("the raiser's statement: %v\n%s", err, out)
+		}
+		asSeat(t, runDir, lensSeat, "register")
+		if out, err := runAt(t, "regrade", "--run", runDir, "--seat-id", lensSeat, "--accept", g2, "--reason", "r"); err != nil {
+			t.Fatalf("regrade --accept: %v\n%s", err, out)
+		}
+		if rg := lastBody(t, runDir, &recordpb.Regrade{}); rg.GetGapId() != g || rg.GetAnswers() != g2 || !rg.GetAccepted() {
+			t.Fatalf("the accept wrote %v, want a regrade of %s answering %s, accepted", rg, g, g2)
+		}
+		if _, docketing, err := record.StandingOnGap(runtest.Open(t, runDir), g); err != nil || docketing != dg {
+			t.Errorf("the gap state stands docketing %q (%v), want %s", docketing, err, dg)
+		}
+		if _, ds, _ := partyRecord(t, runDir); !ds[dg].Standing() {
+			t.Errorf("the docketings fold reads %s ended", dg)
+		}
+	})
+	for _, standing := range []string{"D(G)", "D(G2)", "a proposal on G"} {
+		for _, answers := range []bool{false, true} {
+			t.Run(standing+map[bool]string{false: "/naming no gap", true: "/answering G2"}[answers], func(t *testing.T) {
+				runDir := seatRun(t)
+				g := mintGap(t, runDir, "under", "spec_underspecification")
+				asSeat(t, runDir, otherLens, "register")
+				g2, err := mintOnGap(t, runDir, otherLens, "on-gap", g)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := ""
+				switch standing {
+				case "D(G)":
+					want = "is docketed (" + docketNow(t, runDir, g, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "") + ")"
+				case "D(G2)":
+					want = "is docketed (" + docketNow(t, runDir, g2, recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE, "") + ")"
+				default:
+					exchangeOn(t, runDir, g)
+					want = "proposal " + proposeClose(t, runDir, blueSeat, g, "not_a_defect", "the section stands") + " stands"
+					asSeat(t, runDir, lensSeat, "register")
+				}
+				args := []string{"regrade", "--run", runDir, "--seat-id", lensSeat, "--id", g, "--severity", "low", "--reason", "r"}
+				if answers {
+					args = append(args, "--answers", g2)
+				}
+				regrades := countType(t, runDir, recordpb.EventType_EVENT_TYPE_REGRADE)
+				out, err := runAt(t, args...)
+				heldRefusal(t, "A's regrade of G taking no statement", out, err, want)
+				if got := countType(t, runDir, recordpb.EventType_EVENT_TYPE_REGRADE); got != regrades {
+					t.Errorf("regrades on the record %d, want %d", got, regrades)
+				}
+			})
 		}
 	}
 }

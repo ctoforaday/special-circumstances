@@ -92,11 +92,12 @@ func DocketingsOf(evs []*Event) []*Docketing { return docketingsAt(evs, nil) }
 // concession is what one act ends with no ruling (recordsql.concededSQL's twin): the docketing and
 // the proposal standing on gap, ended by the gap's non-carry close, the author's act answering it with
 // accepted, or an amend of it (which ends no grade-movement docketing); and the docketing holding
-// motion, which the raiser's act takes (accepts). amend is an amend of gap; applied is the bench's
-// for-raiser application on a gap about gap, which ends what stands on gap as the amend does, grade
-// movement excepted, whatever acts its ruling's transaction writes (recordsql.benchAppliedAtSQL). An
-// application restates no demand of its own: the readers that floor at an amend (statementAt,
-// amendEndPlaces) read the amend the application writes, where it writes one.
+// motion, which the raiser's act takes (accepts). amend is an amend of gap; applied is a raiser's
+// statement on a gap about gap taken — the bench's for-raiser application (recordsql.benchAppliedAtSQL)
+// or the author's accept (recordsql.authorTookAtSQL) — which ends what stands on gap as the amend does,
+// grade movement excepted, whatever acts it writes (one end rule, picked 2026-12-09). An application
+// restates no demand of its own: the readers that floor at an amend (statementAt, amendEndPlaces) read
+// the amend it writes, where it writes one.
 type concession struct {
 	gap, motion    string
 	amend, applied bool
@@ -149,6 +150,12 @@ func concessions(evs []*Event, f func(i int, c concession)) {
 			}
 			if authorAccept(e, b.GetAnswers(), b.GetAccepted()) {
 				f(i, concession{gap: b.GetAnswers()})
+			}
+			// THE AUTHOR'S ACCEPT OF A STATEMENT ON A GAP ABOUT G′ ends what stands on G′, whatever it
+			// writes: its regrade here, by G′'s minter (authorSeat of the answered gap); its amend, written
+			// first where it writes both, through the amend arm.
+			if about := aboutGap[b.GetAnswers()]; about != "" && b.GetAccepted() && e.GetSeatId() == authorSeat(b.GetAnswers()) {
+				f(i, concession{gap: about, applied: true})
 			}
 		case *recordpb.Amend:
 			f(i, concession{gap: b.GetGapId(), amend: true})
