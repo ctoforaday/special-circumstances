@@ -1,0 +1,223 @@
+// Command rulesgen generates Antigravity's always-on rules carrier under
+// plugins/prosthetic-conscience/rules/ from the Always-on skills under
+// plugins/prosthetic-conscience/skills/*/SKILL.md.
+//
+// Dev tooling for this repository only. Nothing here ships to an installing project.
+//
+// # Why
+//
+// Antigravity lists skills by name and description only and opens a SKILL.md only when the
+// model chooses to, so the always-on rules never enter context on agy. Plugin rule files under
+// rules/*.md with `trigger: always_on` frontmatter ARE inlined into every turn's prompt by agy,
+// while Claude Code ignores a plugin's rules/ directory (Claude loads the same rules via
+// CLAUDE.md's @ imports).
+//
+// One generated file per always-on skill keeps every file well under Antigravity's 24,000-byte
+// per-file truncation cap without arbitrary split boundaries, and keeps diffs scoped to the
+// rule that changed. The set of always-on skills is derived from each SKILL.md's own
+// `description:` frontmatter ("Always-on"), matching scripts/pluginparity so no hardcoded list
+// can drift.
+//
+// Usage:
+//
+//	go -C scripts run ./rulesgen         regenerate plugins/prosthetic-conscience/rules/
+//	go -C scripts run ./rulesgen -check  fail if any generated file is missing, stale, or extra
+package main
+
+import (
+	"bytes"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/ctoforaday/special-circumstances/scripts/internal/gitx"
+)
+
+const (
+	skillsRelDir = "plugins/prosthetic-conscience/skills"
+	rulesRelDir  = "plugins/prosthetic-conscience/rules"
+	// maxRuleBytes is Antigravity's per-file rule cap; files above this are truncated on line
+	// boundaries by agy. Refusing at generation time prevents silent truncation.
+	maxRuleBytes = 24000
+)
+
+// alwaysOn matches a skill whose frontmatter description declares it always-on.
+// Matches scripts/pluginparity's predicate so both gates agree on the set.
+var alwaysOn = regexp.MustCompile(`(?m)^description:.*Always-on`)
+
+func main() {
+	check := flag.Bool("check", false, "verify generated rules instead of writing them")
+	flag.Parse()
+
+	root, err := gitx.Root()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "rulesgen:", err)
+		os.Exit(1)
+	}
+	if err := run(root, *check); err != nil {
+		fmt.Fprintln(os.Stderr, "rulesgen:", err)
+		os.Exit(1)
+	}
+}
+
+func run(root string, check bool) error {
+	want, err := renderAll(root)
+	if err != nil {
+		return err
+	}
+	rulesDir := filepath.Join(root, filepath.FromSlash(rulesRelDir))
+
+	if check {
+		return checkDir(rulesDir, want)
+	}
+	return writeDir(rulesDir, want)
+}
+
+// renderAll discovers every Always-on skill under plugins/prosthetic-conscience/skills/*/SKILL.md
+// and renders its corresponding rules/<name>.md bytes.
+func renderAll(root string) (map[string][]byte, error) {
+	pattern := filepath.Join(root, filepath.FromSlash(skillsRelDir), "*", "SKILL.md")
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("globbing skills: %w", err)
+	}
+	sort.Strings(matches)
+
+	out := make(map[string][]byte)
+	for _, abs := range matches {
+		raw, err := os.ReadFile(abs)
+		if err != nil {
+			return nil, fmt.Errorf("reading %s: %w", abs, err)
+		}
+		fm, body, ok := splitFrontmatter(string(raw))
+		if !ok {
+			continue
+		}
+		if !alwaysOn.MatchString(fm) {
+			continue
+		}
+		skillName := filepath.Base(filepath.Dir(abs))
+		srcRel := filepath.ToSlash(filepath.Join(skillsRelDir, skillName, "SKILL.md"))
+		rendered := renderRule(srcRel, body)
+		if len(rendered) > maxRuleBytes {
+			return nil, fmt.Errorf("%s/%s.md is %d bytes, exceeding Antigravity's %d-byte per-file rule cap",
+				rulesRelDir, skillName, len(rendered), maxRuleBytes)
+		}
+		out[skillName+".md"] = rendered
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("found 0 Always-on skills under %s — either none are marked Always-on or the marker pattern drifted", skillsRelDir)
+	}
+	return out, nil
+}
+
+// splitFrontmatter splits a leading YAML frontmatter block (`---\n...\n---\n`) from the markdown
+// body. Handles both LF and CRLF line endings. Returns ok=false if no valid block is present.
+func splitFrontmatter(src string) (fm, body string, ok bool) {
+	s := strings.ReplaceAll(src, "\r\n", "\n")
+	if !strings.HasPrefix(s, "---\n") {
+		return "", "", false
+	}
+	rest := s[len("---\n"):]
+	idx := strings.Index(rest, "\n---\n")
+	if idx >= 0 {
+		return rest[:idx], rest[idx+len("\n---\n"):], true
+	}
+	if strings.HasSuffix(rest, "\n---") {
+		return rest[:len(rest)-len("\n---")], "", true
+	}
+	return "", "", false
+}
+
+// renderRule wraps a skill's markdown body in Antigravity's always_on rule frontmatter and a
+// generated-file notice. Output always uses LF endings and ends with a single newline.
+func renderRule(srcRel, body string) []byte {
+	trimmed := strings.TrimLeft(body, "\n")
+	trimmed = strings.TrimRight(trimmed, "\n")
+	var b strings.Builder
+	b.WriteString("---\n")
+	b.WriteString("trigger: always_on\n")
+	b.WriteString("---\n\n")
+	fmt.Fprintf(&b, "<!-- GENERATED by scripts/rulesgen from %s — do not edit by hand. -->\n\n", srcRel)
+	b.WriteString(trimmed)
+	b.WriteByte('\n')
+	return []byte(b.String())
+}
+
+func checkDir(rulesDir string, want map[string][]byte) error {
+	entries, err := os.ReadDir(rulesDir)
+	if err != nil {
+		return fmt.Errorf("%s is missing or unreadable (%v) — run `go -C scripts run ./rulesgen`", rulesRelDir, err)
+	}
+	var problems []string
+	seen := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		name := e.Name()
+		seen[name] = true
+		if e.IsDir() {
+			problems = append(problems, fmt.Sprintf("%s/%s is an unexpected directory", rulesRelDir, name))
+			continue
+		}
+		expected, ok := want[name]
+		if !ok {
+			problems = append(problems, fmt.Sprintf("%s/%s has no matching Always-on skill", rulesRelDir, name))
+			continue
+		}
+		have, err := os.ReadFile(filepath.Join(rulesDir, name))
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("reading %s/%s: %v", rulesRelDir, name, err))
+			continue
+		}
+		if !bytes.Equal(have, expected) {
+			problems = append(problems, fmt.Sprintf("%s/%s is stale or hand-edited", rulesRelDir, name))
+		}
+	}
+	var names []string
+	for name := range want {
+		if !seen[name] {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		problems = append(problems, fmt.Sprintf("%s/%s is missing", rulesRelDir, name))
+	}
+	if len(problems) > 0 {
+		sort.Strings(problems)
+		return fmt.Errorf("generated rules out of date:\n  - %s\nrun `go -C scripts run ./rulesgen` to regenerate",
+			strings.Join(problems, "\n  - "))
+	}
+	return nil
+}
+
+func writeDir(rulesDir string, want map[string][]byte) error {
+	if err := os.MkdirAll(rulesDir, 0o755); err != nil {
+		return fmt.Errorf("creating %s: %w", rulesRelDir, err)
+	}
+	entries, err := os.ReadDir(rulesDir)
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", rulesRelDir, err)
+	}
+	for _, e := range entries {
+		if _, ok := want[e.Name()]; !ok {
+			if err := os.RemoveAll(filepath.Join(rulesDir, e.Name())); err != nil {
+				return fmt.Errorf("removing stale %s/%s: %w", rulesRelDir, e.Name(), err)
+			}
+		}
+	}
+	names := make([]string, 0, len(want))
+	for name := range want {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(rulesDir, name), want[name], 0o644); err != nil {
+			return fmt.Errorf("writing %s/%s: %w", rulesRelDir, name, err)
+		}
+	}
+	return nil
+}
