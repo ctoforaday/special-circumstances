@@ -435,6 +435,40 @@ func TestKillingTheFollowerLeavesTheRunRunning(t *testing.T) {
 	}
 }
 
+// Stopping the launcher's systemd unit kills its whole control group, setsid or not, so a run gets a
+// scope of its own wherever a user manager answers.
+func TestARunIsOutsideItsLaunchersControlGroup(t *testing.T) {
+	if exec.Command("systemctl", "--user", "show-environment").Run() != nil {
+		t.Skip("no systemd user manager answers here, so there is no launcher unit whose stop could reach the run")
+	}
+	u := newUniverse(t)
+	u.record("")
+	out, rc := u.verb("run", "--no-follow", topic)
+	if rc != 0 {
+		t.Fatalf("run --no-follow exit %d:\n%s", rc, out)
+	}
+	stub := u.stubStarted(1)
+	cgroupOf := func(pid string) string {
+		b, err := os.ReadFile("/proc/" + pid + "/cgroup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	ours, theirs := cgroupOf("self"), cgroupOf(strconv.Itoa(stub))
+	if theirs == ours {
+		t.Fatalf("the run shares its launcher's control group %s", ours)
+	}
+	if !strings.HasPrefix(filepath.Base(theirs), "universe-") || !strings.HasSuffix(theirs, ".scope") {
+		t.Errorf("the run's control group is %s, not a universe scope", theirs)
+	}
+	if !strings.Contains(out, "cgroup: ") || !strings.Contains(out, filepath.Base(theirs)) {
+		t.Errorf("the launch does not name the run's control group:\n%s", out)
+	}
+	u.release()
+	u.waitExit("EXIT 0")
+}
+
 func TestFollowingReturnsTheRunsExitStatus(t *testing.T) {
 	u := newUniverse(t)
 	u.record("")
