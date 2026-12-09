@@ -156,8 +156,8 @@ S1–S10 of `plans/native-helpers.md` stand. This plan holds `feov-embed` to the
   query within 1.5 s (`vecembed/realhelper_test.go:28-33`). "Cold" now means no helper is running for the key
   (§III.B.9): the query pays spawn, hash, load, allocation of 8 signatures, the wait for the socket and one embed.
   It is **unmeasured** on the one-file model (R2).
-- **E5.** Every signature the helper serves runs through the XNNPACK delegate. At startup, before it binds its
-  socket, the helper refuses a model that fails the check fork F-a picks: the exact measured plan, or every heavy op
+- **E5.** Every signature the helper serves runs through the XNNPACK delegate. At startup, before it answers any
+  handshake, the helper refuses a model that fails the check fork F-a picks: the exact measured plan, or every heavy op
   delegated (§III.B.2). It refuses by exiting non-zero with its reason as the **last line it writes to stderr**. The
   `feov-record` that spawned it holds that stderr until the helper is ready or gone (§III.B.10), so Go reports
   `helper-crashed` on the handshake op carrying that stderr, and `setup`'s preflight line prints the reason: today
@@ -502,10 +502,11 @@ agent's.
   The linux-arm64, darwin-arm64 and windows-amd64 lists were not saved (U6). By the x86-only rule above, linux-arm64
   and darwin-arm64 are expected to match windows-arm64 (3 downloads), and windows-amd64 to match linux-amd64 (4).
   - Part B records every leg's list in `native-build`'s log.
-  - Part B also pins these four in `native/feov-embed/PINS.txt` as `<sha256> <file> <url>` records. The LiteRT build
-    passes them in through `FETCHCONTENT_SOURCE_DIR_*` or a pre-populated download directory, so the configure makes 0
-    downloads of its own. This needs to be measured: if the build cannot be fed that way, `check_fetches` stays the
-    guard and the plan says so.
+  - Part B feeds these four to the LiteRT build through `FETCHCONTENT_SOURCE_DIR_*` or a pre-populated download
+    directory, so the configure makes 0 downloads of its own, and pins each in `native/feov-embed/PINS.txt` as a
+    `<sha256> <file> <url>` record **only if the build reads it from there**. A pin no build step reads is not added:
+    it would be a hash nothing checks. If the configure cannot be fed (measured in Part B's first `native-build`,
+    §V.6), no record is added, `check_fetches` and CMake's own hash check stay the guard, and the PR says so.
 
 ### 2. The model
 
@@ -552,6 +553,63 @@ agent's.
   the ONNX helper therefore misses on its header check (`hybridsearch/cache.go:146-176`) and is re-embedded once.
   That is a cost of one embedding pass per cached source, and no migration.
 
+### 5. Today's lifecycle on main, and what a shared helper breaks in it
+
+- **One child per `Client`.** `nativehelper.Client` spawns its helper on first use, re-spawns after a failed request,
+  and serialises requests behind an in-process mutex whose wait the deadline does not count (`client.go:72-83`,
+  `:229-273`, `:305-328`). `spawn` makes a temporary directory, two pipes and the child, and passes the capture path in
+  the child's environment (`:454-492`). `Close` closes stdin and gives the helper `closeGrace` (2 s) to exit before
+  killing it (`:330-341`, `:547-560`). The helper exits on stdin EOF (`frame.cpp:413-414`).
+- **Who constructs one.** `vecembed.New` (`vecembed.go:48-59`, through `Default`, `:79-82`) is called at four sites,
+  each with `defer emb.Close()`:
+  - `cli/seat/reportsearch.go:60`, `show report --search`: the path the 424.8 ms was measured on;
+  - `fetchcache/sourcevectors.go:128`, `prewarmSourceVectors`, reached from `fetchcache.go:867` and, through
+    `prewarmReadingVectors` (`sourcevectors.go:137-141`), from `pageread.go:536` and `readscanned.go:234`;
+  - `sourcevectors.go:153`, `SearchSourceHybrid`; `sourcevectors.go:196`, `SearchCrossSourcesHybrid`.
+
+  `setup`'s preflight starts every helper this binary has pins for, beside the run's record binary, then closes it
+  (`setup/run.go:409-425`). `nativehelper.Require` starts one for a real-helper test (`require.go:34-68`).
+  `tessocr.getClient` keeps one `feov-ocr` client for the process's life (`tessocr/client.go:46-58`).
+- **What a shared, long-lived helper breaks** (each is answered in §III.B.9–B.10):
+  1. *The spawner owns stderr and the capture.* The child's stderr is a pipe into the spawning process
+     (`client.go:475`), and the capture file lives in a temporary directory that process deletes (`:455`, `:544`).
+     When the spawning `feov-record` exits, a shared helper's next stderr write hits a closed pipe, and its capture
+     path is gone.
+  2. *The capture is process-wide.* `Capture::begin` repoints fd 1 and fd 2 at one file for one request
+     (`frame.h:91-105`), so one process can run one request at a time (fork L4).
+  3. *The client truncates the capture* before each request (`client.go:368-373`); several clients sharing one
+     helper would truncate each other's.
+  4. *A crash is reaped by the parent.* `ErrCrashed` carries `Exit` and `Stderr` from `reap` (`:405-413`, `:498-514`),
+     which only the helper's parent can call. A client that did not start the helper sees only a closed connection.
+  5. *A deadline kills.* An overrun kills the child (`:394-397`). A shared helper's kill fails every other client's
+     queued request, and a queued request's wait counts against its deadline, which today excludes only the in-process
+     lock (`:72-73`; `TestTheDeadlineExcludesTheWaitForTheLock`, `client_test.go:418`).
+  6. *The working directory.* The helper's third model candidate is the bare file name in its working directory
+     (`main.cpp:168`); a long-lived helper would inherit a seat's run directory as that.
+  7. *Fakes carry the real identity.* The test fake reports the real digest and asset sha256s
+     (`vecembedtest/fake.go:13-20`), so a helper found by digest alone could be the user's live real one (L1).
+  8. *The servercore leg has no Go* (`nativehelper/realhelper_test.go:8-10`), so lifecycle tests that must pass
+     there drive the real helper, never a fake.
+
+### 6. Delivery at install, and draft plan #1994
+
+- `fetch-bin.sh` installs each helper named by `native/*/ASSETS` and each file its `ASSETS` lists, verifies every one
+  against the release's `SHA256SUMS` before installing any, and installs all or none
+  (`fetch`, `scripts/fetchbingen/fetch-bin.sh:215-336`). Its guards run it on the first hook event after an install or a
+  version change; `sc-doctor -fix` does the same job (`plans/plugin-bin-folder.md` on `plan/plugin-bin-folder`
+  `35e245678`, §II "`hooks/fetch-bin.sh` installs the release assets"). That is ruling 4's delivery at install:
+  nothing is downloaded when a search first needs the helper.
+- `feov-embed` is static (ruling 1): there is no separate library file to deliver, pin or load by path. The
+  executable and the model are the two assets, as today.
+- **#1994** (draft, ruled option B) moves every shipped binary from `bin/` to `libexec/` and runs each by path. Its
+  census lists the native helpers among FEOV's carriers (its K8 row) and does not move their lookup:
+  `Locate` looks beside the running executable (`client.go:181-210`), and the helper looks for its model beside
+  itself (`main.cpp:166-167`), so both follow `feov-record` into `libexec/` without an edit. This plan adds no `bin/`
+  literal. Ordering: Part B and #1994's L2 are independent. K3's grammar PR edits `fetch-bin.sh` and `sc-doctor`,
+  which #1994's L2 also edits; whichever merges second rebases and regenerates the three copies.
+- A running `feov-embed.exe` cannot be replaced on Windows (`fetch-bin.sh:266-267` says so for the install path). A
+  persistent helper is running far more often than a per-call child (R18).
+
 ## III. Proposed Changes (the spec)
 
 Two parts, shipped in order. Part A has no code on main. Part B is one PR, because the helper swap, the deletions and
@@ -594,8 +652,10 @@ the unpause are one concept: until all three land, CI builds nothing and a tag r
      `gte-small.int8.tflite`.
    - It is created by a separate `release` job, `needs:` the conversion and probe jobs, with `contents: write`. That
      job runs no Python input and installs nothing. It downloads the artifact, compares its sha256 with the value the
-     conversion job printed, and runs `gh release create`. The job is gated by a `workflow_dispatch` input that
-     gblock's approval sets, and it can also be run by hand by him.
+     conversion job printed **and with the sha256 each of the five probe legs printed for the file it loaded and
+     ran**. Any difference refuses the release, naming the leg: the file published is the file A2 measured. Then it
+     runs `gh release create`. The job is gated by a `workflow_dispatch` input that gblock's approval sets, and it can
+     also be run by hand by him.
    - Its notes name the commit, the run id, the lock's sha256, the Hugging Face revision and each file's sha256, and
      the output's sha256.
    - Its tag matches no `*--v*` trigger.
@@ -607,18 +667,30 @@ the unpause are one concept: until all three land, CI builds nothing and a tag r
 plugins/frank-exchange-of-views/native/
   build.sh                     [MODIFY] delete every ONNX Runtime region (B.1); with K9, dispatch feov-embed to its own script
   feov-embed/build.sh          [NEW, if K9] the LiteRT build for the five targets (B.1)
-  feov-embed/main.cpp          [MODIFY] LiteRT interpreter, signature per length, padding, delegate check (B.2)
+  feov-embed/main.cpp          [MODIFY] LiteRT interpreter, signature per length, padding, delegate check (B.2);
+                               the persistent entry point: lock, load once, serve the socket, idle exit (B.9)
   feov-embed/PINS.txt          [MODIFY] LiteRT sources and the one model (B.3)
   feov-embed/ASSETS            [MODIFY] one model (K3)
   feov-embed/ops.config        [DELETE] ONNX Runtime's reduced operator set; LiteRT registers the builtin resolver
+  frame/frame.h, frame.cpp     [MODIFY] the socket server beside the stdio loop (B.9; L6 decides the directory)
+  frame/fuzz_frame.cpp         [MODIFY] fuzzes the server's per-connection frame reader as well (B.9)
 plugins/frank-exchange-of-views/tools/internal/nativehelper/
-  digest_gen.go                [REGENERATE] feov-embed's digest and asset; feov-ocr's digest too (K9)
-  require.go                   [MODIFY if K1 = delete] EnvPaused and its skip go
+  client.go                    [MODIFY] the socket transport, start-or-connect, the key (B.10)
+  socket_unix.go, socket_windows.go, lock_unix.go, lock_windows.go   [NEW] per-OS dial, detach and lock (B.10)
+  errors.go                    [MODIFY] ErrCrashed without a parent's reap; the socket refusal's kind (B.10)
+  testdata/fakehelper/main.go  [MODIFY] the same serve mode, for the Go-side lifecycle tests (B.8)
+  digest_gen.go                [REGENERATE] feov-embed's digest and asset; feov-ocr's digest too (K9, L6)
+  require.go                   [MODIFY] Require for a persistent helper stops it at cleanup; K1's EnvPaused goes
+plugins/frank-exchange-of-views/tools/internal/vecembed/vecembed.go   [MODIFY] New uses the persistent client; Close's doc (B.10)
+plugins/frank-exchange-of-views/tools/internal/setup/run.go           [MODIFY] preflight prints the refusal reason (B.2.3)
 tools/internal/tessocr/testdata/corpus/*/reading.*.golden   [REGENERATE] line 1 only, all 65 (K9)
 scripts/releaseassets/         [MODIFY] pause removal (K1); ASSETS grammar (K3)
-scripts/internal/staticproof/  [MODIFY] feov-embed's PE allowlist and size comment (B.6)
+scripts/internal/staticproof/  [MODIFY] feov-embed's PE allowlist (with ws2_32 under L5's recommendation) and size comment (B.6)
 .github/workflows/hooks.yml    [MODIFY] unpause, MUST_PASS, native-build timeout (B.7)
 ```
+
+The four `vecembed` construction sites (§II.5) are unchanged in code: each still constructs, embeds and defers
+`Close`, and `Close` now ends that process's connection, not the helper.
 
 #### B.1 Build
 
@@ -669,22 +741,33 @@ scripts/internal/staticproof/  [MODIFY] feov-embed's PE allowlist and size comme
 
 #### B.2 The helper (`native/feov-embed/main.cpp`)
 
-The frame protocol, op 16, argument checks (`:238-258`), SHA-256 of the model bytes (`:38-106`), pooling (`:313-332`),
-normalization (`:333-339`) and `serve(DIGEST, {model_sha}, handler)` (`:345`) are unchanged. The engine around them
-changes:
+The op-16 handler's argument checks (`:238-258`), SHA-256 of the model bytes (`:38-106`), pooling (`:313-332`) and
+normalization (`:333-339`) are unchanged. The engine around them changes, and so does the entry point: `main` no
+longer calls `serve(DIGEST, {model_sha}, handler)` (`:345`) on stdin; it runs the persistent entry point of B.9,
+which does steps 1–3 once per process, then serves the same handler over the socket.
 
-1. **Load.**
-   - Read `gte-small.int8.tflite` (renamed in `:157-185`) and hash it, as today.
+1. **Load, once per process.**
+   - Read `gte-small.int8.tflite` (renamed in `:157-185`) from `NATIVE_HELPER_DIR` when set, else beside the
+     executable. The third candidate, the bare file name in the working directory (`:168`), goes: a long-lived
+     helper's working directory is whatever its starter's was (§II.5 item 6). The helper also `chdir`s to its runtime
+     directory (B.9) so it holds no seat's directory open.
+   - Hash it **once**, here (ruling 2). The handshake returns that value to every connection; no request re-reads or
+     re-hashes the file. The install-time check is `fetch-bin.sh`'s `SHA256SUMS` comparison.
    - Build with `tflite::FlatBufferModel::VerifyAndBuildFromBuffer`: the flatbuffer verifier refuses a malformed file
      before the interpreter reads it.
-   - Then `InterpreterBuilder(model, BuiltinOpResolver)`, `SetNumThreads(1)`.
+   - Then `InterpreterBuilder(model, BuiltinOpResolver)`, `SetNumThreads(1)` (fork L4).
 2. **Allocate through the interpreter, once, for every signature.** `Interpreter::AllocateTensors()` applies the
    default XNNPACK delegate to every subgraph; `SignatureRunner::AllocateTensors` does not (`probe.cpp:89-91`). Then
    take one `SignatureRunner` per signature.
-   - Eager allocation is what was measured: RSS 257–303 MB.
-   - Its startup cost against S6's 1.5 s cold query is unmeasured (U2). Fork F-b decides eager or lazy.
-3. **At startup, refuse a model that is not the measured one: write the reason to stderr and exit non-zero before
-   answering the handshake** (E5). For each signature:
+   - Eager allocation is what was measured: 185.0 ms, RSS 257–303 MB. It is paid once per helper start (§I.4,
+     "Allocation is eager").
+   - Its share of E4's 1.5 s cold query is unmeasured (U2).
+3. **At startup, before answering any handshake, refuse a model that is not the measured one: exit non-zero with
+   the reason as the last line written to stderr, and to the log** (E5). Nothing is written after it, so the spawning
+   client (B.10), `setup`, and any client queued on the socket (which reads the log, B.10) take the last non-empty
+   line as the reason. The socket is bound before the load (B.9 step 2), so a client that connected meanwhile waits
+   in the backlog and then sees the connection close; no handshake is ever answered by a refusing helper. For each
+   signature:
    - exactly two inputs, named `input_ids` and `attention_mask`, rank 2, shape `[1, L]`, type int32 or int64;
    - one output, `last_hidden_state`, float32 `[1, L, 384]`;
    - the signature lengths L, read from the input tensors' dims, never parsed from the key string, form a strictly
@@ -696,11 +779,14 @@ changes:
      builtin of 672 nodes").
 
    Go reports the exit as `helper-crashed` on the handshake op, carrying the exit status and the stderr tail. The
-   frame read that finds the stream ended reaps the process and returns `ErrCrashed` with `Exit` and `Stderr`
-   (`nativehelper/client.go:405-412`; `errors.go:17-18`). It never comes back as an empty or degraded result.
+   client that spawned the helper is its parent and holds its stderr pipe until the helper reports ready or exits
+   (B.10), so it reaps the process and returns `ErrCrashed` with `Exit`, `Stderr` and `Handshake` set, as
+   `client.go:405-412` does today; the error latches for that process (`:254-270`). It never comes back as an empty or
+   degraded result. Every later `feov-record` process that needs the helper starts it again and gets the same
+   refusal: one failed start, about the load time, per process.
 
    **`setup`'s preflight must print the reason.** Today it does not. `helperPreflightDetail`
-   (`internal/setup/run.go:448-475`) formats an `ErrCrashed` from `Helper`, `Path`, `Exit` and `Op`, then appends
+   (`internal/setup/run.go:449-476`) formats an `ErrCrashed` from `Helper`, `Path`, `Exit` and `Op`, then appends
    `Detail`. It drops `Stderr`, so the line reads `helper-crashed, feov-embed at <path>: exit status 1 during
    handshake`, and the refusal's reason is lost.
    - [MODIFY] For an error on the handshake op, append the stderr tail's last non-empty line to that line.
@@ -727,7 +813,7 @@ changes:
 - **Add:**
   - the 12 source commits;
   - the 4 configure-time downloads of §II.1 (pthreadpool, FP16, OouraFFT, ARM_NEON_2_x86_SSE), as `<sha256> <file>
-    <url>` records;
+    <url>` records, **only if the LiteRT build is fed from them** (§II.1); otherwise none of the four is added;
   - one record `<sha256> gte-small.int8.tflite https://github.com/ctoforaday/special-circumstances/releases/download/model-gte-small-litert-v1/gte-small.int8.tflite`.
 - **One grammar.** main's readers parse `<sha256> <file> <url>`:
   - `nativesrc.readPins`, `nativesrc.go:129-149`
@@ -784,6 +870,8 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
 - LiteRT on windows-arm64 imports KERNEL32 and ADVAPI32 only
   (`embed-static/runs/47496648102/runlogs/run-windows-arm64/run-windows-arm64/imports-litert.txt`). windows-amd64's
   imports were not saved (U4).
+- Under L5's recommendation the helper's AF_UNIX server imports `ws2_32.dll`, which the case admits for
+  `feov-embed` only; under named pipes it adds nothing beyond `kernel32.dll`.
 - Part B narrows the case to exactly what both Windows legs' `dumpbin /dependents` show. `TestTheEmbedAllowlistIsItsOwn`
   (`allowlist_test.go:29-44`) follows the list, and the package doc (`staticproof.go:1-11`) follows it too. An admitted
   DLL that nothing imports is an allowance nobody checks.
@@ -807,12 +895,23 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
   - `TestEveryEmbedOpFitsTheDeadline`
   - `TestEmbedLoadsTheExportForItsArch`, under its new name (B.8)
 
-  `TestEveryMustPassNameIsATest` (`releaseassets/native_test.go:98-123`) guards the names.
+  and the new tests that run against the real helper (B.8), each of which can run in the servercore container
+  because it drives the built `feov-embed`, not a Go-built fake:
+  - `TestEveryRefusedModelNamesItsReason`, `TestTheDelegateKnobIsRefused` (E5)
+  - `TestASecondCommandReusesTheHelper` (E8), `TestConcurrentFirstUsesStartOneHelper` (E9),
+    `TestAnIdleHelperExitsAndRestarts` (E10), `TestAKilledHelperLeavesNothingThatFailsTheNext` (E11),
+    `TestAHelperCrashIsContainedAndNamed` (E12), `TestAStuckRequestEndsTheHelper` (L7)
+
+  `TestEveryMustPassNameIsATest` (`releaseassets/native_test.go:98-123`) guards the names. A real-helper test left
+  off the list would be skipped by a missing helper and read as a pass.
 - **`native-build`** (`:311-386`) gets `timeout-minutes: 75` (B.1). Its steps are unchanged.
 - **`native-run`, `native-fuzz`, `release`:** unchanged in shape.
-  - The release download merges every `native-*` artifact (`:2195-2201`). Every `feov-embed` leg ships the same
+  - `native-run` sets `NATIVE_HELPER_RUNTIME_DIR` to a directory under `$RUNNER_TEMP` (short enough for macOS's
+    104-byte socket path), so a leg's helpers are its own, and its last step stops any helper still running there.
+  - `native-fuzz` runs the server's frame reader target (B.9) beside the codec's.
+  - The release download merges every `native-*` artifact (`:2198-2204`). Every `feov-embed` leg ships the same
     model file, so the merge overwrites identical bytes.
-  - `releaseassets -check` (`:2207`) then sha-checks it against the pin.
+  - `releaseassets -check` (`:2210`) then sha-checks it against the pin.
 
 #### B.8 Tests and text
 
@@ -829,8 +928,8 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
 - **New tests:**
   - `TestNoPinNamesMicrosoft` (E1).
   - `TestEveryRefusedModelNamesItsReason` (E5, in `internal/vecembed`, run by `native-run`). One fixture per property
-    B.2.3 states, each breaking exactly that property. The helper must exit before the handshake, and the reason
-    must name the property:
+    B.2.3 states, each breaking exactly that property. The helper must exit without answering a handshake, its last
+    stderr line must name the property, and the client's `ErrCrashed` must carry that line:
 
     | Fixture | Property broken |
     |---|---|
@@ -846,9 +945,44 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
       `README.md` beside them names the recipe commit and each file's sha256, and the test checks those values.
     - The test copies the built helper and one fixture, as `gte-small.int8.tflite`, into a temp directory and runs it
       there.
-  - The XNNPACK-plan refusal is exercised by an environment knob only a test sets, which disables the default
-    delegate. Through `InterpreterBuilder`'s options, no `TfLiteXNNPackDelegate` is applied. The helper must refuse,
-    naming the first op left outside the delegate (F-a).
+  - `TestTheDelegateKnobIsRefused`: the XNNPACK-plan refusal is exercised by an environment knob only a test sets,
+    which disables the default delegate. Through `InterpreterBuilder`'s options, no `TfLiteXNNPackDelegate` is
+    applied. The helper must refuse, naming the first op left outside the delegate (F-a).
+  - **The lifecycle, against the real helper** (`internal/vecembed`, native-run, must-pass; each sets its own
+    `NATIVE_HELPER_RUNTIME_DIR` and a short idle period, and stops its helper at cleanup):
+    - `TestASecondCommandReusesTheHelper` (E8): two `ClientEmbedder`s in turn, the first closed before the second
+      opens; the lock record's pid and start time are the same for both, and the helper's log shows one load.
+    - `TestConcurrentFirstUsesStartOneHelper` (E9): eight goroutines, each its own client, embed at once against no
+      running helper; all succeed, and one process ever held the lock (the log shows one load, the losers' exits
+      show "already serving").
+    - `TestAnIdleHelperExitsAndRestarts` (E10).
+    - `TestAKilledHelperLeavesNothingThatFailsTheNext` (E11): kill the helper by the lock record's pid, then embed.
+    - `TestAHelperCrashIsContainedAndNamed` (E12): kill it while a 16 × 512 request is executing; that request
+      returns `helper-crashed` with the log tail, and the next embed succeeds on a new pid.
+    - `TestAStuckRequestEndsTheHelper` (L7): `selftest-sleep` past a shortened watchdog; the helper exits with the
+      watchdog's reason as its last log line, and the client reports it.
+  - **The lifecycle, Go side** (`internal/nativehelper`, plain `go test`, the fake helper in serve mode; not on
+    native-run's list because they build the fake):
+    - the key: two fakes with one digest in two directories get two helpers (L1); a fake with another digest at a
+      path that once served the key is refused as `helper-digest-mismatch`;
+    - the runtime directory: one owned by another user, or writable by others, is refused by name (L2);
+    - a socket path over the platform's limit is refused by name before anything is created (E12, R17);
+    - the client's deadline names `helper-deadline` and kills nothing; a second client's request on the same helper
+      still succeeds (L7);
+    - a queued request's wait counts against its deadline (replaces `TestTheDeadlineExcludesTheWaitForTheLock`,
+      `client_test.go:418`, which states today's rule);
+    - the spawner reports a start-up refusal with the helper's last stderr line (E5);
+    - the spawn environment carries no `FEOV_` variable (B.10).
+  - **Existing client tests that change meaning** (`nativehelper/client_test.go`): `TestACrashedRequestIsNotRetried`
+    (`:69`), `TestAFailedHandshakeLatches` (`:93`), `TestCloseEndsAHelperOnStdinEOFOrKillsIt` (`:124`),
+    `TestADeadlineKillsAndNames` (`:154`), `TestAProtocolErrorKillsAndNames` (`:181`),
+    `TestACrashAfterAFloodKeepsTheHelpersLastWords` (`:233`), `TestARefusedHandshakeKillsTheHelper` (`:272`),
+    `TestACrashBeforeTheCaptureCarriesOnlyItsOwnStderr` (`:310`) and `TestTheDeadlineExcludesTheWaitForTheLock`
+    (`:418`) describe the child transport. Under L6's recommendation they keep testing it, as `feov-ocr`'s; each gets
+    a socket-transport counterpart where the rule differs, listed above. Under "adopt now" they are rewritten for the
+    socket transport and the child transport's code goes.
+  - `nativehelper/realhelper_test.go`'s three tests run against `feov-ocr` (`:8-10`) and stay as they are under L6's
+    recommendation.
   - `TestTheReleaseExpectsTheRealModel` (`scripts/releaseassets`): `ExportPins` and `ExpectedDist` on the checkout's
     real `native/` tree. A FEOV dist must expect exactly `gte-small.int8.tflite` for every target, pinned to
     `native/feov-embed/PINS.txt`'s sha256. Today's dist tests are fixture-only (`dist_test.go:152-216`).
@@ -863,20 +997,138 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
 - **Comments and docs:**
   - `vecembed.go:71-74`: the target stays in the id because XNNPACK's kernels differ per ISA, not because exports
     differ.
+  - `vecembed.go:89`: `Close` "terminates the helper child process" becomes "ends this process's connection; the
+    helper keeps serving until its idle period ends". `vecembed.go:40`, `:47`: "drives the feov-embed native helper
+    executable" names the socket.
+  - `nativehelper/client.go:1-7`, `:72-73`: the package and `Client` docs name both transports (L6).
+  - `native/frame/frame.h:112-117`: `serve`'s doc names the socket server beside it.
   - `vecembed/cpu_test.go:14-16`: XNNPACK.
   - `scripts/installshape/release_test.go:6-9`: LiteRT.
   - `docs/c-stack.md:3`: add the LiteRT stack.
   - `docs/local-development.md:110`: name `feov-embed` and `git`.
   - `plans/README.md:28-29`: rows.
   - `plans/native-helpers.md`: a status line naming this plan as superseding Part 3's engine, F3's `feov-embed`
-    extras, F10's two exports and L2. Its body is not rewritten (`plans/README.md`: a plan is the record of what
-    changed).
+    extras, F10's two exports, L2, and `feov-embed`'s child-process lifecycle. Its body is not rewritten
+    (`plans/README.md`: a plan is the record of what changed).
+  - `docs/local-development.md`: how to find and stop a running helper (`NATIVE_HELPER_RUNTIME_DIR`, the lock
+    record), beside its `NATIVE_HELPER_DIR` text.
   - `plans/vector-search.md` is shipped and stays as written.
 - **Outside the tree:**
   - Close draft #1898 (the fork-hosted ONNX Runtime source), pointing at this plan.
   - The archived tarball in `~/.claude/scratch/onnxruntime-404/` stops being anything's input. Its note is folded and
     discarded once Part B merges.
   - `model-gte-small-v1`: K8.
+
+#### B.9 The persistent helper (`native/feov-embed/main.cpp`, the server in `native/frame/` under L6)
+
+The files of one helper are named by its key (L1) in the runtime directory (L2): `<key>.sock`, `<key>.lock`,
+`<key>.log` and `<key>.capture`. The client starts it as `feov-embed --serve <key>.sock --idle <seconds>`; without
+`--serve` it refuses, naming how it is run. Under L6's recommendation `feov-ocr` keeps `frame::serve` on stdin
+(`frame.cpp:397-475`), and the socket server is a second entry point in `frame`, sharing the codec, `Capture`, the
+handshake and the handler type.
+
+1. **Lock.** `chdir` to the runtime directory. Open `<key>.lock` and take an exclusive lock without waiting
+   (`flock(LOCK_EX|LOCK_NB)`; `LockFileEx` with `LOCKFILE_FAIL_IMMEDIATELY` on Windows). The lock is the helper's
+   lifetime: the OS releases it when the process dies, however it dies, so no stale lock survives a crash.
+   - If another process holds it, a helper is serving or starting for this key: exit 0 at once, writing nothing.
+2. **Bind, then report ready.** Holding the lock, no live helper owns `<key>.sock`, so a file there is stale: unlink
+   it, bind, `listen` with a backlog of 64, and on Unix `chmod 0600`. Write the lock record into `<key>.lock`:
+   `{"pid":…,"started_at":…,"exe":…,"digest":…}`, one JSON object, read by `nativehelper` alone (B.10). Write one
+   byte to stdout and close stdout: that byte is the spawner's ready signal (B.10). Binding before the load means
+   concurrent first users wait in the backlog instead of polling for the file.
+3. **Load once** (B.2 steps 1–3): hash, verify, build, allocate, check. A refusal unlinks the socket and exits
+   non-zero with the reason last (B.2.3).
+4. **Hand stderr to the log.** Open `<key>.log`, truncated at each start, and `dup2` it onto fd 2. From here the
+   spawner's stderr pipe may close without harm. A request's own stderr still goes to `<key>.capture` and back in
+   the response's field 1, as today (`frame.h:91-105`); the client no longer names or truncates the capture (B.10).
+5. **Serve, one request at a time across connections** (L4). One thread `poll`s (`WSAPoll` on Windows, L5) the
+   listener and every open connection. It accepts new connections, and from a readable connection reads one whole
+   frame and answers it before reading the next, taking connections in turn so a long-lived one cannot starve the
+   rest. Per connection, as `serve` does per process today (`frame.cpp:419-429`):
+   - the first request must be the handshake, and every request must be in `kVersion`;
+   - the handshake's result is the digest and the model sha256 computed in step 3, never recomputed.
+
+   What ends the process today ends only the connection: a protocol-version mismatch, a first request that is not the
+   handshake, a malformed frame, a read error, or a frame that starts and then stalls past a per-connection read
+   timeout of 10 s. Each is one line in the log. One bad client cannot take the helper away from the others.
+6. **Watchdog** (L7). A second thread watches the serving loop. When one request has executed for longer than the
+   client's deadline, or the loop has not returned to `poll` for that long, it writes
+   `feov-embed: watchdog: <op> ran <d>, over <deadline>; exiting` as the last log line and exits the process. Every
+   connected client then sees its connection close (B.10).
+7. **Idle exit.** When no connection is open and none has been for `--idle` seconds, or on SIGTERM (a console close
+   event on Windows): unlink `<key>.sock` first, so a new client cannot connect to a closing helper; accept and serve
+   whatever is already in the backlog until those connections close; close the listener; clear the lock record; exit
+   0. The OS releases the lock. The order means a client either reaches a helper that will answer it, or finds no
+   socket and starts one.
+8. SIGPIPE is ignored; a write to a closed connection fails that connection only.
+
+The fuzz target `fuzz_frame.cpp` gains the server's per-connection reader, so a hostile byte stream on one connection
+is fuzzed as the stdin reader is today.
+
+#### B.10 The Go client (`internal/nativehelper`)
+
+- **Which helpers persist is a field.** `native/feov-embed/LIFECYCLE` holds the one word `persistent`;
+  `nativedigest` reads it into `Pins.Persistent` in `digest_gen.go`, and `nativesrc` refuses any other content. A
+  helper without the file is a child per client, as today. The file is under `native/feov-embed/**`, so it is in that
+  helper's digest. No code tests a helper's name to choose a transport.
+- **`New`, `NewBeside` and `Require`** return a client whose transport follows `Pins.Persistent`. Callers do not
+  change (§II.5).
+- **`Start`** for a persistent helper:
+  1. `Locate` as today (`client.go:181-210`): `helper-absent` when the executable is not there. The executable must
+     exist even when a helper for the key is already running, so `setup`'s preflight still proves the install.
+  2. Derive the key (L1) and the runtime directory (L2). Refuse a directory not owned by this user or writable by
+     others, and a socket path over the platform's limit (108 bytes on Linux, 104 on macOS), before creating anything.
+  3. **Start or connect**, at most three rounds within `DefaultDeadline`: connect; if the socket file is absent or
+     refuses, spawn (below) and wait for its ready byte or its exit:
+     - ready byte: connect;
+     - exit 0 with no byte: another helper holds the lock; it binds within milliseconds of taking it, so retry the
+       connect for up to one second;
+     - exit non-zero: `helper-crashed` on the handshake op, with `Exit` and the stderr pipe's tail (the reason last,
+       B.2.3), latched as today (`client.go:254-270`).
+  4. Handshake on the connection, checked as today (`:275-299`): digest, then each asset sha256.
+- **Spawn.** `exec.Command(path, "--serve", sock, "--idle", idle)` with `Dir` the runtime directory, stdin the null
+  device, stdout a pipe (the ready byte), stderr a bounded tail (`tail`, `:562-585`). On Unix `SysProcAttr.Setsid`;
+  on Windows `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW`. The environment is this process's
+  minus every `FEOV_` variable (a seat's attribution variables, AGENTS.md "BEFORE running any FEOV test"), plus
+  `NATIVE_HELPER_CAPTURE=<key>.capture`. After its own handshake the spawner stops reading the stderr pipe, waits for
+  the child in a goroutine so a long-lived process (a test binary) leaves no zombie, and never kills it on its own
+  exit.
+- **`Do`** writes the request and reads the response on the connection under `conn.SetDeadline(now + deadline)`.
+  - The deadline counts the wait behind other clients' requests (L4, L7). On expiry: `helper-deadline`, naming the
+    op and the elapsed time; the connection closes; nothing is killed. `Error.Error()`'s "over the deadline; killed"
+    (`errors.go:69`) becomes per-transport text.
+  - A closed or reset connection: `helper-crashed`. This client may not be the helper's parent, so it cannot reap it:
+    `Exit` reads "not observable: the helper is not this process's child" rather than empty, and `Stderr` is the
+    tail of `<key>.capture`, then of `<key>.log`, each bounded by `BoundStderr` (`frame.go:41-56`). The request is
+    not retried; the next `Do` starts or connects again.
+  - The capture truncation at `client.go:368-373` and `captureStale` do not apply: the helper truncates its capture
+    at each request's start (`frame.cpp:336-355`), and clients never touch it.
+  - An oversized request is refused before anything is written, as today (`:362-366`).
+- **`Close`** closes this process's connection and returns nil; the helper keeps serving. **`Running`** reports an
+  open connection.
+- **`Stop`** (new, for tests, `Require`'s cleanup and native-run's last step): read the lock record; if the lock is
+  still held (a non-blocking lock attempt fails), signal the recorded pid (SIGTERM; `TerminateProcess` on Windows),
+  wait up to `closeGrace` for the lock to free, then kill. A pid is signalled only while its lock is held, so a
+  recycled pid is never signalled. `KillProcessForTest` kills the same way, without the grace.
+- **Errors.** The five kinds stay (`errors.go:10-23`). One is added, `ErrSocket`, `helper-socket`: the runtime
+  directory or the socket could not be used (the OS's refusal, a path over the limit, a directory another user owns),
+  naming the path and the reason. `helper-socket` was checked against the Go tree, `debate.js`, `agents/` and
+  `skills/` at `a79da08cc` and names nothing yet. `IsAbsent` (`client.go:105-113`) counts it as "no helper came up".
+- **`vecembed`** changes only its comments (B.8): `New` gets the persistent transport from the pins.
+- **`setup`'s preflight** (`run.go:409-425`) starts the helper beside the run's record binary and closes its
+  connection; the helper stays up for the run's first search, within L3's idle period.
+- **The fake helper** (`testdata/fakehelper/main.go`) learns `--serve`: the same lock, record, ready byte, log,
+  idle exit and watchdog, in Go, so the Go-side tests in B.8 run without the native build.
+
+#### B.11 `feov-ocr` (fork L6)
+
+- **Under the recommendation:** unchanged. It has no `LIFECYCLE` file, so its client is a child per process, and
+  `tessocr/client.go:46-66` keeps one for the process's life. Its digest moves once, with the server's addition to
+  `native/frame/`, and its 65 goldens' line 1 with it (K9).
+- **Under "adopt now":** `native/feov-ocr/LIFECYCLE` holds `persistent`; `tessocr`'s `getClient`/`resetDefaultClient`
+  (`client.go:46-66`) reduce to the shared client; `nativehelper/realhelper_test.go`'s stdin-EOF test
+  (`:82-91`) is replaced by the B.8 lifecycle tests run against `feov-ocr`; and the child transport's code and its
+  client tests go.
 
 ### Consumer census
 
