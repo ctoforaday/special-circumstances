@@ -980,6 +980,10 @@
 -- INSERT INTO "inquiry" ("event_id", "inquiry_id", "question", "status", "reason") VALUES (?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
+== stmt 117a8906447b
+-- INSERT INTO "inquiry" ("event_id", "inquiry_id", "question", "status", "reason", "answers") VALUES (?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
 == stmt 43a57f1ac18f
 -- INSERT INTO "inquiry" ("event_id", "inquiry_id", "status", "reason") VALUES (?, ?, ?, ?)
   (no plan rows: the statement reads no table)
