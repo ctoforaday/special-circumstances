@@ -672,7 +672,7 @@ func (r *runner) partyBlue(seatID string) {
 			}
 		}
 		if id := open("W"); id != "" && slices.Contains(engaged, id) && !r.beforeTheBench(id) && r.partyOnce("answered W") {
-			r.do("question split", seatID).set("--text", "whether the trend holds where the gap doubts it").set("--answers", id).admit()
+			r.splitAnswering(seatID, "whether the trend holds where the gap doubts it", id)
 		}
 		if id := open("K"); id != "" && !r.beforeTheBench(id) && !r.partyDid("cut K") {
 			// THE WHOLE SENTENCE, THE GAP'S MARKER IN IT, cut under no gap's name.
@@ -805,9 +805,26 @@ func (r *runner) rulesOffFirst(seatID string) {
 		return
 	}
 	last := ds[len(ds)-1]
-	answer := []string{"--for-author", "--final"}
-	if last.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
-		answer = []string{"--keep"}
+	// AN ANSWER THE RECORD WOULD ADMIT BUT FOR THE DOCKET'S FIRST, so the refusal is that one: a side
+	// that stated something, and --final only where the ruling for it writes a closing word
+	// (Positions.AnswerWord), as benchRules' own rulings pass it. --final on a ruling that closes
+	// nothing is refused first, for itself, and on a docketing for a proposal the author's side writes
+	// none (seed 37 of CI run 47484099917).
+	answer := []string{"--keep"}
+	if last.Cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+		p, found, err := record.PositionsOf(r.run(), last.ID)
+		if err != nil || !found {
+			r.noteActErr("docketing " + last.ID + "'s positions could not be read")
+			return
+		}
+		side := recordpb.SidedWith_SIDED_WITH_AUTHOR
+		if !p.Stated(side) && p.Stated(recordpb.SidedWith_SIDED_WITH_RAISER) {
+			side = recordpb.SidedWith_SIDED_WITH_RAISER
+		}
+		answer = []string{"--for-" + recordpb.Word(side)}
+		if p.AnswerWord(side) != nil {
+			answer = append(answer, "--final")
+		}
 	}
 	r.partyRefused("ruling_refused_off_first", last.GapID, ds[0].ID, append([]string{"motion", "docket", "rule", "--seat-id", seatID, "--id", last.ID,
 		"--principle", "correctness", "--tension", "cost", "--review-flag", "none: driven to be refused", "--settled", settledByFuzzBench,

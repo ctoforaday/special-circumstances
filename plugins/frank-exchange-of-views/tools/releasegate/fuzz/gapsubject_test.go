@@ -170,8 +170,7 @@ func (r *runner) answerByItsAct(seatID, gapID, why string) bool {
 	kind, ref := r.subjectOfGap(gapID)
 	if kind == "question" {
 		if ref == "" {
-			_, ok := r.do("question split", seatID).set("--text", "whether the trend holds where "+gapID+" doubts it").set("--answers", gapID).admit()
-			return ok
+			return r.splitAnswering(seatID, "whether the trend holds where "+gapID+" doubts it", gapID)
 		}
 		parts, ok := r.questionParts()
 		if !ok {
