@@ -120,12 +120,13 @@ installed FEOV 1.75.0 was measured (ONNX Runtime helper, epoch 74), not main.
 | Socket connect + handshake | — | — | **unmeasured** (§V.10) |
 | Query embed | 3.9 (strace) / 12.7 (direct, 32 tokens) | 30.2 | 30.2 |
 | Helper exit | 13.2 | ≈ 31 (probe exit) | 0 |
-| **Warm report search** | **424.8** (p90 606.9) | ≈ 480 | **≈ 62 + the socket round trip** |
+| **Warm report search** | **424.8** (p90 606.9); the parts above sum to ≈ 425 with the strace embed | ≈ 507 (32 + 229 + 185 + 30 + 31) | **≈ 62 + the socket round trip** (32 + 30) |
 
 - The 89% share is measured: spawn and handshake are 376.2 of 424.8 ms. Under the old plan's per-call shape a
-  LiteRT search would have paid the hash, the load and the allocation every time, about 480 ms.
-- The persistent helper pays them once per helper start: the first search after an idle exit costs about the
-  per-call figure plus the wait for the socket (E4 holds that cold query to 1.5 s), and every later search in the
+  LiteRT search would have paid the hash, the load, the allocation and the exit every time, about 507 ms on the same
+  accounting as the ONNX column.
+- The persistent helper pays them once per helper start: the first search after an idle exit costs about 476 ms
+  (the per-call figure without the exit) plus the wait for the socket (E4 holds that cold query to 1.5 s), and every later search in the
   idle window about 62 ms plus a round trip nobody has measured. That projection is the value case of the ruling;
   §V.10 measures it against the 424.8 ms baseline.
 - A plain read (`count-claims`) is 16.1 ms, 11.7 of it Go process start, and does not touch the helper. A SQL daemon
@@ -138,8 +139,8 @@ installed FEOV 1.75.0 was measured (ONNX Runtime helper, epoch 74), not main.
 - One single-threaded engine serves every concurrent `feov-record` of the user. Today N parallel seats run N helpers
   on N cores; under this shape their embeds queue (fork L4, R15).
 - A process that outlives the command that started it: a lock, a socket file, a log, an idle timer, and a harness
-  that may reap it (R14). If a harness kills it at the end of every tool call, every search is cold, about 480 ms,
-  which is the per-call figure: no gain, and no loss beyond the wait for the socket.
+  that may reap it (R14). If a harness kills it at the end of every tool call, every search is cold, about 476 ms plus the
+  wait for the socket, which is the per-call figure: no gain, and no loss beyond that wait.
 - On Windows a running `feov-embed.exe` cannot be replaced, so an in-place update waits for the idle exit (R18).
 
 ### 3. Success criteria
@@ -159,8 +160,9 @@ S1–S10 of `plans/native-helpers.md` stand. This plan holds `feov-embed` to the
 - **E5.** Every signature the helper serves runs through the XNNPACK delegate. At startup, before it answers any
   handshake, the helper refuses a model that fails the check fork F-a picks: the exact measured plan, or every heavy op
   delegated (§III.B.2). It refuses by exiting non-zero with its reason as the **last line it writes to stderr**. The
-  `feov-record` that spawned it holds that stderr until the helper is ready or gone (§III.B.10), so Go reports
-  `helper-crashed` on the handshake op carrying that stderr, and `setup`'s preflight line prints the reason: today
+  `feov-record` that spawned it holds that stderr until its own handshake is answered or the helper exits
+  (§III.B.10), so Go reports `helper-crashed` on the handshake op carrying that stderr; any other client waiting on
+  the socket reads the same reason from the lock record's `reason` field; and `setup`'s preflight line prints the reason: today
   `helperPreflightDetail` drops `Stderr` (`internal/setup/run.go:449-476`), and B.2.3 changes it. A builtin fallback
   returns plausible vectors slowly, and it must never pass silently.
 - **E6.** `NATIVE_HELPERS_PAUSED` is empty or gone (fork K1), feov-embed's six tests are back in `NATIVE_RUN_MUST_PASS`,
@@ -764,8 +766,8 @@ which does steps 1–3 once per process, then serves the same handler over the s
    - Its share of E4's 1.5 s cold query is unmeasured (U2).
 3. **At startup, before answering any handshake, refuse a model that is not the measured one: exit non-zero with
    the reason as the last line written to stderr, and to the log** (E5). Nothing is written after it, so the spawning
-   client (B.10), `setup`, and any client queued on the socket (which reads the log, B.10) take the last non-empty
-   line as the reason. The socket is bound before the load (B.9 step 2), so a client that connected meanwhile waits
+   client (B.10) and `setup` take the last non-empty line as the reason; a client queued on the socket reads it
+   from the lock record's `reason` field (B.9 step 4). The socket is bound before the load (B.9 step 2), so a client that connected meanwhile waits
    in the backlog and then sees the connection close; no handshake is ever answered by a refusing helper. For each
    signature:
    - exactly two inputs, named `input_ids` and `attention_mask`, rank 2, shape `[1, L]`, type int32 or int64;
@@ -779,8 +781,8 @@ which does steps 1–3 once per process, then serves the same handler over the s
      builtin of 672 nodes").
 
    Go reports the exit as `helper-crashed` on the handshake op, carrying the exit status and the stderr tail. The
-   client that spawned the helper is its parent and holds its stderr pipe until the helper reports ready or exits
-   (B.10), so it reaps the process and returns `ErrCrashed` with `Exit`, `Stderr` and `Handshake` set, as
+   client that spawned the helper is its parent and holds its stderr pipe until its own handshake is answered or
+   the helper exits (B.10), so it reaps the process and returns `ErrCrashed` with `Exit`, `Stderr` and `Handshake` set, as
    `client.go:405-412` does today; the error latches for that process (`:254-270`). It never comes back as an empty or
    degraded result. Every later `feov-record` process that needs the helper starts it again and gets the same
    refusal: one failed start, about the load time, per process.
@@ -950,11 +952,13 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
     applied. The helper must refuse, naming the first op left outside the delegate (F-a).
   - **The lifecycle, against the real helper** (`internal/vecembed`, native-run, must-pass; each sets its own
     `NATIVE_HELPER_RUNTIME_DIR` and a short idle period, and stops its helper at cleanup):
-    - `TestASecondCommandReusesTheHelper` (E8): two `ClientEmbedder`s in turn, the first closed before the second
-      opens; the lock record's pid and start time are the same for both, and the helper's log shows one load.
+    - `TestASecondCommandReusesTheHelper` (E8): the test re-executes its own binary as a child that embeds one text
+      and exits, so the helper's spawner is a process that has ended (this runs in the servercore container, where the
+      test binary is all there is); then the test embeds in its own process. The lock record's pid and start time are
+      the same before and after, the helper's log shows one load, and the helper outlived its spawner.
     - `TestConcurrentFirstUsesStartOneHelper` (E9): eight goroutines, each its own client, embed at once against no
-      running helper; all succeed, and one process ever held the lock (the log shows one load, the losers' exits
-      show "already serving").
+      running helper; all succeed; the log shows one load, and every other spawned process exited 0 without
+      writing its ready byte (it lost the lock).
     - `TestAnIdleHelperExitsAndRestarts` (E10).
     - `TestAKilledHelperLeavesNothingThatFailsTheNext` (E11): kill the helper by the lock record's pid, then embed.
     - `TestAHelperCrashIsContainedAndNamed` (E12): kill it while a 16 × 512 request is executing; that request
@@ -969,6 +973,11 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
     - a socket path over the platform's limit is refused by name before anything is created (E12, R17);
     - the client's deadline names `helper-deadline` and kills nothing; a second client's request on the same helper
       still succeeds (L7);
+    - a client that connects in the instant the helper closes its listener on idle exit (the fake holds a test-only
+      pause between closing the listener and exiting) is served by the next round's new helper, not failed (B.9 step
+      8, B.10 step 3);
+    - a client queued on the socket while the helper refuses its model gets `helper-crashed` with the lock record's
+      `reason` (B.10 step 3);
     - a queued request's wait counts against its deadline (replaces `TestTheDeadlineExcludesTheWaitForTheLock`,
       `client_test.go:418`, which states today's rule);
     - the spawner reports a start-up refusal with the helper's last stderr line (E5);
@@ -1022,75 +1031,93 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
 #### B.9 The persistent helper (`native/feov-embed/main.cpp`, the server in `native/frame/` under L6)
 
 The files of one helper are named by its key (L1) in the runtime directory (L2): `<key>.sock`, `<key>.lock`,
-`<key>.log` and `<key>.capture`. The client starts it as `feov-embed --serve <key>.sock --idle <seconds>`; without
+`<key>.log` and `<key>.capture`. The client starts it as `feov-embed --serve <key>.sock --idle <seconds> --deadline <seconds>`; without
 `--serve` it refuses, naming how it is run. Under L6's recommendation `feov-ocr` keeps `frame::serve` on stdin
 (`frame.cpp:397-475`), and the socket server is a second entry point in `frame`, sharing the codec, `Capture`, the
 handshake and the handler type.
 
 1. **Lock.** `chdir` to the runtime directory. Open `<key>.lock` and take an exclusive lock without waiting
-   (`flock(LOCK_EX|LOCK_NB)`; `LockFileEx` with `LOCKFILE_FAIL_IMMEDIATELY` on Windows). The lock is the helper's
-   lifetime: the OS releases it when the process dies, however it dies, so no stale lock survives a crash.
+   (`flock(LOCK_EX|LOCK_NB)`; on Windows `LockFileEx` with `LOCKFILE_FAIL_IMMEDIATELY` on a byte range far past the
+   end of the file, because a Windows byte-range lock blocks other processes' reads of the range it covers, and
+   clients read the record). The lock is the helper's lifetime: the OS releases it when the process dies, however it
+   dies, so no stale lock survives a crash.
    - If another process holds it, a helper is serving or starting for this key: exit 0 at once, writing nothing.
-2. **Bind, then report ready.** Holding the lock, no live helper owns `<key>.sock`, so a file there is stale: unlink
-   it, bind, `listen` with a backlog of 64, and on Unix `chmod 0600`. Write the lock record into `<key>.lock`:
-   `{"pid":…,"started_at":…,"exe":…,"digest":…}`, one JSON object, read by `nativehelper` alone (B.10). Write one
-   byte to stdout and close stdout: that byte is the spawner's ready signal (B.10). Binding before the load means
-   concurrent first users wait in the backlog instead of polling for the file.
-3. **Load once** (B.2 steps 1–3): hash, verify, build, allocate, check. A refusal unlinks the socket and exits
-   non-zero with the reason last (B.2.3).
-4. **Hand stderr to the log.** Open `<key>.log`, truncated at each start, and `dup2` it onto fd 2. From here the
-   spawner's stderr pipe may close without harm. A request's own stderr still goes to `<key>.capture` and back in
-   the response's field 1, as today (`frame.h:91-105`); the client no longer names or truncates the capture (B.10).
-5. **Serve, one request at a time across connections** (L4). One thread `poll`s (`WSAPoll` on Windows, L5) the
+2. **Record and log.** Write the lock record into `<key>.lock`, one JSON object read by `nativehelper` alone
+   (B.10): `pid`, `started_at`, `exe`, `digest`, `state` and `reason`, with `state` `starting`. Open `<key>.log`,
+   truncated at each start. Until step 5, every diagnostic line goes to both stderr (the spawner's pipe) and the log.
+3. **Bind, then report ready.** Holding the lock, no live helper owns `<key>.sock`, so a file there is stale: unlink
+   it, bind, `listen` with a backlog of 64, and on Unix `chmod 0600`. Write one byte to stdout and close stdout: that
+   byte is the spawner's ready signal (B.10). Binding before the load means concurrent first users wait in the
+   backlog instead of polling for the file.
+4. **Load once** (B.2 steps 1–3): hash, verify, build, allocate, check. A refusal sets the record's `state` to
+   `refused` and `reason` to the reason, writes the reason as the last line to stderr and to the log (B.2.3), unlinks
+   the socket, and exits non-zero. Connections waiting in the backlog are closed unanswered; their clients read the
+   record (B.10).
+5. **Serving.** `dup2` the log onto fd 2, so the spawner's stderr pipe may close without harm, and set `state` to
+   `serving`. A request's own stderr still goes to `<key>.capture` and back in the response's field 1, as today
+   (`frame.h:91-105`); the client no longer names or truncates the capture (B.10).
+6. **Serve, one request at a time across connections** (L4). One thread `poll`s (`WSAPoll` on Windows, L5) the
    listener and every open connection. It accepts new connections, and from a readable connection reads one whole
    frame and answers it before reading the next, taking connections in turn so a long-lived one cannot starve the
    rest. Per connection, as `serve` does per process today (`frame.cpp:419-429`):
    - the first request must be the handshake, and every request must be in `kVersion`;
-   - the handshake's result is the digest and the model sha256 computed in step 3, never recomputed.
+   - the handshake's result is the digest and the model sha256 computed in step 4, never recomputed.
 
    What ends the process today ends only the connection: a protocol-version mismatch, a first request that is not the
    handshake, a malformed frame, a read error, or a frame that starts and then stalls past a per-connection read
    timeout of 10 s. Each is one line in the log. One bad client cannot take the helper away from the others.
-6. **Watchdog** (L7). A second thread watches the serving loop. When one request has executed for longer than the
-   client's deadline, or the loop has not returned to `poll` for that long, it writes
+7. **Watchdog** (L7). A second thread watches the serving loop. When one request has executed for longer than
+   `--deadline` (the client passes `DefaultDeadline`; a test passes less), or the loop has not returned to `poll` for that long, it writes
    `feov-embed: watchdog: <op> ran <d>, over <deadline>; exiting` as the last log line and exits the process. Every
    connected client then sees its connection close (B.10).
-7. **Idle exit.** When no connection is open and none has been for `--idle` seconds, or on SIGTERM (a console close
-   event on Windows): unlink `<key>.sock` first, so a new client cannot connect to a closing helper; accept and serve
-   whatever is already in the backlog until those connections close; close the listener; clear the lock record; exit
-   0. The OS releases the lock. The order means a client either reaches a helper that will answer it, or finds no
-   socket and starts one.
-8. SIGPIPE is ignored; a write to a closed connection fails that connection only.
+8. **Idle exit.** When no accepted connection has been open for `--idle` seconds, or on SIGTERM (a console close
+   event on Windows): set `state` to `exiting`, close the listener, unlink `<key>.sock`, exit 0; the OS releases the
+   lock. Nothing is in flight, because no connection is open. A client that connected in the instant before the
+   listener closed has its connection closed before its handshake is answered, reads `exiting` (or finds the lock
+   free) and starts or connects again (B.10, step 3). The window between closing the listener and the lock's release
+   is the time to unlink one file and exit, so the next round's spawn wins the lock.
+9. SIGPIPE is ignored; a write to a closed connection fails that connection only.
 
 The fuzz target `fuzz_frame.cpp` gains the server's per-connection reader, so a hostile byte stream on one connection
 is fuzzed as the stdin reader is today.
 
 #### B.10 The Go client (`internal/nativehelper`)
 
-- **Which helpers persist is a field.** `native/feov-embed/LIFECYCLE` holds the one word `persistent`;
-  `nativedigest` reads it into `Pins.Persistent` in `digest_gen.go`, and `nativesrc` refuses any other content. A
+- **Which helpers persist is a field.** `native/feov-embed/LIFETIME` holds the one word `persistent`;
+  `nativedigest` reads it into `Pins.Lifetime` in `digest_gen.go`, and `nativesrc` refuses any other content. A
   helper without the file is a child per client, as today. The file is under `native/feov-embed/**`, so it is in that
   helper's digest. No code tests a helper's name to choose a transport.
-- **`New`, `NewBeside` and `Require`** return a client whose transport follows `Pins.Persistent`. Callers do not
+- **`New`, `NewBeside` and `Require`** return a client whose transport follows `Pins.Lifetime`. Callers do not
   change (§II.5).
 - **`Start`** for a persistent helper:
   1. `Locate` as today (`client.go:181-210`): `helper-absent` when the executable is not there. The executable must
      exist even when a helper for the key is already running, so `setup`'s preflight still proves the install.
   2. Derive the key (L1) and the runtime directory (L2). Refuse a directory not owned by this user or writable by
      others, and a socket path over the platform's limit (108 bytes on Linux, 104 on macOS), before creating anything.
-  3. **Start or connect**, at most three rounds within `DefaultDeadline`: connect; if the socket file is absent or
-     refuses, spawn (below) and wait for its ready byte or its exit:
+  3. **Start or connect**, at most three rounds within `DefaultDeadline`. A round: connect; if the socket file is
+     absent or refuses, spawn (below) and wait for its ready byte or its exit:
      - ready byte: connect;
-     - exit 0 with no byte: another helper holds the lock; it binds within milliseconds of taking it, so retry the
-       connect for up to one second;
-     - exit non-zero: `helper-crashed` on the handshake op, with `Exit` and the stderr pipe's tail (the reason last,
-       B.2.3), latched as today (`client.go:254-270`).
+     - exit 0 with no byte: another helper holds the lock and binds within milliseconds of taking it; retry the
+       connect for up to one second, then end the round;
+     - exit non-zero before the byte: `helper-crashed` on the handshake op, with `Exit` and the stderr pipe's tail
+       (the reason last, B.2.3), latched as today (`client.go:254-270`).
+
+     Then handshake on the connection (step 4). If the connection closes before the handshake is answered:
+     - this client spawned the helper: it is the parent, so it reaps it and returns `helper-crashed` on the handshake
+       op with `Exit` and the stderr pipe's tail, the refusal's reason last (B.2.3), latched;
+     - otherwise read the lock record: `state` `refused` returns `helper-crashed` on the handshake op with the
+       record's `reason` as `Detail`, `Exit` "not observable: the helper is not this process's child", and the log's
+       tail as `Stderr`, latched; `state` `exiting`, or the lock free, ends the round and the next one starts or
+       connects (B.9 step 8).
+
+     Three rounds without a handshake answered return `helper-crashed` naming each round's outcome.
   4. Handshake on the connection, checked as today (`:275-299`): digest, then each asset sha256.
-- **Spawn.** `exec.Command(path, "--serve", sock, "--idle", idle)` with `Dir` the runtime directory, stdin the null
+- **Spawn.** `exec.Command(path, "--serve", sock, "--idle", idle, "--deadline", deadline)` with `Dir` the runtime directory, stdin the null
   device, stdout a pipe (the ready byte), stderr a bounded tail (`tail`, `:562-585`). On Unix `SysProcAttr.Setsid`;
   on Windows `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW`. The environment is this process's
   minus every `FEOV_` variable (a seat's attribution variables, AGENTS.md "BEFORE running any FEOV test"), plus
-  `NATIVE_HELPER_CAPTURE=<key>.capture`. After its own handshake the spawner stops reading the stderr pipe, waits for
+  `NATIVE_HELPER_CAPTURE=<key>.capture`. The spawner keeps reading the stderr pipe until its own handshake is answered or
+  the connection closes, then stops reading it, waits for
   the child in a goroutine so a long-lived process (a test binary) leaves no zombie, and never kills it on its own
   exit.
 - **`Do`** writes the request and reads the response on the connection under `conn.SetDeadline(now + deadline)`.
@@ -1112,8 +1139,12 @@ is fuzzed as the stdin reader is today.
   recycled pid is never signalled. `KillProcessForTest` kills the same way, without the grace.
 - **Errors.** The five kinds stay (`errors.go:10-23`). One is added, `ErrSocket`, `helper-socket`: the runtime
   directory or the socket could not be used (the OS's refusal, a path over the limit, a directory another user owns),
-  naming the path and the reason. `helper-socket` was checked against the Go tree, `debate.js`, `agents/` and
-  `skills/` at `a79da08cc` and names nothing yet. `IsAbsent` (`client.go:105-113`) counts it as "no helper came up".
+  naming the path and the reason. The names this plan coins were grepped across `plugins`, `scripts` and `shared` at
+  `a79da08cc`: `helper-socket`, `ErrSocket`, `watchdog`, `NATIVE_HELPER_RUNTIME_DIR` and a `Stop` method have no hit;
+  `LIFETIME`/`Lifetime` has no identifier hit, and its prose hits use the word in the same sense, a process's or a
+  file's span. `LIFECYCLE` was rejected for the file because it names the anchor and inquiry lifecycles across FEOV
+  (`record/inquiry.go:10`, `cli/anchorlifecycle_test.go:21`). `debate.js`, `agents/` and `skills/` sit under
+  `plugins` and are covered. `IsAbsent` (`client.go:105-113`) counts it as "no helper came up".
 - **`vecembed`** changes only its comments (B.8): `New` gets the persistent transport from the pins.
 - **`setup`'s preflight** (`run.go:409-425`) starts the helper beside the run's record binary and closes its
   connection; the helper stays up for the run's first search, within L3's idle period.
@@ -1122,26 +1153,26 @@ is fuzzed as the stdin reader is today.
 
 #### B.11 `feov-ocr` (fork L6)
 
-- **Under the recommendation:** unchanged. It has no `LIFECYCLE` file, so its client is a child per process, and
+- **Under the recommendation:** unchanged. It has no `LIFETIME` file, so its client is a child per process, and
   `tessocr/client.go:46-66` keeps one for the process's life. Its digest moves once, with the server's addition to
   `native/frame/`, and its 65 goldens' line 1 with it (K9).
-- **Under "adopt now":** `native/feov-ocr/LIFECYCLE` holds `persistent`; `tessocr`'s `getClient`/`resetDefaultClient`
+- **Under "adopt now":** `native/feov-ocr/LIFETIME` holds `persistent`; `tessocr`'s `getClient`/`resetDefaultClient`
   (`client.go:46-66`) reduce to the shared client; `nativehelper/realhelper_test.go`'s stdin-EOF test
   (`:82-91`) is replaced by the B.8 lifecycle tests run against `feov-ocr`; and the child transport's code and its
   client tests go.
 
 ### Consumer census
 
-Each command was run from the repository root on this branch (`plan/feov-embed-litert`, based on `1ca13dc5d`), so the
-plan's own lines appear and are excluded from the dispositions. The script is
-`~/.claude/scratch/litert-plan/census.sh`, and its output follows verbatim. Every listed site was read; the
-disposition of each is in §III.B.1–B.8.
+Each command was re-run on 2026-12-09 from the repository root on this branch after `origin/main` (`a79da08cc`)
+was merged into it, so every non-plan line is main's. The script is `~/.claude/scratch/litert-plan/census.sh`; its
+output is `~/.claude/scratch/litert-plan/census-out-1209.txt`, and it follows verbatim **except the lines that name
+this plan file**, which are dropped because they move with every edit of the plan. Every other line is unchanged from
+the run at `1ca13dc5d`. Every listed site was read; the disposition of each is in §III.B.1–B.11.
 
 ```
 $ git grep -n -i onnx -- . ":!run-archive" ":!plans/historical" | cut -d: -f1 | sort | uniq -c
       1 .github/workflows/hooks.yml
       3 plans/README.md
-     35 plans/feov-embed-litert.md
      15 plans/native-helpers.md
      15 plans/vector-search.md
      32 plugins/frank-exchange-of-views/native/build.sh
@@ -1165,7 +1196,6 @@ The `onnx` hits:
 ```
 $ git grep -n -E "gte-small\.int8|model-gte-small|\.ort\b" -- . ":!run-archive" ":!plans/historical" | cut -d: -f1 | sort | uniq -c
       2 plans/README.md
-     15 plans/feov-embed-litert.md
      13 plans/native-helpers.md
      34 plans/vector-search.md
       1 plugins/frank-exchange-of-views/native/feov-embed/ASSETS
@@ -1190,8 +1220,6 @@ $ git grep -n -E "NATIVE_HELPERS_PAUSED|EnvPaused|Unpaused|pausedList" -- script
       5 scripts/releaseassets/releaseassets.go
 
 $ git grep -n "ops\.config" -- . ":!run-archive" ":!plans/historical"
-plans/feov-embed-litert.md:292:  feov-embed/ops.config        [DELETE] ONNX Runtime's reduced operator set; LiteRT regis
-plans/feov-embed-litert.md:519:| ONNX text | `git grep -n -i 'onnx' -- . ':!run-archive' ':!plans/historical'` | 83 line
 plans/native-helpers.md:288:  feov-embed/…      (Part 3)                     [NEW] main.cpp, ops.config
 plans/native-helpers.md:805:**The helper:** `native/feov-embed/` holds the ONNX Runtime reduced operator set (`ops.confi
 plans/vector-search.md:8:3. **Thin C++ native helper executable (`feov-embed`)**: per `plans/native-helpers.md` Part 3, 
@@ -1328,7 +1356,7 @@ $ git grep -n -E "KillProcessForTest|\.Running\(\)|closeGrace|EnvCapture|NATIVE_
 - **Embedder constructors**, 4 sites: `reportsearch.go:60`, `sourcevectors.go:128,153,196`. UNCHANGED in code; each
   `defer emb.Close()` now ends a connection (B.10). The prewarm callers `fetchcache.go:867`, `pageread.go:536`,
   `readscanned.go:234` reach `sourcevectors.go:128` and are UNCHANGED.
-- **Client constructors.** `vecembed.go:49` takes the persistent transport from `Pins.Persistent` (B.10).
+- **Client constructors.** `vecembed.go:49` takes the persistent transport from `Pins.Lifetime` (B.10).
   `setup/run.go:410` likewise for `feov-embed` (B.10, preflight). `vecembed/realhelper_test.go` and
   `vecembed_test.go` set their own `NATIVE_HELPER_RUNTIME_DIR` and stop their helper (B.8). The `tessocr`, `cli`,
   `fetchcache` and `seatprobe` sites construct `feov-ocr` clients: UNCHANGED under L6's recommendation, MODIFY under
@@ -1370,7 +1398,7 @@ L × I is likelihood × impact.
 | R11 | `git` is absent from a universe host or a runner image | L × M | `universe.sh`'s tool check fails naming it (B.1); runners carry git |
 | R12 | Memory held while idle. One helper holds 257–303 MB for its whole life, idle periods included (L3), and one per install and arch in use at once (L1): two plugin versions active in two sessions hold two. Today N concurrent commands held N × that, but only while they ran | M × L | L3's idle period bounds the hold; §V.3 measures one helper's RSS under four clients (E14) |
 | R13 | The startup refusal's reason is lost in `setup`'s preflight line, so a refused model reads as an unexplained crash | H × L | B.2.3's `helperPreflightDetail` change and its test, which fails on main |
-| R14 | **A harness reaps the helper at the end of each tool call** (the Bash tool's process group, a sandbox's PID namespace, a Workflow seat's teardown, Antigravity's runner), so every search is cold, about the per-call cost, and the value case is lost silently: searches still pass | M × H | Unmeasured on any harness (U12). §V.9 probes Claude Code (sandboxed and not, Bash and a Workflow seat) and Antigravity before Part B leaves draft; E8's reuse test makes reuse observable in CI. A harness that reaps it goes to gblock with the measurement |
+| R14 | **A harness reaps the helper at the end of each tool call** (the Bash tool's process group, a sandbox's PID namespace, a Workflow seat's teardown, Antigravity's runner), so every search is cold, about 0.5 s (§I.2), and the value case is lost silently: searches still pass | M × H | Unmeasured on any harness (U12). §V.9 probes Claude Code (sandboxed and not, Bash and a Workflow seat) and Antigravity before Part B leaves draft; E8's reuse test makes reuse observable in CI. A harness that reaps it goes to gblock with the measurement |
 | R15 | **Throughput under parallel seats.** One single-threaded engine serves every concurrent command (L4), so N seats prewarming sources at once queue where today N helpers ran on N cores; a long queue can reach a client's 120 s deadline | M × M | §V.3 measures queueing with four clients; the largest request is bounded at a quarter of the deadline (`realhelper_test.go:23-25`); L4's pool or threads if it fails, ruled by gblock |
 | R16 | **A harness forbids Unix sockets or the runtime directory** (Claude Code's sandbox restricts Unix-socket connections unless allowed; an Antigravity sandbox is unknown), so vector search fails with `helper-socket` there | M × M | E12 makes it a named error, never a silent fallback; §V.9 probes it; a refusal on a supported harness goes to gblock with the measurement (§I.4, "Not offered") |
 | R17 | A socket path over the platform's limit (104 bytes on macOS, 108 on Linux): a long `$TMPDIR`, a test's `t.TempDir()`, or a runner's temp path | M × L | L2 keeps the path short; the client refuses an over-long path by name before creating anything (B.10); tests and native-run use short directories (B.7) |
@@ -1474,19 +1502,26 @@ Each check names what re-arms it.
      refuses the socket or the directory, is a finding for gblock with the transcript (R14, R16).
    - Re-armed by: a client release of either harness, or a change to B.10's detach.
 10. **Warm latency against the baseline (E13, U15).**
-    - Command: `~/.claude/scratch/feov-call-cost/harness/bench.py`'s arms, pointed at Part B's built `feov-record`
-      and helper on linux-amd64, with the `search_warm` arm run against a helper started before the first round, plus
-      a new arm that only connects, handshakes and closes (the socket round trip). 15 interleaved rounds, round 0
-      dropped, load1 recorded per sample and a sample void above 8, other tenants listed (AGENTS.md "Timing").
-    - Expected: the warm search median and p90 against 424.8 / 606.9 ms, the round trip's median and p90, and the
+    - Fixture: `run-archive/2026-11-12_is-91-prime-1838.tar.gz` (epoch 72), migrated twice in scratch: with FEOV
+      1.75.0's `feov-migrate` for the baseline arm (as `feov-call-cost` did), and with Part B's own `feov-migrate` for
+      the new arms, because Part B's binary refuses an epoch-74 record (`requireThisEpoch`). Each copy is read-only
+      during the bench (events count and max id checked before and after).
+    - Command: `~/.claude/scratch/feov-call-cost/harness/bench.py`'s arms on linux-amd64, interleaved in the same
+      rounds: the installed 1.75.0 `search_warm` arm (the baseline, re-measured rather than read from the stored
+      424.8), Part B's `feov-record` `search_warm` arm against a helper started before the first round, and a new arm
+      that only connects, handshakes and closes (the socket round trip). 15 rounds, round 0 dropped, load1 recorded per
+      sample and a sample void above 8, other tenants listed (AGENTS.md "Timing").
+    - Expected: Part B's warm search median and p90 against the same rounds' 1.75.0 arm, the round trip's median and
+      p90, and the
       helper's pid the same in every round (read from the lock record before and after). Projection: about 62 ms plus
       the round trip (§I.2); the figures go to gblock whatever they are.
     - Re-armed by: the server loop, the client's connect and handshake path, or `reportsearch.go`'s path.
 11. **The Windows transport (L5, U14).**
     - Before Part B leaves draft: on `windows-2025`, `windows-11-arm` and the servercore container, a probe job on the
       PR's branch runs the built helper's server and a Go client over the transport L5 picks: bind, connect, a
-      deadline that fires, a stale socket file reclaimed after `TerminateProcess`, and the exe's imports
-      (`dumpbin /dependents`).
+      deadline that fires, a stale socket file reclaimed after `TerminateProcess`, the socket file unlinked while the
+      listener is still open (B.9 step 8's order), a client reading the lock record while the helper holds its
+      `LockFileEx` range (B.9 step 1), and the exe's imports (`dumpbin /dependents`).
     - Expected: each step passes on all three; the imports are `kernel32`, `advapi32` and, under AF_UNIX, `ws2_32`.
       A failure returns L5 to gblock with the error.
     - Then E8–E12 run there in native-run on every push.
