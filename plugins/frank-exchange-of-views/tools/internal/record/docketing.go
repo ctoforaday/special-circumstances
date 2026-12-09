@@ -67,12 +67,9 @@ const (
 	EndAuthorTook
 )
 
-// EndedBy is the kind of act that ended the docketing unruled, EndNone where it is ruled or stands,
-// and via the gap about its gap the act answered, for EndBenchApplied and EndAuthorTook.
+// EndedBy is the kind of act that ended the docketing unruled, EndNone where none did (it is ruled,
+// or stands), and via the gap about its gap the act answered, for EndBenchApplied and EndAuthorTook.
 func (d *Docketing) EndedBy() (by DocketingEnd, via string) {
-	if d.Ruling != nil || d.ended == 0 {
-		return EndNone, ""
-	}
 	return d.endedBy, d.endedVia
 }
 

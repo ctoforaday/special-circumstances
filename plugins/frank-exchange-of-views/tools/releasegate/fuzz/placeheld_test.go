@@ -455,3 +455,19 @@ func TestAnOwedAnswerToASectionGapTheFreezeHoldsLandsInsideTheSection(t *testing
 		}
 	}
 }
+
+// AN ANSWER BY EVIDENCE TO A GAP WHOSE SUBJECT TAKES NONE IS THE DRIVE'S ERROR (placeHeld): a gap
+// about the question has no place a citation answers it, which no hold explains, so the drive says
+// so rather than keep it for the envelope.
+func TestAnEvidencePlacementOnAGapAboutTheQuestionIsTheDrivesError(t *testing.T) {
+	r, _, lens := placeRun(t)
+	r.dispatchSits("lens", lens)
+	r.mustExec(t, "--json", "--seat-id", lens, "show", "report")
+	g := mintOn(t, r, lens, []string{"--about-kind", "question"}, "false_universal", "document", "acc")
+	if r.placeAnswer("blue-respond", g, "citation", "", "fuzz: evidence on the question") {
+		t.Fatalf("a citation was placed as the answer to %s, about the question", g)
+	}
+	if !strings.Contains(r.actErr, g) || !strings.Contains(r.actErr, "takes none") || r.owedRecheck["blue-respond"] != "" {
+		t.Errorf("the placement on a gap about the question: run's error %q, recheck %q", r.actErr, r.owedRecheck["blue-respond"])
+	}
+}
