@@ -46,7 +46,7 @@ plan why: "red-lens-logic: never sat — audits the report at head 2"
 plan why: "G1: open, material, 0 exchange(s) (0 stalled) — below its limits; blue is ready on it, and red-lens-evidence is not until blue has acted on it since the lens's last act there"
 plan key: "6f1ed8d07f8135c2"
 last_read red-lens-evidence: served, pin 2, head 2; complete true
-  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and you are dispatched against head 2: the text delivered to you is this sitting's audit.
+  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
 last_read red-lens-logic: undispatched, pin 0, head 0; complete true
   item log, about nothing, blocks false: the log is open — for anything that cost you a call, a guess or an act. A sitting where nothing cost you anything files nothing
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
@@ -102,7 +102,7 @@ plan why: "red-lens-logic: never sat — audits the report at head 2"
 plan why: "G1: open, material, 1 exchange(s) (1 stalled) — below its limits; blue is ready on it, and red-lens-evidence is not until blue has acted on it since the lens's last act there"
 plan key: "e0c9d386d3632c2d"
 last_read red-lens-evidence: served, pin 2, head 2; complete true
-  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and you are dispatched against head 2: the text delivered to you is this sitting's audit.
+  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
 last_read red-lens-logic: undispatched, pin 0, head 0; complete true
   item log, about nothing, blocks false: the log is open — for anything that cost you a call, a guess or an act. A sitting where nothing cost you anything files nothing
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
@@ -149,9 +149,9 @@ plan blockers: the gate's 2, each as its kind, subject and owner
 plan why: "red-lens-evidence: its latest complete delivery of report text was cut at its pin 2, behind head 9 — audits the report (1 sitting(s) in a row with no fresh material mint, close, reading, computation check or inquiry check; it retires at 3 owing nothing, and it owes whole_report_owed red-lens-evidence); its sitting opened at 14 has not closed yet, so it counts neither as sat nor toward retirement"
 plan why: "red-lens-evidence owes its full re-read, the whole report once more — ready at an unmoved head until it has been delivered"
 plan key: "2e5691da99093fdd"
-last_read red-lens-evidence: behind, pin 2, head 9; complete true
+last_read red-lens-evidence: behind, pin 2, head 9; complete false
   item report_text, about report 9, blocks true: the whole report arrives on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
-  item audit, about report 9, blocks false: before this sitting, your pin — the head of the latest report text delivered to you in a sitting you sat through — is 2, and you are dispatched against head 9: this sitting's audit is the report text your work list delivers you, the whole report where it owes you that and otherwise each edit since your pin, as the paragraphs it touched before and after, with your own gaps' passages. Your pin moves when the report text owed to you this sitting has all been delivered on your work list, in a sitting you sit through; a read through `show report` records nothing
+  item audit, about report 9, blocks false: before this sitting, your pin — the head of the latest report text delivered to you in a sitting you sat through — is 2, and the report is at head 9: this sitting's audit is the report text your work list delivers you, the whole report where it owes you that and otherwise each edit since your pin, as the paragraphs it touched before and after, with your own gaps' passages. Your pin moves when the report text owed to you this sitting has all been delivered on your work list, in a sitting you sit through; a read through `show report` records nothing
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 9, whole true
 
@@ -190,7 +190,7 @@ plan blockers: the gate's 2, each as its kind, subject and owner
 plan why: "red-lens-evidence: has sat through no sitting — its sitting opened at 8 has not closed yet, so it counts neither as sat nor toward retirement — audits the report at head 2"
 plan why: "red-lens-evidence owes its first whole delivery of the report — ready at an unmoved head until it has been delivered"
 plan key: "da0330c7ecccf6bf"
-last_read red-lens-evidence: first, pin 0, head 2; complete true
+last_read red-lens-evidence: first, pin 0, head 2; complete false
   item report_text, about report 2, blocks true: the whole report arrives on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
   item audit, about report 2, blocks false: audit the report in full — no sitting of yours before this one had it delivered to you, so the whole report arrives on your work list this sitting. Your pin moves when the report text owed to you this sitting has all been delivered on your work list, in a sitting you sit through; a read through `show report` records nothing
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
@@ -242,9 +242,9 @@ plan blockers: the gate's 1, each as its kind, subject and owner
 plan why: "red-lens-evidence: its latest complete delivery of report text was cut at its pin 2, behind head 22 — audits the report (3 sitting(s) in a row with no fresh material mint, close, reading, computation check or inquiry check; it does not retire while it owes blue's answer to G1); its sitting opened at 20 never closed — its agent's stop is not on the record, so it counts neither as sat nor toward retirement"
 plan why: "G1: open and not material (its class is never material) — readies nobody"
 plan key: "c87f9d79317f161d"
-last_read red-lens-evidence: unchanged, pin 2, head 2; complete true
+last_read red-lens-evidence: behind, pin 2, head 22; complete false
   item report_text, about report 22, blocks true: the changes to the report since your pin — each edit as the whole paragraphs it touched, before and after — and the passages of your own gaps arrive on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. Read anything else through the selector reads
-  item nothing_owed, about nothing, blocks false: nothing is owed and nothing is available: this list is complete, not empty — no other projection holds work for you, and ending your turn now is the correct act
+  item audit, about report 22, blocks false: before this sitting, your pin — the head of the latest report text delivered to you in a sitting you sat through — is 2, and the report is at head 22: this sitting's audit is the report text your work list delivers you, the whole report where it owes you that and otherwise each edit since your pin, as the paragraphs it touched before and after, with your own gaps' passages. Your pin moves when the report text owed to you this sitting has all been delivered on your work list, in a sitting you sit through; a read through `show report` records nothing
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole false
@@ -340,7 +340,7 @@ plan why: "red-lens-evidence: the bench upheld the chair's position A-0000000a a
 plan why: "A-0000000a: the bench upheld the chair's position, naming red-lens-evidence to audit its area on \"find a second, independent source for the core claim, or state that none exists\" — PASS is not permitted until it has"
 plan key: "7a4cfdc6b73ddf7c"
 last_read red-lens-evidence: served, pin 2, head 2; complete true
-  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and you are dispatched against head 2: the text delivered to you is this sitting's audit.
+  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
   item upheld_position, about motion A-0000000a, blocks false: the bench upheld the chair's position A-0000000a on the PASS it withheld and named your area: audit it on the ruling's direction — "find a second, independent source for the core claim, or state that none exists". This sitting has delivered you the whole report; a defect you find there is a finding and a gap. The PASS is refused until you sit through this sitting
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
@@ -389,7 +389,7 @@ plan blockers: []
 plan why: "red-lens-evidence: retired (pin 2) — its last 3 sittings minted no fresh material, closed nothing, recorded no reading and checked no computation or inquiry; not ready"
 plan key: "079d88abe255b359"
 last_read red-lens-evidence: served, pin 2, head 2; complete true
-  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and you are dispatched against head 2: the text delivered to you is this sitting's audit.
+  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 3, red-lens-evidence at head 2, whole true
@@ -439,7 +439,7 @@ plan why: "red-lens-evidence: the bench upheld the chair's position A-0000000a a
 plan why: "A-0000000a: the bench upheld the chair's position, naming red-lens-evidence to audit its area on \"find a second, independent source for the core claim, or state that none exists\" — PASS is not permitted until it has"
 plan key: "c1980eb1a21ff996"
 last_read red-lens-evidence: served, pin 2, head 2; complete true
-  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and you are dispatched against head 2: the text delivered to you is this sitting's audit.
+  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 2, red-lens-evidence at head 2, whole true
@@ -512,9 +512,8 @@ plan blockers: the gate's 1, each as its kind, subject and owner
 plan why: "red-lens-evidence: its delivery is at the head (pin 4) — it owes its full re-read, the whole report once more, which readies it at this head"
 plan why: "red-lens-evidence owes its full re-read, the whole report once more — ready at an unmoved head until it has been delivered"
 plan key: "35e1f404664c386f"
-last_read red-lens-evidence: unchanged, pin 4, head 4; complete true
+last_read red-lens-evidence: unchanged, pin 4, head 4; complete false
   item report_text, about report 4, blocks true: the whole report arrives on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
-  item nothing_owed, about nothing, blocks false: nothing is owed and nothing is available: this list is complete, not empty — no other projection holds work for you, and ending your turn now is the correct act
 delivery row: epoch 1, red-lens-evidence at head 4, whole true
 
 == a docketed gap: the lens's sitting since never closed, blue sat through one and filed no closing ==
@@ -575,7 +574,7 @@ last_read red-lens-evidence: unchanged, pin 2, head 2; complete false
   item report_text, about report 2, blocks true: the changes to the report since your pin — each edit as the whole paragraphs it touched, before and after — and the passages of your own gaps arrive on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. Read anything else through the selector reads
   item closing_owed, about gap G1, blocks true: gap G1 is docketed for the bench (motion M1) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
 last_read red-lens-logic: served, pin 2, head 2; complete true
-  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and you are dispatched against head 2: the text delivered to you is this sitting's audit.
+  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
 closing duty: gap G1, motion M1 (ruled false), party red-lens-evidence: awaited
 closing duty: gap G1, motion M1 (ruled false), party blue-respond: missing
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
@@ -645,9 +644,9 @@ plan why: "red-lens-logic: its delivery is at the head (pin 2) — ready when th
 plan why: "G1: open, material, 0 exchange(s) (0 stalled) — below its limits; blue is ready on it, and red-lens-evidence is not until blue has acted on it since the lens's last act there"
 plan key: "0b6f49578b388e1f"
 last_read red-lens-evidence: served, pin 2, head 2; complete true
-  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and you are dispatched against head 2: the text delivered to you is this sitting's audit.
+  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
 last_read red-lens-logic: served, pin 2, head 2; complete true
-  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and you are dispatched against head 2: the text delivered to you is this sitting's audit.
+  item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
 closing duty: gap G1, motion M1 (ruled true), party red-lens-evidence: awaited
 closing duty: gap G1, motion M1 (ruled true), party blue-respond: missing
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
@@ -693,8 +692,8 @@ plan epoch_limit_reached: false
 plan blockers: the gate's 1, each as its kind, subject and owner
 plan why: "red-lens-evidence: retired (pin 10) — its last 3 sittings minted no fresh material, closed nothing, recorded no reading and checked no computation or inquiry; not ready"
 plan key: "a4f232dcde5650e6"
-last_read red-lens-evidence: served, pin 10, head 10; complete true
-  item audit, about report 10, blocks false: this sitting delivered you its report text, cut at head 10, and you are dispatched against head 10: the text delivered to you is this sitting's audit.
+last_read red-lens-evidence: served, pin 10, head 14; complete true
+  item audit, about report 14, blocks false: this sitting delivered you its report text, cut at head 10, and the report is at head 14: the text delivered to you is this sitting's audit.
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 10, whole false
@@ -736,8 +735,8 @@ plan epoch_limit_reached: false
 plan blockers: []
 plan why: "red-lens-evidence: retired (pin 10) — its last 3 sittings minted no fresh material, closed nothing, recorded no reading and checked no computation or inquiry; not ready"
 plan key: "84f5229bb7f28c66"
-last_read red-lens-evidence: served, pin 10, head 10; complete true
-  item audit, about report 10, blocks false: this sitting delivered you its report text, cut at head 10, and you are dispatched against head 10: the text delivered to you is this sitting's audit.
+last_read red-lens-evidence: served, pin 10, head 14; complete true
+  item audit, about report 14, blocks false: this sitting delivered you its report text, cut at head 10, and the report is at head 14: the text delivered to you is this sitting's audit.
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 10, whole false

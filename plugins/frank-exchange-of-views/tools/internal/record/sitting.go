@@ -195,10 +195,10 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 			// Measured before the field counted this sitting (#1565 and #1601 smokes): a lens that had
 			// read the report was still told it was behind, re-read its work list, and filed the
 			// contradiction as friction.
-			may(ItemAudit, report, fmt.Sprintf("before this sitting, your pin — the head of the latest report text delivered to you in a sitting you sat through — is %d, and you are dispatched against head %d: this sitting's audit is the report text your work list delivers you, the whole report where it owes you that and otherwise each edit since your pin, as the paragraphs it touched before and after, with your own gaps' passages. %s",
+			may(ItemAudit, report, fmt.Sprintf("before this sitting, your pin — the head of the latest report text delivered to you in a sitting you sat through — is %d, and the report is at head %d: this sitting's audit is the report text your work list delivers you, the whole report where it owes you that and otherwise each edit since your pin, as the paragraphs it touched before and after, with your own gaps' passages. %s",
 				s.LastRead.Pin, s.LastRead.Head, ServedPinNote))
 		case "served":
-			may(ItemAudit, report, fmt.Sprintf("this sitting delivered you its report text, cut at head %d, and you are dispatched against head %d: the text delivered to you is this sitting's audit.",
+			may(ItemAudit, report, fmt.Sprintf("this sitting delivered you its report text, cut at head %d, and the report is at head %d: the text delivered to you is this sitting's audit.",
 				s.LastRead.Pin, s.LastRead.Head))
 		}
 	}
@@ -565,29 +565,35 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 	// THE AFFORDANCES GO ON THE SAME LIST, and they go on it LAST so the blocking items read
 	// first. They carry Blocks:false, so they are visible without being owed.
 	s.Open = append(s.Open, availableOf(evs, win, all, role, seatID, reads.blueOut)...)
+	return s
+}
 
-	// AN EMPTY LIST MUST SAY IT IS EMPTY. `complete: true, open: []` is the answer a seat with
-	// nothing to do gets, and it is indistinguishable from a command that failed to find anything —
-	// so the seat assumes the work is somewhere else and goes looking for it. Measured across two
-	// runs: 531 `show` calls, 331 of them a lens, against a work list that had already told several
-	// of them they were complete.
-	//
-	// The statement is an ITEM rather than a field because `open` is what a seat reads; a seat that
-	// checks one place and finds a sentence has been answered, where a seat that finds `[]` has not.
-	// It is non-blocking, because having nothing to do is not an obligation.
-	//
-	// IT IS SAID TO A SEAT WHOSE WORK ARRIVES AS ITEMS, AND TO NO OTHER. The frontier, a lane and
-	// the synthesizer — every blue seat but the responding one — are dispatched to write: the
-	// inquiries, a draft, the report. No plan names them and nothing they owe is ever an item, so an
-	// empty list is what theirs always is, and "ending your turn now is the correct act" tells such
-	// a seat to stop before it has started. universe-m21's synthesizer quoted "no other projection
-	// holds work for you" as its only evidence about the record, and proposed five approaches the
-	// record already held.
+// closeList ends the list once every reader has added its items: the sitting's own (sittingOf) and
+// the report text owed into it (reportTextItems), which WorkOfSeat joins after. A list closed before
+// the join said nothing was owed, and complete, beside the report text it owed (#1986).
+//
+// AN EMPTY LIST MUST SAY IT IS EMPTY. `complete: true, open: []` is the answer a seat with
+// nothing to do gets, and it is indistinguishable from a command that failed to find anything —
+// so the seat assumes the work is somewhere else and goes looking for it. Measured across two
+// runs: 531 `show` calls, 331 of them a lens, against a work list that had already told several
+// of them they were complete.
+//
+// The statement is an ITEM rather than a field because `open` is what a seat reads; a seat that
+// checks one place and finds a sentence has been answered, where a seat that finds `[]` has not.
+// It is non-blocking, because having nothing to do is not an obligation.
+//
+// IT IS SAID TO A SEAT WHOSE WORK ARRIVES AS ITEMS, AND TO NO OTHER. The frontier, a lane and
+// the synthesizer — every blue seat but the responding one — are dispatched to write: the
+// inquiries, a draft, the report. No plan names them and nothing they owe is ever an item, so an
+// empty list is what theirs always is, and "ending your turn now is the correct act" tells such
+// a seat to stop before it has started. universe-m21's synthesizer quoted "no other projection
+// holds work for you" as its only evidence about the record, and proposed five approaches the
+// record already held.
+func (s *SittingJSON) closeList(role, seatID string) {
 	if len(s.Open) == 0 && WorkArrivesAsItems(role, seatID) {
-		may(ItemNothingOwed, nil, "nothing is owed and nothing is available: this list is complete, not empty — no other projection holds work for you, and ending your turn now is the correct act")
+		s.Open = append(s.Open, Item{What: "nothing is owed and nothing is available: this list is complete, not empty — no other projection holds work for you, and ending your turn now is the correct act", Kind: ItemNothingOwed})
 	}
 	s.Complete = !s.Blocked()
-	return s
 }
 
 // Owed is the blocking items this seat's own act clears, and Board the blocking items another
