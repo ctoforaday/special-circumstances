@@ -58,9 +58,28 @@ func docketingRow(d *record.Docketing, unruled *int) string {
 		*unruled++
 		b.WriteString("\n  - **NOT RULED.** The gap is before the bench and no answer is on the record.")
 	default:
-		b.WriteString("\n  - ended unruled: an act written after it, before the bench ruled, ended it — a party's concession, a close of the gap, an amend of it, or the bench's for-raiser application or the author's accept on a gap about it.")
+		fmt.Fprintf(&b, "\n  - ended unruled: %s, written after it and before the bench ruled, ended it.", endedByAct(d))
 	}
 	return b.String()
+}
+
+// endedByAct names the act that ended docketing d unruled, read off the record at its end. The raiser's
+// accept of a proposal ends only the docketing holding it, which is answered on the proposal's row.
+func endedByAct(d *record.Docketing) string {
+	by, via := d.EndedBy()
+	switch by {
+	case record.EndClose:
+		return "the close of gap " + d.GapID
+	case record.EndStatementAccepted:
+		return "the author's accept of the raiser's statement on gap " + d.GapID
+	case record.EndAmend:
+		return "an amend of gap " + d.GapID
+	case record.EndBenchApplied:
+		return fmt.Sprintf("the bench's for-raiser application of the statement on %s, a gap about %s", via, d.GapID)
+	case record.EndAuthorTook:
+		return fmt.Sprintf("the author's accept of the statement on %s, a gap about %s", via, d.GapID)
+	}
+	return "an act the record names no end kind for"
 }
 
 // atSitting names a writer and the sitting it acted in. A writer that sits in no sitting — the

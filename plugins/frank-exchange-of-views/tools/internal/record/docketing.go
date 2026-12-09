@@ -36,9 +36,44 @@ type Docketing struct {
 	RulingSeat string
 
 	// at, ruled and ended are places on the stream (seq, or the stream position where none is given):
-	// the docketing's row, its ruling's, and the non-carry Close of its gap written after it that ended
-	// it unruled (zero for none).
+	// the docketing's row, its ruling's, and the act written after it that ended it unruled (zero for
+	// none); endedBy is that act's kind and endedVia the gap about the docketing's gap it answered,
+	// where it is an application or an accept on one.
 	at, ruled, ended int64
+	endedBy          DocketingEnd
+	endedVia         string
+}
+
+// DocketingEnd is the kind of act that ended a docketing unruled (concessions).
+type DocketingEnd int
+
+const (
+	// EndNone: ruled, or standing.
+	EndNone DocketingEnd = iota
+	// EndClose: a non-carry Close of its gap.
+	EndClose
+	// EndProposalAccepted: the raiser's accept of the proposal the docketing holds (Regrade.accepts).
+	EndProposalAccepted
+	// EndStatementAccepted: the author's accept of the raiser's statement on its gap, by an act
+	// answering the gap with accepted.
+	EndStatementAccepted
+	// EndAmend: an amend of its gap that applies no statement on a gap about it.
+	EndAmend
+	// EndBenchApplied: the bench's for-raiser application on a gap about its gap — its ruling, or the
+	// amend its ruling's transaction writes first.
+	EndBenchApplied
+	// EndAuthorTook: the author's accept on a gap about its gap — its regrade, or the amend it writes
+	// first.
+	EndAuthorTook
+)
+
+// EndedBy is the kind of act that ended the docketing unruled, EndNone where it is ruled or stands,
+// and via the gap about its gap the act answered, for EndBenchApplied and EndAuthorTook.
+func (d *Docketing) EndedBy() (by DocketingEnd, via string) {
+	if d.Ruling != nil || d.ended == 0 {
+		return EndNone, ""
+	}
+	return d.endedBy, d.endedVia
 }
 
 // Ruled reports whether the bench has ruled the docketing.
@@ -101,6 +136,9 @@ func DocketingsOf(evs []*Event) []*Docketing { return docketingsAt(evs, nil) }
 type concession struct {
 	gap, motion    string
 	amend, applied bool
+	// by is the act's kind, and via the gap about gap it answered, for an application or an accept on one.
+	by  DocketingEnd
+	via string
 }
 
 // concessions reads each act's concession off the stream, in order: f is called with the act's place
@@ -136,40 +174,52 @@ func concessions(evs []*Event, f func(i int, c concession)) {
 			// (its word repaired) ends what stands on G′, as an amend of G′ does.
 			r := b.GetDocket()
 			if r.GetSidedWith() == recordpb.SidedWith_SIDED_WITH_RAISER && r.GetDisposition() == recordpb.Disposition_DISPOSITION_REPAIRED {
-				if about := aboutGap[docketed[r.GetDocketingId()]]; about != "" {
-					f(i, concession{gap: about, applied: true})
+				if g2 := docketed[r.GetDocketingId()]; aboutGap[g2] != "" {
+					f(i, concession{gap: aboutGap[g2], applied: true, by: EndBenchApplied, via: g2})
 				}
 			}
 		case *recordpb.Close:
 			if b.GetCarriedFrom() == "" {
-				f(i, concession{gap: b.GetGapId()})
+				f(i, concession{gap: b.GetGapId(), by: EndClose})
 			}
 		case *recordpb.Regrade:
 			if b.GetAccepts() != "" {
-				f(i, concession{motion: b.GetAccepts()})
+				f(i, concession{motion: b.GetAccepts(), by: EndProposalAccepted})
 			}
 			if authorAccept(e, b.GetAnswers(), b.GetAccepted()) {
-				f(i, concession{gap: b.GetAnswers()})
+				f(i, concession{gap: b.GetAnswers(), by: EndStatementAccepted})
 			}
 			// THE AUTHOR'S ACCEPT OF A STATEMENT ON A GAP ABOUT G′ ends what stands on G′, whatever it
 			// writes: its regrade of G′ here, by G′'s minter (authorSeat of the answered gap), answering a gap
 			// about G′ — the gap the regrade's row names, as recordsql.authorTookAtSQL keys it; its amend,
 			// written first where it writes both, through the amend arm.
 			if about := aboutGap[b.GetAnswers()]; about != "" && about == b.GetGapId() && b.GetAccepted() && e.GetSeatId() == authorSeat(b.GetAnswers()) {
-				f(i, concession{gap: about, applied: true})
+				f(i, concession{gap: about, applied: true, by: EndAuthorTook, via: b.GetAnswers()})
 			}
 		case *recordpb.Amend:
-			f(i, concession{gap: b.GetGapId(), amend: true})
+			// AN AMEND THAT APPLIES A STATEMENT ON A GAP ABOUT ITS GAP is named for the act it is
+			// written in: the author's accept (accepted, by the answered gap's author), or the bench's
+			// application (written in its ruling's transaction, before the ruling).
+			c := concession{gap: b.GetGapId(), amend: true, by: EndAmend}
+			if g2 := b.GetAnswers(); g2 != "" && aboutGap[g2] == b.GetGapId() {
+				switch {
+				case b.GetAccepted() && e.GetSeatId() == authorSeat(g2):
+					c.by, c.via = EndAuthorTook, g2
+				case seatclass.RoleOfSeat(e.GetSeatId()) == "bench":
+					c.by, c.via = EndBenchApplied, g2
+				}
+			}
+			f(i, c)
 			if authorAccept(e, b.GetAnswers(), b.GetAccepted()) {
-				f(i, concession{gap: b.GetAnswers()})
+				f(i, concession{gap: b.GetAnswers(), by: EndStatementAccepted})
 			}
 		case *recordpb.BlueEdit:
 			if authorAccept(e, b.GetAnswers(), b.GetAccepted()) {
-				f(i, concession{gap: b.GetAnswers()})
+				f(i, concession{gap: b.GetAnswers(), by: EndStatementAccepted})
 			}
 		case *recordpb.Retire:
 			if authorAccept(e, b.GetAnswers(), b.GetAccepted()) {
-				f(i, concession{gap: b.GetAnswers()})
+				f(i, concession{gap: b.GetAnswers(), by: EndStatementAccepted})
 			}
 		}
 	}
@@ -225,7 +275,7 @@ func docketingsAt(evs []*Event, seq []int64) []*Docketing {
 			for _, d := range ds {
 				if (d.Ruling == nil || d.ruled > at) && d.ended == 0 && d.at < at &&
 					!((c.amend || c.applied) && d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT) {
-					d.ended = at
+					d.ended, d.endedBy, d.endedVia = at, c.by, c.via
 				}
 			}
 		}
