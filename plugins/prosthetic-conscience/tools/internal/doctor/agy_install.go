@@ -21,7 +21,12 @@ type marketplacePin struct {
 	Ref  string
 }
 
+// marketplaceName is this suite's marketplace: the name its manifest carries, and the directory
+// Claude Code clones it into under ~/.claude/plugins/marketplaces.
+const marketplaceName = "special-circumstances"
+
 type marketplaceManifest struct {
+	Name    string `json:"name"`
 	Plugins []struct {
 		Name   string          `json:"name"`
 		Source json.RawMessage `json:"source"`
@@ -110,7 +115,7 @@ func findMarketplaceRepo() string {
 		}
 	}
 	if h := homeDir(); h != "" {
-		cand := filepath.Join(h, ".claude", "plugins", "marketplaces", "special-circumstances")
+		cand := filepath.Join(h, ".claude", "plugins", "marketplaces", marketplaceName)
 		if _, err := os.Stat(filepath.Join(cand, ".claude-plugin", "marketplace.json")); err == nil {
 			return cand
 		}

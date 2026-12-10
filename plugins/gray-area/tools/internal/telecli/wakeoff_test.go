@@ -6,24 +6,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-)
 
-// THE PATH agents READS IS THE PATH agy-provision WROTE: one format, written by dropInBody and read
-// by dropInWakeProgram, so a reword of the drop-in cannot leave the reader finding nothing.
-func TestDropInWakeProgramReadsWhatProvisionWrites(t *testing.T) {
-	body := dropInBody("/plugin-dir/telepathy", "/cfg/gray-area/antigravity-daemon.env", "/home/u/.gemini/config/plugins/gray-area/x/telepathy")
-	got, ok := dropInWakeProgram(body)
-	if !ok || got != "/home/u/.gemini/config/plugins/gray-area/x/telepathy" {
-		t.Errorf("dropInWakeProgram(dropInBody(...)) = %q, %v", got, ok)
-	}
-	if _, ok := dropInWakeProgram("[Service]\nEnvironmentFile=-/x\n"); ok {
-		t.Error("a drop-in with no agy-wake line read as having one")
-	}
-	// A line that names no program is not one dropInBody writes: there is no path to check.
-	if got, ok := dropInWakeProgram(wakeLine + wakeArgs + "/cfg/token.env\n"); ok {
-		t.Errorf("an agy-wake line with no program read as naming %q", got)
-	}
-}
+	"github.com/ctoforaday/special-circumstances/shared/agydaemon"
+)
 
 // wakeOffHarness is a backfilled store whose Env names a drop-in directory and an agy install of
 // the test's own; the drop-in, when written, runs program.
@@ -33,12 +18,12 @@ func wakeOffHarness(t *testing.T, program string) (*harness, string) {
 	h.env.GOOS = "linux"
 	h.env.DropInDir = filepath.Join(t.TempDir(), "antigravity-cli-daemon.service.d")
 	h.env.AgyTelepathy = filepath.Join(t.TempDir(), "agy-install", "telepathy")
-	dropIn := filepath.Join(h.env.DropInDir, dropInName)
+	dropIn := filepath.Join(h.env.DropInDir, agydaemon.DropInName)
 	if program != "" {
 		if err := os.MkdirAll(h.env.DropInDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(dropIn, []byte(dropInBody("/plugin-dir/telepathy", "/cfg/token.env", program)), 0o644); err != nil {
+		if err := os.WriteFile(dropIn, []byte(agydaemon.DropInBody("/plugin-dir/telepathy", "/cfg/token.env", program)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -141,11 +126,11 @@ func TestAgentsReportsANonExecutableWakeProgram(t *testing.T) {
 // wakeOffHarnessAt writes h's drop-in to run program.
 func wakeOffHarnessAt(t *testing.T, h *harness, program string) (*harness, string) {
 	t.Helper()
-	dropIn := filepath.Join(h.env.DropInDir, dropInName)
+	dropIn := filepath.Join(h.env.DropInDir, agydaemon.DropInName)
 	if err := os.MkdirAll(h.env.DropInDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dropIn, []byte(dropInBody("/plugin-dir/telepathy", "/cfg/token.env", program)), 0o644); err != nil {
+	if err := os.WriteFile(dropIn, []byte(agydaemon.DropInBody("/plugin-dir/telepathy", "/cfg/token.env", program)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return h, dropIn
@@ -178,7 +163,7 @@ func TestAgentsIsSilentWhenTheWakeProgramIsThereOrUnprovisioned(t *testing.T) {
 func TestAgentsSaysADropInWithNoWakeLineIsUnmeasured(t *testing.T) {
 	for name, body := range map[string]string{
 		"no agy-wake line":         "[Service]\nExecStartPost=/bin/true\n",
-		"a line naming no program": "[Service]\n" + wakeLine + wakeArgs + "/cfg/token.env\n",
+		"a line naming no program": "[Service]\n" + agydaemon.WakeLine + agydaemon.WakeArgs + "/cfg/token.env\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, dropIn := wakeOffHarness(t, "")
@@ -251,7 +236,7 @@ func TestAgentsReadsNoDropInFromTheWorkingDirectory(t *testing.T) {
 	h, _ := wakeOffHarness(t, "")
 	h.env.DropInDir = ""
 	cwd := t.TempDir()
-	if err := os.WriteFile(filepath.Join(cwd, dropInName), []byte(dropInBody("/plugin-dir/telepathy", "/cfg/token.env", filepath.Join(cwd, "gone", "telepathy"))), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(cwd, agydaemon.DropInName), []byte(agydaemon.DropInBody("/plugin-dir/telepathy", "/cfg/token.env", filepath.Join(cwd, "gone", "telepathy"))), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(cwd)

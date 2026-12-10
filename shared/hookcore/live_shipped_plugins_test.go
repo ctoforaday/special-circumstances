@@ -56,7 +56,7 @@ func stageShippedPlugin(t *testing.T, fakeHome, repoRoot, pluginName string) {
 	t.Helper()
 	srcPlugin := filepath.Join(repoRoot, "plugins", pluginName)
 	destPlugin := filepath.Join(fakeHome, ".gemini", "config", "plugins", pluginName)
-	if err := os.MkdirAll(filepath.Join(destPlugin, "bin"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(destPlugin, "libexec"), 0755); err != nil {
 		t.Fatalf("mkdir plugin dir: %v", err)
 	}
 
@@ -97,7 +97,7 @@ func stageShippedPlugin(t *testing.T, fakeHome, repoRoot, pluginName string) {
 		if err != nil {
 			t.Fatalf("read bin %s: %v", binPath, err)
 		}
-		destBinPath := filepath.Join(destPlugin, "bin", filepath.Base(binPath))
+		destBinPath := filepath.Join(destPlugin, "libexec", filepath.Base(binPath))
 		if err := os.WriteFile(destBinPath, data, 0755); err != nil {
 			t.Fatalf("write bin %s: %v", destBinPath, err)
 		}
@@ -360,7 +360,7 @@ func stageShippedClaudePlugin(t *testing.T, baseDir, repoRoot, pluginName string
 	t.Helper()
 	srcPlugin := filepath.Join(repoRoot, "plugins", pluginName)
 	destPlugin := filepath.Join(baseDir, pluginName)
-	if err := os.MkdirAll(filepath.Join(destPlugin, "bin"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(destPlugin, "libexec"), 0755); err != nil {
 		t.Fatalf("mkdir plugin dir: %v", err)
 	}
 
@@ -386,7 +386,7 @@ func stageShippedClaudePlugin(t *testing.T, baseDir, repoRoot, pluginName string
 		if err != nil {
 			t.Fatalf("read bin %s: %v", binPath, err)
 		}
-		destBinPath := filepath.Join(destPlugin, "bin", filepath.Base(binPath))
+		destBinPath := filepath.Join(destPlugin, "libexec", filepath.Base(binPath))
 		if err := os.WriteFile(destBinPath, data, 0755); err != nil {
 			t.Fatalf("write bin %s: %v", destBinPath, err)
 		}
@@ -533,7 +533,7 @@ func TestLiveAntigravityDoctorFixReinstallsHalfUpdatedPlugin(t *testing.T) {
 	stageShippedPlugin(t, fakeHome, repoRoot, "prosthetic-conscience")
 
 	destPlugin := filepath.Join(fakeHome, ".gemini", "config", "plugins", "prosthetic-conscience")
-	doctorBin := filepath.Join(destPlugin, "bin", "sc-doctor")
+	doctorBin := filepath.Join(destPlugin, "libexec", "sc-doctor")
 
 	// Corrupt hooks.json into the old Claude-only format (with a string "description" field
 	// that Antigravity's hook loader rejects with "failed to parse hooks"), and leave a

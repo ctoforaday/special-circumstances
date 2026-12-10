@@ -1486,7 +1486,7 @@ jobs:
         run: |
           set -eu
           work="$(mktemp -d)"; root="$work/plugin"; rel="$work/rel"
-          mkdir -p "$root/.claude-plugin" "$root/hooks" "$root/bin" "$root/tools/cmd/alpha" "$root/tools/cmd/beta" "$root/native/fake-helper" "$rel/fixture--v1.2.3"
+          mkdir -p "$root/.claude-plugin" "$root/hooks" "$root/tools/cmd/alpha" "$root/tools/cmd/beta" "$root/native/fake-helper" "$rel/fixture--v1.2.3"
           printf '{\n  "name": "fixture",\n  "version": "1.2.3"\n}\n' > "$root/.claude-plugin/plugin.json"
           cp plugins/prosthetic-conscience/hooks/fetch-bin.sh "$root/hooks/"
           case "$(uname -s)" in Linux) os=linux ;; Darwin) os=darwin ;; *) os=windows ;; esac
@@ -1510,7 +1510,7 @@ jobs:
           if [ "$os" = windows ]; then base="file:///$(cygpath -m "$rel")"; fi
           # cmd is a guard command, so its ${...} must stay unexpanded until the guard's own shell runs it.
           # shellcheck disable=SC2016
-          cmd='B="${CLAUDE_PLUGIN_ROOT}/bin/alpha"; if [ -x "$B" ] || [ -x "$B.exe" ]; then exec "$B"; fi; '
+          cmd='B="${CLAUDE_PLUGIN_ROOT}/libexec/alpha"; if [ -x "$B" ] || [ -x "$B.exe" ]; then exec "$B"; fi; '
           # shellcheck disable=SC2016
           cmd="$cmd"'F="${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh"; if [ -f "$F" ]; then exec sh "$F" hook PreToolUse; fi; echo missing >&2'
           start=$(date +%s)
@@ -1520,17 +1520,17 @@ jobs:
           if [ "$took" -gt 2 ]; then echo "the guard waited on the fetch"; exit 1; fi
           case "$out" in *'"systemMessage"'*) ;; *) echo "the guard said nothing"; exit 1 ;; esac
           for _ in $(seq 60); do
-            if [ -f "$root/bin/alpha$ext" ] && [ -f "$root/bin/beta$ext" ] && [ -f "$root/bin/fake-helper$ext" ] && [ -f "$root/bin/extra.data" ]; then break; fi
+            if [ -f "$root/libexec/alpha$ext" ] && [ -f "$root/libexec/beta$ext" ] && [ -f "$root/libexec/fake-helper$ext" ] && [ -f "$root/libexec/extra.data" ]; then break; fi
             sleep 1
           done
           # Each installed file is its release asset byte for byte: extra.data is this arch's export.
           for pair in "alpha$ext:$a" "beta$ext:$b" "fake-helper$ext:$h" "extra.data:$ed"; do
             n="${pair%%:*}"; asset="${pair#*:}"
-            if [ ! -f "$root/bin/$n" ]; then
+            if [ ! -f "$root/libexec/$n" ]; then
               echo "$n was not installed"; cat "$root/.fetch/log" 2>/dev/null || true; exit 1
             fi
-            if ! cmp -s "$root/bin/$n" "$rel/fixture--v1.2.3/$asset"; then
-              echo "bin/$n is not the release asset $asset"; cat "$root/.fetch/log" 2>/dev/null || true; exit 1
+            if ! cmp -s "$root/libexec/$n" "$rel/fixture--v1.2.3/$asset"; then
+              echo "libexec/$n is not the release asset $asset"; cat "$root/.fetch/log" 2>/dev/null || true; exit 1
             fi
           done
           echo "installed after the guard's shell exited, on $os/$arch"
@@ -1983,7 +1983,7 @@ jobs:
       - name: Nothing in any Go module is unreachable from its binaries, its generators and its tests (every function the pinned deadcode leaves unreached is a failure; there is no allowlist)
         run: go run ./deadcode
         working-directory: scripts
-      - name: Hook bootstrap guards degrade gracefully (empty-bin window must never crash-storm)
+      - name: Hook bootstrap guards degrade gracefully (empty-libexec window must never crash-storm)
         # Enumerates EVERY plugin's hooks.json, not just prosthetic-conscience's.
         # Naming one plugin was correct while it shipped the only hooks; a second
         # plugin with hooks would have been silently uncovered by a check that
@@ -2019,6 +2019,7 @@ jobs:
           "
           onejson='const s = require("fs").readFileSync(0, "utf8").trim(); if (s) { if (s.split("\n").length !== 1) process.exit(1); JSON.parse(s); }'
           tab="$(printf '\t')"
+          claude_guards=0
           while IFS="$tab" read -r harness plugin cmd; do
             [ -z "$cmd" ] && continue
             if [ "$harness" = claude ]; then
@@ -2026,10 +2027,17 @@ jobs:
                 echo "GUARD FAILED (non-zero exit, or over 2 s) on an empty root for: $cmd"; exit 1
               fi
               # The SessionStart ensure entry runs no binary: on an empty root it has no script, and
-              # silence is its correct degradation. Every command that names a binary must warn.
+              # silence is its correct degradation. Every other command runs a binary from libexec/
+              # and must warn; a command that is neither is a shape this check does not know, and it
+              # fails here rather than skipping the warning check.
               case "$cmd" in
-                *'${CLAUDE_PLUGIN_ROOT}/bin/'*)
+                *'"${CLAUDE_PLUGIN_ROOT}/libexec/'*)
+                  claude_guards=$((claude_guards + 1))
                   grep -q "doctor --fix" /tmp/hook-stderr.txt || { echo "guard warning missing on stderr for: $cmd"; exit 1; } ;;
+                *' ensure SessionStart; fi')
+                  ;;
+                *)
+                  echo "a Claude hook command is neither the ensure entry nor a guard that runs a binary from libexec/: $cmd"; exit 1 ;;
               esac
             else
               if ! (cd "$EMPTY" && timeout 2 bash -c "$cmd") </dev/null >/tmp/hook-stdout.txt 2>/tmp/hook-stderr.txt; then
@@ -2052,7 +2060,9 @@ jobs:
             fi
             node -e "$onejson" </tmp/hook-stdout.txt || { echo "guard printed more than one line, or invalid JSON, handing off for: $cmd"; exit 1; }
           done < /tmp/hook-cmds.txt
-          echo "every hook command exits 0 on an empty root and on a copied root whose release is unreachable"
+          # Zero guards means the shape this step reads has moved, not that every guard warned.
+          if [ "$claude_guards" -eq 0 ]; then echo "no Claude hook command runs a binary from libexec/, so no guard's warning was checked"; exit 1; fi
+          echo "every hook command exits 0 on an empty root and on a copied root whose release is unreachable; $claude_guards Claude guard(s) warned"
       - uses: ./.github/actions/go-cache
         with:
           phase: save

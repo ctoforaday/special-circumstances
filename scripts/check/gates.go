@@ -358,7 +358,7 @@ func gateSet() []gate {
 			why:  "lint and static analysis against the merge base"},
 		gate{id: "bootstrap-guard", kind: kindExtern, dir: ".", ciJob: "debate-sim",
 			skip: "an inline shell block in the workflow, not a tool this can invoke",
-			why:  "hook bootstrap guards must degrade gracefully in the empty-bin window"},
+			why:  "hook bootstrap guards must degrade gracefully in the empty-libexec window"},
 		gate{id: "fetch-bin-platforms", kind: kindExtern, dir: ".", ciJob: "fetch-bin-platforms",
 			skip: "needs macOS and Windows runners; on this host the doctor package's fetch-bin contract tests drive the same script",
 			why:  "the hooks' fetcher must install on every OS a consumer runs, and its fetch must outlive the guard"},
