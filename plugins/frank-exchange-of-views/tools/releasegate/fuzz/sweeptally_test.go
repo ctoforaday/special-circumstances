@@ -298,6 +298,7 @@ type processTally struct {
 	ClassLanded         map[string]bool            `json:"class_landed"`
 	Either              map[string][2]int          `json:"either"`
 	Envelope            map[string]int             `json:"envelope"`
+	Spend               map[string][2]int64        `json:"spend"`
 }
 
 // add folds q into p.
@@ -333,6 +334,13 @@ func (p *processTally) add(q processTally) {
 		p.Either[k] = [2]int{row[0] + v[0], row[1] + v[1]}
 	}
 	p.Envelope = addCounts(p.Envelope, q.Envelope)
+	if p.Spend == nil {
+		p.Spend = map[string][2]int64{}
+	}
+	for k, v := range q.Spend {
+		row := p.Spend[k]
+		p.Spend[k] = [2]int64{row[0] + v[0], row[1] + v[1]}
+	}
 }
 
 func addCounts(into, from map[string]int) map[string]int {
@@ -386,7 +394,7 @@ func snapshotProcess() processTally {
 	p.add(processTally{})
 	execMu.Lock()
 	p.add(processTally{ExecRuns: execRuns, ExecFail: execFail, ExecFailWhy: execFailWhy, ExecInProc: execInProc,
-		ExecEdges: execEdges, ExecFlags: execFlags, ExecValues: execValues})
+		ExecEdges: execEdges, ExecFlags: execFlags, ExecValues: execValues, Spend: execSpend})
 	execMu.Unlock()
 	namingMu.Lock()
 	p.add(processTally{NamingWalked: namingWalked, NamingWrong: namingWrong})
@@ -1500,6 +1508,7 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 	t.Logf("agent-bearing sittings: %d closed at their return (%d of them failed: closed with no admission), %d left open by the never-closed draw, %d left open after their admission; %d opened by registerTwice, %d by lookThenRegister",
 		p.SittingsClosed, p.FailedSittings, p.SittingsLeftOpen, p.AdmittedNeverClosed, p.RegisteredTwice, p.LookedFirst)
 	t.Log(execReport(p))
+	t.Log(spendReport(p))
 	t.Log(eitherReport(p))
 	t.Log(envelopeReport(p))
 	if p.Envelope["red-chair: its copy of the plan refused"] == 0 {
