@@ -12,5 +12,6 @@ waiting for Antigravity — messages in a conversation's mailbox that its client
 SESSION    WAITING  OLDEST                   NOTE
 aaaa1111         2  2026-09-08 22:15:00 UTC  1 yours, 1 from a shell, +1 agy notice, +1 wake
 bbbb2222         3  2026-09-09 11:00:00 UTC  2 unreadable
+ffff6666         1  2026-09-09 12:00:00 UTC  +2 wakes, no more at daemon start
 cccc3333         0  —                        +2 agy notices
 eeee5555         0  —                        +1 wake

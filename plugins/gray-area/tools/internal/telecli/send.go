@@ -72,8 +72,8 @@ once; that holder's next turn reads the mailbox. A wake that fails leaves the me
 queued and says why. A conversation hosted anywhere but the daemon (a standalone
 agy, a TUI, the IDE) is read at its own next turn. At each daemon start the
 provisioned daemon runs agy's install of telepathy with agy-wake, which wakes every
-conversation with mail waiting; ` + selfPath() + ` agents lists every conversation with
-messages still waiting.
+conversation with mail waiting whose earlier wakes its turns have been reading;
+` + selfPath() + ` agents lists every conversation with messages still waiting.
 
 WHAT IT CANNOT TELL YOU. Delivery is not reading: no route reports that the recipient
 acted on the message, a wake that answered 200 does not say the turn ran, and the

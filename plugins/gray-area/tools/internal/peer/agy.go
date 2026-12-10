@@ -72,6 +72,13 @@ const (
 	WakeContent = "You have queued messages."
 )
 
+// MaxUnreadWakes is how many unread wake messages a conversation's mailbox may hold before
+// agy-wake stops waking it at a daemon start. A turn reads the mailbox first, its own wake with
+// it, so a wake left unread is a turn that failed before it read anything — on 2026-12-03, six
+// conversations whose model or tools agy no longer resolved. Two, not one: a single unread wake
+// may be a turn the daemon's stop cut before it read the mailbox.
+const MaxUnreadWakes = 2
+
 // SendWake sends the wake message for conversation to the language server at address, with the
 // server's CSRF token. Any answer but 200 is an error; the error never carries the token.
 func SendWake(client *http.Client, address, token, conversation string) error {
