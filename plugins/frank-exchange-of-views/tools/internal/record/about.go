@@ -1,34 +1,32 @@
 package record
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchortext"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/flags"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/reportheading"
 )
 
 // aboutShapes are the --about-kinds whose reference is an id of a known shape.
 var aboutShapes = map[recordpb.AboutKind]func() *flags.ShapedValue{
 	recordpb.AboutKind_ABOUT_KIND_INQUIRY:  flags.InquiryID,
 	recordpb.AboutKind_ABOUT_KIND_QUESTION: flags.QuestionPartID,
-	recordpb.AboutKind_ABOUT_KIND_GAP:      flags.GapID,
 	recordpb.AboutKind_ABOUT_KIND_ANCHOR:   flags.AboutAnchor,
+	recordpb.AboutKind_ABOUT_KIND_GAP:      flags.GapID,
 }
 
 // ResolveAbout turns the --about-kind/--about pair into a checked anchor, for EVERY verb that
-// takes one. admitted is the set the verb declares for --about-kind.
-//
-// IT LIVES HERE RATHER THAN BESIDE EITHER CALLER BECAUSE THERE ARE TWO. `lens finding` files the
-// finding and `lens mint` files the gap that finding becomes; a seat that anchors an omission at
-// the first step and then has to anchor it differently at the second is being asked to hold two
-// vocabularies for one act. Two copies of this would also be two copies of the checks, free to
-// drift on which references the record verifies — and the checks are the entire reason the pair
-// beats a borrowed quote.
+// takes one. admitted is the set the verb declares for --about-kind. The checks are the entire
+// reason the pair beats a borrowed quote, so they live in this one place.
 //
 // The refusal names the flags and not the command: whichever verb the seat typed, the renderer
 // prints it.
@@ -60,8 +58,7 @@ func ResolveAbout(run Run, admitted EnumField, kind, ref string) (*recordpb.Abou
 	}
 	// THE REFERENCE IS CHECKED AGAINST THE RECORD, which is the whole advantage over a quote
 	// borrowed from a nearby paragraph: an inquiry id either names an inquiry this run proposed or it
-	// does not. A section name is not checked — the report's headings are blue's to change mid-run,
-	// and refusing on a stale one would refuse the finding rather than the staleness.
+	// does not, and a section names one heading of the report as it stands (§III.B0 "Sections").
 	//
 	// THE SHAPE FIRST, or an existence check answers for it: an id spelled another way reads as an id
 	// the record lacks, and `--about '<!--computation:K-050249f6-->'` was told no computation on the
@@ -89,12 +86,8 @@ func ResolveAbout(run Run, admitted EnumField, kind, ref string) (*recordpb.Abou
 				return nil, nil, err
 			}
 		}
-	case recordpb.AboutKind_ABOUT_KIND_GAP:
-		db, err := openRunForRead(run)
-		if err != nil {
-			return nil, nil, err
-		}
-		if err := requireGap(db, ref, "--about"); err != nil {
+	case recordpb.AboutKind_ABOUT_KIND_SECTION:
+		if err := requireSectionRef(run, ref); err != nil {
 			return nil, nil, err
 		}
 	case recordpb.AboutKind_ABOUT_KIND_ANCHOR:
@@ -107,4 +100,41 @@ func ResolveAbout(run Run, admitted EnumField, kind, ref string) (*recordpb.Abou
 		}
 	}
 	return &k, proto.String(ref), nil
+}
+
+// requireSectionRef is a section reference checked against the report (§III.B0 "Sections"): it keys,
+// by reportheading.HeadingKey, exactly one heading of blue's text as it stands, or one of the sections
+// assembly composes from the inquiries (reportheading.InquirySections). A reference keying none or two
+// is refused, naming the headings the text holds.
+func requireSectionRef(run Run, ref string) error {
+	if composedSection(ref) {
+		return nil
+	}
+	report, _, err := ReportAtHead(run)
+	if err != nil {
+		return fmt.Errorf("the report could not be rendered, so whether a heading keys to --about %q cannot be told: %w", ref, err)
+	}
+	_, _, err = anchortext.HeadingLocation(report, ref)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, anchortext.ErrNoHeading):
+		return feov.Errorf(feov.Validation, "--about %q with --about-kind section keys no heading of the report. A section gap names a section the report holds, by its heading; the report's headings are: %s. Nothing was recorded", ref, sectionHeadingList(report))
+	case errors.Is(err, anchortext.ErrHeadingTwice):
+		return feov.Errorf(feov.Validation, "--about %q with --about-kind section keys two headings of the report, so which section the gap is about cannot be told; the report's headings are: %s. Nothing was recorded", ref, sectionHeadingList(report))
+	}
+	return feov.Errorf(feov.Validation, "--about %q with --about-kind section: %v. Nothing was recorded", ref, err)
+}
+
+// sectionHeadingList is the headings of report, quoted, and the composed inquiry sections, for a
+// refusal that names what a section reference may key.
+func sectionHeadingList(report string) string {
+	var out []string
+	for _, h := range anchortext.Headings(report) {
+		out = append(out, strconv.Quote(reportheading.HeadingKey(h.Text)))
+	}
+	for _, s := range reportheading.InquirySections {
+		out = append(out, strconv.Quote(reportheading.HeadingKey(s.Heading)))
+	}
+	return strings.Join(out, ", ")
 }

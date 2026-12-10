@@ -43,6 +43,8 @@ func (r *runner) noteActErr(msg string) {
 	defer r.mu.Unlock()
 	if r.actErr == "" {
 		r.actErr = msg
+	} else if len(r.laterActErrs) < 5 {
+		r.laterActErrs = append(r.laterActErrs, msg)
 	}
 }
 
@@ -53,25 +55,75 @@ func (r *runner) admit(args ...string) (out string, ok bool) { return r.admitAs(
 // admitAs is admit under a harness agent id (execAs).
 func (r *runner) admitAs(agent string, args ...string) (out string, ok bool) {
 	out, err := r.execAs(agent, args...)
-	if err != nil {
+	switch {
+	case err == nil:
+		return out, true
+	case heldUntilItsRuling(args, out+err.Error()):
+	default:
 		r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
-		return out, false
 	}
-	return out, true
+	return out, false
+}
+
+// lockedByRuling reports whether a refusal of a lens's regrade is the lock a ruling on a grade holds:
+// the axes a ruling decided stay at the grade it left, and a lens's move of one is refused as a conflict
+// naming the ruling. The drive's regrades draw their axes, so the refusal is the draw's; lockRefused
+// counts it.
+func (r *runner) lockedByRuling(args []string, refusal string) bool {
+	if len(args) == 0 || args[0] != "regrade" || seatclass.RoleOfSeat(seatOfArgs(args)) != "lens" {
+		return false
+	}
+	if env, ok := refusalEnvelopeIn(refusal); !ok || env.Code != string(feov.Conflict) || !strings.Contains(env.Error, "which the bench's ruling at event") {
+		return false
+	}
+	noteEither(args, "a lens's move of an axis a ruling on a grade decided", false)
+	r.mu.Lock()
+	r.lockRefused++
+	r.mu.Unlock()
+	return true
+}
+
+// heldUntilItsRuling reports whether a refusal of blue's edit, retire, cite or compute is the freeze on
+// a statement standing before the bench: the raiser's text in its closing on a docketed gap holds until the
+// bench rules, and an act that would leave it unable to apply is refused as a conflict. Blue's drives
+// edit, cite and compute at will, so that refusal is the draw's, and noteEither tallies it.
+func heldUntilItsRuling(args []string, refusal string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	role := seatclass.RoleOfSeat(seatOfArgs(args))
+	what := ""
+	switch {
+	case (args[0] == "edit" || args[0] == "retire") && role == "blue":
+		what = "blue's edit or retire of text a statement before the bench holds until its ruling"
+	case (args[0] == "cite" || args[0] == "compute") && role == "blue":
+		what = "blue's cite or compute breaking a statement before the bench, which holds until its ruling"
+	default:
+		return false
+	}
+	if env, ok := refusalEnvelopeIn(refusal); ok && env.Code != string(feov.Conflict) {
+		return false
+	}
+	if !strings.Contains(refusal, "holds until its ruling") {
+		return false
+	}
+	noteEither(args, what, false)
+	return true
 }
 
 // refuse runs an act the drive drives to be refused with code. --json is added so the code is the
 // envelope's field rather than a reading of the sentence.
-func (r *runner) refuse(code feov.Code, args ...string) { r.refuseAs("", code, args...) }
+func (r *runner) refuse(code feov.Code, args ...string) bool { return r.refuseAs("", code, args...) }
 
-// refuseAs is refuse under a harness agent id (execAs).
-func (r *runner) refuseAs(agent string, code feov.Code, args ...string) {
+// refuseAs is refuse under a harness agent id (execAs). admitted is whether the act landed, which the
+// run already counts its error.
+func (r *runner) refuseAs(agent string, code feov.Code, args ...string) (admitted bool) {
 	args = withJSON(args)
 	out, err := r.execAs(agent, args...)
 	argv := strings.Join(args, " ")
 	if err == nil {
 		r.noteActErr(argv + ": admitted, and the drive drives it to be refused (" + string(code) + "): " + firstLine(out))
-		return
+		return true
 	}
 	env, ok := refusalEnvelopeIn(out)
 	switch {
@@ -80,6 +132,7 @@ func (r *runner) refuseAs(agent string, code feov.Code, args ...string) {
 	case env.Code != string(code):
 		r.noteActErr(fmt.Sprintf("%s: refused with code %q, and the drive drives a %q refusal: %s", argv, env.Code, code, firstLine(env.Error)))
 	}
+	return false
 }
 
 // refuseUndelivered drives args to be refused by the delivered-text rule: a conflict whose envelope
@@ -151,9 +204,9 @@ func eitherReport(p processTally) string {
 }
 
 // The fluent builder's doors, and result for a caller that reads both of exec's results.
-func (c *cmd) admit() (string, bool)   { return c.r.admit(c.all()...) }
-func (c *cmd) refuse(code feov.Code)   { c.r.refuse(code, c.all()...) }
-func (c *cmd) result() (string, error) { return c.r.exec(c.all()...) }
+func (c *cmd) admit() (string, bool)      { return c.r.admit(c.all()...) }
+func (c *cmd) refuse(code feov.Code) bool { return c.r.refuse(code, c.all()...) }
+func (c *cmd) result() (string, error)    { return c.r.exec(c.all()...) }
 
 // all is the invocation: the flags, then the command after `--`, which stands last.
 func (c *cmd) all() []string {
@@ -264,7 +317,9 @@ func (r *runner) admitFresh(gapID string, args ...string) (string, bool) {
 		}
 		env, ok := refusalEnvelopeIn(out)
 		if !ok || env.Code != string(feov.Conflict) || !r.staleMoved(seatID, gapID, before) {
-			r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
+			if !heldUntilItsRuling(args, out) && !r.lockedByRuling(args, out) && !lockedBySubjectDocketing(args, out) {
+				r.noteActErr("refused, and the drive expects it admitted: " + err.Error())
+			}
 			return out, false
 		}
 		noteEither(args[:1], "an act on a gap another seat changed since this seat's read point, recorded again", false)
@@ -389,14 +444,6 @@ func (r *runner) retryKeyed(args []string, flag, other string) {
 		}
 	}
 	r.noteActErr(strings.Join(args, " ") + ": the keyed repeat drive names " + flag + ", which the act does not carry")
-}
-
-// otherGrade is a grade other than g.
-func otherGrade(g string) string {
-	if g == grades[0] {
-		return grades[len(grades)-1]
-	}
-	return grades[0]
 }
 
 // Every seat's envelope, by what the record answered (envelopeEnds, envelopeRefusedEarly): keyed by

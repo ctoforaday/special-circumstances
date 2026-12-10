@@ -22,9 +22,8 @@ import (
 // turn there — its mint, an act, or the opening of a closed sitting it was engaged on, silent or not —
 // where blue's acts include an evidence anchor placed as the gap's answer and a REACHING RETIRE, one
 // taking out the anchor the gap is about or whose reading it carries (gblock, 2026-11-03),
-// and after the bench's latest remand of it; and a gap blue is engaged on whose minting lens's turn HAS
-// come must engage that lens too, so the rule never holds a lens off blue's answer. A gap a successor
-// superseded closed at the successor's mint, so no plan engages anyone on it.
+// and after the bench's latest remand of it; and a gap blue is engaged on whose minter's turn HAS
+// come must engage that lens too, so the rule never holds a lens off blue's answer.
 //
 // A plan's docket comes after the lens: on universe-m37 the dispatch docketed six gaps with the lens's
 // audit of blue's answer still to come, and the lens closed five of them minutes after. A gap the plan
@@ -38,68 +37,46 @@ type gapActs map[string][]struct {
 	at   int
 }
 
-// actsOnGaps reads every act on a gap off evs, and each gap's mint position. carried is each
-// citation's gaps that carry a reading of it (carryingOf): with the gap an anchor is about, what a
-// retire of the anchor, or a cut that took it, reaches. A cut also reaches the gap whose own marker it
-// took: the raiser's turn (F21).
-//
-// A SUCCESSOR CARRYING ITS ANCESTOR'S DEMAND IS REACHED THROUGH THE ANCESTOR'S ANCHORS (ruled by gblock
-// 2026-11-05: a gap that awaits a live answer passes its demand to its successor). The first mint
-// superseding a gap, at the gap's check kind where that is one a live answer is demanded under,
-// inherits each anchor the ancestor is about, and the ancestor's inherited
-// ones: a retire after that mint taking one out is an act on the successor. Without it the oracle
-// failed a plan engaging the successor's lens a retire of the ancestor's source had readied.
-func actsOnGaps(evs []*record.Event, carried map[string][]string) (acts gapActs, minted map[string]int) {
-	acts, minted = gapActs{}, map[string]int{}
-	closed := map[string]bool{}               // gap → closed by a close or a superseding mint (the bench's rulings aside)
-	supersededAt := map[string]int{}          // gap → the position of the mint that closed it by superseding it
-	answering := map[string]string{}          // evidence anchor → the gap it was placed as the answer to
-	about := map[string][]string{}            // anchor → the gaps minted about it
-	anchored := map[string][]string{}         // inquiry id → the gaps minted about it
-	aboutSection := map[string][]string{}     // a section's heading key → the gaps minted about it
-	last := map[string]*recordpb.Inquiry{}    // inquiry id → its previous record
-	kindOf := map[string]recordpb.CheckKind{} // gap → the check kind it was minted under
-	reach := map[string][]string{}            // gap → the anchors a retire reaches it through
-	heirs := map[string][]string{}            // anchor → the successors that inherited it
-	named := map[string]bool{}                // gap → a mint has named it in its supersedes
-	for a, gs := range carried {
-		for _, g := range gs {
-			reach[g] = append(reach[g], a)
-		}
-	}
-	add := func(seat string, at int, gaps ...string) {
+// actsOnGaps reads every act on a gap off evs — an act naming it — and every change to what a gap is
+// about that names no gap (changes: a reaching retire or cut, a changed fate, a question part's record), each its lens's turn and
+// no act of blue's on it (F-FATE, 2026-11-24), and each gap's mint position. carried is each citation's
+// gaps that carry a reading of it (carryingOf): with the gap an anchor is about, what a retire of the
+// anchor, or a cut that took it, reaches. A cut of a gap's own marker is that gap's raiser's turn too
+// (F21), whatever gap the cut names.
+func actsOnGaps(evs []*record.Event, carried map[string][]string) (acts, changes gapActs, minted map[string]int) {
+	acts, changes, minted = gapActs{}, gapActs{}, map[string]int{}
+	answering := map[string]string{}                // evidence anchor → the gap it was placed as the answer to
+	about := map[string][]string{}                  // anchor → the gaps minted about it
+	anchored := map[string][]string{}               // inquiry id → the gaps minted about it
+	aboutSection := map[string][]string{}           // a section's heading key → the gaps minted about it
+	last := map[string]*recordpb.Inquiry{}          // inquiry id → its previous record
+	aboutPart := map[string][]string{}              // a question part's id, "" for the question → the gaps minted about it
+	lastPart := map[string]*recordpb.QuestionPart{} // part id → its previous coverage
+	onGap := map[string][]string{}                  // gap → the gaps minted about it
+	minterOf := map[string]string{}                 // gap → its minter
+	addTo := func(to gapActs, seat string, at int, gaps ...string) {
 		for _, g := range gaps {
 			if g != "" {
-				acts[g] = append(acts[g], struct {
+				to[g] = append(to[g], struct {
 					seat string
 					at   int
 				}{seat, at})
 			}
 		}
 	}
+	add := func(seat string, at int, gaps ...string) { addTo(acts, seat, at, gaps...) }
 	for i, e := range evs {
 		seat := e.GetSeatId()
 		if m, ok := recordpb.BodyAs[*recordpb.Mint](e); ok {
 			if _, seen := minted[m.GetGapId()]; !seen {
 				minted[m.GetGapId()] = i
-				kindOf[m.GetGapId()] = m.GetCheckKind()
-				if m.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_ANCHOR {
-					reach[m.GetGapId()] = append(reach[m.GetGapId()], m.GetAboutRef())
-				}
 			}
-			for _, s := range m.GetSupersedes() {
-				if !named[s] && kindOf[s] == m.GetCheckKind() && (kindOf[s] == recordpb.CheckKind_CHECK_KIND_SOURCE || kindOf[s] == recordpb.CheckKind_CHECK_KIND_COMPUTATION) {
-					for _, a := range reach[s] {
-						reach[m.GetGapId()] = append(reach[m.GetGapId()], a)
-						heirs[a] = append(heirs[a], m.GetGapId())
-					}
-				}
-				named[s] = true
-				if !closed[s] {
-					closed[s], supersededAt[s] = true, i
-				}
+			if _, seen := minterOf[m.GetGapId()]; !seen {
+				minterOf[m.GetGapId()] = seat
 			}
 			switch m.GetAboutKind() {
+			case recordpb.AboutKind_ABOUT_KIND_GAP:
+				onGap[m.GetAboutRef()] = append(onGap[m.GetAboutRef()], m.GetGapId())
 			case recordpb.AboutKind_ABOUT_KIND_INQUIRY:
 				anchored[m.GetAboutRef()] = append(anchored[m.GetAboutRef()], m.GetGapId())
 			case recordpb.AboutKind_ABOUT_KIND_SECTION:
@@ -107,36 +84,61 @@ func actsOnGaps(evs []*record.Event, carried map[string][]string) (acts gapActs,
 				aboutSection[k] = append(aboutSection[k], m.GetGapId())
 			case recordpb.AboutKind_ABOUT_KIND_ANCHOR:
 				about[m.GetAboutRef()] = append(about[m.GetAboutRef()], m.GetGapId())
+			case recordpb.AboutKind_ABOUT_KIND_QUESTION:
+				aboutPart[m.GetAboutRef()] = append(aboutPart[m.GetAboutRef()], m.GetGapId())
 			}
-			add(seat, i, m.GetSupersedes()...)
+		}
+		// THE RAISER'S REGRADE AND ITS AMEND ARE ITS ACTS ON THE GAP (§III.B3: the amend is the author's
+		// turn), and the minter's naming a gap about its gap is its act there.
+		// AND ITS CLOSE, AMEND OR REGRADE OF ITS GAP CHANGES WHAT EACH OTHER GAP ABOUT IT IS ABOUT (§III.B7):
+		// each one's raiser's turn, and no answer there.
+		// THE BENCH'S AMEND AND REGRADE OF A GAP ANSWERING A GAP ABOUT IT, its application of a ruling for
+		// that gap's raiser, are the gap's minter's version of it, as the bench's application edit is the
+		// author's change to a sentence (turnsOnGaps): the minter's act on the gap, and its answer on the
+		// gap the ruling was on. Any other bench regrade (a restore at grade movement) is the bench's own.
+		asMinter := func(gap, answers string) string {
+			if answers != "" && seatclass.RoleOfSeat(seat) == "bench" && minterOf[gap] != "" {
+				return minterOf[gap]
+			}
+			return seat
+		}
+		// THE GAP'S CHANGE BY ITS MINTER, OR BY THE BENCH, reaches each gap about it but the one it names as
+		// its author's change there (record.lensTurnActsOf).
+		reachesOnGap := func(gap, answers string) {
+			if seat != minterOf[gap] && seatclass.RoleOfSeat(seat) != "bench" {
+				return
+			}
+			addTo(changes, minterOf[gap], i, slices.DeleteFunc(slices.Clone(onGap[gap]), func(g string) bool { return g == answers })...)
 		}
 		if b, ok := recordpb.BodyAs[*recordpb.Regrade](e); ok {
-			add(seat, i, b.GetGapId())
+			add(asMinter(b.GetGapId(), b.GetAnswers()), i, b.GetGapId(), b.GetAnswers())
+			reachesOnGap(b.GetGapId(), b.GetAnswers())
+		}
+		if b, ok := recordpb.BodyAs[*recordpb.Amend](e); ok {
+			add(asMinter(b.GetGapId(), b.GetAnswers()), i, b.GetGapId(), b.GetAnswers())
+			reachesOnGap(b.GetGapId(), b.GetAnswers())
 		}
 		if b, ok := recordpb.BodyAs[*recordpb.Close](e); ok {
-			closed[b.GetGapId()] = true
 			add(seat, i, b.GetGapId())
+			reachesOnGap(b.GetGapId(), "")
 		}
 		if b, ok := recordpb.BodyAs[*recordpb.Closing](e); ok {
 			add(seat, i, b.GetGapId())
 		}
-		if b, ok := recordpb.BodyAs[*recordpb.Finding](e); ok && b.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_GAP {
-			add(seat, i, b.GetAboutRef())
-		}
-		// A REMOVAL REACHES THE GAP ABOUT ITS ANCHOR, AND EACH GAP CARRYING A READING OF IT, named or not;
-		// a cut also reaches the gap whose own marker it took (F21, the raiser's turn).
+		// A REMOVAL REACHES THE GAP ABOUT ITS ANCHOR, AND EACH GAP CARRYING A READING OF IT: the one it
+		// names is its act, every other its lens's turn. A cut also changes the gap whose own marker it
+		// took (F21, the raiser's turn), named or not.
 		reaches := func(answers string, anchors []string, ownMarker bool) {
 			add(seat, i, answers)
 			reached := map[string]bool{answers: true}
 			for _, a := range anchors {
-				gs := slices.Concat(about[a], carried[a], heirs[a])
 				if _, gap := minted[a]; gap && ownMarker {
-					gs = append(gs, a)
+					addTo(changes, seat, i, a)
 				}
-				for _, g := range gs {
+				for _, g := range slices.Concat(about[a], carried[a]) {
 					if !reached[g] {
 						reached[g] = true
-						add(seat, i, g)
+						addTo(changes, seat, i, g)
 					}
 				}
 			}
@@ -161,12 +163,13 @@ func actsOnGaps(evs []*record.Event, carried map[string][]string) (acts gapActs,
 		if b, ok := recordpb.BodyAs[*recordpb.Verify](e); ok {
 			add(seat, i, answering[b.GetAnchor()])
 		}
-		// A FATE BLUE CHANGED — status, reason or method against the inquiry's previous record — is an
-		// act on the gaps about what it changed (ruled by gblock 2026-11-05): those minted about the
-		// inquiry, and those minted about a section that prints it, before the change or after — less
-		// those a superseding mint closed before it (ruled by gblock 2026-11-04), whose successor it
-		// reaches only by the successor's own anchor.
+		// A FATE BLUE CHANGED — status, reason or method against the inquiry's previous record — changes
+		// what the gaps about it are about (ruled by gblock 2026-11-05): those minted about the inquiry,
+		// and those minted about a section that prints it, before the change or after. It gives each
+		// one's lens its turn; the one it names (`answers`) it answers, changed or not (F-FATE,
+		// 2026-11-24). A proposal is no act and no turn.
 		if b, ok := recordpb.BodyAs[*recordpb.Inquiry](e); ok {
+			add(seat, i, b.GetAnswers())
 			was := last[b.GetInquiryId()]
 			last[b.GetInquiryId()] = b
 			if was != nil && seatclass.RoleOfSeat(seat) == "blue" &&
@@ -175,18 +178,31 @@ func actsOnGaps(evs []*record.Event, carried map[string][]string) (acts gapActs,
 				for _, st := range []recordpb.InquiryStatus{was.GetStatus(), b.GetStatus()} {
 					on = append(on, aboutSection[reportheading.HeadingKey(reportheading.InquirySectionOf(recordpb.Word(st)))]...)
 				}
-				for _, g := range on {
-					if at, ok := supersededAt[g]; !ok || at > i {
-						add(seat, i, g)
-					}
-				}
+				addTo(changes, seat, i, slices.DeleteFunc(on, func(g string) bool { return g == b.GetAnswers() })...)
 			}
 		}
-		if b, ok := recordpb.BodyAs[*recordpb.Motion](e); ok {
-			add(seat, i, b.GetDocket().GetGapId(), b.GetGrade().GetGapId())
+		// A QUESTION PART'S RECORD IS ITS AUTHOR'S ANSWER ON THE GAP IT NAMES (§III.B0's inquiry row). Naming
+		// none, one blue records changes what a gap about the question is about: a split gives the gap about
+		// the whole question its raiser's turn, and a part's coverage, changed in its word or its reason from
+		// the one before, or its first, gives each gap about that part its raiser's.
+		if b, ok := recordpb.BodyAs[*recordpb.QuestionPart](e); ok {
+			add(seat, i, b.GetAnswers())
+			part := ""
+			moved := seatclass.RoleOfSeat(seat) == "blue"
+			if b.GetSupersedesCoverage() != "" {
+				part = b.GetPartId()
+				was := lastPart[part]
+				moved = moved && (was == nil || was.GetCoverage() != b.GetCoverage() || was.GetReason() != b.GetReason())
+				if seatclass.RoleOfSeat(seat) == "blue" {
+					lastPart[part] = b
+				}
+			}
+			if moved {
+				addTo(changes, seat, i, slices.DeleteFunc(slices.Clone(aboutPart[part]), func(g string) bool { return g == b.GetAnswers() })...)
+			}
 		}
 	}
-	return acts, minted
+	return acts, changes, minted
 }
 
 // turnsOnGaps is acts with what else ends or begins a lens's turn: blue's edit of a sentence a gap is
@@ -197,6 +213,7 @@ func actsOnGaps(evs []*record.Event, carried map[string][]string) (acts gapActs,
 // silence on the gap audited nothing, and the lens's turn stands.
 func turnsOnGaps(evs []*record.Event, at record.WindowIndex, failed []record.FailedSitting, acts gapActs) (turns, sittings gapActs) {
 	turns, sittings = gapActs{}, gapActs{}
+	author := record.AuthorsOn(evs)
 	for g, as := range acts {
 		turns[g] = append(turns[g], as...)
 	}
@@ -229,8 +246,12 @@ func turnsOnGaps(evs []*record.Event, at record.WindowIndex, failed []record.Fai
 		if b, ok := recordpb.BodyAs[*recordpb.SittingClose](e); ok && b.GetAgentId() != "" {
 			stops[b.GetAgentId()] = append(stops[b.GetAgentId()], i)
 		}
+		// A CHANGE TO A GAP'S SENTENCE IS ITS AUTHOR'S TURN-GIVING CHANGE, whoever wrote it: the bench's
+		// application of a ruling included.
 		if b, ok := recordpb.BodyAs[*recordpb.BlueEdit](e); ok && b.GetOld() != b.GetNew() {
-			add(turns, e.GetSeatId(), i, b.GetReopened()...)
+			for _, g := range b.GetReopened() {
+				add(turns, author(g), i, g)
+			}
 		}
 	}
 	firstAfter := func(xs []int, i int) (int, bool) {
@@ -281,17 +302,15 @@ func (r *runner) carryingOf() (map[string][]string, bool) {
 	return out, true
 }
 
-// remandRulings is the position of the bench's latest remand of each gap: a docket ruled remanded,
-// and an upheld position naming the gap, which the engine reads as the same remand (blueanswered.go).
+// remandRulings is the position of the bench's latest remand of each gap: a docketing ruled remanded,
+// its gap the docketing's (record.DocketRulingGap), and an upheld position naming the gap, which the
+// engine reads as the same remand (blueanswered.go).
 func remandRulings(evs []*record.Event) map[string]int {
-	docketGap := map[string]string{} // docket motion id → its gap
+	gapOf := record.DocketRulingGap(evs)
 	out := map[string]int{}
 	for i, e := range evs {
-		if m, ok := recordpb.BodyAs[*recordpb.Motion](e); ok && m.GetDocket().GetGapId() != "" {
-			docketGap[m.GetMotionId()] = m.GetDocket().GetGapId()
-		}
 		if r, ok := recordpb.BodyAs[*recordpb.MotionRule](e); ok && r.GetDocket().GetDisposition() == recordpb.Disposition_DISPOSITION_REMANDED {
-			if g := docketGap[r.GetMotionId()]; g != "" {
+			if g := gapOf(r); g != "" {
 				out[g] = i
 			}
 		}
@@ -302,6 +321,57 @@ func remandRulings(evs []*record.Event) map[string]int {
 		}
 	}
 	return out
+}
+
+// readClosedSubjects folds into acts and remanded what the close of the gap a gap is about does there: the
+// gap's first close, by its minter or by the bench's docket ruling, is its raiser's turn (the author's
+// change), and so is each remand of it after that, which hands the turn to no author and is no floor
+// (§III.B3, "A closed subject gap").
+func readClosedSubjects(evs []*record.Event, acts gapActs, remanded map[string]int) {
+	author, gapOf := record.AuthorsOn(evs), record.DocketRulingGap(evs)
+	onGap, closedAt, floor := map[string][]string{}, map[string]int{}, map[string]int{}
+	for i, e := range evs {
+		closed := ""
+		switch b, _ := recordpb.Body(e); b := b.(type) {
+		case *recordpb.Mint:
+			if b.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_GAP {
+				onGap[b.GetAboutRef()] = append(onGap[b.GetAboutRef()], b.GetGapId())
+			}
+		case *recordpb.Close:
+			closed = b.GetGapId()
+		case *recordpb.MotionRule:
+			if d := b.GetDocket(); d != nil && recordpb.Closes(d.GetDisposition()) {
+				closed = gapOf(b)
+			}
+			named := slices.Clone(b.GetPosition().GetGapIds())
+			if b.GetPosition().GetRuling() != recordpb.PositionRuling_POSITION_RULING_UPHELD {
+				named = nil
+			}
+			if b.GetDocket().GetDisposition() == recordpb.Disposition_DISPOSITION_REMANDED {
+				named = append(named, gapOf(b))
+			}
+			for _, g := range named {
+				if _, shut := closedAt[g]; !shut {
+					floor[g] = i
+					continue
+				}
+				remanded[g] = floor[g]
+				acts[g] = append(acts[g], struct {
+					seat string
+					at   int
+				}{author(g), i})
+			}
+		}
+		for _, g := range onGap[closed] {
+			if _, shut := closedAt[g]; !shut {
+				closedAt[g] = i
+				acts[g] = append(acts[g], struct {
+					seat string
+					at   int
+				}{author(g), i})
+			}
+		}
+	}
 }
 
 // tallyLensTurns holds plan, as relayed, to the lens-turn rule on the record as the plan read it.
@@ -324,9 +394,13 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 		r.noteActErr("lens-turn oracle: the record's failed sittings could not be read after the chair's dispatch")
 		return
 	}
-	acts, minted := actsOnGaps(b.Events, carried)
-	turnActs, sittings := turnsOnGaps(b.Events, b.At, failed, acts)
+	acts, changes, minted := actsOnGaps(b.Events, carried)
+	for g, cs := range changes {
+		acts[g] = append(acts[g], cs...)
+	}
 	remanded := remandRulings(b.Events)
+	readClosedSubjects(b.Events, acts, remanded)
+	turnActs, sittings := turnsOnGaps(b.Events, b.At, failed, acts)
 	minter := map[string]string{}
 	for _, e := range b.Events {
 		if m, ok := recordpb.BodyAs[*recordpb.Mint](e); ok {
@@ -335,8 +409,24 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 			}
 		}
 	}
-	// turnCame is whether blue moved gap after lens's latest turn there, its mint and the gap's latest
-	// remand ruling.
+	// THE AUTHOR OF A GAP ABOUT A GAP IS THE LENS THAT MINTED THE GAP IT IS ABOUT (record.AuthorsOn), and
+	// that lens's acts there are the author's, as blue's are on every other gap: its turn comes with the
+	// raiser's act, so its engagement is no audit of an answer, and the raiser's turn comes with its act.
+	author := record.AuthorsOn(b.Events)
+	byAuthor := func(seat, gap string) bool {
+		if a := author(gap); seatclass.RoleOfSeat(a) == "lens" {
+			return seat == a
+		}
+		return seatclass.RoleOfSeat(seat) == "blue"
+	}
+	authorSeat := func(gap string) string {
+		if a := author(gap); seatclass.RoleOfSeat(a) == "lens" {
+			return a
+		}
+		return "blue-respond"
+	}
+	// turnCame is whether the gap's author moved gap after lens's latest turn there, its mint and the
+	// gap's latest remand ruling.
 	blueSince := func(lens, gap string) []int {
 		last := max(minted[gap], remanded[gap])
 		for _, a := range turnActs[gap] {
@@ -344,9 +434,15 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 				last = max(last, a.at)
 			}
 		}
+		// AN AUTHOR LENS'S SITTING IS NO ACT OF ITS OWN THERE, as blue's sitting is none: a silent one is
+		// a stalled exchange, which gives the raiser no turn.
+		sat := map[int]bool{}
+		for _, s := range sittings[gap] {
+			sat[s.at] = true
+		}
 		var out []int
 		for _, a := range turnActs[gap] {
-			if a.at > last && seatclass.RoleOfSeat(a.seat) == "blue" {
+			if a.at > last && byAuthor(a.seat, gap) && !sat[a.at] {
 				out = append(out, a.at)
 			}
 		}
@@ -413,7 +509,7 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 	turns, waits, alone, reaching, fates := 0, 0, 0, 0, 0
 	for gap, seats := range engaged {
 		lens := minter[gap]
-		if lens != "" && seats[lens] && !seats["blue-respond"] {
+		if lens != "" && seats[lens] && !seats[authorSeat(gap)] {
 			alone++
 		}
 		// A REACHING RETIRE GIVES THE LENS ITS TURN: blue is never engaged on a gap whose demand the
@@ -422,8 +518,8 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 			reaching++
 		}
 		for seat := range seats {
-			if seatclass.RoleOfSeat(seat) == "lens" && !turnCame(seat, gap) {
-				r.noteActErr(fmt.Sprintf("lens-turn oracle: the plan engages %s on %s, and blue has recorded no act on %s since %s's last act there — the lens would audit an answer that does not exist yet", seat, gap, gap, seat))
+			if seatclass.RoleOfSeat(seat) == "lens" && seat != authorSeat(gap) && !turnCame(seat, gap) {
+				r.noteActErr(fmt.Sprintf("lens-turn oracle: the plan engages %s on %s, and its author %s has recorded no act on it since %s's last act there — the lens would audit an answer that does not exist yet: %s", seat, gap, authorSeat(gap), seat, witness(gap)))
 				return
 			}
 		}
@@ -433,7 +529,7 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 		// A LENS ALONE ON A GAP whose turn a fate blue changed brought is the same rule measured: the
 		// epoch blue is held out of (#1744) re-audits blue's fate with the lens alone, and a tally read
 		// only where blue is engaged too never sees it. Its turn has come, or the loop above failed the run.
-		if !seats["blue-respond"] {
+		if !seats[authorSeat(gap)] {
 			if seats[lens] && byFate(lens, gap) {
 				fates++
 			}
@@ -441,7 +537,7 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 		}
 		switch came := turnCame(lens, gap); {
 		case came && !seats[lens]:
-			r.noteActErr(fmt.Sprintf("lens-turn oracle: the plan engages blue on %s and not its minting lens %s, whose turn has come — blue acted on %s since the lens's last act there: %s", gap, lens, gap, witness(gap)))
+			r.noteActErr(fmt.Sprintf("lens-turn oracle: the plan engages %s on %s and not its minter %s, whose turn has come — its author acted on %s since the lens's last act there: %s", authorSeat(gap), gap, lens, gap, witness(gap)))
 			return
 		case came:
 			turns++
@@ -452,21 +548,37 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 			waits++
 		}
 	}
+	// A LENS WHOSE TURN HAS COME ON A MATERIAL GAP NOTHING HOLDS IS ENGAGED ON IT, with its author or alone:
+	// no docketing or proposal stands on the gap and no docketed gap about it locks it. The terminal-fate
+	// oracle excuses a gap the record held open when red last sat to close it (heldOpen), and a plan that
+	// then readied nobody on it would leave it open behind that excuse. The final sitting takes closings
+	// alone (plan's final_sitting).
+	if plan["final_sitting"] != true {
+		for _, g := range b.Gaps {
+			if g == nil || g.Mint == nil || !g.Open || !g.Material || seatclass.RoleOfSeat(minter[g.ID]) != "lens" || !turnCame(minter[g.ID], g.ID) ||
+				engaged[g.ID][minter[g.ID]] || r.beforeTheBench(g.ID) || r.lockedByGapOnGap(g.ID) {
+				continue
+			}
+			r.noteActErr(fmt.Sprintf("lens-turn oracle: the plan engages nobody to re-audit %s, material and open with nothing standing on it, and its raiser %s's turn has come: %s", g.ID, minter[g.ID], witness(g.ID)))
+			return
+		}
+	}
 	// A DOCKET COMES AFTER THE LENS'S SITTING, read off the record's sittings and not through the fold
-	// that holds it back. Only what this dispatch filed: `docket` also names every motion already standing,
-	// and a party's filing is not the dispatch's order. The dispatch's motions are the tail of the record,
-	// written since the chair last opened a sitting.
+	// that holds it back. Only what this dispatch wrote: the dispatch's docketings — the tool's rows, no
+	// seat's motion — are the tail of the record, written since the chair last opened a sitting. Only at
+	// IMPASSE: a proposal's docketing ends its minter's window, and one at grade movement reads grades
+	// already on the record, so neither waits on the lens reading blue's answer.
 	after := 0
 	for i := len(b.Events) - 1; i >= 0; i-- {
 		e := b.Events[i]
 		if _, opens := b.At.Opens(e); opens || e.GetSeatId() != "red-chair" {
 			break
 		}
-		m, ok := recordpb.BodyAs[*recordpb.Motion](e)
-		if !ok || m.GetDocket().GetGapId() == "" {
+		m, ok := recordpb.BodyAs[*recordpb.Docketing](e)
+		if !ok || m.GetGapId() == "" || m.GetCause() != recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE {
 			continue
 		}
-		gap := m.GetDocket().GetGapId()
+		gap := m.GetGapId()
 		lens := minter[gap]
 		if seatclass.RoleOfSeat(lens) != "lens" {
 			continue
@@ -479,7 +591,7 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 		case sat:
 			after++
 		case turnCame(lens, gap):
-			r.noteActErr(fmt.Sprintf("docket-order oracle: the dispatch filed %s on %s, blue has moved it since %s's last turn there, and the lens has not sat on it since its floor — the bench is asked before the lens has read the answer: %s", m.GetMotionId(), gap, lens, witness(gap)))
+			r.noteActErr(fmt.Sprintf("docket-order oracle: the dispatch wrote docketing %s on %s, blue has moved it since %s's last turn there, and the lens has not sat on it since its floor — the bench is asked before the lens has read the answer: %s", m.GetDocketingId(), gap, lens, witness(gap)))
 			return
 		}
 	}

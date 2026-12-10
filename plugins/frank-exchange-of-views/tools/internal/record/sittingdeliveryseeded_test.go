@@ -14,10 +14,7 @@ import (
 
 // EVERY SEEDED ARM OF THE SITTING AND DELIVERY QUESTIONS ANSWERS AS ITS GOLDEN SAYS. The archived
 // runs hold no failed sitting, no stop that lands after its seat's next opening, no delivery in no
-// sitting, no upheld position, no ruled docket motion and no stamped spot-check change, so the sweep
-// over them
-// (migrate's TestEveryArchivedRunAnswersItsSittingAndDeliveryQuestionsAsItsGoldenSays) pins nothing
-// about those arms. Each record here holds one (record.SeededSittingDeliveryArms) and is rendered
+// sitting, no upheld position, no ruled docket motion and no stamped spot-check change. Each record here holds one (record.SeededSittingDeliveryArms) and is rendered
 // through the same calls (sittingDeliveryAnswers), under the acts it was seeded with, so a line of the
 // golden is checked against the acts above it.
 //
@@ -78,10 +75,16 @@ func actsOf(t *testing.T, run record.Run) string {
 			fmt.Fprintf(&b, "; %s", e.GetMint().GetGapId())
 		case e.GetMotion() != nil:
 			fmt.Fprintf(&b, "; %s", e.GetMotion().GetMotionId())
+		case e.GetDocketing() != nil:
+			fmt.Fprintf(&b, "; %s dockets %s on %s", e.GetDocketing().GetDocketingId(), e.GetDocketing().GetGapId(), recordpb.Word(e.GetDocketing().GetCause()))
 		case e.GetPosition() != nil:
 			fmt.Fprintf(&b, "; %s", e.GetPosition().GetPositionId())
 		case e.GetMotionRule() != nil:
-			fmt.Fprintf(&b, "; %s", e.GetMotionRule().GetMotionId())
+			id := e.GetMotionRule().GetMotionId()
+			if d := e.GetMotionRule().GetDocket(); d != nil {
+				id = "docketing " + d.GetDocketingId()
+			}
+			fmt.Fprintf(&b, "; %s", id)
 			if p := e.GetMotionRule().GetPosition(); p != nil {
 				fmt.Fprintf(&b, " %s, naming %q", recordpb.Word(p.GetRuling()), p.GetLens())
 			}

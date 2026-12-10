@@ -19,22 +19,22 @@ import (
 func TestAnchorRemovalIsOneView(t *testing.T) {
 	// THE `reopened` READERS THAT UNION THE EDIT ARM.
 	t.Run("reopened/lensTurnActsOf", func(t *testing.T) {
-		runDir, g, h := raiserBoard(t)
-		cutAnswering(t, runDir, g, h)
+		runDir, g, _ := raiserBoard(t)
+		cutAnswering(t, runDir, g, siblingOnGrass(t, runDir))
 		if !lensEngagedOn(t, runDir, g) {
 			t.Errorf("the cut of %s's marker gave its minting lens no turn on it", g)
 		}
 	})
 	t.Run("reopened/changedSinceSQL", func(t *testing.T) {
-		runDir, g, h := raiserBoard(t)
-		cutAnswering(t, runDir, g, h)
+		runDir, g, _ := raiserBoard(t)
+		cutAnswering(t, runDir, g, siblingOnGrass(t, runDir))
 		if err := lensClose(t, runDir, lensSeat, g, "moot"); err == nil || !strings.Contains(err.Error(), "the text around "+g+" changed after your delivery was cut") {
 			t.Errorf("a close on a delivery that predates the cut of %s was not refused by the delivered-text rule: %v", g, err)
 		}
 	})
 	t.Run("reopened/reopeningEditsAt", func(t *testing.T) {
-		runDir, g, h := raiserBoard(t)
-		cutAnswering(t, runDir, g, h)
+		runDir, g, _ := raiserBoard(t)
+		cutAnswering(t, runDir, g, siblingOnGrass(t, runDir))
 		out, err := run(t, "show", "work", "--run", runDir, "--seat-id", lensSeat)
 		if err != nil {
 			t.Fatal(err)
@@ -57,9 +57,9 @@ func TestAnchorRemovalIsOneView(t *testing.T) {
 		runDir := newRun(t)
 		writeReport(t, runDir, "# H\n\nFive independent verification approaches agree.\n\nAnother sentence stays.\n")
 		g := mintWithProposal(t, runDir, "G1", "Five independent verification approaches agree", prescribedText)
-		h := mintWithProposal(t, runDir, "H1", "Another sentence stays", "Another sentence stays, as written.")
+		mintWithProposal(t, runDir, "H1", "Another sentence stays", "Another sentence stays, as written.")
 		registerBlue(t, runDir)
-		if _, err := run(t, "edit", "--run", runDir, "--seat-id", blueSeat, "--key", "A1", "--answers", g, "--accept",
+		if _, err := run(t, "edit", "--run", runDir, "--seat-id", blueSeat, "--key", "A1", "--accept", g,
 			"--reason", "red's wording"); err != nil {
 			t.Fatalf("accept: %v", err)
 		}
@@ -69,14 +69,14 @@ func TestAnchorRemovalIsOneView(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, ok := record.EstoppelConflict(fam, prescribedText)
+			_, ok := record.EstoppelConflict(fam, lensSeat, prescribedText)
 			return ok
 		}
 		if !estops() {
 			t.Fatalf("the verbatim application of %s's prescription does not estop red", g)
 		}
 		applied := strings.Replace(prescribedText, "primality.", "primality"+anchor.Token(g)+".", 1)
-		if _, err := cut(t, runDir, applied, "--answers", h); err != nil {
+		if _, err := cut(t, runDir, applied, "--answers", g); err != nil {
 			t.Fatalf("the pure cut of the applied sentence: %v\n%s", err, readReport(t, runDir))
 		}
 		if estops() {

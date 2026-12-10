@@ -83,8 +83,9 @@ func TierClassOfSeat(run Run, seatID string) (string, error) {
 // to anyone checking. The area is a field now and the name says which fact it is.
 func AreaOf(seatID string) string { return seatclass.Seats[seatID].Area }
 
-// requireMinterOnRoster refuses a mint attributed to an id that is no seat: every writer asks it
-// (validate). A seat is on the roster by its role, and a lens's roster entry carries its area.
+// requireMinterOnRoster refuses a mint attributed to an id that is no seat, and one by the bench, whose
+// act on a gap is a ruling's application and raises none: every writer asks it (validate), a replay's
+// among them. A seat is on the roster by its role, and a lens's roster entry carries its area.
 //
 // THE ROLE AND THE AREA ARE THE ROSTER'S, SO AN ID OFF THE ROSTER HAS NEITHER, and is refused by name
 // rather than by an area cut off its spelling — `red-lens-banana` is not the `banana` lens.
@@ -93,6 +94,9 @@ func AreaOf(seatID string) string { return seatclass.Seats[seatID].Area }
 func requireMinterOnRoster(seatID string) error {
 	if seatclass.RoleOfSeat(seatID) == "" {
 		return feov.Errorf(feov.Validation, "%q is not a seat on the engine's roster, so it mints nothing", seatID)
+	}
+	if seatclass.RoleOfSeat(seatID) == "bench" {
+		return feov.Errorf(feov.Validation, "%s is the bench, which mints nothing: it rules on the gaps the parties raise. Nothing was recorded", seatID)
 	}
 	return nil
 }

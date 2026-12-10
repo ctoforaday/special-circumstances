@@ -41,8 +41,8 @@ type placer struct {
 	retireAt  map[int]retireAt      // each archived retire, by its place in the stream
 	retiresOf map[string][]retireAt // each token's archived retires, in stream order
 	removed   map[string]bool       // each token a cut took, out of the report from that cut on
-	moved     [][2]string           // each run translation 6 moved, and what it became
-	stops     []string              // each moved run whose splice took the stray full stop after it, until an edit asks for it (strayStop)
+	moved     [][2]string           // each run P12b translation 6 moved, and what it became
+	sections  []string              // each section gap's token Translation 6 placed on its heading
 }
 
 // newPlacer reads which ids the source stream anchors itself. The bodies step is asked about carry
@@ -64,6 +64,9 @@ func newPlacer(q recordsql.Querier, evs []OldEvent, migrated map[string]string) 
 func (p *placer) step(body proto.Message) (proto.Message, error) {
 	switch b := body.(type) {
 	case *recordpb.Mint:
+		if ref, ok := record.HeadingSection(b); ok && !p.anchored[b.GetGapId()] {
+			return p.heading(b.GetGapId(), ref), nil
+		}
 		if b.GetLocation() == "" || p.anchored[b.GetGapId()] {
 			return nil, nil
 		}
@@ -93,6 +96,27 @@ func (p *placer) step(body proto.Message) (proto.Message, error) {
 		return nil, p.places(b.GetId(), b.GetLocation())
 	}
 	return nil, nil
+}
+
+// heading is TRANSLATION 6: an archived section gap about a heading of blue's text gains its token at
+// the end of the one heading its reference keys to in the report at its mint, as a live mint places it
+// (anchortext.AttachToHeading); one whose reference keys no heading there, or two, takes none
+// (SectionMissing).
+func (p *placer) heading(id, ref string) proto.Message {
+	text, err := record.RenderAt(p.q)
+	if err != nil {
+		return nil // no part: the gap reads unrendered
+	}
+	_, loc, err := anchortext.AttachToHeading(text, id, ref)
+	if err != nil {
+		p.census.SectionMissing = append(p.census.SectionMissing, id)
+		return nil
+	}
+	// It sets no placed: a heading token is no gap anchor an archived edit's quote must be given, and
+	// an edit whose span holds one is counted (section-edit; Translation 6 measures none).
+	p.census.Shapes["section"]++
+	p.sections = append(p.sections, id)
+	return &recordpb.Anchor{Id: proto.String(id), Location: proto.String(loc)}
 }
 
 // placesAtSentenceOf refuses an Anchor placed at the end of the sentence anchor `of`'s token sits in
@@ -155,12 +179,10 @@ func (p *placer) edit(b *recordpb.BlueEdit) error {
 	if err != nil {
 		return nil
 	}
-	// A token a cut took is out of the report from that cut on, and a run translation 6 moved stands
+	// A token a cut took is out of the report from that cut on, and a run P12b translation 6 moved stands
 	// where it moved to: a later edit quoting either is rewritten to the report it lands on. Its
 	// stored paragraphs keep them, as recorded history.
-	quoted := b.GetOld()
 	b.Old, b.New = proto.String(p.takenOut(b.GetOld())), proto.String(p.takenOut(b.GetNew()))
-	cutQuoted := b.GetOld() != quoted
 	b.Old, b.New = proto.String(p.movedOn(b.GetOld())), proto.String(p.movedOn(b.GetNew()))
 	old, abuts := b.GetOld(), false
 	// Before any gap is placed there is no gap anchor to carry, and the edit is only stamped.
@@ -170,17 +192,6 @@ func (p *placer) edit(b *recordpb.BlueEdit) error {
 		}
 	}
 	start, end, ok := locate(text, old, b.GetExactSpan())
-	if at := start; len(p.stops) > 0 {
-		if !ok {
-			at = -1
-		}
-		if p.strayStop(text, at, b.GetOld(), b.GetNew()) {
-			return placedLoss{fmt.Errorf("this edit takes out the stray full stop after a run the fold re-seated, and the re-seat's splice already took it: its quote rewritten as the run moved (%q) finds nothing to take", b.GetOld()), editLoss}
-		}
-	}
-	if !ok && cutQuoted {
-		return placedLoss{fmt.Errorf("this edit quoted a token a cut took, and its quote rewritten without it (%q) does not locate in the report it lands on", b.GetOld()), editLoss}
-	}
 	// Before any gap is placed an edit that does not locate is the render's to refuse, loudly and
 	// naming any refusal before it (replayInOrder): the placer neither stamps nor judges it.
 	if !ok && !p.placed {
@@ -192,6 +203,11 @@ func (p *placer) edit(b *recordpb.BlueEdit) error {
 	if !ok {
 		return fmt.Errorf("this edit no longer locates in the report its gaps' anchors now stand in — a kept husk or a gap anchor inside its span that no rewrite reaches: %q", b.GetOld())
 	}
+	for _, id := range p.sections {
+		if strings.Contains(text[start:end], anchor.Token(id)) {
+			p.census.Shapes["section-edit"]++ // an archived edit of a heading holding a section token
+		}
+	}
 	if abuts {
 		b.Old = proto.String(old)
 		p.census.Shapes["abutting"]++ // old given the anchor run that now abuts its span
@@ -202,7 +218,6 @@ func (p *placer) edit(b *recordpb.BlueEdit) error {
 		nw, unplaced = p.carry(text[start:end], b.GetNew())
 		b.New = proto.String(nw)
 	}
-	moves := len(p.moved)
 	nw, taken := p.bares(text, start, end, b, unplaced)
 	b.New = proto.String(nw)
 	if len(taken) > 0 {
@@ -212,23 +227,14 @@ func (p *placer) edit(b *recordpb.BlueEdit) error {
 		}
 	}
 	after := reportproj.ApplySplice(text, start, end, b.GetNew())
-	// A RE-SEATED RUN'S STRAY STOP: where the stop the run's sentence left after it follows the run
-	// as re-seated, the splice's tidy takes the doubled stop, and an archived edit that took it out
-	// later finds it gone (strayStop).
-	for _, m := range p.moved[moves:] {
-		stray := m[1] + m[1][len(m[1])-1:]
-		if strings.Contains(text[:start]+nw+text[end:], stray) && !strings.Contains(after, stray) {
-			p.stops = append(p.stops, m[1])
-		}
-	}
 	// THE EDIT'S TOUCHED PARAGRAPHS, STAMPED ONCE HERE (EventSchema 80): the replay holds the report
 	// before the edit and after it, which nothing after migration can rebuild without replaying
 	// again, so the archived edit is given what a live edit stamps at its write — and its reopened
-	// anchors computed from them as a live edit's are. The paragraphs are the splice's: a token the
+	// anchors computed as a live edit's are (bluedoc.Reopened). The paragraphs are the splice's: a token the
 	// edit takes stands in them, as the archived edit left it, and the list's removes come after.
 	oldParas, newParas := bluedoc.TouchedParagraphs(text, after, start, end)
 	b.OldParagraphs, b.NewParagraphs = proto.String(oldParas), proto.String(newParas)
-	reopened := bluedoc.ReopenedAnchors(oldParas, newParas)
+	reopened := bluedoc.Reopened(text, after, start, end)
 	for _, id := range reopened {
 		if isGap(id) && !slices.Contains(b.Reopened, id) {
 			p.census.Shapes["reopened"]++ // a gap whose sentence the archived edit changed

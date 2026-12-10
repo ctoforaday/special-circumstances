@@ -154,7 +154,7 @@ func TestAnUnverifiedEndNamesTheReadingDebtStanding(t *testing.T) {
 
 // T22/T23's mint halves: a found-source reading whose sentence blue reworded stands behind no mint
 // until the lens reads the new sentence; a found source refuting text blue applied from a red fix is
-// estopped, and mints with --supersedes.
+// estopped.
 func TestAMintOnALostReadingWaitsForTheReRead(t *testing.T) {
 	cc := "claim_contradicts_source"
 	const newText = "Volume recovered much later in the year."

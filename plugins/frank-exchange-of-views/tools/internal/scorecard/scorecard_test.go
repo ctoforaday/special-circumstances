@@ -173,16 +173,16 @@ func TestHeadlineRanking(t *testing.T) {
 // RenderCard reproduces the exact markdown, including a not-computed row and an object value.
 func TestRenderCardFormat(t *testing.T) {
 	rows := []Row{
-		{Clause: "Durable repairs", Metric: "repair_regression_ratio", Cls: "benchmark", Value: 0.5, Joint: "reads WITH red rigour"},
+		{Clause: "Durable repairs", Metric: "anchored_closures_pct", Cls: "benchmark", Value: 0.5, Joint: "reads WITH red rigour"},
 		{Clause: "Alternatives explored", Metric: "inquiries", Cls: "diagnostic", Value: objJSON(`{"underway":2,"abandoned":1}`)},
 	}
 	out := RenderCard(rows, "this run")
 	for _, want := range []string{
 		"## this run",
-		"- `repair_regression_ratio` [benchmark] — Durable repairs: **0.5**",
+		"- `anchored_closures_pct` [benchmark] — Durable repairs: **0.5**",
 		"  - reads WITH red rigour",
 		"- `inquiries` [diagnostic] — Alternatives explored: **{\"underway\":2,\"abandoned\":1}**",
-		"HEADLINE: repair_regression_ratio 0.5 [BENCHMARK] · inquiries {\"underway\":2,\"abandoned\":1} [DIAGNOSTIC]",
+		"HEADLINE: anchored_closures_pct 0.5 [BENCHMARK] · inquiries {\"underway\":2,\"abandoned\":1} [DIAGNOSTIC]",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("RenderCard missing %q:\n%s", want, out)

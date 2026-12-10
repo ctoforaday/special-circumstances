@@ -80,8 +80,8 @@ func TestEveryEnvelopeFieldThatMustTravelReachesAReader(t *testing.T) {
 	blueLog := mark("blue.log")
 
 	gaps := []any{
-		map[string]any{"id": "G1", "severity": "major", "likelihood": "medium", "impact": "medium", "complexity_cost": "low", "supersedes": []any{}},
-		map[string]any{"id": "G2", "severity": "minor", "likelihood": "low", "impact": "low", "complexity_cost": "low", "supersedes": []any{}},
+		map[string]any{"id": "G1", "severity": "major", "likelihood": "medium", "impact": "medium", "complexity_cost": "low"},
+		map[string]any{"id": "G2", "severity": "minor", "likelihood": "low", "impact": "low", "complexity_cost": "low"},
 	}
 	backend := func(seatID, label, prompt string) debatejs.Envelope {
 		e := debatejs.Envelope{

@@ -39,12 +39,15 @@ type readingMintedClass struct {
 	class recordpb.GapClass
 	// states is what a gap of the class says of its source, as the refusal words it.
 	states string
-	// cited admits the seat's standing reading of the citation the mint is about; citedSays words the
-	// reading that admits, and citedAs is the `verify` outcome flag that records it (verifyRequired
-	// carries the verb's other required flags, so the refusal names a call the verb admits).
-	cited     func(*recordpb.Verify) bool
-	citedSays string
-	citedAs   string
+	// cited admits the seat's standing reading of the citation the mint is about; citedLatest, where
+	// the class has it, admits the seat's latest check of it since the edit, whether or not it read.
+	// citedSays words the reading that admits, and citedAs is the `verify` outcome flag that records it
+	// (verifyRequired carries the verb's other required flags, so the refusal names a call the verb
+	// admits).
+	cited       func(*recordpb.Verify) bool
+	citedLatest func(*recordpb.Verify) bool
+	citedSays   string
+	citedAs     string
 	// found admits the seat's standing reading of a source it found for the sentence the mint quotes;
 	// nil where the class names a cited source alone, so that a `--quote` mint of it is refused.
 	found     func(*recordpb.Verify) bool
@@ -67,11 +70,11 @@ var readingMintedClasses = []readingMintedClass{
 		class:  recordpb.GapClass_GAP_CLASS_CITATION_FIGURE_MISATTRIBUTION,
 		states: "the cited source does not say what the report attributes to it",
 		// TWO PREDICATES (F3 (a), ruled): the ledger's finds-against is `absent` on a copy that read the
-		// work; the seat's standing reading of a copy that is not the work also admits the class, and
-		// that copy stays `unread` in the ledger.
-		cited: func(v *recordpb.Verify) bool {
-			return readsWith(recordpb.SourceOutcome_SOURCE_OUTCOME_ABSENT)(v) ||
-				v.GetSourceCompleteness() == recordpb.SourceCompleteness_SOURCE_COMPLETENESS_NOT_THE_WORK
+		// work; a copy that is not the work also admits the class, as the seat's latest check since the
+		// edit, and that copy stays `unread` in the ledger.
+		cited: readsWith(recordpb.SourceOutcome_SOURCE_OUTCOME_ABSENT),
+		citedLatest: func(v *recordpb.Verify) bool {
+			return v.GetSourceCompleteness() == recordpb.SourceCompleteness_SOURCE_COMPLETENESS_NOT_THE_WORK
 		},
 		citedSays: "reads the work and finds the claim absent from it, or reads a copy that is not the work",
 		citedAs:   "--as absent",
@@ -138,25 +141,28 @@ type standingSubject struct {
 	sentence [2]int
 }
 
-// standingReading is a seat's latest reading of a subject: the event, its body and its events.id.
+// standingReading is a seat's reading of a subject: the event, its body and its events.id.
 type standingReading struct {
 	ev *Event
 	v  *recordpb.Verify
 	id int64
-	// stands is whether the reading is of the subject as the report carries it. For a citation it is
-	// the ledger's rule (anchorStanding.sinceEdit): from a sitting opened after the latest edit naming
-	// the citation in its reopened, the citation still in the report (no retire or cut took it). A
-	// located found-source reading stands by construction: its claim locates in the subject sentence
-	// now.
-	stands bool
 }
 
-// standingReadingOf is seat's LATEST reading of subject s, and whether seat has one: for a citation,
-// its latest check of the anchor on the ledger (`reads` or not, so a copy that is not the work is a
-// reading here — citation_figure_misattribution admits it); for a sentence, its latest reading of a
-// source it found, ANY url, whose claim locates in that sentence (found). It is the one statement of
-// "the reading that stands behind a mint of this subject": the mint check, ReadingBehind and the
-// reading debt read it. The url is no key — the ruling's subject for a found source is the sentence —
+// readingIn is ledger check c as a reading; false for a computation's check, which is none.
+func readingIn(c anchorCheck, has bool) (standingReading, bool) {
+	if !has {
+		return standingReading{}, false
+	}
+	v, ok := recordpb.BodyAs[*recordpb.Verify](c.ev)
+	return standingReading{ev: c.ev, v: v, id: c.id}, ok
+}
+
+// standingReadingOf is seat's STANDING reading of subject s, and whether one stands: for a citation,
+// the ledger's own (anchorStanding.stands), so the reading a mint stands on is the one the debt
+// stands on, and a later check that reads nothing replaces neither; for a sentence, its latest
+// reading of a source it found, ANY url, whose claim locates in that sentence (found), which stands
+// by construction: its claim locates in the subject sentence now. The mint check and ReadingBehind
+// read a citation's through citedReadingBehind. The url is no key — the ruling's subject for a found source is the sentence —
 // so one url read against two sentences stands behind two mints, and the seat's later reading of
 // another source for the same sentence replaces it.
 func standingReadingOf(evs []*Event, win WindowIndex, found []locatedReading, seat string, s standingSubject) (standingReading, bool) {
@@ -165,25 +171,60 @@ func standingReadingOf(evs []*Event, win WindowIndex, found []locatedReading, se
 		if st == nil {
 			return standingReading{}, false
 		}
-		var out standingReading
-		has := false
-		for _, c := range st.checks {
-			v, ok := recordpb.BodyAs[*recordpb.Verify](c.ev)
-			if !ok || c.seat != seat {
-				continue
-			}
-			out, has = standingReading{ev: c.ev, v: v, id: c.id, stands: !st.retired && st.sinceEdit(c)}, true
-		}
-		return out, has
+		return readingIn(st.standingOf(seat))
 	}
 	var out standingReading
 	has := false
 	for _, l := range found {
 		if l.anchor == "" && l.located && l.seat == seat && l.sentence == s.sentence {
-			out, has = standingReading{ev: l.ev, v: l.v, id: l.id, stands: true}, true
+			out, has = standingReading{ev: l.ev, v: l.v, id: l.id}, true
 		}
 	}
 	return out, has
+}
+
+// citedReadingBehind is the reading of seat's that a gap of row's class about citation c stands on:
+// the one standing on the ledger where it admits the class, else, where the row reads it, the seat's
+// latest check of the sentence the report carries. False where neither admits.
+func citedReadingBehind(evs []*Event, win WindowIndex, seat string, row readingMintedClass, c string) (standingReading, bool) {
+	if r, has := standingReadingOf(evs, win, nil, seat, standingSubject{anchor: c}); has && row.cited(r.v) {
+		return r, true
+	}
+	st := anchorChecksOf(evs, win).at(c)
+	if row.citedLatest == nil || st == nil || st.retired {
+		return standingReading{}, false
+	}
+	latest, has := st.latestOf(seat)
+	if r, ok := readingIn(latest, has && st.sinceEdit(latest)); ok && row.citedLatest(r.v) {
+		return r, true
+	}
+	return standingReading{}, false
+}
+
+// citedReadings is what a refusal says the record holds of seat's checks of citation c: none; its
+// latest, of a sentence blue has since edited; its latest, and, where that one read nothing, the
+// reading of its own that stands over it.
+func citedReadings(evs []*Event, win WindowIndex, seat, c string) string {
+	st := anchorChecksOf(evs, win).at(c)
+	if st == nil {
+		return "none"
+	}
+	check, has := st.latestOf(seat)
+	latest, has := readingIn(check, has)
+	switch {
+	case !has:
+		return "none"
+	case !st.sinceEdit(check):
+		return fmt.Sprintf("your latest, event %d, is of a sentence blue has since edited", latest.id)
+	}
+	out := fmt.Sprintf("your latest, event %d, is `%s`", latest.id, recordpb.Word(latest.v.GetOutcome()))
+	if latest.v.GetSourceCompleteness() == recordpb.SourceCompleteness_SOURCE_COMPLETENESS_NOT_THE_WORK {
+		out += " of a copy that is not the work"
+	}
+	if r, stands := standingReadingOf(evs, win, nil, seat, standingSubject{anchor: c}); stands && r.id != latest.id {
+		out += fmt.Sprintf(", which reads nothing, and the one that stands, event %d, is `%s`", r.id, recordpb.Word(r.v.GetOutcome()))
+	}
+	return out
 }
 
 // locatedReading is one subject located to the sentence it sits in: a reading of a source a seat
@@ -192,7 +233,7 @@ func standingReadingOf(evs []*Event, win WindowIndex, found []locatedReading, se
 // whose claim no longer locates once is LOST: it stands behind no mint until the seat reads the
 // sentence as it now stands, and where it finds against, the debt stands with the edit that took the
 // claim out named (lost), its sentence's tokens read as of the report before the loss (the as-of join),
-// unless that edit removed the sentence (removed) or applied red's text verbatim (estopped).
+// unless that edit removed the sentence (removed) or red's applied text stands estopped there (estopped).
 type locatedReading struct {
 	ev   *Event
 	v    *recordpb.Verify
@@ -223,8 +264,8 @@ type locatedReading struct {
 	// reword, named or not.
 	removed  bool
 	reworded string
-	// estopped is whether the chain's last edit applied red's prescription verbatim over a span that
-	// meets the estoppel floor: red wrote the sentence the report now holds.
+	// estopped is whether the chain's last edit meets the estoppel floor and an estoppel tombstone
+	// stands on the gap it answered: red wrote the sentence the report now holds.
 	estopped bool
 }
 
@@ -360,7 +401,7 @@ func locatedReadingsOn(q recordsql.Querier, evs []*Event, win WindowIndex, repor
 		if !FindsAgainst(v) {
 			continue
 		}
-		l, err := lostReadingAt(e, v, win, edits, report)
+		l, err := lostReadingAt(q, e, v, win, edits, report)
 		if err != nil {
 			return nil, err
 		}
@@ -421,8 +462,8 @@ func editsOf(evs []*Event, win WindowIndex) []editAt {
 // reworded sentence out in turn rewords it again, or removes it, and the debt is judged against the
 // chain's CURRENT sentence — the lens's re-read of it replaces the reading (lostReadingReplaced), a gap
 // quoting it at any link of the chain, or on report as it stands, discharges (the joins are unioned),
-// and the LAST link's applied_verbatim is the estoppel: a reword of red's applied text ends it, and a
-// later verbatim re-apply restores it. Keyed on the first link alone, a debt whose sentence was
+// and the LAST link's gap's standing estoppel tombstone is the estoppel: a reword of red's applied text
+// ends it, and a later verbatim re-apply restores it. Keyed on the first link alone, a debt whose sentence was
 // reworded twice stood against a sentence the report no longer held, and nothing the lens did cleared
 // it.
 //
@@ -431,7 +472,7 @@ func editsOf(evs []*Event, win WindowIndex) []editAt {
 // names no edit (lost stays 0) and estops nothing, and the sentence it left is still the debt's
 // current sentence: the gap minted on the reading before the edit is joined where the claim last
 // located, and the reading of the sentence as it now stands replaces the reading.
-func lostReadingAt(e *Event, v *recordpb.Verify, win WindowIndex, edits []editAt, report string) (locatedReading, error) {
+func lostReadingAt(q recordsql.Querier, e *Event, v *recordpb.Verify, win WindowIndex, edits []editAt, report string) (locatedReading, error) {
 	w := win.Of(e)
 	l := locatedReading{ev: e, v: v, id: w.ID, seat: e.GetSeatId(), sitting: w.SittingID}
 	run, s0, found, err := claimSentenceAfter(edits, w.ID, v)
@@ -460,8 +501,26 @@ func lostReadingAt(e *Event, v *recordpb.Verify, win WindowIndex, edits []editAt
 		if at, ok := sentenceByWords(k.before, words); ok {
 			l.joinSentence(k.before, at)
 		}
-		l.reworded, l.removed, l.estopped = k.reworded, k.removed, k.bounded && k.m.ed.GetAppliedVerbatim()
+		l.reworded, l.removed = k.reworded, k.removed
 		words = k.reworded
+	}
+	// THE ESTOPPEL IS THE WRITTEN ROW: the chain's last link estops where it meets the floor and an
+	// estoppel tombstone stands on the gap it answered — the verbatim application placed it, and a
+	// reword of that sentence ended it (tombstone.go). It binds only the lens that prescribed the
+	// applied text (X11): another reader's debt over it is its own.
+	if last := links[len(links)-1]; last.bounded && last.m.ed.GetAnswers() != "" {
+		var minter string
+		if _, err := queryRowAt(q, []any{&minter},
+			`SELECT e."seat_id" FROM "mint" m JOIN "events" e ON e."id" = m."event_id" WHERE m."gap_id" = ?`, last.m.ed.GetAnswers()); err != nil {
+			return l, err
+		}
+		if minter == l.seat {
+			stands, err := tombstoneStands(q, recordpb.TombstoneKind_TOMBSTONE_KIND_ESTOPPEL, last.m.ed.GetAnswers())
+			if err != nil {
+				return l, err
+			}
+			l.estopped = stands
+		}
 	}
 	if !l.removed {
 		if at, ok := sentenceByWords(report, words); ok {
@@ -715,24 +774,13 @@ func requireOwnStandingReading(w writeView, seatID string, m *recordpb.Mint) err
 				"--class %s states that %s, and --about %s names a %s, not a citation. A %s gap about an anchor names the citation your reading found against; a defect of the sentence a %s backs is a gap quoting that sentence. Nothing is recorded",
 				class, row.states, c, EvidenceNoun(c), class, EvidenceNoun(c))
 		}
-		r, has := standingReadingOf(evs, win, nil, seatID, standingSubject{anchor: c})
-		if has && r.stands && row.cited(r.v) {
+		if _, admits := citedReadingBehind(evs, win, seatID, row, c); admits {
 			return nil
 		}
-		latest := "none"
-		switch {
-		case has && !r.stands:
-			latest = fmt.Sprintf("your latest, event %d, is of a sentence blue has since edited", r.id)
-		case has:
-			latest = fmt.Sprintf("your latest, event %d, is `%s`", r.id, recordpb.Word(r.v.GetOutcome()))
-			if r.v.GetSourceCompleteness() == recordpb.SourceCompleteness_SOURCE_COMPLETENESS_NOT_THE_WORK {
-				latest += " of a copy that is not the work"
-			}
-		}
 		return feov.Errorf(feov.Conflict,
-			"--class %s states that %s. That is a reading's finding, and the record holds no standing reading of yours of citation %s that %s (%s). "+
+			"--class %s states that %s. That is what a reading finds, and the record holds no standing reading of yours of citation %s that %s (%s). "+
 				"Read it first — `verify --anchor %s %s %s` — and mint on that reading. Nothing is recorded",
-			class, row.states, c, row.citedSays, latest, c, row.citedAs, verifyRequired)
+			class, row.states, c, row.citedSays, citedReadings(evs, win, seatID, c), c, row.citedAs, verifyRequired)
 	}
 	if row.found == nil {
 		return feov.Errorf(feov.Conflict,
@@ -742,7 +790,7 @@ func requireOwnStandingReading(w writeView, seatID string, m *recordpb.Mint) err
 	}
 	if strings.TrimSpace(m.GetLocation()) == "" {
 		return feov.Errorf(feov.Conflict,
-			"--class %s states that %s. That is a reading's finding of one subject: the citation (`--about-kind anchor --about C-…`) your reading found against, or the sentence (`--quote`) a source you found refutes. This mint names neither, so nothing is recorded",
+			"--class %s states that %s. That is what a reading finds of one subject: the citation (`--about-kind anchor --about C-…`) your reading found against, or the sentence (`--quote`) a source you found refutes. This mint names neither, so nothing is recorded",
 			class, row.states)
 	}
 	ms, err := mintSentenceAt(w, m)
@@ -762,14 +810,14 @@ func requireOwnStandingReading(w writeView, seatID string, m *recordpb.Mint) err
 		latest = fmt.Sprintf("your latest, event %d of %s, is `%s`", r.id, r.v.GetUrl(), recordpb.Word(r.v.GetOutcome()))
 	}
 	return feov.Errorf(feov.Conflict,
-		"--class %s states that %s. That is a reading's finding, and the record holds no standing reading of yours of a source you found for the sentence %s that %s (%s). "+
+		"--class %s states that %s. That is what a reading finds, and the record holds no standing reading of yours of a source you found for the sentence %s that %s (%s). "+
 			"Read the source first — `verify --url <source> --title <name> --quote <this sentence> %s %s` — and mint on that reading. "+
 			"Where the source is one blue cites, name the citation it contradicts (`--about-kind anchor --about C-…`): a cited source's defect is keyed on the citation, the subject the mint names. Nothing is recorded",
 		class, row.states, sentenceWords(ms.placed, ms.at), row.foundSays, latest, row.citedAs, verifyRequired)
 }
 
 // readingBehind is the reading behind gap gapID, as it stands on report: for a gap of a class a
-// reading defines, minted by seat X — about citation C, X's standing reading of C; quoting a sentence,
+// reading defines, minted by seat X — about citation C, the reading of X's that admits it (citedReadingBehind); quoting a sentence,
 // X's latest reading of a source it found located in the gap's sentence (found, located on report), or,
 // where the gap's quote no longer locates, the lost reading whose as-of join named this gap. False for
 // any other gap, or where no reading of X's stands. The ONE statement of "the reading behind this
@@ -780,25 +828,25 @@ func readingBehind(evs []*Event, win WindowIndex, report string, found []located
 		if !ok || m.GetGapId() != gapID {
 			continue
 		}
+		seat := e.GetSeatId() // the minter: the reading the mint was checked on is its
 		row, ok := readingMintedClassOf(m.GetClass())
 		if !ok {
 			return standingReading{}, false
 		}
 		if m.GetAboutKind() == recordpb.AboutKind_ABOUT_KIND_ANCHOR {
-			r, has := standingReadingOf(evs, win, nil, e.GetSeatId(), standingSubject{anchor: m.GetAboutRef()})
-			return r, has && r.stands && row.cited(r.v)
+			return citedReadingBehind(evs, win, seat, row, m.GetAboutRef())
 		}
 		if row.found == nil {
 			return standingReading{}, false
 		}
 		if at, ok := gapSentenceIn(report, anchor.Sentences(report), gapID); ok {
-			r, has := standingReadingOf(evs, win, found, e.GetSeatId(), standingSubject{sentence: at})
+			r, has := standingReadingOf(evs, win, found, seat, standingSubject{sentence: at})
 			return r, has && row.found(r.v)
 		}
 		var out standingReading
 		has := false
 		for _, l := range found {
-			if l.anchor == "" && !l.located && l.seat == e.GetSeatId() && slices.Contains(l.gapsIn, gapID) && row.found(l.v) {
+			if l.anchor == "" && !l.located && l.seat == seat && slices.Contains(l.gapsIn, gapID) && row.found(l.v) {
 				out, has = standingReading{ev: l.ev, v: l.v, id: l.id}, true
 			}
 		}
@@ -888,12 +936,13 @@ type mintRow struct {
 func mintRowsOf(evs []*Event, win WindowIndex) ([]mintRow, map[string]mintRow) {
 	var out []mintRow
 	byGap := map[string]mintRow{}
+	acting := mintersOf(evs)
 	for _, e := range evs {
 		m, ok := recordpb.BodyAs[*recordpb.Mint](e)
 		if !ok {
 			continue
 		}
-		r := mintRow{gap: m.GetGapId(), seat: e.GetSeatId(), class: m.GetClass(), aboutKind: m.GetAboutKind(), aboutRef: m.GetAboutRef(), location: m.GetLocation(), at: win.Of(e).ID}
+		r := mintRow{gap: m.GetGapId(), seat: acting[m.GetGapId()], class: m.GetClass(), aboutKind: m.GetAboutKind(), aboutRef: m.GetAboutRef(), location: m.GetLocation(), at: win.Of(e).ID}
 		out = append(out, r)
 		byGap[r.gap] = r
 	}
@@ -922,7 +971,7 @@ func debtBound(sitting, id int64) int64 {
 // debt only on an uncited sentence (F7 (a)), and the class any seat's 29 discharges.
 //
 // A LOST found reading — its claim taken out by blue's edit — stands as a debt (F1), unless the edit
-// removed the sentence (F8 (a), F11) or applied red's text verbatim (estoppel discharge); its gap is
+// removed the sentence (F8 (a), F11) or applied the raiser's text verbatim (estoppel discharge); its gap is
 // joined as of the report before the loss. It clears by the lens's later reading located in the
 // sentence the edit left — named or, for a sub-floor edit, unnamed — or, where no edit is found at
 // all, of the same url.
@@ -1077,7 +1126,7 @@ func AssemblyFailures(run Run) ([]AssemblyFailure, error) {
 			switch {
 			case m.aboutKind == recordpb.AboutKind_ABOUT_KIND_ANCHOR:
 				if st := ledger.at(m.aboutRef); st != nil && !st.retired {
-					out = append(out, AssemblyFailure{Kind: string(BlockerMaterialGap), Subject: m.aboutRef, Why: fmt.Sprintf("citation %s: open material %s gap %s by %s", m.aboutRef, class, g.id, g.mintedBy)})
+					out = append(out, AssemblyFailure{Kind: string(BlockerMaterialGap), Subject: m.aboutRef, Why: fmt.Sprintf("citation %s: open material %s gap %s by %s", m.aboutRef, class, g.id, g.minter)})
 				}
 			case m.location != "":
 				report, err := render()
@@ -1085,7 +1134,7 @@ func AssemblyFailures(run Run) ([]AssemblyFailure, error) {
 					return err
 				}
 				if at, ok := gapSentenceIn(report, anchor.Sentences(report), g.id); ok {
-					out = append(out, AssemblyFailure{Kind: string(BlockerMaterialGap), Subject: sentenceText(report[at[0]:at[1]]), Why: fmt.Sprintf("sentence %s: open material %s gap %s by %s", sentenceWords(report, at), class, g.id, g.mintedBy)})
+					out = append(out, AssemblyFailure{Kind: string(BlockerMaterialGap), Subject: sentenceText(report[at[0]:at[1]]), Why: fmt.Sprintf("sentence %s: open material %s gap %s by %s", sentenceWords(report, at), class, g.id, g.minter)})
 				}
 			}
 		}
