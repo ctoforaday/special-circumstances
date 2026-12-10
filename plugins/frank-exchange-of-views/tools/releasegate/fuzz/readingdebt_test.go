@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"testing"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchortext"
@@ -535,11 +536,38 @@ func (r *runner) mintsNow() bool {
 // maybeLeaveDebt has seatID leave its reading debts standing past the sitting, on a coin in a drawn
 // run: its envelope is refused naming the debt, its sitting ends without one, and the next plan
 // readies it for the debt (leaveDebt).
+//
+// NEVER IN A PARTY SEED'S RUN, as no other drawn failed sitting is (endsWithoutEnvelope,
+// dispatchReturns): a sitting ended without its envelope is no turn, and a party's play waits on the
+// turn. blueFailsSeed's raiser left its debt in the epoch blue's last failing sitting reads its turn
+// in, so blue proposed nothing and the assembly had no docketing to rule.
 func (r *runner) maybeLeaveDebt(seatID string) {
-	if r.forcedVerdict() || r.forceEstoppel || r.forceReadingDebt || r.forceReadingRemoval || !r.coin(25) {
+	if r.forcedVerdict() || r.party != 0 || r.forceEstoppel || r.forceReadingDebt || r.forceReadingRemoval || !r.coin(25) {
 		return
 	}
 	r.leaveDebt(seatID)
+}
+
+// A PARTY SEED'S RUN DRAWS NO LEFT DEBT: each party seed's lenses, over draws that leave one in a
+// drawn run, never mark a sitting to leave its debts (maybeLeaveDebt).
+func TestAPartyRunLeavesNoDebtOnADraw(t *testing.T) {
+	const lens = "red-lens-logic"
+	drawn := &runner{rng: newLockedRand(1)}
+	for range 64 {
+		drawn.maybeLeaveDebt(lens)
+	}
+	if !drawn.debtLeftBy(lens) {
+		t.Fatal("a drawn run left no debt in 64 draws: the control cannot tell a guard from a dead draw")
+	}
+	for seed := range partyMust {
+		r := &runner{party: seed, rng: newLockedRand(1)}
+		for range 64 {
+			r.maybeLeaveDebt(lens)
+		}
+		if r.debtLeftBy(lens) {
+			t.Errorf("party seed %d's run drew a sitting that leaves its reading debt", seed)
+		}
+	}
 }
 
 // leaveDebt marks seatID's sitting as one that leaves its reading debts standing: answerReadingDebt
