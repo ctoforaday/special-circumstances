@@ -25,6 +25,18 @@ func baselineSuite(t *testing.T, unindexed map[string]string, lines ...string) (
 	return &Suite{golden: dir, unindexed: unindexed}, filepath.Join(dir, "shapes.golden")
 }
 
+// notUpdating is a normal run, whatever the shell running the suite exports: neither
+// UPDATE_GOLDENS nor the accept variable is set. A regeneration of the module
+// (UPDATE_GOLDENS=1 go test ./...) runs this package too, and a test that reads the mode from the
+// process failed there for want of a stale golden (#1987).
+func notUpdating(t *testing.T) {
+	t.Helper()
+	was := goldentest.Update
+	goldentest.Update = false
+	t.Cleanup(func() { goldentest.Update = was })
+	t.Setenv(acceptViewCost, "")
+}
+
 func updating(t *testing.T, accept bool) {
 	t.Helper()
 	was := goldentest.Update
@@ -58,6 +70,7 @@ func mentions(errs []error, part string) bool {
 // A MISSING INDEX IS NEVER BASELINED: not by listing it, not by regenerating, not even with the
 // view-cost flag. The refusal names the fix.
 func TestAWalkOfTheStatementsOwnTableIsRefusedWhateverTheBaselineSays(t *testing.T) {
+	notUpdating(t)
 	s, _ := baselineSuite(t, nil, viewScan.line())
 	errs := s.compareShapes([]finding{tableScan, viewScan})
 	if !mentions(errs, "QueryIndexDDL") || !mentions(errs, tableScan.line()) {
@@ -82,6 +95,7 @@ func TestAWalkOfTheStatementsOwnTableIsRefusedWhateverTheBaselineSays(t *testing
 
 // A baseline line marked as the statement's own table fails on read, even where nothing finds it.
 func TestABaselineLineOnTheStatementsOwnTableFailsOnRead(t *testing.T) {
+	notUpdating(t)
 	s, _ := baselineSuite(t, nil, tableScan.line())
 	if errs := s.compareShapes(nil); !mentions(errs, "no baseline may") {
 		t.Errorf("a missing index in the baseline read clean: %v", errs)
@@ -90,6 +104,7 @@ func TestABaselineLineOnTheStatementsOwnTableFailsOnRead(t *testing.T) {
 
 // THE ALLOWANCE IS THE ONE WAY PAST, AND IT CANNOT OUTLIVE ITS FINDING.
 func TestAnUnindexedAllowanceAdmitsItsFindingAndFailsWhenStale(t *testing.T) {
+	notUpdating(t)
 	allow := map[string]string{tableScan.line(): "the reason"}
 	s, _ := baselineSuite(t, allow, viewScan.line())
 	if errs := s.compareShapes([]finding{tableScan, viewScan}); len(errs) != 0 {
@@ -134,6 +149,7 @@ func TestRegeneratingShrinksTheBaselineAndGrowsItOnlyWhenAsked(t *testing.T) {
 
 // A count that rises is growth, and a normal run says so; one that falls asks for the shrink.
 func TestACountThatMovesIsReadAsGrowthOrShrink(t *testing.T) {
+	notUpdating(t)
 	larger := viewScan
 	larger.shape.Count = 3
 	smaller := viewScan
