@@ -2,13 +2,22 @@
 
 > STATUS: draft for gblock, rewritten 2026-12-10 as the engine swap only. gblock approved writing this plan on
 > 2026-12-05; no code moves until he approves it. The forks in §I.4 are open and are his; every other choice here is
-> the lead's, reversible, and disclosed. The plan-audit gate runs after the forks are ruled (§V.8), not before.
+> the lead's, reversible, and disclosed. The plan-audit gate runs on this draft with the forks open, and again after
+> they are ruled (§V.8).
+> **Premise (2026-12-10).** `github.com/microsoft/onnxruntime` is public again, and the pinned
+> `onnxruntime-1.31.1.tar.gz` matches its sha256 in `native/feov-embed/PINS.txt:12`. A separate pull request (the
+> unpause PR, gblock 2026-12-10) empties `NATIVE_HELPERS_PAUSED` and returns `feov-embed`'s six tests to
+> `NATIVE_RUN_MUST_PASS`, so FEOV builds and releases on ONNX Runtime without this plan. gblock ruled on 2026-12-10
+> that the swap continues ("Continue it"). This plan does not unpause anything; Part B lands on a main where the unpause
+> PR has merged.
 > **Scope (gblock, 2026-12-10: split).** This plan swaps the engine and keeps today's runtime shape: Go spawns a
 > fresh `feov-embed` per command, as on main. The persistent helper gblock ruled on 2026-12-09 is a separate, later
 > plan, tracked in #2007; its design and its audit findings are there. The version of this plan at `c040eb092` (the
 > same swap) passed plan-audit with notes; this revision applies those notes and the swap's findings from the audit
 > of `eb64207ba`.
-> Line numbers are against `origin/main` at `0837cd89f` unless a line says otherwise. The files the plan cited at its
+> Line numbers are against `origin/main` at `0837cd89f` unless a line says otherwise; `origin/main` at `463a02f94`
+> changes none of the cited files. The unpause PR moves the cited lines of `hooks.yml`'s pause block (`:36-42`) and
+> `NATIVE_RUN_MUST_PASS` (`:397-412`), and Part B re-reads them on its own base. The files the plan cited at its
 > first base, `1ca13dc5d`, are unchanged since except `setup/run.go` (`helperPreflightDetail` moved from `:448-475`
 > to `:449-476`), `hooks.yml` past line 1953 (+3) and `scripts/check/gates.go` (+2); those cites are updated. The
 > bench branches are read at `bench/litert-shrink` `e477c87e4` (which carries `bench/embed-static` `26eadd54f`) and
@@ -24,8 +33,9 @@
 `feov-embed` stops building ONNX Runtime and builds LiteRT (TensorFlow Lite's runtime with the XNNPACK delegate)
 instead, from sources pinned by commit or sha256, none of them under `github.com/microsoft`. It loads one model file,
 gte-small converted with dynamic-range int8 quantization into one `.tflite` holding 8 fixed-length signatures
-(64, 128, …, 512 tokens), the same file on every target. With the engine replaced, CI builds `feov-embed` again, the
-pause comes off, and a FEOV release can be tagged.
+(64, 128, …, 512 tokens), the same file on every target. With the engine replaced, no source `feov-embed`'s build
+fetches is hosted under `github.com/microsoft`, and its embeddings sit closer to FP32 gte-small (mean cosine 0.99958
+against `ref_gte.npy` on all five targets, against ONNX Runtime's 0.98443 on x64).
 
 **Rulings this plan carries:**
 1. **Split (gblock, 2026-12-10).** This plan is the engine swap on today's per-call transport: each command that
@@ -37,13 +47,27 @@ pause comes off, and a FEOV release can be tagged.
 3. **The persistent helper** (lazy start, the model kept loaded, a local socket, idle exit; gblock, 2026-12-09) is
    not in this plan. It is #2007, which holds the measurements, gblock's rulings, the design at `eb64207ba` and that
    design's open audit gaps and forks.
+4. **Continue (gblock, 2026-12-10: "Continue it").** The swap proceeds with ONNX Runtime's repository public again.
+   The value case it rests on is §I.2: independence from `github.com/microsoft` and fidelity.
 
-**Why now.** `github.com/microsoft/onnxruntime` has answered 404 since 2026-11-17. `feov-embed`'s only ONNX Runtime
-source is `onnxruntime-1.31.1.tar.gz` from that repository (`native/feov-embed/PINS.txt:12`), so `native-build` cannot
-fetch it. #1903 paused the helper (`.github/workflows/hooks.yml:36-42`, `NATIVE_HELPERS_PAUSED: feov-embed`), and a
-release tag refuses while any helper is paused (`hooks.yml:39-40`: "A release tag still refuses while a helper is
-listed: dist demands every helper"). The last FEOV release, `frank-exchange-of-views--v1.75.0` (2026-11-14), shipped
-`feov-embed` and both ONNX exports as its own assets; no FEOV release has been possible since.
+**Why, with ONNX Runtime reachable.**
+- **The dependency is Microsoft's to withdraw, and it was withdrawn once.** `github.com/microsoft/onnxruntime`
+  answered 404 from 2026-11-17 until 2026-12-10, with no statement from Microsoft found
+  (`~/.claude/scratch/litert-plan/CHECKPOINT.copy.md`, 12-10 update). For those 23 days `native-build` could not
+  fetch `feov-embed`'s ONNX Runtime source (`native/feov-embed/PINS.txt:12`), #1903 paused the helper, and a release
+  tag refused while it was paused (`.github/workflows/hooks.yml:39-40`). Two other Microsoft repositories of the ONNX
+  tooling, Olive and onnxscript, still answered 404 on 2026-12-10 (same note).
+- **ONNX Runtime's tarball is not the only Microsoft source.** ONNX Runtime 1.31.1's configure declares
+  `github.com/microsoft/GSL` unconditionally (`cmake/external/onnxruntime_external_deps.cmake:420-432` in the pinned
+  tarball; fetched unless `find_package` finds an installed Microsoft.GSL 4.0), and its `cmake/deps.txt` names five
+  more `github.com/microsoft` archives (wil, mimalloc, onnxruntime-extensions, DirectX-Headers,
+  cpp_client_telemetry). Which of those five main's configure fetches is not recorded: `ort_check_fetches` prints a
+  count, not the list (`native/build.sh:155-172`). So hosting the pinned ONNX Runtime tarball on this repository
+  (§I.2's second column) removes one Microsoft source of at least two.
+- **Fidelity.** ONNX Runtime's int8 exports measure 0.98443 mean / 0.9656 min against `ref_gte.npy` on x64, at S5's
+  line (`~/.claude/scratch/embed-bench2/RESULT.md`); LiteRT measures 0.99958 / 0.9964 on its worst target. Whether
+  that gain moves retrieval quality is unmeasured: the SciFact and NFCorpus result that justified 8-bit was measured
+  at the lower fidelity (K4).
 
 The op does not move. The frame op (`embed`, op 16), its arguments (int64 ids and an all-ones int64 mask per
 text, exact length, at most 512 ids: `internal/vecembed/vecembed.go:16`, `:23`, and the request loop at
@@ -56,24 +80,27 @@ name ONNX Runtime, the `.ort` exports or S5's and S6's bars.
 
 The naive alternatives, and what this plan beats each by:
 
-| | Wait for Microsoft | Fork-hosted ONNX Runtime source (draft #1898) | CTranslate2 int8 (Ruy) | **LiteRT int8 (this plan)** |
+| | Stay on ONNX Runtime (main after the unpause PR) | ONNX Runtime, its pinned tarball hosted on this repository | CTranslate2 int8 (Ruy) | **LiteRT int8 (this plan)** |
 |---|---|---|---|---|
-| Unblocks a FEOV release | when, and if, the repository returns: unknown after 18 days | yes | yes | yes |
-| Source provenance | Microsoft's | a third party's copy; the loong64 fork fails the pin (`~/.claude/scratch/onnxruntime-404/CHECKPOINT.copy.md`) | OpenNMT, Google (ruy), pinned | Google (LiteRT, TensorFlow, XNNPACK, …), pinned by commit |
+| Sources under `github.com/microsoft` | the tarball and GSL at least (§I.1) | GSL at least; the tarball is ours, sha-identical (`92ffbf8b…` in our archived copy, `~/.claude/scratch/onnxruntime-404/`) | none | **none** (E1 tests it) |
+| Source provenance | Microsoft's | Microsoft's bytes, our hosting | OpenNMT, Google (ruy), pinned | Google (LiteRT, TensorFlow, XNNPACK, …), pinned by commit |
+| Work | none | a one-time release and a `PINS.txt` URL change, plus mirroring whichever of the six Microsoft dependencies configure fetches | an engine swap | an engine swap (this plan) |
 | Fidelity, mean / min (S5 is ≥ 0.984 / ≥ 0.966) | 0.98443 / 0.9656 on x64: at the S5 line (`embed-bench2/RESULT.md`) | same | 0.99966 / 0.9979 | **0.99958 / 0.9964** worst target |
 | S6, 5 chunks/s on one thread | met (7.1 EPYC 7763; 5.9 N2; 5.9 M1) | same | **fails on all three S6 targets**: 4.57, 4.53, 4.98 (`embed-static/RESULT.md`, Final) | met on the CPUs drawn: 27.21 Xeon 6975P-C, 7.80 Neoverse-N2, 9.11 M1 (8-file form); 14.90 EPYC 9V74, 7.79 N2, 8.57 M1 (the one-file form). **Not met on AVX2-only x64**: 4.83 on an EPYC 7763 (static build, windows-amd64) |
 | Static on all five targets under main's unchanged `Check("feov-embed")` | yes | yes | yes | **yes**, 3.6–6.5 MB against the 8 MiB bound |
 | Model bytes | 33,844,232 per arch, two exports | same | 34,309,153 | **36,159,384, one file for every arch** |
 
 **What it costs:**
-- **A new C++ dependency tree of 16 upstream sources**, against ONNX Runtime's one tarball plus Boost.MP11 and a Python
-  wheel. Each is one more source that can vanish the way `onnxruntime` did (R4, fork K6).
+- **A new C++ dependency tree of 16 upstream sources**, against ONNX Runtime's tarball, Boost.MP11, a Python wheel and
+  the hash-checked dependency downloads ONNX Runtime's configure makes (counted by `ort_check_fetches`, not listed).
+  The trade is fewer Microsoft-hosted sources, not fewer sources: each of the 16 can vanish the way `onnxruntime`
+  did, and K6's recommendation does not mirror them (R4, fork K6, #2009).
   - 12 repositories pinned by commit: LiteRT, TensorFlow and 10 dependencies (`bench/embedstatic/PINS.txt` on
     `e477c87e4`, records at lines 5–6 and 10–19; line 22 is CTranslate2, not part of this build).
   - Up to 4 configure-time downloads that LiteRT's CMake makes itself, each hash-checked (§II.1): pthreadpool, FP16,
     OouraFFT and ARM_NEON_2_x86_SSE.
-- A conversion toolchain from PyPI (torch, litert-torch, ai-edge-quantizer, transformers) for the model, during an open
-  supply-chain incident (R3, fork K2). ONNX Runtime's exports needed the same class of toolchain once; this plan
+- A conversion toolchain from PyPI (torch, litert-torch, ai-edge-quantizer, transformers) for the model, during a PyPI
+  supply-chain incident whose scope is not established here (R3, fork K2). ONNX Runtime's exports needed the same class of toolchain once; this plan
   pins it by hash, not only by version.
 - **A speed regression on x64 without AVX-512, below S6's bar.**
   - The static build, the form that ships, measured **4.83 chunks/s** on an EPYC 7763 (windows-amd64,
@@ -114,12 +141,20 @@ helper, epoch 74), not main.
 - A plain read (`count-claims`) is 16.1 ms and does not touch the helper.
 - The fetch prewarm path (`fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`) was not timed.
 
-The value case is that the alternatives either do not unblock a release on a known date, rest on a copy of the
-source whose provenance is the thing in question, or miss S6. LiteRT is the only measured engine that clears S5 on every
-target, clears S6 on the CPUs each S6 target drew, and builds static on all five. It raises fidelity from the S5
-floor to 0.9996. Its price is speed on AVX2-only x64, where it is under the bar (4.83 against 5.0) and about 0.68× of
-ONNX Runtime, which is K5 and gblock's; and a warm search about 82 ms slower under the per-call shape, which gblock
-accepted (ruling 1) so that a release is not held for the persistent helper.
+The value case is independence and fidelity, not urgency: FEOV releases on ONNX Runtime while this plan is open.
+Staying on ONNX Runtime keeps at least two sources on `github.com/microsoft`, one of which was withdrawn for 23 days;
+hosting its tarball here keeps at least one (GSL), plus whichever of the other five configure fetches; CTranslate2
+removes them and misses S6 on all three S6 targets. LiteRT is the only measured engine that removes them, clears S5
+on every target, clears S6 on the CPUs each S6 target drew, and builds static on all five. It raises fidelity from
+the S5 floor to 0.9996, a gain whose effect on retrieval is unmeasured (K4).
+
+Its price:
+- speed on AVX2-only x64, under the bar (4.83 against 5.0) and about 0.68× of ONNX Runtime: K5, gblock's;
+- a warm search about 82 ms slower under the per-call shape, accepted by gblock (ruling 1);
+- 16 upstream sources in place of ONNX Runtime's, none of them Microsoft's: K6, gblock's;
+- a one-time model conversion on a PyPI toolchain: K2, gblock's.
+
+Because nothing waits on it, every fork below can be ruled for the better design rather than the faster release.
 
 ### 3. Success criteria
 
@@ -141,8 +176,9 @@ S1–S10 of `plans/native-helpers.md` stand. This plan holds `feov-embed` to the
   `helper-crashed` carrying that stderr, and `setup`'s preflight line prints the reason: today `helperPreflightDetail`
   drops `Stderr` (`internal/setup/run.go:449-476`), and B.2.3 changes it. A builtin fallback returns plausible vectors slowly, and it
   must never pass silently.
-- **E6.** `NATIVE_HELPERS_PAUSED` is empty or gone (fork K1), feov-embed's six tests are back in `NATIVE_RUN_MUST_PASS`,
-  and the release job's `dist` step accepts a FEOV tag.
+- **E6.** `NATIVE_RUN_MUST_PASS` holds feov-embed's six tests as the unpause PR restores them (one renamed, B.8) and
+  the two new real-helper tests (B.7); the pause mechanism is gone or stays emptied (fork K1); and the release job's
+  `dist` step expects `gte-small.int8.tflite` for every target (`TestTheReleaseExpectsTheRealModel`, B.8).
 - **E7.** One model file, pinned by sha256 in `native/feov-embed/PINS.txt`; the conversion that produced it is
   recorded with every input pinned by hash (§III.A). The released file's sha256 equals the sha256 the probe legs
   hashed and ran (A.3).
@@ -154,13 +190,17 @@ S1–S10 of `plans/native-helpers.md` stand. This plan holds `feov-embed` to the
 Each fork is a question with the lead's recommendation first. None is decided here. The option wording is the
 agent's.
 
-- **K1. The pause mechanism (`NATIVE_HELPERS_PAUSED`, #1903): delete it, or keep it as a general tool?**
-  - **Recommended: delete it** in the PR that unpauses `feov-embed` (Part B). With the list empty, no configuration
-    reaches #1903's code: the `native-scope` filter (`releaseassets.Unpaused`), the `Require` skip and their tests, all
-    guarding an empty string. The release's `dist` check refusing a tag without every helper predates #1903 and stays.
-    History holds the mechanism, and an upstream that vanishes again is answered the way #1903 answered this one.
-  - Keep it, emptied: one variable to set the next time a pinned upstream disappears. R4 makes that likelier: 16
-    sources instead of 3 downloads. Its tests keep running against a synthetic list.
+- **K1. The pause mechanism (`NATIVE_HELPERS_PAUSED`, #1903), emptied by the unpause PR: delete it in Part B, or keep
+  it as a general tool?**
+  - **Recommended: delete it in Part B.** After the unpause PR the list is empty, so no configuration reaches #1903's
+    code: the `native-scope` filter (`releaseassets.Unpaused`), the `Require` skip and their tests, all guarding an
+    empty string. The release's `dist` check refusing a tag without every helper predates #1903 and stays. History
+    holds the mechanism, and an upstream that vanishes again is answered the way #1903 answered this one. Part B is
+    where it goes because Part B already edits `hooks.yml`'s native jobs and `releaseassets`; it is not part of the
+    engine concept, and its own small PR serves as well.
+  - Keep it, emptied: one variable to set the next time a pinned upstream disappears. R4 makes that likelier, with 16
+    sources and K6's recommendation not to mirror them: a vanished source then reddens every native leg until it is
+    mirrored (#2009) or paused. Its tests keep running against a synthetic list.
 - **K2. The conversion toolchain during the supply-chain incident: convert now with hash-pinned inputs and a
   quarantined runner, or wait?**
   - **The threat is code execution, not only a tampered model.** `pip install` and every `import` of torch,
@@ -189,7 +229,11 @@ agent's.
       Python wheel is pinned by sha256 and was uploaded before 2026-11-16 (`--uploaded-prior-to`, `models.sh:14`),
       and every Hugging Face file is pinned by sha256 at revision `17e1f347…` (A.1). Whether that cutoff precedes the
       incident's start, and when that revision was published, are not established here.
-  - Wait until the incident has a published scope. Releases stay blocked until then.
+  - Wait until the incident has a published scope. FEOV keeps releasing on ONNX Runtime meanwhile, so waiting costs
+    the swap's delay and nothing else; the swap's value (independence, fidelity) is not time-bound. The recommendation
+    above stands on the quarantine being sufficient for the code-execution threat, not on urgency: the residue it
+    leaves (a targeted weight change) is not removed by waiting either, unless a published scope names an input this
+    lock pins.
 - **K3. The per-arch `ASSETS` grammar (L2), now that one file serves every arch: simplify it, or keep it?**
   - **Recommended: simplify.** `ASSETS` lines become `<installed name>` alone, with the installed name equal to the
     release asset name. `fetch-bin.sh`, `nativedigest`, `nativesrc`, `releaseassets` and `sc-doctor` lose the per-arch
@@ -203,12 +247,12 @@ agent's.
       - **Old `sc-doctor`, new FEOV.** An installed older `sc-doctor` takes the line's `<GOARCH>=` field as the export
         (`doctor/main.go:142-150`). An arch-less line gives it an empty export, so it cannot name or fetch the model
         for `--fix`.
-      - **New `sc-doctor`, installed FEOV 1.75.0.** The new reader takes `gte-small.int8.ort` as the release asset
-        name. 1.75.0 publishes only `gte-small.int8.amd64.ort` and `gte-small.int8.arm.ort`, so `--fix` cannot fetch
-        1.75.0's model until FEOV is updated. The new reader refuses a line with extra fields, naming it, and never
+      - **New `sc-doctor`, an installed FEOV on ONNX Runtime** (1.75.0, or one tagged before Part B). The new reader
+        takes `gte-small.int8.ort` as the release asset name. Those releases publish only `gte-small.int8.amd64.ort`
+        and `gte-small.int8.arm.ort`, so `--fix` cannot fetch their model until FEOV is updated. The new reader refuses a line with extra fields, naming it, and never
         guesses.
     - So the recommended option ships with a prosthetic-conscience release alongside the FEOV release that carries
-      it. Releases are gblock's call. Fork F-c decides whether this waits on the unpause.
+      it. Releases are gblock's call. Fork F-c decides whether this lands in Part B or after it (#2010).
   - Keep the grammar and write `gte-small.int8.tflite amd64=gte-small.int8.tflite arm64=gte-small.int8.tflite`. Less
     churn now, no skew, and a per-arch mechanism with no per-arch user stays in nine readers.
 - **K4. S5's bar: keep 0.984 / 0.966 (`vecembed/realhelper_test.go:29-30`), or raise it to the new engine's measured
@@ -244,7 +288,7 @@ agent's.
       `TestEmbedSpeedMeetsS6`'s doc comment (`:100-103`) states both bars and this plan. That is a logic change to a
       must-pass test, not a constant edit.
   - Keep 5.0 on every draw. Then **a must-pass red on linux-amd64 is expected whenever an AVX2-only CPU is drawn**,
-    and that red blocks the release until a re-run draws an AVX-512 part. It states the truth about those users, but
+    and that red blocks Part B's merge and any release until a re-run draws an AVX-512 part. It states the truth about those users, but
     it makes the release gate a lottery over runner hardware.
   - A third choice belongs to gblock, not to this plan's author: a faster engine path on AVX2, such as more threads or
     a different quantization. That is a design change and would need new measurement.
@@ -255,8 +299,8 @@ agent's.
   - **Recommended: accept now, mirror later if it recurs.** Every source is fetched by commit or checked by hash, so a
     mirror cannot substitute content. The risk is availability only, and a mirror is one more one-time release to
     maintain.
-    - "Mirror later" is deferred work, so it is carried in an issue filed before Part B merges, naming the 16
-      sources and the trigger (any one of them unreachable), not only in this plan's prose.
+    - "Mirror later" is deferred work, tracked in #2009, which names the 16 sources and the trigger (any one of
+      them unreachable from `native-build`).
   - Mirror now: a one-time release on this repository holding a `git archive` tarball per pinned commit and a copy
     of each of the 4 downloads, each pinned by sha256 in `native/feov-embed/PINS.txt` in main's existing
     `<sha256> <file> <url>` grammar. The 4 downloads are redirected with `FETCHCONTENT_SOURCE_DIR_*` or a patched
@@ -276,12 +320,13 @@ agent's.
     unmeasured (§III.A.2 measures it). If they are not, F10's reasoning holds for this model as it did for the ONNX
     exports. It would also put the Python inputs in the release job, which K2's quarantine forbids.
 - **K8. The old model release `model-gte-small-v1`: delete it once a LiteRT FEOV release ships, or leave it?**
-  - **Recommended: delete it then.** Nothing reads it once Part B lands: FEOV 1.75.0 carries its own copies of both
-    exports, so no published release depends on it. A stale model release next to the new one invites a wrong pin.
-    Deleting a release is irreversible and outward-facing, so it is listed as his.
-    - The deletion waits on a later event (the first LiteRT FEOV release), so it is carried in an issue filed before
-      Part B merges.
-  - Leave it: it costs nothing, and it is the provenance record of what 1.75.0 shipped.
+  - **Recommended: delete it then.** Until Part B merges, main's build reads both exports from it
+    (`native/feov-embed/PINS.txt:13-14`); after, nothing does. Every FEOV release on ONNX Runtime (1.75.0, and any
+    tagged before Part B) carries its own copies of both exports as release assets, so no published release depends
+    on it. A stale model release next to the new one invites a wrong pin. Deleting a release is irreversible and
+    outward-facing, so it is listed as his.
+    - The deletion waits on a later event (the first LiteRT FEOV release), so it is tracked in #2011.
+  - Leave it: it costs nothing, and it is the provenance record of what the ONNX Runtime releases shipped.
 - **F-a. The grain of the startup refusal (E5): the exact measured plan, or a property-level check?**
   - **Recommended: property-level.** Every heavy op (`FULLY_CONNECTED`, `BATCH_MATMUL`, the quantize and dequantize
     ops) sits inside the XNNPACK delegate's node, and no builtin node outside it is one of those. That is checked per
@@ -312,12 +357,14 @@ agent's.
     the first use of each length inside a request's deadline.
 - **F-c. K3's grammar change: inside Part B, or its own PR after it?**
   - **Recommended: its own PR, after Part B.** Part B keeps the per-arch grammar, with both arches naming one file.
-    The unpause and the FEOV release then wait on nothing cross-plugin. K3's simplification lands next, with its
-    prosthetic-conscience release.
-    - That follow-up PR is the unfinished half of K3's concept, so it is carried in an issue filed before Part B
-      merges, listing B.4's readers, not only in this plan's prose.
-  - Bundled: one concept in one PR. But the FEOV release that unblocks everything then waits on a coordinated
-    prosthetic-conscience release.
+    The engine concept is complete in that state: every reader parses it, and one file under two arch keys is a
+    valid per-arch line. K3's simplification is a second concept the swap makes possible, and it is the cross-plugin
+    one: it regenerates `fetch-bin.sh` in three plugins and ships with a prosthetic-conscience release. Kept apart,
+    Part B's review and any bisect of a native red stay inside FEOV, and the FEOV release that first ships LiteRT does
+    not wait on a prosthetic-conscience release.
+    - That follow-up is K3's concept unfinished, so it is tracked in #2010, which lists B.4's readers.
+  - Bundled: both in one PR. One review of everything the swap touches; Part B grows by B.4's nine readers and their
+    tests, and its FEOV release ships beside a prosthetic-conscience release.
 - **K9. Where `feov-embed`'s build lives: split it out of `native/build.sh`, or edit it in place?** Every helper's
   digest covers `native/build.sh` and `native/PINS.txt` (`nativesrc/nativesrc.go:65-67`), and `tessocr.Identity()` carries
   `feov-ocr@<digest[:12]>` (`internal/tessocr/tessocr.go:68-75`). So any edit to `build.sh` moves `feov-ocr`'s
@@ -468,8 +515,10 @@ its later legs are not merged. Its census
 
 ## III. Proposed Changes (the spec)
 
-Two parts, shipped in order. Part A has no code on main. Part B is one PR, because the helper swap, the deletions and
-the unpause are one concept: until all three land, CI builds nothing and a tag refuses.
+Two parts, shipped in order. Part A has no code on main. Part B is one PR, because the helper, its build, its pins
+and its tests change engine together: a main with the helper on one engine and its build, pins or must-pass tests on
+the other builds nothing that passes. Part B's base is a main where the unpause PR has merged, so `feov-embed` builds
+and its six tests are must-pass on ONNX Runtime before Part B swaps them.
 
 ### Part A: the model, published once (fork K7 decides where the recipe lives; the steps below assume its recommendation)
 
@@ -536,7 +585,7 @@ plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go   [MO
 tools/internal/tessocr/testdata/corpus/*/reading.*.golden   [REGENERATE] line 1 only, all 65 (K9)
 scripts/releaseassets/         [MODIFY] pause removal (K1); ASSETS grammar (K3)
 scripts/internal/staticproof/  [MODIFY] feov-embed's PE allowlist and size comment (B.6)
-.github/workflows/hooks.yml    [MODIFY] unpause, MUST_PASS, native-build timeout (B.7)
+.github/workflows/hooks.yml    [MODIFY] pause block per K1; MUST_PASS: one rename, two new tests; native-build timeout (B.7)
 ```
 
 #### B.1 Build
@@ -685,7 +734,8 @@ changes:
 
 #### B.5 Pause (fork K1)
 
-Under the recommended deletion, every line #1903 added goes (`gh pr diff 1903`, 7 files):
+The unpause PR empties `NATIVE_HELPERS_PAUSED` and leaves #1903's code in place. Under the recommended deletion,
+every line #1903 added goes (`gh pr diff 1903`, 7 files; lines against `0837cd89f`, re-read on Part B's base):
 
 | File | What goes |
 |---|---|
@@ -697,7 +747,8 @@ Under the recommended deletion, every line #1903 added goes (`gh pr diff 1903`, 
 | `releaseassets/paused_test.go` | the whole file |
 | `releaseassets/scope_test.go:87`, `:112`, `:117` | the extra argument |
 
-Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime sentence.
+Under "keep", Part B changes none of these: the list is already empty, and any ONNX Runtime sentence the unpause
+PR leaves in the block's comment goes with Part B's ONNX Runtime text sweep (B.8).
 
 #### B.6 staticproof
 
@@ -720,16 +771,16 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
 
 #### B.7 Workflow (`.github/workflows/hooks.yml`)
 
-- **Pause:** `:36-42` per K1.
-- **`NATIVE_RUN_MUST_PASS`** (`:397-412`) gets back the six names #1903 removed:
+- **Pause:** `:36-42` per K1 (B.5).
+- **`NATIVE_RUN_MUST_PASS`** (`:397-412` on `0837cd89f`) holds, after the unpause PR, the six names #1903 removed:
   - `TestEmbedWithBuiltHelper`
   - `TestTokenizerParity400`
   - `TestEmbedFidelityMeetsS5`
   - `TestEmbedSpeedMeetsS6`
   - `TestEveryEmbedOpFitsTheDeadline`
-  - `TestEmbedLoadsTheExportForItsArch`, under its new name (B.8)
+  - `TestEmbedLoadsTheExportForItsArch`
 
-  and the two new tests that run against the real helper (B.8, E5), each of which can run in the servercore
+  Part B renames the last to `TestEmbedLoadsThePinnedModel` in the list (B.8), and adds the two new tests that run against the real helper (B.8, E5), each of which can run in the servercore
   container because it drives the built `feov-embed`, not a Go-built fake:
   - `TestEveryRefusedModelNamesItsReason`
   - `TestTheDelegateKnobIsRefused`
@@ -810,7 +861,8 @@ Under "keep", only `hooks.yml:42` empties and its comment loses the ONNX Runtime
     changed).
   - `plans/vector-search.md` is shipped and stays as written.
 - **Outside the tree:**
-  - Close draft #1898 (the fork-hosted ONNX Runtime source), pointing at this plan.
+  - Close draft #1898 (ONNX Runtime's source from a third party's fork): Microsoft's repository serves the pinned
+    tarball again, and this plan removes the source. The close is gblock's or done on his word.
   - The archived tarball in `~/.claude/scratch/onnxruntime-404/` stops being anything's input. Its note is folded and
     discarded once Part B merges.
   - `model-gte-small-v1`: K8.
@@ -843,7 +895,7 @@ The `onnx` hits:
 - DELETE: `build.sh` 32 (B.1), `feov-embed/PINS.txt` 3 (B.3), `ops.config` 8.
 - MODIFY: `main.cpp` 4 (B.2); `nativesrc_test.go` 1, `cpu_test.go` 1 and `scripts/installshape/release_test.go:7`
   (B.8).
-- `hooks.yml:38` follows K1.
+- `hooks.yml:38` (the pause block's comment, which names ONNX Runtime) follows K1 and B.5.
 - `plans/README.md`: MODIFY the two existing rows; the third hit is this plan's new row.
 - UNCHANGED, as records: `plans/native-helpers.md` (a status line only) and `plans/vector-search.md`.
 
@@ -1014,7 +1066,7 @@ L × I is likelihood × impact.
 |---|---|---|---|
 | R1 | **S6 goes red on linux-amd64 whenever the runner draws an AVX2-only CPU** (EPYC 7763), which GitHub's pool serves. The static build measured 4.83 there (windows-amd64), under 5.0; the 5.4–5.6 in bench2 was the PyPI wheel's. S6 is must-pass, so under K5's "keep 5.0" it blocks a release on a draw. Users on such CPUs get about 0.68× the ONNX helper's 7.1 | H × M | K5 (recommended: a bar per CPU class); §V.4 measures the static one-file model on linux-amd64 AVX2-only before Part B leaves draft; the drawn CPU is in every S6 log line (`cpuDesc`) |
 | R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query. Under the per-call shape every query is cold; projected about 0.5 s from the parts (§I.2), never measured whole | M × M | §V.3 measures it before Part B merges; F-b names lazy per-signature delegation as the alternative, ruled by gblock |
-| R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the open incident: a stolen token, a forged release, or a tampered model | L × H | K2's quarantine (A.1): read-only `contents` token, no secrets, `persist-credentials: false` in every job that installs or imports Python; the release is created by a separate job that runs none of them and checks the artifact's sha256 against the conversion and every probe leg; the hash lock and HF sha256 pin every input to pre-incident bytes; the verifying flatbuffer load refuses a malformed file (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2 |
+| R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H | K2's quarantine (A.1): read-only `contents` token, no secrets, `persist-credentials: false` in every job that installs or imports Python; the release is created by a separate job that runs none of them and checks the artifact's sha256 against the conversion and every probe leg; the hash lock and HF sha256 pin every input to the bytes the bench ran (whether those bytes precede the incident is not established, K2); the verifying flatbuffer load refuses a malformed file (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2 |
 | R4 | One of 16 upstream sources disappears, as onnxruntime did: 12 commit-pinned repositories, plus pthreadpool, FP16, OouraFFT and ARM_NEON_2_x86_SSE fetched at configure (§II.1) | L × H | Fetch by commit or hash, so content cannot be swapped; K6's mirror covers all 16 if chosen, and two of them already come from Google's TensorFlow mirror; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
 | R5 | The merged model was never run on Windows (U1) | M × M | A.2 runs it on all five before the release is created; native-run runs it again on every leg |
 | R6 | Two conversions differ, so the model cannot be rebuilt and the one-time release is load-bearing | H × L | F10's pattern: sha256 pinned, tag matches no trigger, never re-tagged; a deleted release fails native-build's download loudly (as `plans/native-helpers.md` R12) |
@@ -1065,7 +1117,7 @@ Each check names what re-arms it.
    - Re-armed by: `main.cpp`'s load and allocate path, or the model.
 4. **Every target, real helper, real model** (the driveable check on real data).
    - Job: `native-run` on the PR's head, all five legs plus the windows-amd64 servercore container (`hooks.yml:494-545`).
-   - Expected: every `NATIVE_RUN_MUST_PASS` name passed, including the six restored ones. The step's must-pass check
+   - Expected: every `NATIVE_RUN_MUST_PASS` name passed, including the six the unpause PR restored. The step's must-pass check
      (`:451-485`, list read at `:466-468`) is the check.
    - The new real-helper tests (B.8, both on the must-pass list, B.7) pass on every leg and the servercore container:
      `TestEveryRefusedModelNamesItsReason` and `TestTheDelegateKnobIsRefused`. The setup preflight test builds the
@@ -1104,7 +1156,7 @@ Each check names what re-arms it.
    - Re-armed by: `native/build.sh`, `native/PINS.txt`.
 8. **Plan gate.**
    - Command: `/prosthetic-conscience:plan-audit plans/feov-embed-litert.md`.
-   - Runs again after gblock rules K1–K9 and F-a–F-c.
+   - Runs on this draft with the forks open, and again after gblock rules K1–K9 and F-a–F-c.
 9. **Warm search against the baseline (E8, R14, U13).** The accepted regression, measured.
    - Fixture: `run-archive/2026-11-12_is-91-prime-1838.tar.gz` (epoch 72), migrated twice in scratch: with FEOV
      1.75.0's `feov-migrate` for the baseline arm (as `feov-call-cost` did), and with Part B's own `feov-migrate` for
