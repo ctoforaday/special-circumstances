@@ -353,6 +353,40 @@ func TestRespondClaudePreToolUse(t *testing.T) {
 	}
 }
 
+func TestRespondClaudePreToolUsePreservesWindowsBackslashes(t *testing.T) {
+	winCmd := `C:\Users\gb\libexec\feov-record.exe blue closing --reason "a\nb\tc"`
+	rewritten := `export FEOV_RUN='C:\Users\gb\research\run1'; ` + winCmd
+	req := Request{
+		Engine: EngineClaude,
+		Event:  "PreToolUse",
+		RawToolInput: map[string]any{
+			"command":     winCmd,
+			"description": `run\script`,
+		},
+	}
+	var stdout, stderr bytes.Buffer
+	code := Respond(req, Response{Decision: DecisionAllow, UpdatedCommand: rewritten}, &stdout, &stderr, nil)
+	if code != 0 {
+		t.Fatalf("Respond exit code = %d, want 0", code)
+	}
+	var out struct {
+		HookSpecificOutput struct {
+			PermissionDecision string         `json:"permissionDecision"`
+			UpdatedInput       map[string]any `json:"updatedInput"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
+		t.Fatalf("unmarshal Claude UpdatedInput: %v", err)
+	}
+	if got, _ := out.HookSpecificOutput.UpdatedInput["command"].(string); got != rewritten {
+		t.Errorf("updatedInput[command] = %q, want exact %q (backslash count %d vs %d)",
+			got, rewritten, strings.Count(got, `\`), strings.Count(rewritten, `\`))
+	}
+	if got, _ := out.HookSpecificOutput.UpdatedInput["description"].(string); got != `run\script` {
+		t.Errorf("updatedInput[description] = %q, want %q", got, `run\script`)
+	}
+}
+
 func TestRespondClaudePostToolUse(t *testing.T) {
 	req := Request{
 		Engine: EngineClaude,

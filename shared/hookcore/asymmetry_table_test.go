@@ -170,7 +170,7 @@ var harnessAsymmetries = []asymmetryRow{
 		ID:              "workflow-child-attribution",
 		Claim:           "Claude Code's Agent subagents fire SubagentStart/SubagentStop and carry agent_id on child tool hooks; Antigravity's run_workflow child agents fire neither and carry neither parentConversationId nor agentName.",
 		ClaudeBehaviour: "Fires SubagentStart and SubagentStop with non-empty agent_id and stamps agent_id on the child's PostToolUse hooks.",
-		AgyBehaviour:    "Fires no SubagentStart or SubagentStop for run_workflow child agents, and child PostToolUse hooks carry empty agent_id/agent_type and no parentConversationId/agentName.",
+		AgyBehaviour:    "Fires no SubagentStart or SubagentStop for run_workflow child agents, child PostToolUse hooks carry empty agent_id/agent_type and no parentConversationId/agentName, and child.conversation_id is populated after the awaited run completes.",
 		RelyingOn: []string{
 			"plugins/frank-exchange-of-views/tools/internal/hookcmd/agysitting.go",
 			"plugins/frank-exchange-of-views/skills/research-protocol/scripts/debate.py",

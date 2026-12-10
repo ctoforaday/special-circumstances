@@ -36,11 +36,12 @@ with open(py_path, "r") as f:
 # Strip top-level await run_debate() invocation so we can inject mock primitives and test scenarios.
 body = src.split("result = await run_debate()")[0]
 
-def make_env(scenario, args_dict, conv_id="lead-conv-sim"):
+def make_env(scenario, args_dict, conv_id="lead-conv-sim", agent_conv_id=None):
     logs = []
     phases = []
     calls = []
     sitting_writes = []
+    close_calls = []
     chair_turn = {"n": 0}
     refusal_once = {"done": False}
     agent_types = {}
@@ -56,8 +57,13 @@ def make_env(scenario, args_dict, conv_id="lead-conv-sim"):
 
     def agent(prompt=None, schema=None, role=None, type_name="self", workspace="inherit", model=None):
         class _SeatAgent:
+            def __init__(self):
+                self.conversation_id = None
+
             async def __call__(self, turn_prompt, turn_schema=None):
                 calls.append({"type_name": type_name, "model": model, "role": role, "prompt": turn_prompt})
+                if agent_conv_id is not None:
+                    self.conversation_id = agent_conv_id(type_name) if callable(agent_conv_id) else agent_conv_id
                 if scenario == "lens_error" and type_name.startswith("red-lens-"):
                     raise WorkflowError("simulated seat timeout")
                 return {}
@@ -67,6 +73,8 @@ def make_env(scenario, args_dict, conv_id="lead-conv-sim"):
         phase_name = args_list[args_list.index("-phase") + 1]
         agent_id = args_list[args_list.index("-agent-id") + 1]
         sitting_writes.append((phase_name, agent_id))
+        if phase_name == "close":
+            close_calls.append(list(args_list))
         if phase_name == "open":
             at = args_list[args_list.index("-agent-type") + 1]
             agent_types[agent_id] = at
@@ -143,6 +151,7 @@ def make_env(scenario, args_dict, conv_id="lead-conv-sim"):
     ns = {"args": args_dict, "agent": agent, "parallel": parallel, "phase": phase, "log": log, "WorkflowError": WorkflowError, "CONVERSATION_ID": conv_id}
     exec(compile(body, py_path, "exec"), ns)
     ns["_run_sitting_write"] = fake_sitting_write
+    ns["_test_close_calls"] = close_calls
     return ns, phases, calls, logs
 
 import tempfile
@@ -244,6 +253,62 @@ sit_res = asyncio.run(ns["sit"]("red-lens-logic", "audit prompt", ns["LENS_FINIS
 assert sit_res is None, sit_res
 for p in (stale_bound, stale_conv, stale_tr, stale_conv_json):
     assert not os.path.exists(p), f"stale binding file survived sit() republish: {p}"
+
+# 12. seat_agent.conversation_id fallback transcript recovery and conv-<cid>.json cleanup
+prev_app_data = os.environ.get("ANTIGRAVITY_APP_DATA_DIR")
+try:
+    app_data = tempfile.mkdtemp(prefix="debate-py-appdata-")
+    os.environ["ANTIGRAVITY_APP_DATA_DIR"] = app_data
+
+    # 12a. Missing seat-<id>.transcript (including crash after conversation creation): falls back
+    # to conversation_id transcript and cleans conv-<cid>.json.
+    cid_recover = "conv-recover-12a"
+    cand_dir = os.path.join(app_data, "brain", cid_recover, ".system_generated", "logs")
+    os.makedirs(cand_dir, exist_ok=True)
+    cand_tr = os.path.join(cand_dir, "transcript_full.jsonl")
+    open(cand_tr, "w").write("{}\n")
+    ns, _, _, _ = make_env("lens_error", base_args, agent_conv_id=cid_recover)
+    os.makedirs(sittings_dir, exist_ok=True)
+    conv_json_12a = os.path.join(sittings_dir, f"conv-{cid_recover}.json")
+    open(conv_json_12a, "w").write("{}")
+    sit_res = asyncio.run(ns["sit"]("red-lens-logic", "audit prompt", ns["LENS_FINISH_ENVELOPE"], "Red Lens Logic"))
+    assert sit_res is None, sit_res
+    assert len(ns["_test_close_calls"]) == 1, ns["_test_close_calls"]
+    close_cmd = ns["_test_close_calls"][0]
+    assert "-transcript" in close_cmd and close_cmd[close_cmd.index("-transcript") + 1] == cand_tr, close_cmd
+    assert not os.path.exists(conv_json_12a), f"conv-{cid_recover}.json was not cleaned up"
+
+    # 12b. When both seat-<id>.transcript and seat_agent.conversation_id exist, seat-<id>.transcript wins.
+    cid_both = "conv-both-12b"
+    cand_both_dir = os.path.join(app_data, "brain", cid_both, ".system_generated", "logs")
+    os.makedirs(cand_both_dir, exist_ok=True)
+    open(os.path.join(cand_both_dir, "transcript_full.jsonl"), "w").write("{}\n")
+    ns, _, _, _ = make_env("pass", base_args, agent_conv_id=cid_both)
+    orig_write = ns["_run_sitting_write"]
+    def write_with_tr(args_list, stdin_text=None):
+        if args_list[args_list.index("-phase") + 1] == "open":
+            os.makedirs(sittings_dir, exist_ok=True)
+            open(os.path.join(sittings_dir, "seat-red-lens-logic.transcript"), "w").write("/hook/recorded/tr")
+        return orig_write(args_list, stdin_text)
+    ns["_run_sitting_write"] = write_with_tr
+    asyncio.run(ns["sit"]("red-lens-logic", "audit prompt", ns["LENS_FINISH_ENVELOPE"], "Red Lens Logic"))
+    close_cmd = ns["_test_close_calls"][0]
+    assert close_cmd[close_cmd.index("-transcript") + 1] == "/hook/recorded/tr", close_cmd
+
+    # 12c. None or unsafe traversal conversation_id omits -transcript and touches nothing outside.
+    outside_dir = os.path.join(app_data, "escape", ".system_generated", "logs")
+    os.makedirs(outside_dir, exist_ok=True)
+    open(os.path.join(outside_dir, "transcript_full.jsonl"), "w").write("{}\n")
+    for bad_cid in (None, "../escape", "bad/slash", "bad\\slash", "with space"):
+        ns, _, _, _ = make_env("lens_error", base_args, agent_conv_id=bad_cid)
+        asyncio.run(ns["sit"]("red-lens-logic", "audit prompt", ns["LENS_FINISH_ENVELOPE"], "Red Lens Logic"))
+        close_cmd = ns["_test_close_calls"][0]
+        assert "-transcript" not in close_cmd, f"unsafe cid {bad_cid!r} passed -transcript: {close_cmd}"
+finally:
+    if prev_app_data is None:
+        os.environ.pop("ANTIGRAVITY_APP_DATA_DIR", None)
+    else:
+        os.environ["ANTIGRAVITY_APP_DATA_DIR"] = prev_app_data
 
 print("ALL_PY_SIM_OK")
 `
