@@ -693,10 +693,12 @@ with -tags tessocr" (`pageread.go:85-95`, `tessocr.go:107-111`).
     A failed `go build` keeps its WARNING (`:446-450`) and leaves its asset out; the fetch below owns the failure (S10).
   - **The helper cache (F19).** Per helper, `build` reads the key from `nativedigest -print <helper>`, the digest
     `native/build.sh` compiles in, and looks in `${XDG_CACHE_HOME:-$HOME/.cache}/sc-universe/native/<helper>/<digest>/`,
-    which outlives the universe so a later one reuses it. A hit copies `<helper>_<os>_<arch>[.exe]` and the `ASSETS`
-    exports from there into the local release. A miss runs `native/build.sh` for the host and downloads the helper's
-    exports as above into a temporary sibling directory, then renames it to `<digest>/`, so a killed build leaves no
-    entry. Only a change to a helper's digest inputs (§1.4) rebuilds it.
+    which outlives the universe so a later one reuses it. A hit is an entry whose helper passes
+    `nativedigest -verify <helper>`, the client's handshake run on it for that digest and the pinned exports; it copies
+    `<helper>_<os>_<arch>[.exe]` and the `ASSETS` exports from there into the local release, and an entry that fails is
+    discarded as a miss. A miss runs `native/build.sh` for the host and downloads the helper's
+    exports as above into a temporary sibling directory, verifies it the same way (a failure dies, caching nothing),
+    then renames it to `<digest>/`, so a killed build leaves no entry. Only a change to a helper's digest inputs (§1.4) rebuilds it.
   - **The toolchain.** A miss needs the dev box's C toolchain, the tools `native/PINS.txt` pins (zig, cmake). Before
     `native/build.sh` runs, `build` checks each on `PATH` and, if one is absent, exits non-zero naming it; it never
     skips the helper.
