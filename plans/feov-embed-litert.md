@@ -185,9 +185,10 @@ agent's.
       conversions compare one recipe with itself, and the release's sha256 checks (A.3, `PINS.txt`) prove only that
       the file shipped is the file converted.
     - **Residue, stated:** nothing in this plan detects a targeted change to the weights made by a compromised
-      input during conversion. What bounds it is the inputs' provenance: every Python wheel and Hugging Face file is
-      pinned by sha256 to bytes uploaded before the incident's cutoff, so a tampered model needs an input that was
-      already compromised then.
+      input during conversion. What constrains it is the inputs' provenance, as far as it is established: every
+      Python wheel is pinned by sha256 and was uploaded before 2026-11-16 (`--uploaded-prior-to`, `models.sh:14`),
+      and every Hugging Face file is pinned by sha256 at revision `17e1f347…` (A.1). Whether that cutoff precedes the
+      incident's start, and when that revision was published, are not established here.
   - Wait until the incident has a published scope. Releases stay blocked until then.
 - **K3. The per-arch `ASSETS` grammar (L2), now that one file serves every arch: simplify it, or keep it?**
   - **Recommended: simplify.** `ASSETS` lines become `<installed name>` alone, with the installed name equal to the
@@ -457,7 +458,8 @@ agent's.
 - `feov-embed` is static: LiteRT is linked into the executable, so the executable and the model are its two assets, as
   today.
 - **#1994** (`plans/plugin-bin-folder.md`, merged as a plan in `0837cd89f`, option B ruled) moves every shipped binary
-  from `bin/` to `libexec/` and runs each by path; its implementation is in progress on separate branches. Its census
+  from `bin/` to `libexec/` and runs each by path; its L1 (runtime text names programs by path) merged as #1999, and
+its later legs are not merged. Its census
   lists the native helpers among FEOV's carriers (its K8 row, `plugin-bin-folder.md:288`) and does not move their
   lookup: `Locate` looks beside the running executable (`client.go:181-210`), and the helper looks for its model
   beside itself (`main.cpp:166-167`), so both follow `feov-record` into `libexec/` without an edit. This plan adds no
@@ -968,30 +970,41 @@ $ git grep -n -E "\bModelID(For)?\(" -- plugins/frank-exchange-of-views/tools | 
 cut at 150 characters):
 
 ```
-$ git grep -I -n -E "0\.984|0\.966|\bS5\b|\bS6\b|vector-search\.md|s6ChunksPerS|HasAVX512F" -- plugins/frank-exchange-of-views/tools/internal/vecembed/ | cut -c1-150
+$ git grep -I -n -E "0\.984|0\.966|\bS5\b|\bS6\b|MeetsS[56]|vector-search\.md|s6ChunksPerS|s6ColdQuery|s5M|HasAVX512F|chunks a second|1\.5 s" -- plugins/frank-exchange-of-views/tools/internal/vecembed/ | cut -c1-150
 plugins/frank-exchange-of-views/tools/internal/vecembed/cpu_test.go:15:// Runtime's kernels dispatch on, for the S5 and S6 lines: two runners of one i
 plugins/frank-exchange-of-views/tools/internal/vecembed/cpu_test.go:75:		add("avx512f", cpu.X86.HasAVX512F)
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:27:// The S5 and S6 bars (plans/vector-search.md §I.4, G2 and G3).
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:29:	s5MeanCosine = 0.984
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:30:	s5MinCosine  = 0.966
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:31:	s6ChunksPerS = 5.0
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:32:	s6ColdQuery  = 1500 * time.Millisecond
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:35:// s6Targets are the targets S6 holds to its bars; the others report the
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:67:// TestEmbedFidelityMeetsS5: the helper's embeddings of the 300 referenc
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:68:// FP32 gte-small's (ref_gte.npy): mean cosine at least 0.984, min at le
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:69:func TestEmbedFidelityMeetsS5(t *testing.T) {
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:91:	t.Logf("S5 target=%s n=%d mean=%.6f min=%.6f min_text=%d bar_mean=%.3f 
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:92:	if mean < s5MeanCosine {
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:93:		t.Errorf("mean cosine %.6f, under %.3f", mean, s5MeanCosine)
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:95:	if lo < s5MinCosine {
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:96:		t.Errorf("min cosine %.6f (text %d), under %.3f", lo, at, s5MinCosine)
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:100:// TestEmbedSpeedMeetsS6: a cold query (spawn, handshake with the model
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:101:// embed) takes at most 1.5 s, and the 100 chunks of len200.jsonl embed
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:104:func TestEmbedSpeedMeetsS6(t *testing.T) {
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:124:	t.Logf("S6 target=%s chunks=%d secs=%.2f chunks_per_s=%.2f cold_query_
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:125:		target(), len(chunks), d.Seconds(), rate, cold.Milliseconds(), held, 
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:129:	if rate < s6ChunksPerS {
 plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:130:		t.Errorf("%.2f chunks/s, under %.1f", rate, s6ChunksPerS)
-plugins/frank-exchange-of-views/tools/internal/vecembed/testdata/README.md:14:unchanged; plans/vector-search.md's S5 bar (mean ≥ 0.984, min ≥ 0.96
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:132:	if cold > s6ColdQuery {
+plugins/frank-exchange-of-views/tools/internal/vecembed/realhelper_test.go:133:		t.Errorf("a cold query took %s, over %s", cold.Round(time.Millisecond
+plugins/frank-exchange-of-views/tools/internal/vecembed/testdata/README.md:14:unchanged; plans/vector-search.md's S5 bar (mean ≥ 0.984, min ≥ 0.966) w
 ```
 
 - MODIFY under K4 (B.8): `realhelper_test.go:27`, `:29-30`, `:67-68`; `testdata/README.md:14`.
-- MODIFY under K5 (B.8): `realhelper_test.go:31`, `:124-125`, `:129-130`. `cpu_test.go:75` is read, not changed.
+- MODIFY under K5 (B.8): `realhelper_test.go:31`, `:124-125`, `:129-130`; the doc comment `:100-103` under either
+  option. `cpu_test.go:75` is read, not changed.
 - MODIFY as text (B.8): `cpu_test.go:15` ("ONNX Runtime's kernels").
-- UNCHANGED: `realhelper_test.go:35` (`s6Targets`), `:91` (the S5 log line prints the bar from the constants).
-- Found by reading, not by the pattern (it says `MeetsS6`): `TestEmbedSpeedMeetsS6`'s doc comment,
-  `realhelper_test.go:100-103`. MODIFY (B.8).
+- UNCHANGED: `:32` and `:132-133` (the cold-query bar, 1.5 s, which this plan keeps), `:35` (`s6Targets`), `:69` and
+  `:104` (the test names), `:91-96` (the S5 log line and comparisons read the constants).
 
 ## IV. Risk & Mitigation
 
@@ -1044,8 +1057,9 @@ Each check names what re-arms it.
    - Command: `TestEmbedSpeedMeetsS6` in native-run on the three S6 targets. Under the per-call shape this cold query
      is what every search and every prewarm pays.
    - Expected: cold query ≤ 1.5 s, logged with the target and CPU.
-   - RSS × concurrency (R12, F-b): on linux-amd64, start four `feov-embed` helpers at once on the real model and
-     record each one's peak RSS (`/usr/bin/time -v`). The total goes to gblock.
+   - RSS × concurrency (R12, F-b): on linux-amd64, start 16 `feov-embed` helpers at once on the real model, the
+     engine's configured seat concurrency (`CONCURRENT_AGENTS`, `scripts/universe.sh:105`), and record each one's
+     peak RSS (`/usr/bin/time -v`). The total goes to gblock.
    - Measured before Part B leaves draft, by running native-run on the PR. A failure goes to gblock with the figures
      (F-b).
    - Re-armed by: `main.cpp`'s load and allocate path, or the model.
@@ -1100,7 +1114,8 @@ Each check names what re-arms it.
      binaries, interleaved in the same rounds: the installed 1.75.0 (the baseline, re-measured rather than read from
      the stored 424.8) and Part B's `feov-record` with its LiteRT `feov-embed`. 15 rounds, round 0 dropped, load1
      recorded per sample and a sample void above 8, other tenants listed (AGENTS.md "Timing").
-   - Expected: both arms' median and p90 from the same rounds, and Part B's helper spawn-to-handshake split. No bar:
+   - Expected: both arms' median and p90 from the same rounds, and Part B's helper spawn-to-handshake split (U12's
+     method). No bar:
      the projection is about 507 against 424.8 ms (§I.2), and the figures go to gblock whatever they are.
    - Re-armed by: `main.cpp`'s load and allocate path, the model, or `reportsearch.go`'s path.
 10. **Release.**
@@ -1128,6 +1143,8 @@ Each check names what re-arms it.
 - **U11.** Peak RSS with several helpers at once (R12). Covered by §V.3.
 - **U12.** The 214 ms share of today's spawn attributed to the model's SHA-256 is inferred from a strace gap by
   source order (`~/.claude/scratch/feov-call-cost/RESULT.md`); no timer wraps the hash. The 229 ms in §I.2's
-  projection scales that inference by file size. Covered by §V.9's split.
+  projection scales that inference by file size. §V.9 measures the total it feeds directly; its split is taken as
+  `feov-call-cost` took it (a seccomp strace of 10 warm searches, attributed by source order), so the hash's own
+  share stays an inference.
 - **U13.** The warm search on LiteRT under the per-call shape is projected from probe arms (about 507 ms), never
   measured. Covered by §V.9.
