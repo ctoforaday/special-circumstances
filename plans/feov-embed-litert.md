@@ -232,8 +232,10 @@ agent's.
       Those are locked by hash and by nothing else.
     - The Hugging Face files are checked against pinned sha256 values. `models.sh:31` today prints
       `model.safetensors`'s sha256 and checks nothing.
-    - The model itself is data, and the helper never runs Python. A malformed flatbuffer aimed at the runtime's
-      parser is refused by the helper's verifying load (§III.B.2), which §V.1 runs on the merged file.
+    - The model itself is data, and the helper never runs Python. A structurally malformed flatbuffer is refused by
+      the helper's verifying load (§III.B.2), which §V.1 runs on the merged file. That load checks the flatbuffer
+      schema only, not tensor or buffer sizes and not what an op computes, so a well-formed file crafted against the
+      runtime's kernels passes it.
     - **S5 is not a tamper control.** S5 is a mean and a minimum cosine over 300 fixed reference texts against
       `ref_gte.npy` (computed before the incident). It catches a conversion that degrades the model broadly. A
       targeted weight change that keeps those 300 texts within the bar (a backdoor keyed to other inputs) passes it,
@@ -347,12 +349,18 @@ agent's.
     on it. A stale model release next to the new one invites a wrong pin. Deleting a release is irreversible and
     outward-facing, so it is listed as his.
     - The deletion waits on a later event (the first LiteRT FEOV release), so it is tracked in #2011.
+    - What it breaks: `feov-embed`'s native build on every commit before Part B (a bisect, a rebuild of an old tag, a
+      universe build of an old checkout) fails its download. Recoverable: the exports are sha-identical to the copies
+      in the FEOV releases, so the release can be re-created from them.
   - Leave it: it costs nothing, and it is the provenance record of what the ONNX Runtime releases shipped.
 - **F-a. The grain of the startup refusal (E5): the exact measured plan, or a property-level check?**
   - **Recommended: property-level.** Every heavy op (`FULLY_CONNECTED`, `BATCH_MATMUL`, the quantize and dequantize
     ops) sits inside the XNNPACK delegate's node, and no builtin node outside it is one of those. That is checked per
     signature and refused with the op's name.
     - It still catches the failure that matters: a builtin fallback for the matmuls.
+    - Unmeasured: no saved bench log names the ops of the 6 builtin nodes ("1 XNNPACK + 6 builtin of 672 nodes" only).
+      §V.1's probe legs log them per signature. If one is a heavy op, the property check as stated refuses the real
+      model on every target, and F-a returns to gblock with the list.
     - It does not refuse a CPU where XNNPACK partitions the cheap ops differently. Residue: a light op left outside
       the delegate passes, which costs a little speed and is visible in S6.
   - Exact: exactly 1 XNNPACK node and 6 builtin nodes, as every bench run logged. It is simplest to state, but it
@@ -423,6 +431,13 @@ agent's.
     from a workflow that exists only on a non-default branch is unobserved (U14).
   - No release job: gblock (or the lead on his word) downloads the artifact, checks its sha256 against the conversion
     and the five probe legs, and runs `gh release create` by hand.
+- **F-d. Three pieces of Part B ship without the swap: split them out first, or keep them in Part B?** B.2.3's
+  preflight reason (useful on ONNX Runtime today: any helper refusal is printed), B.1's `native-build`
+  `timeout-minutes: 75`, and K1's pause deletion.
+  - **Recommended: split them into one small PR before Part B.** Each stands on today's helper, each is reviewable
+    alone, and Part B's diff then holds only the engine concept. B.2.3's test drives the fake helper, so it needs no
+    LiteRT. The timeout's 75 min is set from LiteRT's measured legs and ONNX Runtime's 22–31 min, so it suits both.
+  - Keep them in Part B: one PR carries every change the swap motivated; Part B is larger by three small pieces.
 
 ## II. Technical Context
 
@@ -587,7 +602,9 @@ and its six tests are must-pass on ONNX Runtime before Part B swaps them.
      - The probe legs on the five targets run the C++ probe against the artifact and import no Python input.
      - Nothing in these jobs can write to the repository or create a release.
    - It adds a hash lock for every Python input (K2): `requirements.lock` from the bench run's `freeze-venv-litert.txt`,
-     installed with `pip install --require-hashes --only-binary=:all:`.
+     installed with `--require-hashes --only-binary=:all:` in the bench's three steps (`models.sh:20-22`): pip, then
+     torch and its dependencies from the PyTorch CPU index, then the PyPI packages with `--uploaded-prior-to`. One
+     command cannot carry both indexes and a cutoff that applies to only one of them.
    - It adds a sha256 check of each of the nine Hugging Face files at the pinned revision. Today `models.sh:31` prints
      the safetensors sha and checks nothing.
    - The wrapper names the signature inputs `input_ids` and `attention_mask` and the output `last_hidden_state`. The
@@ -698,8 +715,10 @@ changes:
    - Read `gte-small.int8.tflite` (renamed in `:157-185`) and hash it **once per helper process**, as today (ruling
      2). Under the per-call shape that is once per command. The handshake returns that value; no request re-reads or
      re-hashes the file. The install-time check is `fetch-bin.sh`'s `SHA256SUMS` comparison.
-   - Build with `tflite::FlatBufferModel::VerifyAndBuildFromBuffer`: the flatbuffer verifier refuses a malformed file
-     before the interpreter reads it.
+   - Build with `tflite::FlatBufferModel::VerifyAndBuildFromBuffer` with no `extra_verifier`: the flatbuffer schema
+     verifier refuses a structurally malformed file before the interpreter reads it. It checks no tensor sizes and no
+     op semantics. `tflite::Verify` is not passed as `extra_verifier`: its `bytes_required` equality check would
+     refuse the merge's step 2, whose 14 shorter constants point into the 512 signature's larger buffer.
    - Then `InterpreterBuilder(model, BuiltinOpResolver)`, `SetNumThreads(1)`.
 2. **Allocate through the interpreter, once, for every signature.** `Interpreter::AllocateTensors()` applies the
    default XNNPACK delegate to every subgraph; `SignatureRunner::AllocateTensors` does not (`probe.cpp:89-91`). Then
@@ -857,7 +876,8 @@ PR leaves in the block's comment goes with Part B's ONNX Runtime text sweep (B.8
   - `TestEmbedLoadsTheExportForItsArch` (`vecembed/realhelper_test.go:47-65`) becomes
     `TestEmbedLoadsThePinnedModel`, reading `gte-small.int8.tflite`.
   - `TestMissingOrMismatchedHelperRefusesByName`'s expected text (`vecembed_test.go:298`) names
-    `gte-small.int8.tflite`.
+    `gte-small.int8.tflite`, and the per-arch "export" wording beside it (`vecembed_test.go:282`, `:286`: "the one
+    gte-small export", "another gte-small export") and at `realhelper_test.go:54` names the one model.
   - `TestEveryArm64TargetStagesThePinnedArmExport` (`nativedigest/main_test.go:131-147`) is deleted under K3's
     recommendation. Under keep, it asserts one export for both arches.
   - `TestInstallHelpersStagesEachExportUnderItsInstalledName` (`releaseassets/installhelpers_test.go:62-98`) follows
@@ -889,14 +909,16 @@ PR leaves in the block's comment goes with Part B's ONNX Runtime text sweep (B.8
     | `rank3-input.tflite` | `input_ids` shaped `[1, 1, L]` |
     | `wrong-output-name.tflite` | output named `hidden` |
     | `wrong-output-type.tflite` | output float16 |
+    | `truncated.tflite` | the real fixture cut short: the verifying load refuses it (B.2.1) |
 
     - Where they live: `tools/internal/vecembed/testdata/refused/`, outside `native/`, so they are not in the
       helper's digest.
     - Each is a toy two-layer module of a few KB, produced by the recipe branch's tooling under K2's quarantine. A
       `README.md` beside them names the recipe commit and each file's sha256, and the test checks those values.
-    - The test copies the built helper and one fixture, as `gte-small.int8.tflite`, into a temp directory and runs it
-      there, with `NATIVE_HELPER_DIR` removed from the child's environment: `main.cpp:160-164` tries
-      `$NATIVE_HELPER_DIR/<model>` first, and native-run sets it, so the child would otherwise load the real model.
+    - The test copies the built helper and one fixture, as `gte-small.int8.tflite`, into a temp directory and sets
+      `t.Setenv("NATIVE_HELPER_DIR", tempdir)`: `Locate` looks only there when it is set (`client.go:186-198`), the
+      child inherits `os.Environ()` (`client.go:476`), and `main.cpp:160-164` tries `$NATIVE_HELPER_DIR/<model>`
+      first, so the child loads the fixture and never the real model native-run's directory holds.
   - `TestTheDelegateKnobIsRefused`: the XNNPACK-plan refusal is exercised by an environment knob only a test sets, which disables the default
     delegate. Through `InterpreterBuilder`'s options, no `TfLiteXNNPackDelegate` is applied. The helper must refuse,
     naming the first op left outside the delegate (F-a).
@@ -1129,7 +1151,7 @@ L × I is likelihood × impact.
 |---|---|---|---|
 | R1 | **S6 goes red on linux-amd64 whenever the runner draws an AVX2-only CPU** (EPYC 7763), which GitHub's pool serves. The static build measured 4.83 there (windows-amd64), under 5.0; the 5.4–5.6 in bench2 was the PyPI wheel's. S6 is must-pass, so under K5's "keep 5.0" it blocks a release on a draw. Users on such CPUs get about 0.68× the ONNX helper's 7.1 | H × M | K5 (recommended: a bar per CPU class); §V.4 measures the static one-file model on linux-amd64 AVX2-only before Part B leaves draft; the drawn CPU is in every S6 log line (`cpuDesc`) |
 | R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query. Under the per-call shape every query is cold; projected about 0.5 s from the parts (§I.2), never measured whole | M × M | §V.3 measures it before Part B merges; F-b names lazy per-signature delegation as the alternative, ruled by gblock |
-| R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H | K2's quarantine (A.1): read-only `contents` token, no secrets, `persist-credentials: false` in every job that installs or imports Python; the release is created by a separate job that runs none of them and checks the artifact's sha256 against the conversion and every probe leg; the hash lock and HF sha256 pin every input to the bytes the indexes serve when the lock is written (that these are the bench's bytes is an inference; the date fence does not cover pip, torch or torch's nine dependencies; K2); the verifying flatbuffer load refuses a malformed file (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2 |
+| R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H | K2's quarantine (A.1): read-only `contents` token, no secrets, `persist-credentials: false` in every job that installs or imports Python; the release is created by a separate job that runs none of them and checks the artifact's sha256 against the conversion and every probe leg; the hash lock and HF sha256 pin every input to the bytes the indexes serve when the lock is written (that these are the bench's bytes is an inference; the date fence does not cover pip, torch or torch's nine dependencies; K2); the verifying flatbuffer load refuses a structurally malformed file, and checks no tensor sizes or op semantics (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2 |
 | R4 | One of 16 upstream sources disappears, as onnxruntime did: 12 commit-pinned repositories, plus pthreadpool, FP16, OouraFFT and ARM_NEON_2_x86_SSE fetched at configure (§II.1) | L × H | Fetch by commit or hash, so content cannot be swapped; K6's mirror covers all 16 if chosen, and two of them already come from Google's TensorFlow mirror; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
 | R5 | The merged model was never run on Windows (U1) | M × M | A.2 runs it on all five before the release is created; native-run runs it again on every leg |
 | R6 | Two conversions differ, so the model cannot be rebuilt and the one-time release is load-bearing | H × L | F10's pattern: sha256 pinned, tag matches no trigger, never re-tagged; a deleted release fails native-build's download loudly (as `plans/native-helpers.md` R12) |
@@ -1175,7 +1197,9 @@ Each check names what re-arms it.
    - Expected: cold query ≤ 1.5 s, logged with the target and CPU.
    - The cold query is measured before Part B leaves draft, by running native-run on the PR. A failure goes to gblock
      with the figures (F-b).
-   - RSS × concurrency (R12, F-b) is not a native-run step. On this linux-amd64 machine, with the PR's linux-amd64
+   - RSS × concurrency (R12, F-b) is not a native-run step. 16 helpers peak at about 4.1–4.8 GB on a shared 15 GB
+     machine that has had OOM kills, so it runs under a `systemd-run --user --scope -p MemoryMax=6G` scope, after
+     reading `MemAvailable`. On this linux-amd64 machine, with the PR's linux-amd64
      `feov-embed` and the pinned model from its `native-build` artifact (`gh run download`), start 16 helpers at once,
      the engine's configured seat concurrency (`CONCURRENT_AGENTS`, `scripts/universe.sh:105`), each handshaking and
      embedding one query, and record each one's peak RSS (`/usr/bin/time -v`), with the box's load and tenants noted.
@@ -1224,7 +1248,7 @@ Each check names what re-arms it.
    - Re-armed by: `native/build.sh`, `native/PINS.txt`.
 8. **Plan gate.**
    - Command: `/prosthetic-conscience:plan-audit plans/feov-embed-litert.md`.
-   - Runs on this draft with the forks open, and again after gblock rules K1–K11 and F-a–F-c.
+   - Runs on this draft with the forks open, and again after gblock rules K1–K11 and F-a–F-d.
 9. **Warm search against the baseline (E8, R14, U13).** The accepted regression, measured.
    - Fixture: `run-archive/2026-11-12_is-91-prime-1838.tar.gz` (epoch 72), migrated twice in scratch: with FEOV
      1.75.0's `feov-migrate` for the baseline arm (as `feov-call-cost` did), and with Part B's own `feov-migrate` for
