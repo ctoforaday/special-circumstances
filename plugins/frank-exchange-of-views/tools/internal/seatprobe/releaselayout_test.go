@@ -17,7 +17,7 @@ import (
 )
 
 // TestReleaseLayoutFindsItsHelper: a release installs feov-record and feov-ocr side by side in
-// bin/. A built feov-record there, with NATIVE_HELPER_DIR unset, finds the helper beside itself and
+// libexec/. A built feov-record there, with NATIVE_HELPER_DIR unset, finds the helper beside itself and
 // reads the scanned fixture's sentence.
 func TestReleaseLayoutFindsItsHelper(t *testing.T) {
 	helper, err := nativehelper.Require(t, "feov-ocr").Locate()
@@ -28,7 +28,7 @@ func TestReleaseLayoutFindsItsHelper(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		ext = ".exe"
 	}
-	bin := filepath.Join(t.TempDir(), "bin")
+	bin := filepath.Join(t.TempDir(), "libexec")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -29,14 +29,14 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
+	"github.com/ctoforaday/special-circumstances/shared/agydaemon"
 	"github.com/ctoforaday/special-circumstances/shared/buildid"
 	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
 
 // selfPath is this binary's path, the way every command it prints for someone to run names it. A
-// bare 'telepathy' is resolved by the reader's PATH, which today holds the plugin's bin/ folder on
-// both harnesses, and reaches another install's copy, or nothing, wherever it does not; the path is
-// right under either layout.
+// bare 'telepathy' is resolved by the reader's PATH, which holds no plugin's folder on either
+// harness, so it reaches another install's copy or nothing; the path is right.
 //
 // The boundary: a sentence that sends the reader to a verb — to run it, or to read what it prints —
 // names the verb by this path. A sentence where telepathy, or one of its verbs, is the subject of a
@@ -111,27 +111,15 @@ func Defaults() Env {
 		e.ProjectsDir = filepath.Join(home, ".claude", "projects")
 		e.SessionsDir = filepath.Join(home, ".claude", "sessions")
 		e.DaemonRoot = filepath.Join(home, ".gemini", "antigravity-cli")
-		e.AgyTelepathy = filepath.Join(home, ".gemini", "config", "plugins", "gray-area", "bin", "telepathy")
+		e.AgyTelepathy = filepath.Join(home, ".gemini", "config", "plugins", "gray-area", "libexec", "telepathy")
 	}
-	if dir := configDir(); dir != "" {
+	if dir := agydaemon.ConfigDir(); dir != "" {
 		e.TokenFile = peer.DaemonTokenFile(dir)
-		e.DropInDir = filepath.Join(dir, "systemd", "user", peer.DaemonUnit+".d")
+		e.DropInDir = agydaemon.DropInDir(dir)
 	}
 	e.BrainDirs = catalogue.DefaultAntigravityBrainDirs()
 	e.AnnotationsDirs = peer.DefaultAntigravityAnnotationsDirs()
 	return e
-}
-
-// configDir is $XDG_CONFIG_HOME when it is an absolute path, else the platform's configuration
-// directory, else "".
-func configDir() string {
-	if d := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(d) {
-		return d
-	}
-	if d, err := os.UserConfigDir(); err == nil {
-		return d
-	}
-	return ""
 }
 
 // runProgram runs path with args, bounded to 10 seconds, with no input and its output discarded.

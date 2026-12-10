@@ -150,7 +150,7 @@ func TestFixWithReportsEveryOutcome(t *testing.T) {
 			fetch: boom, build: brokenBuild, goPresent: false,
 			// Naming the exact asset and destination matters: this is the only
 			// path where the operator has to do it by hand.
-			want:   []string{"fetch failed", "install gh or Go", "sc-doctor_", filepath.Join("/plug", "bin")},
+			want:   []string{"fetch failed", "install gh or Go", "sc-doctor_", filepath.Join("/plug", "libexec")},
 			absent: []string{"BUILD FAILED", "built from source"},
 		},
 	}

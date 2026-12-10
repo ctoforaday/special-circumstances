@@ -28,13 +28,13 @@ import (
 // directory up from its own — and refuses when there is none, since a binary with no plugin
 // has nothing to be checked against and "checked" would be a lie. testbuild hands back a
 // binary in a bare scratch directory, so the fixture builds the layout around it: a
-// <root>/bin/feov-record with <root>/requirements.json, exactly as an install looks.
+// <root>/libexec/feov-record with <root>/requirements.json, exactly as an install looks.
 func buildSetupBinary(t *testing.T) string {
 	t.Helper()
 	built := testbuild.Binary(t, "feov-record")
 
 	root := t.TempDir()
-	bin := filepath.Join(root, "bin")
+	bin := filepath.Join(root, "libexec")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}

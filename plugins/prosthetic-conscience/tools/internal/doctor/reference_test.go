@@ -15,7 +15,7 @@ func writeInstallRecord(t *testing.T, sha string) (pluginsDir, root string) {
 	t.Helper()
 	pluginsDir = t.TempDir()
 	root = filepath.Join(pluginsDir, "cache", "special-circumstances", "prosthetic-conscience", "0.41.0")
-	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	rec := map[string]any{"plugins": map[string]any{

@@ -1,8 +1,8 @@
 package installshape
 
 // What the clients install: this checkout's marketplace and plugins, tools/ and native/ included
-// (fetch-bin derives its binary set from them, and a real install carries both), bin/ holding only
-// .gitkeep. Each plugin's .claude-plugin/hooks.json gains a ROOT PROBE on SessionStart,
+// (fetch-bin derives its binary set from them, and a real install carries both), and no libexec/.
+// Each plugin's .claude-plugin/hooks.json gains a ROOT PROBE on SessionStart,
 // UserPromptSubmit and SessionEnd that writes the CLAUDE_PLUGIN_ROOT the client handed it; that
 // line, and nothing the test computes, is the root every assertion is checked against.
 
@@ -35,7 +35,7 @@ func stageTree(t *testing.T, repo, dst string) {
 	n := 0
 	for _, rel := range gitx.Lines(out) {
 		parts := strings.Split(rel, "/")
-		if len(parts) >= 4 && parts[0] == "plugins" && parts[2] == "bin" && parts[3] != ".gitkeep" {
+		if len(parts) >= 4 && parts[0] == "plugins" && parts[2] == "libexec" {
 			continue
 		}
 		src := filepath.Join(repo, filepath.FromSlash(rel))
@@ -161,7 +161,7 @@ func setSources(t *testing.T, stage string, source func(name string) any) {
 
 // plantDecoy puts every plugin into the HOST cache, $HOME/.claude/plugins/cache, at version
 // decoyVersion — the tree the 09-08 hook observation read while CLAUDE_CONFIG_DIR pointed
-// elsewhere. Its bin/ and its fetch-bin.sh are tripwires, stamped as installed, and one binary of
+// elsewhere. Its libexec/ and its fetch-bin.sh are tripwires, stamped as installed, and one binary of
 // each plugin is left out, so a reader that lists it answers differently from the loaded root.
 func plantDecoy(t *testing.T, stage, home string, plugins []plugin, decoyVersion, trace string) []string {
 	t.Helper()
@@ -180,13 +180,13 @@ func plantDecoy(t *testing.T, stage, home string, plugins []plugin, decoyVersion
 	return roots
 }
 
-// fillTripwires replaces a root's bin/ and hooks/fetch-bin.sh with tripwires, keeping the real
-// bin/ beside it as bin.release.
+// fillTripwires replaces a root's libexec/ and hooks/fetch-bin.sh with tripwires, keeping the real
+// libexec/ beside it as libexec.release.
 func fillTripwires(t *testing.T, root string, p plugin, trace string) {
 	t.Helper()
-	bin := filepath.Join(root, "bin")
+	bin := filepath.Join(root, "libexec")
 	if _, err := os.Stat(bin); err == nil {
-		if err := os.Rename(bin, filepath.Join(root, "bin.release")); err != nil {
+		if err := os.Rename(bin, filepath.Join(root, "libexec.release")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -197,13 +197,13 @@ func fillTripwires(t *testing.T, root string, p plugin, trace string) {
 	write(t, filepath.Join(root, "hooks", "fetch-bin.sh"), tripwire(trace), 0o755)
 }
 
-// removeOne deletes the first command's binary from a non-loaded tree's bin/.
+// removeOne deletes the first command's binary from a non-loaded tree's libexec/.
 func removeOne(t *testing.T, root string, p plugin) {
 	t.Helper()
 	if len(p.cmds) == 0 {
 		return
 	}
-	if err := os.Remove(filepath.Join(root, "bin", p.cmds[0])); err != nil {
+	if err := os.Remove(filepath.Join(root, "libexec", p.cmds[0])); err != nil {
 		t.Fatal(err)
 	}
 }

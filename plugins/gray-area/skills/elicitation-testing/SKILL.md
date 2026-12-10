@@ -20,11 +20,13 @@ are different kinds of evidence, and this skill keeps them apart.
 
 ## 1. Gather the record first
 
-- BEFORE interviewing, YOU MUST collect the acts in question from the record, with citations:
-  - `telepathy session <id>` — the session's calls and errors by tool;
-  - `telepathy sql` over `v_action` for that session — the exact calls, their order, their outcomes;
-  - `telepathy search <phrase>` for the text at issue, reading the IN column before quoting;
-  - `gray-area tools <transcript.jsonl>` for `file:line` citations of each call;
+- BEFORE interviewing, YOU MUST collect the acts in question from the record, with citations. No
+  gray-area binary is on PATH, on either harness: each command runs one by its path, with
+  `R="${CLAUDE_PLUGIN_ROOT}"; [ -n "$R" ] || R="$HOME/.gemini/config/plugins/gray-area"` in front of it in the same command:
+  - `"$R/libexec/telepathy" session <id>` — the session's calls and errors by tool;
+  - `"$R/libexec/telepathy" sql` over `v_action` for that session — the exact calls, their order, their outcomes;
+  - `"$R/libexec/telepathy" search <phrase>` for the text at issue, reading the IN column before quoting;
+  - `"$R/libexec/gray-area" tools <transcript.jsonl>` for `file:line` citations of each call;
   - `v_thought`, and `v_skip` before reading an empty `v_thought` as "did not reason" — thinking
     is mostly withheld by the client (see [[telepathy]]).
 - BEFORE gathering across more than one session or a long transcript, YOU SHOULD dispatch an

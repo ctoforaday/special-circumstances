@@ -38,20 +38,15 @@ Thumbs.db
 
 # Built hook binaries + release artifacts (produced by /prosthetic-conscience:doctor or CI, never committed).
 #
-# The BINARIES are ignored; the DIRECTORY is not. Claude Code injects each enabled
-# plugin's bin/ onto the Bash tool's PATH at ENABLE time, so a bin/ that does not exist
-# when the plugin is enabled is never injected — and creating it later (which is exactly
-# what doctor --fix does, ~an hour after install) does not retroactively add it. Ignoring
-# the directory itself is therefore what kept every shipped binary off PATH: feov-record
-# was checked by name, installed into bin/, and unreachable there. Keeping a tracked
-# .gitkeep costs nothing and makes the injection possible.
-plugins/*/bin/*
-!plugins/*/bin/.gitkeep
-# fetch-bin.sh's lock, log and failure record, written beside bin/ when a plugin runs from a checkout.
+# They live in libexec/, never bin/: every caller runs them by path, and claude.ai and Cowork refuse
+# a plugin with files in bin/. fetch-bin.sh and the doctor create the folder; nothing needs it to
+# exist when the plugin is enabled, so it is not tracked.
+plugins/*/libexec/
+# fetch-bin.sh's lock, log and failure record, written beside libexec/ when a plugin runs from a checkout.
 plugins/*/.fetch/
 plugins/*/tools/dist/
 # ...and where `go build` ACTUALLY drops one. The rules above cover the INSTALL location
-# (bin/) and the release staging dir; neither covers the BUILD location. `go build
+# (libexec/) and the release staging dir; neither covers the BUILD location. `go build
 # ./cmd/feov-record` run from tools/ with no -o writes the executable to tools/<cmdname>,
 # and that is how a 6 MB feov-record reporting 0.17.0 sat tracked in this repo for nineteen
 # version bumps, read by nothing. The policy above already said "never committed" — it just

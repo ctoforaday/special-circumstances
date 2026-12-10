@@ -46,7 +46,7 @@ func TestTheShippedHooksResolveAgainstTheBuiltBinary(t *testing.T) {
 	// level up: it goes stale silently, and a gate reading a stale roster builds the wrong thing
 	// and reports the right one sound.
 	pluginRoot := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(pluginRoot, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(pluginRoot, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -264,19 +264,19 @@ func TestTheShippedHooksResolveAgainstTheBuiltBinary(t *testing.T) {
 // holds every plugin to exactly this string and fails when this copy drifts from it.
 const ensureCommand = `F="${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh"; if [ -f "$F" ]; then exec sh "$F" ensure SessionStart; fi`
 
-// binFromCommand pulls the ${CLAUDE_PLUGIN_ROOT}/bin/<name> a hook command resolves.
-var binFromCommand = regexp.MustCompile(`\$\{CLAUDE_PLUGIN_ROOT\}/bin/([A-Za-z0-9._-]+)`)
+// binFromCommand pulls the ${CLAUDE_PLUGIN_ROOT}/libexec/<name> a hook command resolves.
+var binFromCommand = regexp.MustCompile(`\$\{CLAUDE_PLUGIN_ROOT\}/libexec/([A-Za-z0-9._-]+)`)
 
-var agyBinFromCommand = regexp.MustCompile(`\$R/bin/([A-Za-z0-9._-]+)`)
+var agyBinFromCommand = regexp.MustCompile(`\$R/libexec/([A-Za-z0-9._-]+)`)
 
 func installAgyHookBinary(t *testing.T, pluginRoot, command string) {
 	t.Helper()
 	m := agyBinFromCommand.FindStringSubmatch(command)
 	if m == nil {
-		t.Fatalf("Antigravity hook command names no $R/bin/<binary>:\n  %s", command)
+		t.Fatalf("Antigravity hook command names no $R/libexec/<binary>:\n  %s", command)
 	}
 	name := m[1]
-	dest := filepath.Join(pluginRoot, "bin", name)
+	dest := filepath.Join(pluginRoot, "libexec", name)
 	if _, err := os.Stat(dest); err == nil {
 		return
 	}
@@ -298,17 +298,17 @@ func installAgyHookBinary(t *testing.T, pluginRoot, command string) {
 
 // installHookBinary builds the command's named binary from ./cmd/<name> through testbuild, which
 // builds each command once per test binary (or takes it from the CI job's prebuilt set), and lays a
-// copy out the way an install does, because ${CLAUDE_PLUGIN_ROOT}/bin/<name> is part of what is
+// copy out the way an install does, because ${CLAUDE_PLUGIN_ROOT}/libexec/<name> is part of what is
 // under test.
 func installHookBinary(t *testing.T, pluginRoot, command string) {
 	t.Helper()
 	m := binFromCommand.FindStringSubmatch(command)
 	if m == nil {
-		t.Fatalf("this hook command names no ${CLAUDE_PLUGIN_ROOT}/bin/<binary>, so the gate cannot "+
+		t.Fatalf("this hook command names no ${CLAUDE_PLUGIN_ROOT}/libexec/<binary>, so the gate cannot "+
 			"build what it invokes:\n  %s", command)
 	}
 	name := m[1]
-	dest := filepath.Join(pluginRoot, "bin", name)
+	dest := filepath.Join(pluginRoot, "libexec", name)
 	if _, err := os.Stat(dest); err == nil {
 		return // already built for an earlier event
 	}
