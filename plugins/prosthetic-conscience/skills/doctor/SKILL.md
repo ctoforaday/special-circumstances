@@ -1,6 +1,7 @@
 ---
 name: doctor
 description: Environment preflight — runs the tested sc-doctor binary for a deterministic table + READY / DEGRADED / BLOCKED verdict. `--fix` (with consent) installs missing or stale Antigravity plugins and builds or fetches missing hook binaries.
+background: false
 ---
 
 Run the Special Circumstances environment preflight. Model terse-communication: relay the binary's output, no filler.

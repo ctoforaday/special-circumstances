@@ -142,6 +142,22 @@ def _run_sitting_write(args_list, stdin_text=None):
     )
 
 
+def _safe_conv_id(val):
+    if not isinstance(val, str):
+        return ""
+    s = val.strip()
+    if not s or "/" in s or "\\" in s or ".." in s or "\x00" in s or any(ch.isspace() for ch in s):
+        return ""
+    return s
+
+
+def _agy_transcript_path(cid):
+    app_data_dir = os.environ.get("ANTIGRAVITY_APP_DATA_DIR") or os.path.join(
+        os.path.expanduser("~"), ".gemini", "antigravity-cli"
+    )
+    return os.path.join(app_data_dir, "brain", cid, ".system_generated", "logs", "transcript_full.jsonl")
+
+
 def role_of_seat(seat_id):
     if seat_id in SEATS:
         return SEATS[seat_id]["role"]
@@ -358,6 +374,11 @@ async def sit(seat_id, prompt, schema, role_title):
                 transcript = open(seat_tr_path).read().strip()
             except OSError:
                 transcript = ""
+        agent_cid = _safe_conv_id(getattr(seat_agent, "conversation_id", None))
+        if not transcript and agent_cid:
+            cand = _agy_transcript_path(agent_cid)
+            if os.path.isfile(cand):
+                transcript = cand
         close_args = ["-run", run_dir, "-phase", "close", "-agent-id", agent_id, "-agent-type", agent_type]
         if transcript:
             close_args.extend(["-transcript", transcript])
@@ -365,13 +386,18 @@ async def sit(seat_id, prompt, schema, role_title):
         if close_res.returncode != 0:
             log(f"{seat_id} sitting close failed: {close_res.stderr.strip()}")
         cleanup = [seat_reg_path, seat_tr_path, seat_bound_path, seat_conv_path]
+        conv_ids = set()
         if os.path.exists(seat_conv_path):
             try:
-                cid = open(seat_conv_path).read().strip()
+                cid = _safe_conv_id(open(seat_conv_path).read())
                 if cid:
-                    cleanup.append(os.path.join(agy_sittings_dir, f"conv-{cid}.json"))
+                    conv_ids.add(cid)
             except OSError:
                 pass
+        if agent_cid:
+            conv_ids.add(agent_cid)
+        for cid in sorted(conv_ids):
+            cleanup.append(os.path.join(agy_sittings_dir, f"conv-{cid}.json"))
         for p in cleanup:
             try:
                 os.remove(p)

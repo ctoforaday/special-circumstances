@@ -1002,7 +1002,7 @@ cmd_supervise() {
     agy -p "$prompt" --model "$AGY_MODEL" \
       --output-format stream-json --dangerously-skip-permissions --print-timeout 0 </dev/null >>"$raw" &
   else
-    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS="$CONCURRENT_AGENTS" \
+    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS="$CONCURRENT_AGENTS" \
       claude -p "${resume_args[@]+"${resume_args[@]}"}" "$prompt" \
         --output-format stream-json --verbose --permission-mode "$PERMISSION_MODE" </dev/null >>"$raw" &
   fi

@@ -1,6 +1,7 @@
 ---
 name: resume
 description: Print the full checkpoint and re-ground on it — the whole note, not the terse digest the SessionStart hook injects. `--seals` lists the sealed snapshots instead.
+background: false
 ---
 
 Apply [[context-checkpointing]]. The restore hook injects a **digest**; this prints the **note**.

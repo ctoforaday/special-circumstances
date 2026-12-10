@@ -2,6 +2,7 @@
 name: plan-audit
 description: Run an implementation plan through the plan-auditor gate — binary PASS/FAIL against the spec-driven-development standard, with actionable gaps.
 argument-hint: [path-to-plan-file]
+background: false
 ---
 
 Run the plan-auditor gate on the implementation plan at `$ARGUMENTS` (if no path given, ask which plan file to audit — do not guess).
