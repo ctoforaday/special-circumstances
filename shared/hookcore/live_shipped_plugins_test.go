@@ -161,7 +161,7 @@ func TestLiveShippedAntigravityPlugins(t *testing.T) {
 
 	cmd := exec.CommandContext(ctx, agyBin,
 		"-p", prompt,
-		"--model", "gemini-3.8-flash-low",
+		"--model", testhome.AgyCheapModel,
 	)
 	cmd.Dir = workDir
 	cmd.Env = liveTestEnv(t, fakeHome)
@@ -228,7 +228,7 @@ func TestLiveShippedAntigravitySecretsBlocking(t *testing.T) {
 
 	cmd := exec.CommandContext(ctx, agyBin,
 		"-p", prompt,
-		"--model", "gemini-3.8-flash-low",
+		"--model", testhome.AgyCheapModel,
 	)
 	cmd.Dir = workDir
 	cmd.Env = liveTestEnv(t, fakeHome)
@@ -309,7 +309,7 @@ func TestLiveShippedAntigravityFetchBinSay(t *testing.T) {
 
 	cmd := exec.CommandContext(ctx, agyBin,
 		"-p", prompt,
-		"--model", "gemini-3.8-flash-low",
+		"--model", testhome.AgyCheapModel,
 	)
 	cmd.Dir = workDir
 	cmd.Env = liveTestEnv(t, fakeHome)
@@ -625,7 +625,7 @@ func TestLiveAntigravityDoctorFixReinstallsHalfUpdatedPlugin(t *testing.T) {
 
 	agyCmd := exec.CommandContext(ctx, agyBin,
 		"-p", "Run the shell command: echo 'DOCTOR_FIX_REINSTALL_OK'",
-		"--model", "gemini-3.8-flash-low",
+		"--model", testhome.AgyCheapModel,
 	)
 	agyCmd.Dir = workDir
 	agyCmd.Env = baseEnv

@@ -32,8 +32,8 @@ what has been ingested.`,
 			out := cmd.OutOrStdout()
 			if len(hits) == 0 {
 				fmt.Fprintf(out, "no recorded act names %s\n", args[0])
-				fmt.Fprintln(out, "  ^ that is a statement about the CATALOGUE, not about the file: a session whose "+
-					"transcript was never ingested contributes nothing here. `telepathy backfill` reads what exists.")
+				fmt.Fprintf(out, "  ^ that is a statement about the CATALOGUE, not about the file: a session whose "+
+					"transcript was never ingested contributes nothing here. `%s backfill` reads what exists.\n", selfPath())
 				return nil
 			}
 			fmt.Fprintf(out, "%-10s %-18s %-8s %-10s %5s  %s\n", "SESSION", "AGENT", "TOOL", "OUTCOME", "N", "WHEN")

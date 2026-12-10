@@ -11,6 +11,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/ctoforaday/special-circumstances/shared/pluginroot"
@@ -61,14 +63,11 @@ type Request struct {
 	ToolCallID          string           // tool_use_id (Claude) | toolCall.id (Antigravity 1.5.4+)
 	RawToolInput        map[string]any   // Original wire tool input map without synthetic keys
 	ToolInput           json.RawMessage  // Normalized JSON carrying canonical snake_case keys + original fields
-	ToolResult          json.RawMessage  // tool_response (Claude) | PostToolHookArgs.result (Antigravity 1.4.12+)
 	FilePath            string           // Extracted file path (file_path | path | Path | TargetFile | AbsolutePath)
 	Command             string           // Extracted shell command (command | CommandLine)
-	ToolError           string           // error (PostToolUseFailure on Claude; PostTool.error on Antigravity)
-	LastUserInput       string           // prompt (Claude) | lastUserInput (Antigravity 1.4.7+)
+	ToolError           string           // error (PostToolUseFailure on Claude; PostToolUse.error on Antigravity)
 	IsInterrupt         bool             // is_interrupt | (terminationReason == "USER_CANCELED")
-	StopHookActive      bool             // stop_hook_active | continuation_active (Antigravity 1.5.6+) | (executionNum > 0)
-	TerminationReason   string           // PostInvocation.terminationReason on Antigravity
+	StopHookActive      bool             // stop_hook_active | continuationActive (Antigravity 1.5.6+) | (executionNum > 0)
 	Trigger             string           // PreCompact/PostCompact trigger
 	CustomInstructions  string           // PreCompact custom_instructions
 	CompactSummary      string           // PostCompact compact_summary
@@ -363,12 +362,6 @@ func Read(event string, stdin io.Reader) Request {
 	}
 
 	// Compact & user input
-	if p, ok := env["prompt"].(string); ok {
-		req.LastUserInput = p
-	} else if u, ok := env["lastUserInput"].(string); ok {
-		req.LastUserInput = u
-	}
-
 	if tr, ok := env["trigger"].(string); ok {
 		req.Trigger = tr
 	}
@@ -382,11 +375,8 @@ func Read(event string, stdin io.Reader) Request {
 	if isInt, ok := env["is_interrupt"].(bool); ok {
 		req.IsInterrupt = isInt
 	}
-	if termReason, ok := env["terminationReason"].(string); ok {
-		req.TerminationReason = termReason
-		if termReason == "USER_CANCELED" {
-			req.IsInterrupt = true
-		}
+	if termReason, ok := env["terminationReason"].(string); ok && termReason == "USER_CANCELED" {
+		req.IsInterrupt = true
 	}
 
 	if s, ok := env["hook_event_name"].(string); ok {
@@ -418,9 +408,6 @@ func Read(event string, stdin io.Reader) Request {
 
 	if stopActive, ok := env["stop_hook_active"].(bool); ok {
 		req.StopHookActive = stopActive
-	}
-	if cont, ok := env["continuation_active"].(bool); ok && cont {
-		req.StopHookActive = true
 	}
 	if cont, ok := env["continuationActive"].(bool); ok && cont {
 		req.StopHookActive = true
@@ -461,18 +448,13 @@ func Read(event string, stdin io.Reader) Request {
 	}
 
 	// Tool response & errors
-	if tr, ok := env["tool_response"]; ok {
-		if b, err := json.Marshal(tr); err == nil {
-			req.ToolResult = b
-		}
-	} else if res, ok := env["result"]; ok {
-		if b, err := json.Marshal(res); err == nil {
-			req.ToolResult = b
-		}
-	}
-
 	if errVal, ok := env["error"].(string); ok {
 		req.ToolError = errVal
+	}
+	if req.Engine == EngineAntigravity && req.ToolName == "Bash" && req.ToolError == "" {
+		if resVal, ok := env["result"].(string); ok && resVal != "" {
+			req.ToolError = extractBashResultError(resVal)
+		}
 	}
 
 	// Path resolutions
@@ -873,7 +855,7 @@ func respondClaude(req Request, resp Response, stdout, stderr io.Writer) int {
 
 func respondAntigravity(req Request, resp Response, stdout, stderr io.Writer) int {
 	switch req.Event {
-	case "PreTool", "PreToolUse":
+	case "PreToolUse":
 		var out struct {
 			Decision   string         `json:"decision,omitempty"`
 			Reason     string         `json:"reason,omitempty"`
@@ -907,7 +889,7 @@ func respondAntigravity(req Request, resp Response, stdout, stderr io.Writer) in
 		fmt.Fprintln(stdout, string(b))
 		return 0
 
-	case "PostTool", "PostToolUse", "PostToolUseFailure":
+	case "PostToolUse", "PostToolUseFailure":
 		if resp.Feedback != "" || resp.AdditionalContext != "" || resp.Say != "" {
 			queuePending(req.PluginDataDir, pendingQueueKey(req), pendingItem{
 				Feedback:          resp.Feedback,
@@ -1000,28 +982,6 @@ func respondAntigravity(req Request, resp Response, stdout, stderr io.Writer) in
 		}
 		return 0
 
-	case "PreCompact":
-		text := resp.PreCompactSteer
-		if text == "" {
-			text = resp.AdditionalContext
-		}
-		if text != "" {
-			out := map[string]any{
-				"injectSteps": []map[string]any{
-					{
-						"systemMessage": map[string]any{
-							"systemMessage": text,
-						},
-					},
-				},
-			}
-			b, _ := json.Marshal(out)
-			fmt.Fprintln(stdout, string(b))
-		} else {
-			fmt.Fprintln(stdout, "{}")
-		}
-		return 0
-
 	case "SubagentStop", "SessionEnd", "FileChanged", "PostCompact":
 		fmt.Fprintln(stdout, "{}")
 		return 0
@@ -1030,4 +990,34 @@ func respondAntigravity(req Request, resp Response, stdout, stderr io.Writer) in
 		fmt.Fprintln(stdout, "{}")
 		return 0
 	}
+}
+
+var reCommandExitCode = regexp.MustCompile(`(?m)^(?:The )?[Cc]ommand exited with code (\d+)\.\r?$`)
+
+// extractBashResultError parses Antigravity's PostToolUse result string for a failing run_command
+// header ("Command exited with code N.") and normalizes it into Claude Code's "Exit code N\n<output>"
+// shape so downstream consumers see uniform Bash errors without scanning transcripts.
+func extractBashResultError(result string) string {
+	header, after, hasOutput := strings.Cut(result, "Command output:\n")
+	if !hasOutput {
+		header = result
+	}
+	m := reCommandExitCode.FindStringSubmatchIndex(header)
+	if m == nil {
+		return ""
+	}
+	code, err := strconv.Atoi(header[m[2]:m[3]])
+	if err != nil || code == 0 {
+		return ""
+	}
+	var out string
+	if hasOutput {
+		out = strings.TrimSpace(after)
+	} else {
+		out = strings.TrimSpace(header[:m[0]] + header[m[1]:])
+	}
+	if out == "" {
+		return fmt.Sprintf("Exit code %d", code)
+	}
+	return fmt.Sprintf("Exit code %d\n%s", code, out)
 }

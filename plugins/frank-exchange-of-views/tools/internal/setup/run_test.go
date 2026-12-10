@@ -401,10 +401,10 @@ func TestSetupRefusesASecondLiveRun(t *testing.T) {
 	}
 	for _, want := range []string{
 		"ANOTHER RUN IS LIVE IN THIS PROJECT",
-		"research/2026-08-01_running",                     // names the live run
-		"2026-08-01T09:00:00.000Z",                        // and when it started
-		"feov-record capture research/2026-08-01_running", // how to close it
-		"another checkout",                                // or how to run beside it
+		"research/2026-08-01_running",                                 // names the live run
+		"2026-08-01T09:00:00.000Z",                                    // and when it started
+		"/plugin-dir/feov-record capture research/2026-08-01_running", // how to close it, by the tool's path
+		"another checkout",                                            // or how to run beside it
 	} {
 		if !strings.Contains(errb.String(), want) {
 			t.Errorf("the refusal must carry %q:\n%s", want, errb.String())
@@ -488,7 +488,7 @@ func TestSetupRefusesWhileADecidedRunIsNotCaptured(t *testing.T) {
 			if code := Run(cfg, &out, &errb); code != 2 {
 				t.Fatalf("exit %d, want 2 — a decided run nothing captured must refuse the next:\n%s%s", code, out.String(), errb.String())
 			}
-			wants := []string{"HAS ITS OUTCOME AND WAS NOT CAPTURED", rel, "2026-08-01T09:00:00.000Z", "feov-record capture " + rel}
+			wants := []string{"HAS ITS OUTCOME AND WAS NOT CAPTURED", rel, "2026-08-01T09:00:00.000Z", "/plugin-dir/feov-record capture " + rel}
 			if assembled {
 				wants = append(wants, "nothing to resume")
 			} else {

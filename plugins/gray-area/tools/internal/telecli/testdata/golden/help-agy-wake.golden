@@ -22,9 +22,10 @@ when a start command outlives the start timeout; the local reads (systemctl, /pr
 the mailboxes) are not cut, so the run ends at the bound plus at most the last of
 them. A conversation not reached in time is named. --token-file names the token
 file (the drop-in passes the one agy-provision wrote); without it, the default
-path telepathy send reads. It prints one line per conversation to stderr (the
-daemon's journal) and exits 0 whatever it found, so it never fails the daemon's
-start.
+path telepathy send reads, and none under a $XDG_CONFIG_HOME other than ~/.config,
+where agy-provision writes nothing. It prints one line per conversation to stderr
+(the daemon's journal) and exits 0 whatever it found, so it never fails the
+daemon's start.
 
 WHAT IT CANNOT TELL YOU. That a woken turn ran: a wake answered 200 says only that
 the daemon took it. Its only record between runs is the wakes left unread, so a
@@ -37,7 +38,7 @@ Usage:
 
 Flags:
   -h, --help                help for agy-wake
-      --token-file string   the daemon's token file (default $XDG_CONFIG_HOME/gray-area/antigravity-daemon.env)
+      --token-file string   the daemon's token file (default ~/.config/gray-area/antigravity-daemon.env)
 
 Global Flags:
       --projects string   the transcript root, which this reads and never writes (default "~/.claude/projects")

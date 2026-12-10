@@ -177,12 +177,12 @@ func TestRespondAntigravityInvocationReplyShapes(t *testing.T) {
 	}
 }
 
-// A queued line from an earlier PostTool reaches the NEXT PreInvocation, ahead of the reply's own
+// A queued line from an earlier PostToolUse reaches the NEXT PreInvocation, ahead of the reply's own
 // request, and the queue is then empty: a hook's own request must not displace a queued hook
 // failure, nor be repeated by a stale queue.
 func TestPreInvocationDeliversTheQueueBeforeItsOwnRequest(t *testing.T) {
 	dir := t.TempDir()
-	post := Request{Engine: EngineAntigravity, Event: "PostTool", SessionID: "conv-q", PluginDataDir: dir}
+	post := Request{Engine: EngineAntigravity, Event: "PostToolUse", SessionID: "conv-q", PluginDataDir: dir}
 	var sink bytes.Buffer
 	Respond(post, Response{Say: "queued failure"}, &sink, &sink, nil)
 

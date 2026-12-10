@@ -17,6 +17,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/report"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/runlive"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatenv"
+	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
 
 // Config is the parsed setup invocation. The environment fields (Cwd/Home/ExpectVersion)
@@ -180,7 +181,7 @@ func Run(cfg Config, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "  remedies:")
 			fmt.Fprintln(stderr, "    - start the new run from another checkout (`git worktree add`), which is its own project")
 			fmt.Fprintln(stderr, "    - only if this session is RESUMING that run and its lead session has ended, take it over:")
-			fmt.Fprintf(stderr, "        feov-record take-over %s --from-session %s --seat-id operator\n", m.RunDir, runlive.FromSessionArg(m.LeadSession))
+			fmt.Fprintf(stderr, "        %s take-over %s --from-session %s --seat-id operator\n", progpath.Of("feov-record"), m.RunDir, runlive.FromSessionArg(m.LeadSession))
 			return 2
 		}
 		fmt.Fprintln(stderr, "run-setup: ANOTHER RUN IS LIVE IN THIS PROJECT — refusing to create the run:")
@@ -190,7 +191,7 @@ func Run(cfg Config, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "  remedies:")
 		fmt.Fprintln(stderr, "    - start this run from another checkout (`git worktree add`), which is its own project")
 		fmt.Fprintf(stderr, "    - or finish that run: resume it to an outcome, or abandon it — then close it with\n")
-		fmt.Fprintf(stderr, "        feov-record capture %s <its transcript dir> --seat-id operator\n", m.RunDir)
+		fmt.Fprintf(stderr, "        %s capture %s <its transcript dir> --seat-id operator\n", progpath.Of("feov-record"), m.RunDir)
 		return 2
 	}
 
@@ -546,7 +547,7 @@ func refuseADecidedRun(cfg Config, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "  decided: %s (started %s)\n", m.RunDir, orUnknown(m.Started))
 		fmt.Fprintln(stderr, "  Its record is archived, and its documents folded, only by capture; its row is what binds its")
 		fmt.Fprintln(stderr, "  assembly sitting to it when the run is resumed.")
-		capture := fmt.Sprintf("feov-record capture %s <its transcript dir> --seat-id operator", m.RunDir)
+		capture := fmt.Sprintf("%s capture %s <its transcript dir> --seat-id operator", progpath.Of("feov-record"), m.RunDir)
 		run, rerr := record.OpenRun(runlive.Resolve(cfg.Cwd, m.RunDir))
 		written := false
 		if rerr == nil {

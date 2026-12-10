@@ -159,7 +159,7 @@ func respond(req hookcore.Request, stdout io.Writer, doc []byte, msg string) err
 			}
 			hookcore.QueueSay(req.PluginDataDir, key, msg)
 		}
-		if req.Event == "PostToolUse" || req.Event == "PostTool" || req.Event == "PostToolUseFailure" {
+		if req.Event == "PostToolUse" || req.Event == "PostToolUseFailure" {
 			_, err := stdout.Write([]byte("{}\n"))
 			return err
 		}
@@ -233,7 +233,6 @@ func Pre(stdin io.Reader, stdout io.Writer, rec *hookfailures.Recorder) error {
 			}
 			healed = msg
 		}
-		logAgyFailedToolSteps(req, in, cwd, rec)
 		hookcore.Respond(req, hookcore.Response{Say: healed}, stdout, os.Stderr, nil)
 		return nil
 	}

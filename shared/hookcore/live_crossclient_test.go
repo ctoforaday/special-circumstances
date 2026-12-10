@@ -93,8 +93,7 @@ func TestLiveCrossClientSubagentLifecycleAndOverwrite(t *testing.T) {
         "hooks": [{"command": "./bin/subagentprobe -event PostToolUse"}]
       }
     ],
-    "SubagentStart": [{"command": "./bin/subagentprobe -event SubagentStart"}],
-    "SubagentStop": [{"command": "./bin/subagentprobe -event SubagentStop"}]
+    "Stop": [{"command": "./bin/subagentprobe -event Stop"}]
   }
 }`
 		pluginDir := w.installPlugin(t, "subagentprobe", hooksJSON)

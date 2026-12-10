@@ -30,6 +30,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/view"
+	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
 
 // Doc is one document in a run's report set: the file it lands in, how the link bar and the
@@ -474,7 +475,7 @@ func indexDoc(run record.Run, title string, set []Doc, fam record.Family) string
 	if _, err := os.Stat(filepath.Join(run.Dir(), "report.html")); err == nil {
 		b.WriteString("\n[**report.html**](report.html) is the same set with real tabs and cross-document links — one self-contained file, no server and no network.\n")
 	}
-	b.WriteString("\nThe record these were rendered from is `records/`; the computations are cached under `computations/`. Both survive the run; every document here can be rebuilt from them with `feov-record --seat-id <bench seat id> assemble --run <run dir>` — the bench's seat id is the `judge` one this run recorded.\n")
+	fmt.Fprintf(&b, "\nThe record these were rendered from is `records/`; the computations are cached under `computations/`. Both survive the run; every document here can be rebuilt from them with `%s --seat-id <bench seat id> assemble --run <run dir>` — the bench's seat id is the `judge` one this run recorded.\n", progpath.Of("feov-record"))
 	return b.String()
 }
 

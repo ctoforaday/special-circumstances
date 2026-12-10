@@ -19,6 +19,8 @@ import (
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/ctoforaday/special-circumstances/shared/progpath"
 )
 
 // DefaultDir is the store's home: XDG state, NOT ~/.claude. Writing our store into the vendor's
@@ -315,8 +317,8 @@ func Open(path string, notice io.Writer) (*sql.DB, error) {
 		db, from, rebuilt, err := openOnce(path)
 		if err == nil {
 			if rebuilt {
-				fmt.Fprintf(notice, "catalogue: %s was stamped %d, rebuilt empty at shape %d — run `telepathy backfill` to re-read the corpus\n",
-					path, from, UserVersion)
+				fmt.Fprintf(notice, "catalogue: %s was stamped %d, rebuilt empty at shape %d — run `%s backfill` to re-read the corpus\n",
+					path, from, UserVersion, progpath.Of("telepathy"))
 			}
 			return db, nil
 		}
@@ -547,7 +549,7 @@ func dropAll(tx *sql.Tx) error {
 func OpenRead(path string) (*sql.DB, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("catalogue: no store at %s — nothing has been captured yet, "+
-			"which is not the same as a store that is empty: run `telepathy backfill` or let a session run", path)
+			"which is not the same as a store that is empty: run `%s backfill` or let a session run", path, progpath.Of("telepathy"))
 	}
 	uri, err := readURI(path)
 	if err != nil {
@@ -568,14 +570,14 @@ func OpenRead(path string) (*sql.DB, error) {
 		return db, nil
 	case Older:
 		err = fmt.Errorf("catalogue: %s is stamped %d; this binary reads shape %d. The next session start or turn end "+
-			"(gray-area's `SessionStart`, `Stop` and `SessionEnd` hooks) rebuilds it, or run `telepathy backfill`.",
-			path, v, UserVersion)
+			"(gray-area's `SessionStart`, `Stop` and `SessionEnd` hooks) rebuilds it, or run `%s backfill`.",
+			path, v, UserVersion, progpath.Of("telepathy"))
 	case Newer:
 		err = newerRefusal(path, v)
 	case Foreign:
 		err = foreignRefusal(path, tables)
 	default: // Fresh
-		err = fmt.Errorf("catalogue: %s holds no catalogue yet — let a session run or run `telepathy backfill`.", path)
+		err = fmt.Errorf("catalogue: %s holds no catalogue yet — let a session run or run `%s backfill`.", path, progpath.Of("telepathy"))
 	}
 	db.Close()
 	return nil, err

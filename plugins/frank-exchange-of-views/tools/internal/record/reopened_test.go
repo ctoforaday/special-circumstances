@@ -465,7 +465,9 @@ func TestAReopenedSittingCountsInTheRetirementFold(t *testing.T) {
 func TestAReopenedItemIsOnlyItsOwnersWork(t *testing.T) {
 	b := reopenedBoard(t, outsideLens).reopen("C-1")
 	edit := b.at()
-	run := b.dispatch(edit, evLens).dispatch(edit, outsideLens).register(evLens).logEntry(evLens).register(outsideLens).logEntry(outsideLens).seed()
+	b.dispatch(edit, evLens).dispatch(edit, outsideLens).register(evLens).logEntry(evLens).register(outsideLens)
+	// The other lens has the report text its sitting owes, which would otherwise hold it (#1986).
+	run := b.served(outsideLens, b.head()).logEntry(outsideLens).seed()
 	if got := reopenedOf(t, run); len(got) != 1 {
 		t.Fatalf("fixture: blockers = %+v, want C-1 standing", got)
 	}

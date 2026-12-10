@@ -175,8 +175,8 @@ func TestSearchRefusesAnEmptyStore(t *testing.T) {
 	if strings.Contains(out, "no transcript contains") {
 		t.Error("an unsearchable store was reported as a search that found nothing")
 	}
-	if !strings.Contains(errOut, "backfill") {
-		t.Errorf("the refusal does not say what would fix it: %q", errOut)
+	if !strings.Contains(errOut, "run `/plugin-dir/telepathy backfill`") {
+		t.Errorf("the refusal does not say what would fix it, by this binary's path: %q", errOut)
 	}
 }
 

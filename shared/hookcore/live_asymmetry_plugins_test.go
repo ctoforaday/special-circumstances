@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ctoforaday/special-circumstances/shared/testhome"
 )
 
 func runValidator(t *testing.T, home, bin string, args ...string) (string, error) {
@@ -176,8 +178,12 @@ func asymWorkspacePluginShadowingClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	buildAsymmetryProbe(t, filepath.Join(wsPlug, "bin", "asymmetryprobe"))
-	_ = os.WriteFile(filepath.Join(wsPlug, ".claude-plugin", "plugin.json"), []byte(`{"name":"asymmetryprobe","version":"0.0.1","description":"ws","hooks":"./.claude-plugin/hooks.json"}`), 0o644)
-	_ = os.WriteFile(filepath.Join(wsPlug, ".claude-plugin", "hooks.json"), []byte(`{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"ASYMMETRY_LOG=\"$WS_SHADOW_LOG\" exec \"${CLAUDE_PLUGIN_ROOT}/bin/asymmetryprobe\" -event SessionStart"}]}]}}`), 0o644)
+	if err := os.WriteFile(filepath.Join(wsPlug, ".claude-plugin", "plugin.json"), []byte(`{"name":"asymmetryprobe","version":"0.0.1","description":"ws","hooks":"./.claude-plugin/hooks.json"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wsPlug, ".claude-plugin", "hooks.json"), []byte(`{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"ASYMMETRY_LOG=\"$WS_SHADOW_LOG\" exec \"${CLAUDE_PLUGIN_ROOT}/bin/asymmetryprobe\" -event SessionStart"}]}]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	loadedPlug := claudeAsymmetryPlugin(t, `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"exec \"${CLAUDE_PLUGIN_ROOT}/bin/asymmetryprobe\" -event SessionStart"}]}]}}`, nil)
 	loadedLog := filepath.Join(t.TempDir(), "claude-loaded.jsonl")
@@ -189,6 +195,12 @@ func asymWorkspacePluginShadowingClaude(t *testing.T) {
 	}
 	if evs := readAsymmetryEventsIfExists(t, wsLog); len(evs) != 0 {
 		t.Fatalf("ASSUMPTION CHANGED: Claude auto-loaded workspace plugin via .agents/plugins.json (%+v)", evs)
+	}
+	// Positive control: prove the workspace plugin itself is valid and fires SessionStart when
+	// loaded explicitly via --plugin-dir.
+	cw.run(t, wsPlug, "", "", "Reply with OK.", []string{"WS_SHADOW_LOG=" + wsLog})
+	if evs := readAsymmetryEventsIfExists(t, wsLog); len(evs) == 0 || evs[0].Event != "SessionStart" {
+		t.Fatalf("positive control failed: workspace plugin failed to fire SessionStart when passed via --plugin-dir; events=%+v", evs)
 	}
 }
 
@@ -803,7 +815,7 @@ func asymAgentFrontmatterForeignToolNamesAgy(t *testing.T) {
 	}
 	goodCtx, goodCancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer goodCancel()
-	goodCmd := exec.CommandContext(goodCtx, w.bin, "-p", "Reply OK.", "--agent", "native-agy", "--model", "gemini-3.8-flash-low", "--print-timeout", "30s")
+	goodCmd := exec.CommandContext(goodCtx, w.bin, "-p", "Reply OK.", "--agent", "native-agy", "--model", testhome.AgyCheapModel, "--print-timeout", "30s")
 	goodCmd.Dir = w.work
 	goodCmd.Env = w.env
 	if goodOut, goodErr := goodCmd.CombinedOutput(); goodErr != nil {
@@ -813,7 +825,7 @@ func asymAgentFrontmatterForeignToolNamesAgy(t *testing.T) {
 	// Runtime check: agy -p --agent fails executor construction on Claude tool name "Read" (tied on one line).
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply OK.", "--agent", "foreign-agy", "--model", "gemini-3.8-flash-low", "--print-timeout", "30s")
+	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply OK.", "--agent", "foreign-agy", "--model", testhome.AgyCheapModel, "--print-timeout", "30s")
 	cmd.Dir = w.work
 	cmd.Env = w.env
 	outBytes, runErr := cmd.CombinedOutput()
@@ -1024,7 +1036,7 @@ func asymToolSearchLazyLoadingAgy(t *testing.T) {
 	// Positive control: agent with native Antigravity tool runs cleanly without ToolSearch.
 	okCtx, okCancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer okCancel()
-	okCmd := exec.CommandContext(okCtx, w.bin, "-p", "Reply OK.", "--agent", "good-agy", "--model", "gemini-3.8-flash-low", "--print-timeout", "30s")
+	okCmd := exec.CommandContext(okCtx, w.bin, "-p", "Reply OK.", "--agent", "good-agy", "--model", testhome.AgyCheapModel, "--print-timeout", "30s")
 	okCmd.Dir = w.work
 	okCmd.Env = w.env
 	if okOut, okErr := okCmd.CombinedOutput(); okErr != nil {
@@ -1034,7 +1046,7 @@ func asymToolSearchLazyLoadingAgy(t *testing.T) {
 	// Negative assertion: declaring ToolSearch fails executor construction on Antigravity (tied on one line).
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply OK.", "--agent", "ts-agy", "--model", "gemini-3.8-flash-low", "--print-timeout", "30s")
+	cmd := exec.CommandContext(ctx, w.bin, "-p", "Reply OK.", "--agent", "ts-agy", "--model", testhome.AgyCheapModel, "--print-timeout", "30s")
 	cmd.Dir = w.work
 	cmd.Env = w.env
 	out, err := cmd.CombinedOutput()

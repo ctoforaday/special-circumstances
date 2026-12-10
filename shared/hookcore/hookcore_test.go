@@ -132,7 +132,7 @@ func TestReadClaudePayloads(t *testing.T) {
 		t.Errorf("ToolInput CommandLine = %v, want git status", ti["CommandLine"])
 	}
 
-	// 2. PostToolUse with tool_response
+	// 2. PostToolUse
 	input2 := `{"session_id":"s-100","cwd":"/project","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"main.go","content":"package main"},"tool_response":{"output":"ok"}}`
 	req2 := Read("PostToolUse", strings.NewReader(input2))
 	if req2.ToolName != "Write" {
@@ -140,9 +140,6 @@ func TestReadClaudePayloads(t *testing.T) {
 	}
 	if req2.FilePath != "main.go" {
 		t.Errorf("req2.FilePath = %q, want main.go", req2.FilePath)
-	}
-	if len(req2.ToolResult) == 0 {
-		t.Errorf("req2.ToolResult is empty, want JSON object")
 	}
 
 	// 3. PostToolUseFailure
@@ -164,7 +161,7 @@ func TestReadClaudePayloads(t *testing.T) {
 }
 
 func TestReadAntigravityPayloads(t *testing.T) {
-	// 1. PreTool run_command
+	// 1. PreToolUse run_command
 	input := `{
 		"conversationId": "agy-conv-1",
 		"workspacePaths": ["/agy/workspace"],
@@ -178,7 +175,7 @@ func TestReadAntigravityPayloads(t *testing.T) {
 			}
 		}
 	}`
-	req := Read("PreTool", strings.NewReader(input))
+	req := Read("PreToolUse", strings.NewReader(input))
 	if req.Engine != EngineAntigravity {
 		t.Errorf("req.Engine = %v, want %v", req.Engine, EngineAntigravity)
 	}
@@ -207,7 +204,7 @@ func TestReadAntigravityPayloads(t *testing.T) {
 		t.Errorf("ToolInput description = %v, want list files", ti["description"])
 	}
 
-	// 2. PreTool write_to_file & oneharness write_file
+	// 2. PreToolUse write_to_file & oneharness write_file
 	inputWrite := `{
 		"conversationId": "agy-conv-1",
 		"toolCall": {
@@ -218,7 +215,7 @@ func TestReadAntigravityPayloads(t *testing.T) {
 			}
 		}
 	}`
-	reqWrite := Read("PreTool", strings.NewReader(inputWrite))
+	reqWrite := Read("PreToolUse", strings.NewReader(inputWrite))
 	if reqWrite.ToolName != "Write" {
 		t.Errorf("reqWrite.ToolName = %q, want Write", reqWrite.ToolName)
 	}
@@ -226,7 +223,7 @@ func TestReadAntigravityPayloads(t *testing.T) {
 		t.Errorf("reqWrite.FilePath = %q, want /path/to/foo.go", reqWrite.FilePath)
 	}
 
-	// 3. PreTool replace_file_content & edit_file
+	// 3. PreToolUse replace_file_content & edit_file
 	inputEdit := `{
 		"conversationId": "agy-conv-1",
 		"toolCall": {
@@ -239,7 +236,7 @@ func TestReadAntigravityPayloads(t *testing.T) {
 			}
 		}
 	}`
-	reqEdit := Read("PreTool", strings.NewReader(inputEdit))
+	reqEdit := Read("PreToolUse", strings.NewReader(inputEdit))
 	if reqEdit.ToolName != "Edit" {
 		t.Errorf("reqEdit.ToolName = %q, want Edit", reqEdit.ToolName)
 	}
@@ -394,11 +391,11 @@ func TestRespondClaudePostToolUse(t *testing.T) {
 	}
 }
 
-func TestRespondAntigravityPreTool(t *testing.T) {
+func TestRespondAntigravityPreToolUse(t *testing.T) {
 	tmpDir := t.TempDir()
 	req := Request{
 		Engine:        EngineAntigravity,
-		Event:         "PreTool",
+		Event:         "PreToolUse",
 		SessionID:     "conv-test-1",
 		PluginDataDir: tmpDir,
 	}
@@ -412,7 +409,7 @@ func TestRespondAntigravityPreTool(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Respond(req, respDeny, &stdout, &stderr, nil)
 	if code != 0 {
-		t.Errorf("Antigravity PreTool exit code = %d, want 0", code)
+		t.Errorf("Antigravity PreToolUse exit code = %d, want 0", code)
 	}
 
 	var out struct {
@@ -421,10 +418,10 @@ func TestRespondAntigravityPreTool(t *testing.T) {
 		DenyReason string `json:"deny_reason"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
-		t.Fatalf("unmarshal Antigravity PreTool output: %v", err)
+		t.Fatalf("unmarshal Antigravity PreToolUse output: %v", err)
 	}
 	if out.Decision != "deny" || out.Reason != "access denied" || out.DenyReason != "access denied" {
-		t.Errorf("PreTool output mismatch: %+v", out)
+		t.Errorf("PreToolUse output mismatch: %+v", out)
 	}
 
 	// Verify Say was enqueued to pending
@@ -449,16 +446,16 @@ func TestRespondAntigravityPreTool(t *testing.T) {
 	}
 }
 
-func TestRespondAntigravityPostToolAndPreInvocation(t *testing.T) {
+func TestRespondAntigravityPostToolUseAndPreInvocation(t *testing.T) {
 	tmpDir := t.TempDir()
 	reqPost := Request{
 		Engine:        EngineAntigravity,
-		Event:         "PostTool",
+		Event:         "PostToolUse",
 		SessionID:     "conv-queue-1",
 		PluginDataDir: tmpDir,
 	}
 
-	// 1. PostTool emits {} and queues feedback
+	// 1. PostToolUse emits {} and queues feedback
 	respPost := Response{
 		Feedback:          "Fix syntax in foo.go",
 		AdditionalContext: "Strike count 1",
@@ -466,10 +463,10 @@ func TestRespondAntigravityPostToolAndPreInvocation(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Respond(reqPost, respPost, &stdout, &stderr, nil)
 	if code != 0 {
-		t.Errorf("PostTool exit code = %d, want 0", code)
+		t.Errorf("PostToolUse exit code = %d, want 0", code)
 	}
 	if strings.TrimSpace(stdout.String()) != "{}" {
-		t.Errorf("PostTool stdout = %q, want {}", stdout.String())
+		t.Errorf("PostToolUse stdout = %q, want {}", stdout.String())
 	}
 
 	// Verify file was written
@@ -563,24 +560,13 @@ func TestContractPreCompactClaudeAndAntigravity(t *testing.T) {
 		t.Errorf("Claude PreCompact output missing steer text: %s", sClaude)
 	}
 
-	// Antigravity: Emits injectSteps with systemMessage.
+	// Antigravity: PreCompact is unsupported and falls through to default empty JSON object.
 	reqAgy := Request{Engine: EngineAntigravity, Event: "PreCompact"}
 	respAgy := Response{PreCompactSteer: "## Instructions\nPreserve all validation loops."}
 	var stdoutAgy, stderrAgy bytes.Buffer
 	Respond(reqAgy, respAgy, &stdoutAgy, &stderrAgy, nil)
-
-	var outAgy struct {
-		InjectSteps []map[string]any `json:"injectSteps"`
-	}
-	if err := json.Unmarshal(stdoutAgy.Bytes(), &outAgy); err != nil {
-		t.Fatalf("unmarshal Antigravity PreCompact output: %v", err)
-	}
-	if len(outAgy.InjectSteps) != 1 {
-		t.Fatalf("len(InjectSteps) = %d, want 1", len(outAgy.InjectSteps))
-	}
-	sysMsg, ok := outAgy.InjectSteps[0]["systemMessage"].(map[string]any)
-	if !ok || !strings.Contains(sysMsg["systemMessage"].(string), "Preserve all validation loops") {
-		t.Errorf("Antigravity PreCompact missing steer message: %v", outAgy.InjectSteps[0])
+	if stdoutAgy.String() != "{}\n" {
+		t.Errorf("Antigravity PreCompact stdout = %q, want %q", stdoutAgy.String(), "{}\n")
 	}
 }
 
@@ -720,7 +706,7 @@ func TestContractToolMappingMatrix(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			req := Read("PreTool", strings.NewReader(c.payload))
+			req := Read("PreToolUse", strings.NewReader(c.payload))
 			if req.ToolName != c.wantCanonical {
 				t.Errorf("ToolName = %q, want %q", req.ToolName, c.wantCanonical)
 			}
@@ -738,28 +724,28 @@ func TestContractMultiTurnPendingFeedbackQueue(t *testing.T) {
 	dataDir := t.TempDir()
 	sessionID := "turn-cycle-1"
 
-	// Turn 1, Tool 1: PostTool records linter feedback
+	// Turn 1, Tool 1: PostToolUse records linter feedback
 	req1 := Request{
 		Engine:        EngineAntigravity,
-		Event:         "PostTool",
+		Event:         "PostToolUse",
 		SessionID:     sessionID,
 		PluginDataDir: dataDir,
 	}
 	Respond(req1, Response{Feedback: "qlty: unformatted code in a.go"}, &bytes.Buffer{}, &bytes.Buffer{}, nil)
 
-	// Turn 1, Tool 2: PostTool records strike counter context
+	// Turn 1, Tool 2: PostToolUse records strike counter context
 	req2 := Request{
 		Engine:        EngineAntigravity,
-		Event:         "PostTool",
+		Event:         "PostToolUse",
 		SessionID:     sessionID,
 		PluginDataDir: dataDir,
 	}
 	Respond(req2, Response{AdditionalContext: "Strike count 2 on test error"}, &bytes.Buffer{}, &bytes.Buffer{}, nil)
 
-	// Turn 1, Tool 3: PreTool records push freeze advisory Say
+	// Turn 1, Tool 3: PreToolUse records push freeze advisory Say
 	req3 := Request{
 		Engine:        EngineAntigravity,
-		Event:         "PreTool",
+		Event:         "PreToolUse",
 		SessionID:     sessionID,
 		PluginDataDir: dataDir,
 	}
@@ -951,7 +937,7 @@ func TestRespondUpdatedInputEmitsWithoutExplicitDecision(t *testing.T) {
 		t.Fatalf("Claude output dropped updatedInput: %s", stdout.String())
 	}
 
-	agyReq := Request{Engine: EngineAntigravity, Event: "PreTool", SessionID: "agy-s1", PluginDataDir: t.TempDir()}
+	agyReq := Request{Engine: EngineAntigravity, Event: "PreToolUse", SessionID: "agy-s1", PluginDataDir: t.TempDir()}
 	stdout.Reset()
 	code = Respond(agyReq, Response{
 		UpdatedInput: map[string]any{"Model": "flash_lite", "Prompt": "hi"},
@@ -1075,24 +1061,24 @@ func TestAntigravity153To156PayloadFields(t *testing.T) {
 		t.Errorf("Claude ToolCallID = %q, want toolu_999", claudePre.ToolCallID)
 	}
 
-	// 3. Stop / PostInvocation with continuation_active: true (agy 1.5.6+)
+	// 3. Stop / PostInvocation with continuationActive: true (agy 1.5.6+)
 	stopCont := `{
 		"conversationId": "conv-156",
 		"hookEventName": "Stop",
 		"cwd": "/workspace/from/top-level-cwd",
-		"continuation_active": true,
+		"continuationActive": true,
 		"terminationReason": "COMPLETE"
 	}`
 	reqStop := Read("Stop", strings.NewReader(stopCont))
 	if !reqStop.StopHookActive {
-		t.Errorf("StopHookActive = false, want true when continuation_active is true")
+		t.Errorf("StopHookActive = false, want true when continuationActive is true")
 	}
 
-	// Negative control: continuation_active: false and executionNum: 0 leaves StopHookActive false
+	// Negative control: continuationActive: false and executionNum: 0 leaves StopHookActive false
 	stopFirst := `{
 		"conversationId": "conv-156",
 		"hookEventName": "Stop",
-		"continuation_active": false,
+		"continuationActive": false,
 		"executionNum": 0
 	}`
 	reqStopFirst := Read("Stop", strings.NewReader(stopFirst))
@@ -1130,6 +1116,59 @@ func TestIsTurnStartPreInvocation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := IsTurnStartPreInvocation([]byte(tc.raw)); got != tc.want {
 				t.Errorf("IsTurnStartPreInvocation(%s) = %v, want %v", tc.raw, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReadAntigravityPostToolUsePromotesBashResultError(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload string
+		wantErr string
+	}{
+		{
+			name:    "non-zero exit with output promotes to Exit code header",
+			payload: `{"conversationId":"c1","rootConversationId":"root1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"exit 2"}},"error":"","result":"Command exited with code 2.\n\nCommand output:\nASYM_FAIL_PROBE\r\n"}`,
+			wantErr: "Exit code 2\nASYM_FAIL_PROBE",
+		},
+		{
+			name:    "non-zero exit with lowercase header and no output",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"exit 127"}},"error":"","result":"The command exited with code 127."}`,
+			wantErr: "Exit code 127",
+		},
+		{
+			name:    "exit 0 produces empty ToolError even if stdout mentions exit code",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"echo ok"}},"error":"","result":"Command output:\nCommand exited with code 2.\r\n"}`,
+			wantErr: "",
+		},
+		{
+			name:    "explicit exit 0 line produces empty ToolError",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"true"}},"error":"","result":"Command exited with code 0.\n\nCommand output:\nok\r\n"}`,
+			wantErr: "",
+		},
+		{
+			name:    "background task result produces empty ToolError",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"sleep 10"}},"error":"","result":"Tool is running as a background task.\nCommand output:\n"}`,
+			wantErr: "",
+		},
+		{
+			name:    "non-empty wire error takes precedence over result",
+			payload: `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"exit 2"}},"error":"explicit wire failure","result":"Command exited with code 2.\n\nCommand output:\nignored\r\n"}`,
+			wantErr: "explicit wire failure",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := Read("PostToolUse", strings.NewReader(tc.payload))
+			if req.Engine != EngineAntigravity {
+				t.Fatalf("Engine = %v, want EngineAntigravity", req.Engine)
+			}
+			if req.ToolName != "Bash" {
+				t.Fatalf("ToolName = %q, want Bash", req.ToolName)
+			}
+			if req.ToolError != tc.wantErr {
+				t.Errorf("ToolError = %q, want %q", req.ToolError, tc.wantErr)
 			}
 		})
 	}

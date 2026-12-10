@@ -50,8 +50,8 @@ query cannot write and cannot reach a second database. Underlying tables are not
 the contract: query the views.
 
 NULL prints as the word NULL, because "" and NULL are different answers.`,
-		Example: `  telepathy sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"
-  telepathy sql "SELECT text FROM v_thought WHERE session_id = 'abc' ORDER BY block_seq"`,
+		Example: "  " + selfPath() + ` sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"` + "\n" +
+			"  " + selfPath() + ` sql "SELECT text FROM v_thought WHERE session_id = 'abc' ORDER BY block_seq"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if limit < 0 {

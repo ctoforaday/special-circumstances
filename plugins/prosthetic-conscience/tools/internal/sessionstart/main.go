@@ -31,7 +31,6 @@
 package sessionstart
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -45,8 +44,6 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/hookenv"
 	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/hookmain"
 	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/hookunit"
-	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/strikecounter"
-	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/strikes"
 	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/toolchain"
 	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/toolchainnudge"
 	"github.com/ctoforaday/special-circumstances/shared/hookcore"
@@ -200,53 +197,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 	}
 
 	if eventName == "PreInvocation" && req.Engine == hookcore.EngineAntigravity {
-		var feedbackParts []string
-		scope := hookcore.DrainScopeKey(req)
-		failedSteps, drainErr := hookcore.DrainFailedToolSteps(req)
-		if drainErr != nil {
-			rec.FailTTL(hookcore.StageFailedStepDrain(), scope, "failed-step drain: "+drainErr.Error())
-		} else {
-			rec.OKTTL(hookcore.StageFailedStepDrain(), scope)
-		}
-		sawHookErr := false
-		for _, st := range failedSteps {
-			if st.HookError {
-				// Our hook's output failed to parse: record on hookfailures for the human,
-				// never strike the agent for our own hook defect.
-				sawHookErr = true
-				rec.FailTTL(hookcore.StageHookUnmarshal(), scope, "hook result failed to parse: "+strings.TrimSpace(st.Output))
-				continue
-			}
-			// Never strike tools without a command (e.g. Read or manage_task): their key would
-			// collapse to the tool name alone and trip anti-spinning on unrelated calls.
-			if ctx.ProjectDir == "" || strings.TrimSpace(st.Command) == "" {
-				continue
-			}
-			path := strikes.Path(ctx.ProjectDir)
-			state, err := strikes.Load(os.ReadFile, path)
-			if err != nil {
-				rec.FailIn(strikecounter.StageStrikesRead, ctx.ProjectDir, err.Error()+" — strikes are counted from zero until it can be read")
-			} else {
-				rec.OKIn(strikecounter.StageStrikesRead, ctx.ProjectDir)
-			}
-			rawInput, _ := json.Marshal(map[string]any{"command": st.Command})
-			key := strikes.Key(st.ToolName, rawInput)
-			count, tripped := strikes.Record(&state, key, now)
-			if err := strikes.Save(path, state); err != nil {
-				rec.FailIn(strikecounter.StageStrikesWrite, ctx.ProjectDir, "cannot write "+path+": "+err.Error()+
-					" — strikes are not being kept, so the 3-strike rule cannot trip")
-			} else {
-				rec.OKIn(strikecounter.StageStrikesWrite, ctx.ProjectDir)
-			}
-			if tripped {
-				errSummary := fmt.Sprintf("Command exited with code %d: %s", st.ExitCode, st.Output)
-				feedbackParts = append(feedbackParts, strikecounter.Message(st.ToolName, errSummary, key, count))
-			}
-		}
-		if !sawHookErr {
-			rec.OKTTL(hookcore.StageHookUnmarshal(), scope)
-		}
-
 		// Run the version check on every turn start (invocationNum == 0, matching gray-area-capture
 		// and feov-pretooluse), independent of checkpoint-restore, so resumed conversations and
 		// mid-conversation updates both heal without paying the check on mid-turn model steps.
@@ -282,7 +232,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 		resp := hookcore.Response{
 			AdditionalContext: strings.TrimSpace(restoreText),
 			WatchPaths:        watch,
-			Feedback:          strings.Join(feedbackParts, "\n\n"),
 			Say:               said,
 		}
 		return hookcore.Respond(req, resp, stdout, stderr, nil)

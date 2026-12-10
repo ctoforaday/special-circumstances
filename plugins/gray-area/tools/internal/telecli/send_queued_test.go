@@ -51,6 +51,18 @@ func TestSendQueuedCauseGoldens(t *testing.T) {
 			names[w.env.DaemonRoot] = "<DAEMON-ROOT>"
 		}},
 		{"no-token-file", func(t *testing.T, w *sendWorld, _ map[string]string) {}},
+		// A token at the path, read under a configuration home agy-provision never writes: not
+		// provision's, so it is not read.
+		{"config-home-elsewhere", func(t *testing.T, w *sendWorld, _ map[string]string) {
+			w.provisioned(t, http.StatusOK)
+			home := map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/home/u/elsewhere"}
+			w.env.Getenv = func(k string) string {
+				if v, ok := home[k]; ok {
+					return v
+				}
+				return w.callerEnv[k]
+			}
+		}},
 		{"token-file-refused", func(t *testing.T, w *sendWorld, _ map[string]string) {
 			w.provisioned(t, http.StatusOK)
 			if err := os.Chmod(w.tokenFile, 0o640); err != nil {

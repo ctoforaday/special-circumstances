@@ -57,9 +57,9 @@ func harnessCLI(t *testing.T, name string) string {
 
 // stagedPlugin is what the checkout says one plugin carries.
 type stagedPlugin struct {
-	name, version  string
-	skills, agents []string
-	hooks          int
+	name, version         string
+	skills, agents, rules []string
+	hooks                 int
 }
 
 // stage copies the files a harness loads — the marketplace and every plugin minus its
@@ -154,8 +154,13 @@ func inventory(t *testing.T, dst, name string) stagedPlugin {
 	for _, a := range agents {
 		sp.agents = append(sp.agents, strings.TrimSuffix(filepath.Base(a), ".md"))
 	}
+	rules, _ := filepath.Glob(filepath.Join(dir, "rules", "*.md"))
+	for _, r := range rules {
+		sp.rules = append(sp.rules, strings.TrimSuffix(filepath.Base(r), ".md"))
+	}
 	sort.Strings(sp.skills)
 	sort.Strings(sp.agents)
+	sort.Strings(sp.rules)
 	if _, err := os.Stat(filepath.Join(dir, "hooks.json")); err == nil {
 		sp.hooks = 1
 	}
@@ -459,6 +464,7 @@ func TestAntigravityValidatesInstallsAndDiscoversAllFourPlugins(t *testing.T) {
 				Components struct {
 					Agents int `json:"agents"`
 					Hooks  int `json:"hooks"`
+					Rules  int `json:"rules"`
 					Skills int `json:"skills"`
 				} `json:"components"`
 				Findings []agyFinding `json:"findings"`
@@ -469,8 +475,13 @@ func TestAntigravityValidatesInstallsAndDiscoversAllFourPlugins(t *testing.T) {
 			if v.Manifest != ".antigravity-plugin/plugin.json" || v.Name != p.name {
 				t.Errorf("%s: agy read manifest %q naming %q, want .antigravity-plugin/plugin.json naming %q", p.name, v.Manifest, v.Name, p.name)
 			}
-			if v.Components.Agents != len(p.agents) || v.Components.Skills != len(p.skills) || v.Components.Hooks != p.hooks {
-				t.Errorf("%s: agy counts %d agents / %d skills / %d hooks, disk has %d / %d / %d", p.name, v.Components.Agents, v.Components.Skills, v.Components.Hooks, len(p.agents), len(p.skills), p.hooks)
+			if v.Components.Agents != len(p.agents) || v.Components.Skills != len(p.skills) || v.Components.Hooks != p.hooks || v.Components.Rules != len(p.rules) {
+				t.Errorf("%s: agy counts %d agents / %d skills / %d hooks / %d rules, disk has %d / %d / %d / %d",
+					p.name, v.Components.Agents, v.Components.Skills, v.Components.Hooks, v.Components.Rules,
+					len(p.agents), len(p.skills), p.hooks, len(p.rules))
+			}
+			if p.name == "prosthetic-conscience" && v.Components.Rules < 2 {
+				t.Errorf("%s: agy loaded %d rules, want >= 2 (generated always-on rules carrier)", p.name, v.Components.Rules)
 			}
 			for _, f := range v.Findings {
 				if !agyTolerated(f) {
@@ -526,6 +537,15 @@ func TestAntigravityValidatesInstallsAndDiscoversAllFourPlugins(t *testing.T) {
 					}
 				},
 				file: "hooks/hooks.json",
+			},
+			{
+				name: "rule without trigger frontmatter",
+				mutate: func(t *testing.T, pluginDir string) {
+					if err := os.WriteFile(filepath.Join(pluginDir, "rules", "terse-communication.md"), []byte("# no trigger\n"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				},
+				file: "rules/terse-communication.md",
 			},
 		}
 		for _, tc := range cases {
@@ -662,7 +682,7 @@ func TestLiveBothCLIsInstantiateAgentsWithValidTools(t *testing.T) {
 		home := seedAgyHome(t)
 		installEach(t, home, agy, repo, plugins)
 		for _, agent := range []string{"probe", "plan-auditor", "blue-lane"} {
-			out := run(t, home, agy, "-p", "Reply with the single word OK.", "--agent", agent, "--model", "gemini-3.8-flash-low", "--output-format", "text")
+			out := run(t, home, agy, "-p", "Reply with the single word OK.", "--agent", agent, "--model", testhome.AgyCheapModel, "--output-format", "text")
 			if strings.Contains(out, "not found in registry") {
 				t.Errorf("agy -p --agent %s reported missing tool:\n%s", agent, out)
 			}
@@ -687,7 +707,7 @@ func TestLiveBothCLIsInstantiateAgentsWithValidTools(t *testing.T) {
 		installEach(t, home, agy, broken, plugins)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, agy, "-p", "Reply OK.", "--agent", "probe", "--model", "gemini-3.8-flash-low", "--output-format", "text")
+		cmd := exec.CommandContext(ctx, agy, "-p", "Reply OK.", "--agent", "probe", "--model", testhome.AgyCheapModel, "--output-format", "text")
 		cmd.Env = isolatedEnv(t, home)
 		cmd.Dir = home
 		out, err := cmd.CombinedOutput()

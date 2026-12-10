@@ -32,6 +32,7 @@ package fuzz
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math/rand"
@@ -5588,15 +5589,68 @@ func (r *runner) refuseStandingClose(closer, id, as string, b record.Blocker) {
 	if !r.answerEvidenceDemand(id, "fuzz-standing-"+id+".js") {
 		return
 	}
+	// THE CHECK IS READ AGAIN AT THE CLOSE, AFTER A MARK ON THE RECORD. The seats of a run act at once,
+	// and blue's remedy — a retire, a rewrite or a cut of the sentence — or a check that holds clears
+	// the check between the read the caller drew this close on and the close itself: admitted then, the
+	// close is right. Seed 17 of #2003's sweep closed a gap whose check blue's forced cut had cleared.
+	mark, err := r.lastEventID()
+	if err != nil {
+		r.noteActErr("the record's latest event could not be read before closing gap " + id + ": " + err.Error())
+		return
+	}
+	now, ok := r.standingFailedCheckOf(id)
+	if !ok {
+		return
+	}
+	b = now
 	args := []string{"close", "--seat-id", closer, "--id", id, "--as", as, "--reason", "fuzz close as " + as,
 		"--verified-by", closer, "--verified-with", "fuzz", "--verified-against", "rec", "--json"}
 	out, err := r.exec(args...)
 	argv := strings.Join(args, " ")
 	if err == nil {
-		r.noteActErr(argv + ": admitted, and gap " + id + " carries failed check " + b.Subject + ", which still stands: " + firstLine(out))
+		cleared, err := r.clearedBefore(closer, id, mark)
+		switch {
+		case err != nil:
+			r.noteActErr(argv + ": admitted over failed check " + b.Subject + ", and what landed before it could not be read: " + err.Error())
+		case cleared != "":
+			noteEither(args[:1], "a close over a failed check another seat's act cleared before it landed", true)
+		default:
+			r.noteActErr(argv + ": admitted, and gap " + id + " carries failed check " + b.Subject + ", which still stands — no other seat's act that clears a check landed between the read and the close: " + firstLine(out))
+		}
 		return
 	}
 	r.standingCloseRefused(argv, id, out, b)
+}
+
+// clearsACheck is the acts that can clear a failed check (record.requireFailedCheckAnswered): blue's
+// rewrite or cut of the sentence, its retire of the anchor, and a check of it that holds.
+var clearsACheck = []string{"blue_edit", "retire", "verify", "reproduce"}
+
+// clearedBefore is the first act after mark, by a seat other than closer, that can clear a failed
+// check and landed before closer's close of gap id — "id type seat" — or "" where none did.
+func (r *runner) clearedBefore(closer, id string, mark int64) (string, error) {
+	db, err := recordsql.Open(filepath.Join(r.run().Records(), "record.db"))
+	if err != nil {
+		return "", err
+	}
+	defer db.Close()
+	var closed int64
+	if err := db.QueryRow(`SELECT COALESCE(MIN("id"), 0) FROM "events" WHERE "id" > ? AND "type" = 'close' AND "seat_id" = ?`, mark, closer).Scan(&closed); err != nil {
+		return "", err
+	}
+	if closed == 0 {
+		return "", fmt.Errorf("no close by %s of gap %s after event %d", closer, id, mark)
+	}
+	q := `SELECT "id", "type", "seat_id" FROM "events" WHERE "id" > ? AND "id" < ? AND "seat_id" <> ? AND "type" IN ('` + strings.Join(clearsACheck, "','") + `') ORDER BY "id" LIMIT 1`
+	var at int64
+	var typ, seat string
+	switch err := db.QueryRow(q, mark, closed, closer).Scan(&at, &typ, &seat); {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	return fmt.Sprintf("%d %s %s", at, typ, seat), nil
 }
 
 // demandCloseRefused drives closer's close of `source` gap id while nothing meets its live-answer
