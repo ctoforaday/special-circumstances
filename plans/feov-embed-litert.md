@@ -426,7 +426,12 @@ agent's.
 - **K11. The approval gate on Part A's release job.**
   - **Recommended: a GitHub `environment` (`model-release`) whose required reviewer is gblock**, on the `release` job
     only. The job waits in the run until he approves it there; no session, agent bot included, can approve for him.
-    It works under the `push` trigger A.1 uses.
+    It works under the `push` trigger A.1 uses. GitHub creates a named environment that does not exist with no
+    protection rules, and the agent account cannot add a reviewer rule, so gblock (an admin) creates `model-release`
+    with himself as required reviewer before any push carries the release job (A.1, §V.1).
+  - All three options differ in recorded approval, not in enforcement: any session with write access can push a
+    workflow without the `environment:` line, or run `gh release create` directly. The environment records his
+    approval in the run; the other two record it nowhere but the conversation.
   - A `workflow_dispatch` input set on his word: a convention any session with write access can set, and its firing
     from a workflow that exists only on a non-default branch is unobserved (U14).
   - No release job: gblock (or the lead on his word) downloads the artifact, checks its sha256 against the conversion
@@ -562,8 +567,10 @@ agent's.
 - `feov-embed` is static: LiteRT is linked into the executable, so the executable and the model are its two assets, as
   today.
 - **#1994** (`plans/plugin-bin-folder.md`, merged as a plan in `0837cd89f`, option B ruled) moves every shipped binary
-  from `bin/` to `libexec/` and runs each by path; its L1 (runtime text names programs by path) merged as #1999, and
-its later legs are not merged. Its census
+  from `bin/` to `libexec/` and runs each by path; its L1 merged as #1999 and its L2 (`bin/` to `libexec/`) as #2000,
+  after this plan's base; the lines this plan cites in `fetch-bin.sh`, `doctor/main.go`, `native_fix_test.go`,
+  `install-helpers/action.yml`, `hooks.yml` and `universe.sh` (its tool list is now `:638`) moved, and Part B and
+  #2010 re-read them on their own base. Its census
   lists the native helpers among FEOV's carriers (its K8 row, `plugin-bin-folder.md:288`) and does not move their
   lookup: `Locate` looks beside the running executable (`client.go:181-210`), and the helper looks for its model
   beside itself (`main.cpp:166-167`), so both follow `feov-record` into `libexec/` without an edit. This plan adds no
@@ -593,6 +600,16 @@ and its six tests are must-pass on ONNX Runtime before Part B swaps them.
      non-default branch is unobserved here (U14): GitHub documents that it needs the file on the default branch, and
      this repository has dispatched only `hooks` and `race-nightly`. The conversion and probe jobs therefore run on
      `push` to `model/gte-small-litert`, which needs nothing on main. The release job's approval is K11's.
+   - **The release job is absent from the branch until its gate exists.** The pushes that run A.2 carry the
+     conversion and probe jobs only. The commit adding the `release` job is pushed after gblock approves the plan
+     and, under K11's recommendation, after §V.1 has read `model-release`'s reviewer rule. No run of the recipe
+     workflow can reach `contents: write` or `gh release create` before then.
+   - **Values crossing into the release job.** It reads the conversion's sha256 and the five probe legs' sha256s as job
+     outputs, and the model as an artifact. Each output reaches its `run:` body through `env:` only, never as
+     `${{ needs.<job>.outputs.<x> }}` inside the script; each sha256 is refused unless it matches `^[0-9a-f]{64}$`;
+     the artifact's one file is hashed and uploaded by a fixed name, and nothing from it is executed, sourced or
+     interpolated into a script. The branch opens no pull request, so no CI linter reads this workflow; §V.1 runs
+     `zizmor` on it locally.
    - **The workflow's permissions (K2's quarantine).** The threat is code execution by a Python input on a runner of
      this repository.
      - Workflow level: `permissions: { contents: read }`.
@@ -938,7 +955,11 @@ PR leaves in the block's comment goes with Part B's ONNX Runtime text sweep (B.8
     differ.
   - `vecembed/cpu_test.go:14-16`: XNNPACK's kernels, not ONNX Runtime's.
   - `scripts/installshape/release_test.go:6-9`: LiteRT.
-  - `docs/c-stack.md:3`: add the LiteRT stack.
+  - `docs/c-stack.md`, swept whole against Part B under the K9 option ruled: `:3` adds the LiteRT stack; the "Build
+    for one target" row (`:8`) and the build paragraph (`:14`) name `native/feov-embed/build.sh` under K9's split;
+    the Windows row (`:19`, `*-windows-gnu`) states that `feov-embed` builds with MSVC on the target's runner; `:32`
+    (which `.tbd` stubs `native/build.sh` writes) follows B.1's deletions and K9's move of the CoreFoundation shim;
+    `:42` ("each workaround in `native/build.sh`") names both scripts under the split.
   - `docs/local-development.md:110`: name `feov-embed` and `git`.
   - `plans/README.md:28-29`: rows.
   - `plans/native-helpers.md`: a status line naming this plan as superseding Part 3's engine, F3's `feov-embed`
@@ -1178,6 +1199,9 @@ Each check names what re-arms it.
      - 8 signatures, each passing F-a's check, with the plan logged;
      - `VerifyAndBuildFromBuffer` accepting the merged file (U9);
      - the first Windows run of the merged file (U1).
+   - Before the push that adds the `release` job (A.1): `gh api repos/ctoforaday/special-circumstances/environments/model-release
+     --jq '.protection_rules'` shows a `required_reviewers` rule naming gblock (K11's recommendation), and `zizmor
+     .github/workflows/model-gte-small-litert.yml` reports zero template-injection findings.
    - Also: the workflow file's `permissions:` block reads `contents: read` and nothing else.
      `grep -n 'secrets\.' model-gte-small-litert.yml` finds no hit in any job that runs Python. The `release` job
      installs nothing, and refuses when any probe leg's sha256 differs from the artifact's (K2, A.3).
