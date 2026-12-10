@@ -62,8 +62,12 @@ against `ref_gte.npy` on all five targets, against ONNX Runtime's 0.98443 on x64
   tarball; fetched unless `find_package` finds an installed Microsoft.GSL 4.0), and its `cmake/deps.txt` names five
   more `github.com/microsoft` archives (wil, mimalloc, onnxruntime-extensions, DirectX-Headers,
   cpp_client_telemetry). Which of those five main's configure fetches is not recorded: `ort_check_fetches` prints a
-  count, not the list (`native/build.sh:155-172`). So hosting the pinned ONNX Runtime tarball on this repository
-  (§I.2's second column) removes one Microsoft source of at least two.
+  count, not the list (`native/build.sh:155-172`). ONNX Runtime has its own answer: its configure
+  substitutes `${onnxruntime_CMAKE_DEPS_MIRROR_DIR}/<url>` for every `https://` URL in `deps.txt` when that file
+  exists (`cmake/external/onnxruntime_external_deps.cmake:24-31` in the pinned tarball), and main already feeds mp11
+  through it (`native/build.sh:137-153`). So hosting the tarball and those archives on this repository (§I.2's second
+  column) leaves no fetch from `github.com/microsoft`. What it does not change is who authors the code: every ONNX
+  Runtime version bump or fix is still taken from Microsoft's repository, and the fidelity stays at S5's line.
 - **Fidelity.** ONNX Runtime's int8 exports measure 0.98443 mean / 0.9656 min against `ref_gte.npy` on x64, at S5's
   line (`~/.claude/scratch/embed-bench2/RESULT.md`); LiteRT measures 0.99958 / 0.9964 on its worst target. Whether
   that gain moves retrieval quality is unmeasured: the SciFact and NFCorpus result that justified 8-bit was measured
@@ -82,9 +86,10 @@ The naive alternatives, and what this plan beats each by:
 
 | | Stay on ONNX Runtime (main after the unpause PR) | ONNX Runtime, its pinned tarball hosted on this repository | CTranslate2 int8 (Ruy) | **LiteRT int8 (this plan)** |
 |---|---|---|---|---|
-| Sources under `github.com/microsoft` | the tarball and GSL at least (§I.1) | GSL at least; the tarball is ours, sha-identical (`92ffbf8b…` in our archived copy, `~/.claude/scratch/onnxruntime-404/`) | none | **none** (E1 tests it) |
-| Source provenance | Microsoft's | Microsoft's bytes, our hosting | OpenNMT, Google (ruy), pinned | Google (LiteRT, TensorFlow, XNNPACK, …), pinned by commit |
-| Work | none | a one-time release and a `PINS.txt` URL change, plus mirroring whichever of the six Microsoft dependencies configure fetches | an engine swap | an engine swap (this plan) |
+| Fetches from `github.com/microsoft` | the tarball and GSL at least (§I.1) | none once mirrored: the tarball (sha-identical, `92ffbf8b…`, archived in `~/.claude/scratch/onnxruntime-404/`) and the six `deps.txt` archives through ONNX Runtime's mirror directory | none | **none** (E1 tests it) |
+| Code authored by | Microsoft | Microsoft; a version bump or fix still comes from Microsoft's repository | OpenNMT, Google (ruy) | Google (LiteRT, TensorFlow, XNNPACK, …) |
+| Work | none | a one-time release, `PINS.txt` records, and the six archives in the mirror directory | an engine swap | an engine swap (this plan) |
+| Warm report search | 424.8 ms (measured) | same | not measured | ≈ 507 ms (projected, §I.2 below) |
 | Fidelity, mean / min (S5 is ≥ 0.984 / ≥ 0.966) | 0.98443 / 0.9656 on x64: at the S5 line (`embed-bench2/RESULT.md`) | same | 0.99966 / 0.9979 | **0.99958 / 0.9964** worst target |
 | S6, 5 chunks/s on one thread | met (7.1 EPYC 7763; 5.9 N2; 5.9 M1) | same | **fails on all three S6 targets**: 4.57, 4.53, 4.98 (`embed-static/RESULT.md`, Final) | met on the CPUs drawn: 27.21 Xeon 6975P-C, 7.80 Neoverse-N2, 9.11 M1 (8-file form); 14.90 EPYC 9V74, 7.79 N2, 8.57 M1 (the one-file form). **Not met on AVX2-only x64**: 4.83 on an EPYC 7763 (static build, windows-amd64) |
 | Static on all five targets under main's unchanged `Check("feov-embed")` | yes | yes | yes | **yes**, 3.6–6.5 MB against the 8 MiB bound |
@@ -142,11 +147,16 @@ helper, epoch 74), not main.
 - The fetch prewarm path (`fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`) was not timed.
 
 The value case is independence and fidelity, not urgency: FEOV releases on ONNX Runtime while this plan is open.
-Staying on ONNX Runtime keeps at least two sources on `github.com/microsoft`, one of which was withdrawn for 23 days;
-hosting its tarball here keeps at least one (GSL), plus whichever of the other five configure fetches; CTranslate2
-removes them and misses S6 on all three S6 targets. LiteRT is the only measured engine that removes them, clears S5
-on every target, clears S6 on the CPUs each S6 target drew, and builds static on all five. It raises fidelity from
-the S5 floor to 0.9996, a gain whose effect on retrieval is unmeasured (K4).
+Staying on ONNX Runtime keeps at least two fetches from `github.com/microsoft`, one of which was withdrawn for 23
+days. Hosting its tarball and its Microsoft archives here is the cheap rival: one release and a few pins, no fetch
+from Microsoft, today's speed and warm search kept. Against it, the swap buys two things. First, independence of
+authorship, not only of hosting: with ONNX Runtime every upgrade or security fix is taken from Microsoft's repository,
+which was unreachable for 23 days; with LiteRT none is. Second, fidelity from the S5 floor (0.98443 / 0.9656, the
+min below S5's 0.966) to 0.9996, a gain whose effect on retrieval is unmeasured (K4). CTranslate2 also gives both and
+misses S6 on all three S6 targets. LiteRT is the only measured engine that gives both, clears S5 on every target,
+clears S6 on the CPUs each S6 target drew, and builds static on all five. gblock ruled on 2026-12-10 that the swap
+continues (ruling 4) with ONNX Runtime public again; the hosted-tarball option is set beside that ruling as K10, and
+it stays available if Part A or Part B fails a check.
 
 Its price:
 - speed on AVX2-only x64, under the bar (4.83 against 5.0) and about 0.68× of ONNX Runtime: K5, gblock's;
@@ -212,8 +222,14 @@ agent's.
     - The release is created by a separate job with `contents: write` that runs none of those inputs. It downloads
       the artifact, checks its sha256 against the value the conversion job printed, and runs `gh release create`.
     - Every Python input is pinned by sha256 (`pip install --require-hashes --only-binary=:all:` against a lock written
-      from the bench run's `pip freeze`). The bench's `--uploaded-prior-to 2026-11-16T00:00:00Z` cutoff is kept as a
-      second fence.
+      from the bench run's `pip freeze`). The bench's freeze holds versions only, so the lock's hashes are what the
+      indexes serve when the lock is written; that they are the bytes the bench ran is an inference that neither
+      index replaced a file. The bench's `--uploaded-prior-to 2026-11-16T00:00:00Z` cutoff is kept as a second fence
+      where it applies. It covers only `models.sh:22`'s install: the ten litert packages and their PyPI dependencies.
+      It does not cover `pip==26.3` (`:20`) or `torch==2.14.1+cpu` and its dependencies from
+      `download.pytorch.org/whl/cpu` (`:21`): filelock, fsspec, Jinja2, MarkupSafe, mpmath, networkx, setuptools,
+      sympy and typing_extensions (`litert-shrink/runs/47549003013/models-sigs/litert-sigs/freeze-venv-litert.txt`).
+      Those are locked by hash and by nothing else.
     - The Hugging Face files are checked against pinned sha256 values. `models.sh:31` today prints
       `model.safetensors`'s sha256 and checks nothing.
     - The model itself is data, and the helper never runs Python. A malformed flatbuffer aimed at the runtime's
@@ -226,9 +242,11 @@ agent's.
       the file shipped is the file converted.
     - **Residue, stated:** nothing in this plan detects a targeted change to the weights made by a compromised
       input during conversion. What constrains it is the inputs' provenance, as far as it is established: every
-      Python wheel is pinned by sha256 and was uploaded before 2026-11-16 (`--uploaded-prior-to`, `models.sh:14`),
-      and every Hugging Face file is pinned by sha256 at revision `17e1f347…` (A.1). Whether that cutoff precedes the
-      incident's start, and when that revision was published, are not established here.
+      Python wheel is pinned by sha256; the PyPI packages of `models.sh:22` were uploaded before 2026-11-16
+      (`--uploaded-prior-to`, `models.sh:14`); pip 26.3, and torch with its nine dependencies from the PyTorch CPU
+      index, carry no date fence (`models.sh:20-21`); and every Hugging Face file is pinned by sha256 at revision
+      `17e1f347…` (A.1). Whether that cutoff precedes the incident's start, and when that revision was published, are
+      not established here.
   - Wait until the incident has a published scope. FEOV keeps releasing on ONNX Runtime meanwhile, so waiting costs
     the swap's delay and nothing else; the swap's value (independence, fidelity) is not time-bound. The recommendation
     above stands on the quarantine being sufficient for the code-execution threat, not on urgency: the residue it
@@ -282,6 +300,9 @@ agent's.
     `cpuDesc`, `vecembed/cpu_test.go:75`). Where it is absent, the bar is set from §V.4's measurement of the static
     one-file model on linux-amd64 AVX2-only, at about 0.9× the measured figure. The regression is then a documented
     bar, and a release does not turn on which CPU the runner drew.
+    - Residue: `HasAVX512F` stands in for what XNNPACK's int8 kernels dispatch on (VNNI and similar). Every AVX-512
+      CPU measured also had VNNI; an AVX512F part without VNNI would be held to 5.0 unmeasured. The S6 log line names
+      the CPU, so such a red is diagnosable.
     - What it changes in the tree (B.8): `vecembed/realhelper_test.go`'s single `s6ChunksPerS = 5.0` (`:31`) becomes
       a function of the CPU class, keyed on `cpu.X86.HasAVX512F` on amd64 and 5.0 on arm64; its uses, the log line
       (`:124-125`, which then prints the class beside the bar) and the comparison (`:129-130`), read it; and
@@ -383,6 +404,26 @@ agent's.
        checking that each differs from main on line 1 only.
     3. Re-run: green.
 
+- **K10. The value case: the LiteRT swap, or host ONNX Runtime's pinned tarball and its Microsoft archives here?**
+  gblock ruled "Continue it" on 2026-12-10 (ruling 4); this fork sets the cheap rival of §I.2 beside that ruling so
+  it is ruled with both laid out, and it is his to leave as ruled.
+  - **Recommended: the swap, as ruled.** It removes Microsoft as the author of the engine, not only as its host, so
+    an upgrade or fix never waits on Microsoft's repository; and it raises fidelity from S5's floor to 0.9996. It
+    costs K5's AVX2 speed, the ≈ 82 ms warm search (ruling 1), 16 new upstream sources (K6) and a conversion on a
+    PyPI toolchain (K2).
+  - Host ONNX Runtime 1.31.1's tarball and its six `deps.txt` archives from `github.com/microsoft` on this repository
+    (a one-time release, `PINS.txt` records, ONNX Runtime's existing mirror directory, `native/build.sh:137-153`).
+    No fetch from Microsoft, today's speed and warm search, no conversion. The engine stays Microsoft's: the next
+    version or fix comes from its repository. Fidelity stays at S5's line.
+- **K11. The approval gate on Part A's release job.**
+  - **Recommended: a GitHub `environment` (`model-release`) whose required reviewer is gblock**, on the `release` job
+    only. The job waits in the run until he approves it there; no session, agent bot included, can approve for him.
+    It works under the `push` trigger A.1 uses.
+  - A `workflow_dispatch` input set on his word: a convention any session with write access can set, and its firing
+    from a workflow that exists only on a non-default branch is unobserved (U14).
+  - No release job: gblock (or the lead on his word) downloads the artifact, checks its sha256 against the conversion
+    and the five probe legs, and runs `gh release create` by hand.
+
 ## II. Technical Context
 
 ### 1. The engine
@@ -457,8 +498,9 @@ agent's.
   `models.sh:27`).
 - **Conversion.** litert-torch 0.10.0 exports one module with 8 signatures, `L64` … `L512` (`shrink.py:139-145`).
   ai-edge-quantizer 0.10.1 applies `dynamic_wi8_afp32`: int8 per-channel weights, activations quantized at run time.
-  The packages are pinned by version and by `--uploaded-prior-to 2026-11-16T00:00:00Z` (`models.sh:14`, `:34-35`), on
-  torch 2.14.1 from the PyTorch CPU index.
+  The packages are pinned by version and by `--uploaded-prior-to 2026-11-16T00:00:00Z` (`models.sh:14`, `:22`,
+  `:34-35`), on torch 2.14.1 from the PyTorch CPU index, which `models.sh:21` installs with its dependencies and no
+  date fence (K2).
 - **Merge** (`shrink.py` `merge()`, `:51-127`). Three steps, none of which changes what a tensor holds:
   1. Identical buffers are stored once.
   2. Each shorter signature's position and token-type constants point into the 512 signature's buffer. There are 16
@@ -523,8 +565,19 @@ and its six tests are must-pass on ONNX Runtime before Part B swaps them.
 ### Part A: the model, published once (fork K7 decides where the recipe lives; the steps below assume its recommendation)
 
 1. **[NEW, off main] Recipe branch `model/gte-small-litert`.**
-   - It is cut from `bench/litert-shrink` `e477c87e4` and keeps only `models.sh` (its `sigs` path),
-     `shrink.py` (`sigs` and `merge`), `idsio.py` and a `workflow_dispatch` workflow on ubuntu-24.04.
+   - It is cut from `bench/litert-shrink` `e477c87e4` and keeps only what conversion and the probe legs read:
+     `models.sh` (its `sigs` path), `shrink.py` (`sigs` and `merge`), `idsio.py`; the probe's `probe.cpp`, the bench
+     `build.sh` (`litert` path), `bench/embedstatic/PINS.txt`, `tally.py`, `ref_gte.npy` and the reference ids; and one
+     workflow on ubuntu-24.04 with the five probe legs.
+   - The probe takes two edits: `VerifyAndBuildFromBuffer` in place of `BuildFromFile` (U9), and input lookup by name
+     in place of sorted order (`probe.cpp:57`).
+   - It also produces B.8's refused-model fixtures, each a toy module built by the same quarantined conversion job and
+     uploaded in the same artifact; Part B commits them with a `README.md` naming the recipe commit, the run id and
+     each sha256.
+   - **Trigger and approval (fork K11).** Whether `workflow_dispatch` fires for a workflow file that exists only on a
+     non-default branch is unobserved here (U14): GitHub documents that it needs the file on the default branch, and
+     this repository has dispatched only `hooks` and `race-nightly`. The conversion and probe jobs therefore run on
+     `push` to `model/gte-small-litert`, which needs nothing on main. The release job's approval is K11's.
    - **The workflow's permissions (K2's quarantine).** The threat is code execution by a Python input on a runner of
      this repository.
      - Workflow level: `permissions: { contents: read }`.
@@ -555,12 +608,12 @@ and its six tests are must-pass on ONNX Runtime before Part B swaps them.
 3. **[NEW, outward-facing: run only after gblock approves the plan] Release `model-gte-small-litert-v1`.**
    - It is created with `gh release create --latest=false` on the recipe commit (F10's pattern) and holds one asset,
      `gte-small.int8.tflite`.
-   - It is created by a separate `release` job, `needs:` the conversion and probe jobs, with `contents: write`. That
-     job runs no Python input and installs nothing. It downloads the artifact, compares its sha256 with the value the
+   - It is created by a separate `release` job, `needs:` the conversion and probe jobs, with `contents: write`, gated
+     as K11 rules. That job runs no Python input and installs nothing. It downloads the artifact, compares its sha256 with the value the
      conversion job printed **and with the sha256 each of the five probe legs printed for the file it loaded and
      ran**. Any difference refuses the release, naming the leg: the file published is the file A2 measured. Then it
-     runs `gh release create`. The job is gated by a `workflow_dispatch` input that gblock's approval sets, and it can
-     also be run by hand by him.
+     runs `gh release create`. Its gate is K11's: under the recommendation, a GitHub `environment` whose required
+     reviewer is gblock, so the job waits on his approval in the run.
    - Its notes name the commit, the run id, the lock's sha256, the Hugging Face revision and each file's sha256, and
      the output's sha256.
    - Its tag matches no `*--v*` trigger.
@@ -655,7 +708,9 @@ changes:
    - Its share of E4's 1.5 s cold query is unmeasured (U2). Fork F-b decides eager or lazy.
 3. **At startup, refuse a model that is not the measured one: exit non-zero before answering the handshake, with the
    reason as the last line written to stderr** (E5). Nothing is written after it, so the client and `setup` take the
-   last non-empty line as the reason; TFLite's delegate INFO line comes earlier, at allocation. For each signature:
+   last non-empty line as the reason; TFLite's delegate INFO line comes earlier, at allocation. The checks run in
+   the order listed, structural ones before the plan check, so a model that breaks a structural property is refused
+   for that property even when its plan also differs. For each signature:
    - exactly two inputs, named `input_ids` and `attention_mask`, rank 2, shape `[1, L]`, type int32 or int64;
    - one output, `last_hidden_state`, float32 `[1, L, 384]`;
    - the signature lengths L, read from the input tensors' dims, never parsed from the key string, form a strictly
@@ -706,8 +761,11 @@ changes:
   - `build.sh` `pin_field`, `:79-108`
 
   The bench's `<name> <url> <commit>` is a second record shape. Part B adds it as a second record kind in the same
-  file, `git <commit> <name> <url>`, read by one new `nativesrc` function. `readPins` refuses a line that is neither
-  shape, so a commit record can never be read as a sha256 download.
+  file, `git <commit> <name> <url>`, read by one new `nativesrc` function. `readPins` and `releaseassets.ExportPins`
+  (`dist.go:86-89`) both refuse any record without exactly 3 fields today, so both learn to skip a `git` record and to
+  refuse a line that is neither shape: a commit record can never be read as a sha256 download. `pin_field`'s awk
+  matches on the file field and ignores it. The file's header comment (`PINS.txt:1-4`, "Format … `<sha256> <file>
+  <url>`") names both kinds.
 - `TestNoPinNamesMicrosoft` (E1) reads both kinds.
 
 #### B.4 Assets (fork K3)
@@ -827,13 +885,18 @@ PR leaves in the block's comment goes with Part B's ONNX Runtime text sweep (B.8
     | `wrong-input-name.tflite` | `input_ids` named `ids` |
     | `wrong-output-shape.tflite` | output `[1, L, 128]` |
     | `wrong-input-type.tflite` | float32 ids |
+    | `three-inputs.tflite` | a third input, `token_type_ids` |
+    | `rank3-input.tflite` | `input_ids` shaped `[1, 1, L]` |
+    | `wrong-output-name.tflite` | output named `hidden` |
+    | `wrong-output-type.tflite` | output float16 |
 
     - Where they live: `tools/internal/vecembed/testdata/refused/`, outside `native/`, so they are not in the
       helper's digest.
     - Each is a toy two-layer module of a few KB, produced by the recipe branch's tooling under K2's quarantine. A
       `README.md` beside them names the recipe commit and each file's sha256, and the test checks those values.
     - The test copies the built helper and one fixture, as `gte-small.int8.tflite`, into a temp directory and runs it
-      there.
+      there, with `NATIVE_HELPER_DIR` removed from the child's environment: `main.cpp:160-164` tries
+      `$NATIVE_HELPER_DIR/<model>` first, and native-run sets it, so the child would otherwise load the real model.
   - `TestTheDelegateKnobIsRefused`: the XNNPACK-plan refusal is exercised by an environment knob only a test sets, which disables the default
     delegate. Through `InterpreterBuilder`'s options, no `TfLiteXNNPackDelegate` is applied. The helper must refuse,
     naming the first op left outside the delegate (F-a).
@@ -1066,7 +1129,7 @@ L × I is likelihood × impact.
 |---|---|---|---|
 | R1 | **S6 goes red on linux-amd64 whenever the runner draws an AVX2-only CPU** (EPYC 7763), which GitHub's pool serves. The static build measured 4.83 there (windows-amd64), under 5.0; the 5.4–5.6 in bench2 was the PyPI wheel's. S6 is must-pass, so under K5's "keep 5.0" it blocks a release on a draw. Users on such CPUs get about 0.68× the ONNX helper's 7.1 | H × M | K5 (recommended: a bar per CPU class); §V.4 measures the static one-file model on linux-amd64 AVX2-only before Part B leaves draft; the drawn CPU is in every S6 log line (`cpuDesc`) |
 | R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query. Under the per-call shape every query is cold; projected about 0.5 s from the parts (§I.2), never measured whole | M × M | §V.3 measures it before Part B merges; F-b names lazy per-signature delegation as the alternative, ruled by gblock |
-| R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H | K2's quarantine (A.1): read-only `contents` token, no secrets, `persist-credentials: false` in every job that installs or imports Python; the release is created by a separate job that runs none of them and checks the artifact's sha256 against the conversion and every probe leg; the hash lock and HF sha256 pin every input to the bytes the bench ran (whether those bytes precede the incident is not established, K2); the verifying flatbuffer load refuses a malformed file (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2 |
+| R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H | K2's quarantine (A.1): read-only `contents` token, no secrets, `persist-credentials: false` in every job that installs or imports Python; the release is created by a separate job that runs none of them and checks the artifact's sha256 against the conversion and every probe leg; the hash lock and HF sha256 pin every input to the bytes the indexes serve when the lock is written (that these are the bench's bytes is an inference; the date fence does not cover pip, torch or torch's nine dependencies; K2); the verifying flatbuffer load refuses a malformed file (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2 |
 | R4 | One of 16 upstream sources disappears, as onnxruntime did: 12 commit-pinned repositories, plus pthreadpool, FP16, OouraFFT and ARM_NEON_2_x86_SSE fetched at configure (§II.1) | L × H | Fetch by commit or hash, so content cannot be swapped; K6's mirror covers all 16 if chosen, and two of them already come from Google's TensorFlow mirror; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
 | R5 | The merged model was never run on Windows (U1) | M × M | A.2 runs it on all five before the release is created; native-run runs it again on every leg |
 | R6 | Two conversions differ, so the model cannot be rebuilt and the one-time release is load-bearing | H × L | F10's pattern: sha256 pinned, tag matches no trigger, never re-tagged; a deleted release fails native-build's download loudly (as `plans/native-helpers.md` R12) |
@@ -1085,7 +1148,8 @@ L × I is likelihood × impact.
 Each check names what re-arms it.
 
 1. **Part A, reproducibility and fidelity.**
-   - Command: the recipe branch's workflow, `gh workflow run model-gte-small-litert.yml --ref model/gte-small-litert`.
+   - Command: a push to `model/gte-small-litert` runs the recipe workflow (A.1); `gh run list --branch
+     model/gte-small-litert` names the run, and `gh run view <id> --log` is read.
    - Expected:
      - two conversions' sha256 compared and reported (U3);
      - the probe on all five targets reporting fidelity ≥ K4's bar;
@@ -1109,11 +1173,13 @@ Each check names what re-arms it.
    - Command: `TestEmbedSpeedMeetsS6` in native-run on the three S6 targets. Under the per-call shape this cold query
      is what every search and every prewarm pays.
    - Expected: cold query ≤ 1.5 s, logged with the target and CPU.
-   - RSS × concurrency (R12, F-b): on linux-amd64, start 16 `feov-embed` helpers at once on the real model, the
-     engine's configured seat concurrency (`CONCURRENT_AGENTS`, `scripts/universe.sh:105`), and record each one's
-     peak RSS (`/usr/bin/time -v`). The total goes to gblock.
-   - Measured before Part B leaves draft, by running native-run on the PR. A failure goes to gblock with the figures
-     (F-b).
+   - The cold query is measured before Part B leaves draft, by running native-run on the PR. A failure goes to gblock
+     with the figures (F-b).
+   - RSS × concurrency (R12, F-b) is not a native-run step. On this linux-amd64 machine, with the PR's linux-amd64
+     `feov-embed` and the pinned model from its `native-build` artifact (`gh run download`), start 16 helpers at once,
+     the engine's configured seat concurrency (`CONCURRENT_AGENTS`, `scripts/universe.sh:105`), each handshaking and
+     embedding one query, and record each one's peak RSS (`/usr/bin/time -v`), with the box's load and tenants noted.
+     The total goes to gblock before Part B leaves draft.
    - Re-armed by: `main.cpp`'s load and allocate path, or the model.
 4. **Every target, real helper, real model** (the driveable check on real data).
    - Job: `native-run` on the PR's head, all five legs plus the windows-amd64 servercore container (`hooks.yml:494-545`).
@@ -1124,7 +1190,9 @@ Each check names what re-arms it.
      fake, so it runs in §V.2, not here.
    - U8, the static one-file model on linux-amd64 with AVX2 only:
      - Read the drawn CPU from each linux-amd64 S6 log line (`cpuDesc` lacks `avx512f`).
-     - Until one linux-amd64 leg has drawn such a part, re-run native-run on the PR's head.
+     - Until one linux-amd64 leg has drawn such a part, re-run native-run on the PR's head, at most 5 runs. If none
+       draws one, U8 stays unmeasured, K5's per-class bar cannot be set from it, and that goes to gblock with the
+       drawn CPUs and windows-amd64's static figure.
      - Record that leg's chunks/s and cold query; they set K5's per-class bar.
      - Under K5's "keep 5.0", that leg's red is the expected outcome, and it goes to gblock as the finding.
    - What it proves: S5 on 300 real texts against `ref_gte.npy`; S6 on 100 real 200-word chunks; the deadline at
@@ -1156,7 +1224,7 @@ Each check names what re-arms it.
    - Re-armed by: `native/build.sh`, `native/PINS.txt`.
 8. **Plan gate.**
    - Command: `/prosthetic-conscience:plan-audit plans/feov-embed-litert.md`.
-   - Runs on this draft with the forks open, and again after gblock rules K1–K9 and F-a–F-c.
+   - Runs on this draft with the forks open, and again after gblock rules K1–K11 and F-a–F-c.
 9. **Warm search against the baseline (E8, R14, U13).** The accepted regression, measured.
    - Fixture: `run-archive/2026-11-12_is-91-prime-1838.tar.gz` (epoch 72), migrated twice in scratch: with FEOV
      1.75.0's `feov-migrate` for the baseline arm (as `feov-call-cost` did), and with Part B's own `feov-migrate` for
@@ -1200,3 +1268,6 @@ Each check names what re-arms it.
   share stays an inference.
 - **U13.** The warm search on LiteRT under the per-call shape is projected from probe arms (about 507 ms), never
   measured. Covered by §V.9.
+- **U14.** Whether `workflow_dispatch` fires for a workflow that exists only on a non-default branch is unobserved;
+  A.1 uses `push`, so nothing depends on it unless K11 picks the dispatch input, in which case it is observed on a
+  minimal workflow first.
