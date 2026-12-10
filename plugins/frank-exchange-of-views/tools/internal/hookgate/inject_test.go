@@ -250,3 +250,25 @@ func TestTheShapesThatOnceLostTheirIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsBackslashesAreNotDoubled(t *testing.T) {
+	winRun := `C:\Users\gb\research\2026-08-05_smoke`
+	winCmd := `"C:\Users\gb\libexec\feov-record.exe" blue closing --id G1 --reason "line1\nline2\t\\end"`
+	out, payload := PreOutcome(seatBash(t, winCmd), winRun)
+	if out != OutcomeRewrite {
+		t.Fatalf("outcome %v, want rewrite", out)
+	}
+	wantPrefix := "export FEOV_RUN='" + winRun + "'; "
+	if !strings.HasPrefix(payload, wantPrefix) {
+		t.Errorf("prefix = %q, want prefix %q", payload, wantPrefix)
+	}
+	if !strings.HasSuffix(payload, winCmd) {
+		t.Errorf("command backslashes modified:\ngot:  %q\nwant suffix: %q", payload, winCmd)
+	}
+	// Run a second pass simulating a re-wrapped or copied rewritten command; no existing
+	// export backslashes may double either.
+	out2, payload2 := PreOutcome(seatBash(t, payload), winRun)
+	if out2 == OutcomeRewrite && strings.Contains(payload2, `C:\\Users`) {
+		t.Errorf("second pass doubled Windows path backslashes:\n%q", payload2)
+	}
+}

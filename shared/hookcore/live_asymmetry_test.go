@@ -175,7 +175,7 @@ func (w *claudeWorld) run(t *testing.T, pluginDir, logPath, resumeSession, promp
 		args = append(args, "--plugin-dir", pluginDir)
 	}
 	if resumeSession != "" {
-		args = append(args, "--resume", resumeSession)
+		args = append(args, "--resume", resumeSession, "--allow-account-switch")
 	}
 	args = append(args, extraArgs...)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -698,13 +698,16 @@ func asymWorkflowChildAttributionAgy(t *testing.T) {
   "SubagentStop":[{"command":"./bin/asymmetryprobe -event SubagentStop"}]}}`)
 
 	wfPath := filepath.Join(w.work, "wf_attr.py")
-	wfSrc := `await agent(
-    prompt="Run the shell command 'echo ASYM_WF_CHILD' via run_command, then finish with done=True.",
-    schema={"type": "object", "properties": {"done": {"type": "boolean"}}, "required": ["done"]},
+	wfSrc := `child = agent(
     role="Asymmetry Child",
     type_name="self",
     model="flash_lite",
 )
+await child(
+    "Run the shell command 'echo ASYM_WF_CHILD' via run_command, then finish with done=True.",
+    schema={"type": "object", "properties": {"done": {"type": "boolean"}}, "required": ["done"]},
+)
+print("WF_CHILD_CONV:" + str(child.conversation_id))
 print("WF_ATTR_DONE")
 `
 	if err := os.WriteFile(wfPath, []byte(wfSrc), 0o644); err != nil {
@@ -726,6 +729,7 @@ print("WF_ATTR_DONE")
 	if parentConvID == "" {
 		t.Fatalf("positive control failed: missing parent SessionStart conversationId; events=%+v", events)
 	}
+	var childConvID string
 	var sawChildCmd bool
 	for _, ev := range events {
 		if ev.Event == "SubagentStart" || ev.Event == "SubagentStop" {
@@ -735,6 +739,7 @@ print("WF_ATTR_DONE")
 			if ev.SessionID == "" || ev.SessionID == parentConvID {
 				t.Fatalf("positive control failed: PostToolUse for ASYM_WF_CHILD ran in parent conversation %q rather than child conversation (got %q)", parentConvID, ev.SessionID)
 			}
+			childConvID = ev.SessionID
 			sawChildCmd = true
 			if ev.AgentID != "" || ev.AgentType != "" || strings.Contains(ev.Raw, "parentConversationId") || strings.Contains(ev.Raw, "agentName") {
 				t.Errorf("ASSUMPTION CHANGED: run_workflow child hook now carries parent/agent attribution (agent_id=%q agent_type=%q raw=%s); .agy-sittings / --seat-id binding can be retired",
@@ -744,6 +749,18 @@ print("WF_ATTR_DONE")
 	}
 	if !sawChildCmd {
 		t.Fatalf("never observed run_workflow child running ASYM_WF_CHILD; events=%+v\nout:\n%s", events, out)
+	}
+	parentFullTr, err := os.ReadFile(filepath.Join(w.home, ".gemini", "antigravity-cli", "brain", parentConvID, ".system_generated", "logs", "transcript_full.jsonl"))
+	if err != nil {
+		t.Fatalf("read parent transcript_full.jsonl for %s: %v", parentConvID, err)
+	}
+	wantConvMarker := "WF_CHILD_CONV:" + childConvID
+	if !strings.Contains(string(parentFullTr), wantConvMarker) {
+		t.Fatalf("parent transcript did not record child.conversation_id marker %q (childConvID=%q)", wantConvMarker, childConvID)
+	}
+	childFullTrPath := filepath.Join(w.home, ".gemini", "antigravity-cli", "brain", childConvID, ".system_generated", "logs", "transcript_full.jsonl")
+	if fi, err := os.Stat(childFullTrPath); err != nil || fi.Size() == 0 {
+		t.Fatalf("expected non-empty child transcript at %s: fi=%v err=%v", childFullTrPath, fi, err)
 	}
 }
 

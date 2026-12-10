@@ -58,6 +58,7 @@ pwd > "$STUB_DIR/cwd.$n"
 printf '%s\n' "$CLAUDE_CONFIG_DIR" > "$STUB_DIR/config.$n"
 printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN:-}" > "$STUB_DIR/token.$n"
 printf '%s\n' "$CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS" > "$STUB_DIR/ceiling.$n"
+printf '%s\n' "${CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG:-}" > "$STUB_DIR/account_dialog.$n"
 sleep 600 &
 printf '%s\n' "$!" > "$STUB_DIR/child.$n"
 
@@ -740,6 +741,9 @@ func TestResumeRestartsTheDebateFromTheOriginalCall(t *testing.T) {
 	}
 	if got := u.readStub("ceiling.2"); got != "0" {
 		t.Errorf("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = %q", got)
+	}
+	if got := u.readStub("account_dialog.2"); got != "1" {
+		t.Errorf("CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG = %q, want 1", got)
 	}
 
 	// Past the early result the renderer is still there, and the capture goes on to the end.

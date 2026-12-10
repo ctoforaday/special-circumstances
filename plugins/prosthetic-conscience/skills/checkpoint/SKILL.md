@@ -1,6 +1,7 @@
 ---
 name: checkpoint
 description: Write the session checkpoint now — the validation loop, ordered next actions, and in-flight handles, before compaction takes them. `--show` prints the current note instead of writing.
+background: false
 ---
 
 Apply [[context-checkpointing]]. Model [[terse-communication]]: the note is the tattoo, not the autobiography.
