@@ -2,11 +2,15 @@ package fuzz
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordtest"
 )
 
 // THE BENCH'S RETIRE FOR THE RAISER IS THE TURN OF EVERY OTHER LENS ON THE ANCHOR (plans/findings-fold.md
@@ -105,5 +109,45 @@ func TestTheBenchsRetireForTheRaiserIsTheTurnOfEveryOtherLensOnTheAnchor(t *test
 	}
 	if strings.Contains(said, "blue retired "+cite) || strings.Contains(said, "blue's retire of "+cite) {
 		t.Errorf("%s's work list names the bench's retire of %s as blue's: %s", other, cite, said)
+	}
+}
+
+// THE ORACLE ENTERS EVERY CHANGE A REMOVAL REACHES UNDER THE REACHED GAP'S AUTHOR (actsOnGaps' reaches,
+// as record.lensTurnActsOf does), whoever wrote it: the bench's retire answering G0 reaches G1, about
+// the same anchor, and the bench's cut of a sentence takes G2's own marker; each is blue-respond's
+// change on the reached gap, the act on G0 stays the bench's, and G0 gets no change of its own.
+func TestTheLensTurnOracleEntersABenchRemovalUnderTheReachedGapsAuthor(t *testing.T) {
+	const lens, blue = "red-lens-computation", "blue-respond"
+	mint := func(gap string, about ...string) *record.Event {
+		m := &recordpb.Mint{GapId: proto.String(gap)}
+		if len(about) > 0 {
+			m.AboutKind, m.AboutRef = recordpb.AboutKind_ABOUT_KIND_ANCHOR.Enum(), proto.String(about[0])
+		}
+		return recordtest.At(t, lens, "", m)
+	}
+	evs := []*record.Event{
+		mint("G0", "K-x"), mint("G1", "K-x"), mint("G2"),
+		recordtest.At(t, "judge", "", &recordpb.Retire{Anchors: []string{"K-x"}, Answers: proto.String("G0")}),                            // 3
+		recordtest.At(t, "judge", "", &recordpb.BlueEdit{Old: proto.String("s."), New: proto.String(""), RemovedAnchors: []string{"G2"}}), // 4
+	}
+	acts, changes, _ := actsOnGaps(evs, nil)
+	type at struct {
+		seat string
+		at   int
+	}
+	for gap, want := range map[string][2][]at{
+		"G0": {{{"judge", 3}}, nil},
+		"G1": {nil, {{blue, 3}}},
+		"G2": {nil, {{blue, 4}}},
+	} {
+		for k, list := range []gapActs{acts, changes} {
+			var got []at
+			for _, a := range list[gap] {
+				got = append(got, at{a.seat, a.at})
+			}
+			if !slices.Equal(got, want[k]) {
+				t.Errorf("%s's %s read %v, want %v", gap, []string{"acts", "changes"}[k], got, want[k])
+			}
+		}
 	}
 }

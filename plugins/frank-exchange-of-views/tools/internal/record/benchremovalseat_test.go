@@ -22,7 +22,9 @@ func TestABenchRemovalIsNamedByTheSeatThatRecordedIt(t *testing.T) {
 		return newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingestCited().
 			register("red-chair").dispatch(2, evLens).registerAs(evLens, "lens-mints").served(evLens, 2).
 			computation("K-x", "s1").mintAbout(evLens, "G1", recordpb.CheckKind_CHECK_KIND_COMPUTATION, "K-x").
-			mintAbout(evLens, "G0", recordpb.CheckKind_CHECK_KIND_DOCUMENT, "K-x").stop("lens-mints").register("red-chair")
+			mintAbout(evLens, "G0", recordpb.CheckKind_CHECK_KIND_DOCUMENT, "K-x").stop("lens-mints").register("red-chair").
+			// the head moves past the lens's delivery, so the plan says what the lens owes (seed 21's line)
+			edit("", "a", "b")
 	}
 	for _, c := range []struct {
 		name       string
@@ -44,6 +46,9 @@ func TestABenchRemovalIsNamedByTheSeatThatRecordedIt(t *testing.T) {
 			}
 			if !slices.Contains(gapsOf(plan, evLens), "G1") {
 				t.Errorf("after the bench's removal the plan does not engage %s on G1: parties %+v, why %q", evLens, plan.Parties, plan.Why)
+			}
+			if why := strings.Join(plan.Why, "\n"); !strings.Contains(why, "it owes "+c.news) || strings.Contains(why, "blue's retire of K-x") || strings.Contains(why, "blue's cut of K-x") {
+				t.Errorf("the plan must say %s owes %q and name no act of blue's: %s", evLens, c.news, why)
 			}
 			lens := sittingOfRunT(t, run, "lens", evLens)
 			if !listsItem(lens, c.took) || listsItem(lens, "blue retired") || listsItem(lens, "blue's edit cut") {
@@ -68,15 +73,25 @@ func TestABenchRemovalIsNamedByTheSeatThatRecordedIt(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a closed gap's answers", func(t *testing.T) {
-		st := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingest().
-			register("red-chair").dispatch(2, evLens).registerAs(evLens, "lens-mints").served(evLens, 2).mint(evLens, "G1", "high").stop("lens-mints")
-		st.add("blue-respond", &recordpb.Computation{Argv: []string{"python3", "s.py"}, Basis: recordpb.Basis_BASIS_REPRODUCIBLE.Enum(), ComputationId: proto.String("K-1"),
-			BundleSha: proto.String("sha-K-1"), Answers: proto.String("G1")})
-		run := st.register("red-chair").dispatch(2, evLens).registerAs(evLens, "lens-closes").closeGap(evLens, "G1").stop("lens-closes").
-			add("judge", &recordpb.Retire{Claim: proto.String("the claim K-1 backs"), Reason: proto.String("docket-rationale"), Anchors: []string{"K-1"}}).seed()
-		if lens := sittingOfRunT(t, run, "lens", evLens); !listsItem(lens, "have all left the report, the last by judge's retire at event") {
-			t.Errorf("the lens's news on closed G1 does not name the bench's retire: %+v", lens.Open)
-		}
-	})
+	for _, c := range []struct {
+		name    string
+		removal proto.Message
+		by      string
+	}{
+		{"retire", &recordpb.Retire{Claim: proto.String("the claim K-1 backs"), Reason: proto.String("docket-rationale"), Anchors: []string{"K-1"}}, "judge's retire"},
+		{"cut", &recordpb.BlueEdit{Old: proto.String("the sentence K-1 backs."), New: proto.String(""), Text: proto.String("docket-rationale"),
+			EditKey: proto.String("E-bench-cut"), RemovedAnchors: []string{"K-1"}}, "judge's cut"},
+	} {
+		t.Run("a closed gap's answers, by the bench's "+c.name, func(t *testing.T) {
+			st := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingest().
+				register("red-chair").dispatch(2, evLens).registerAs(evLens, "lens-mints").served(evLens, 2).mint(evLens, "G1", "high").stop("lens-mints")
+			st.add("blue-respond", &recordpb.Computation{Argv: []string{"python3", "s.py"}, Basis: recordpb.Basis_BASIS_REPRODUCIBLE.Enum(), ComputationId: proto.String("K-1"),
+				BundleSha: proto.String("sha-K-1"), Answers: proto.String("G1")})
+			run := st.register("red-chair").dispatch(2, evLens).registerAs(evLens, "lens-closes").closeGap(evLens, "G1").stop("lens-closes").
+				add("judge", c.removal).seed()
+			if lens := sittingOfRunT(t, run, "lens", evLens); !listsItem(lens, "have all left the report, the last by "+c.by+" at event") {
+				t.Errorf("the lens's news on closed G1 does not name the bench's %s: %+v", c.name, lens.Open)
+			}
+		})
+	}
 }
