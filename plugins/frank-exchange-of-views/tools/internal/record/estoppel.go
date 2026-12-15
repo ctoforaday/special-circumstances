@@ -409,11 +409,12 @@ func EstoppelRejectionsOf(evs []*Event) int {
 
 // AnchorRemoval is the act that took an anchor out of the report (anchor_removal's first row for it):
 // its event, By — "retire" for a retire, which keeps the anchor's sentence, or "edit" for a cut, which
-// took the sentence with it — the act's reason, and for a retire the sentence it kept. A cut's
-// Sentence is empty: the sentence left, and no field stores it.
+// took the sentence with it — the seat that recorded it (blue's, or the bench's applying a ruling for
+// the raiser), the act's reason, and for a retire the sentence it kept. A cut's Sentence is empty: the
+// sentence left, and no field stores it.
 type AnchorRemoval struct {
 	Event            int64
-	By               string
+	By, Seat         string
 	Reason, Sentence string
 }
 
@@ -439,9 +440,10 @@ func AnchorRemovedAt(run Run, id string) (r AnchorRemoval, found bool, err error
 // check that refuses an act on an anchor out of the report and the act racing it cannot both land.
 func anchorRemovedAt(q recordsql.Querier, id string) (r AnchorRemoval, found bool, err error) {
 	var why, sentence sql.NullString
-	found, err = queryRowAt(q, []any{&r.Event, &r.By, &why, &sentence},
-		`SELECT ar."event_id", ar."by", COALESCE(r."reason", b."text"), r."claim"
+	found, err = queryRowAt(q, []any{&r.Event, &r.By, &r.Seat, &why, &sentence},
+		`SELECT ar."event_id", ar."by", e."seat_id", COALESCE(r."reason", b."text"), r."claim"
 		   FROM "anchor_removal" ar
+		   JOIN "events" e ON e."id" = ar."event_id"
 		   LEFT JOIN "retire" r ON ar."by" = 'retire' AND r."event_id" = ar."event_id"
 		   LEFT JOIN "blue_edit" b ON ar."by" = 'edit' AND b."event_id" = ar."event_id"
 		  WHERE ar."anchor_id" = ? ORDER BY ar."event_id" LIMIT 1`, id)
@@ -449,13 +451,13 @@ func anchorRemovedAt(q recordsql.Querier, id string) (r AnchorRemoval, found boo
 	return r, found, err
 }
 
-// Said is the removal as a refusal names it: the act, its event and its reason, and for a retire the
-// sentence it kept.
+// Said is the removal as a refusal names it: the seat that recorded the act (seatName), the act, its
+// event and its reason, and for a retire the sentence it kept.
 func (r AnchorRemoval) Said() string {
 	if r.By == RemovedByEdit {
-		return fmt.Sprintf("blue's edit at event %d cut its sentence, and the anchor left with it (%s)", r.Event, reasonOf(r.Reason))
+		return fmt.Sprintf("%s's edit at event %d cut its sentence, and the anchor left with it (%s)", seatName(r.Seat), r.Event, reasonOf(r.Reason))
 	}
-	return fmt.Sprintf("blue retired it at event %d (%s; its sentence %s kept)", r.Event, reasonOf(r.Reason), quoted(r.Sentence))
+	return fmt.Sprintf("%s retired it at event %d (%s; its sentence %s kept)", seatName(r.Seat), r.Event, reasonOf(r.Reason), quoted(r.Sentence))
 }
 
 // editSpan is one recorded blue_edit's (old, new) pair, in record order.

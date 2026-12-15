@@ -1015,11 +1015,11 @@ func renderView(cmd *cobra.Command, want string) error {
 					return err
 				}
 				if found && r.By == record.RemovedByEdit {
-					return feov.Errorf(feov.Conflict, "anchor %s is not in the report because blue's edit cut its sentence — %s. It is not a stale reference; there is no live text around it to read",
+					return feov.Errorf(feov.Conflict, "anchor %s is not in the report because an edit cut its sentence — %s. It is not a stale reference; there is no live text around it to read",
 						a, r.Said())
 				}
 				if found {
-					return feov.Errorf(feov.Conflict, "anchor %s is not in the report because blue retired it — %s. It is not a stale reference; read that sentence with --quote",
+					return feov.Errorf(feov.Conflict, "anchor %s is not in the report because it was retired — %s. It is not a stale reference; read that sentence with --quote",
 						a, r.Said())
 				}
 			}

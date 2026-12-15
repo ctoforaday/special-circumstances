@@ -87,9 +87,11 @@ func authorsOn(evs []*Event) func(gap string) string {
 // evs's mints, so a closing renders on its party's side (the author's, or the raiser's).
 func AuthorsOn(evs []*Event) func(gap string) string { return authorsOn(evs) }
 
-// authorName is how a sentence names a gap's author: blue's responding seat is blue, and a lens, the
-// author of a gap about its gap, its seat id.
-func authorName(seat string) string {
+// seatName is how a sentence names the seat that recorded an act, or a gap's author: blue's responding
+// seat is blue, and every other seat — a lens, the author of a gap about its gap, or the bench applying
+// a ruling — its seat id. It reads the seat off the record, never off the act's kind: the bench writes
+// retires and edits too.
+func seatName(seat string) string {
 	if seat == blueRespondSeat {
 		return "blue"
 	}

@@ -165,7 +165,7 @@ func TestAnEvidenceAnchorLivesOneLifecycle(t *testing.T) {
 			if err == nil {
 				t.Fatalf("show report --anchor %s read a retired %s", id, kind)
 			}
-			for _, w := range []string{"anchor " + id + " is not in the report because blue retired it", "blue retired it at event", "its sentence \"" + sentence + "\" kept", "read that sentence with --quote"} {
+			for _, w := range []string{"anchor " + id + " is not in the report because it was retired", "blue retired it at event", "its sentence \"" + sentence + "\" kept", "read that sentence with --quote"} {
 				if !strings.Contains(err.Error(), w) {
 					t.Errorf("show report --anchor's refusal does not say %q:\n%v", w, err)
 				}

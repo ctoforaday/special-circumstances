@@ -170,21 +170,22 @@ func (a blueAnswer) placedNoun() string {
 	return row.Noun
 }
 
-// took is the reaching removal's act as a work list says it: a retire of the anchor, whose sentence
-// stays, or a cut of the sentence holding it.
+// took is the reaching removal's act as a work list says it, by the seat that recorded it (seatName): a
+// retire of the anchor, whose sentence stays, or a cut of the sentence holding it.
 func (r reaching) took() string {
 	if r.by == RemovedByEdit {
-		return "blue's edit cut the sentence holding " + r.anchor
+		return seatName(r.seat) + "'s edit cut the sentence holding " + r.anchor
 	}
-	return "blue retired " + r.anchor
+	return seatName(r.seat) + " retired " + r.anchor
 }
 
-// news is the reaching removal as an item of news on a gap names it (gapNewsOf).
+// news is the reaching removal as an item of news on a gap names it (gapNewsOf), by the seat that
+// recorded it.
 func (r reaching) news() string {
 	if r.by == RemovedByEdit {
-		return "blue's cut of " + r.anchor + "'s sentence"
+		return seatName(r.seat) + "'s cut of " + r.anchor + "'s sentence"
 	}
-	return "blue's retire of " + r.anchor
+	return seatName(r.seat) + "'s retire of " + r.anchor
 }
 
 // how is what a reaching removal reached gap g through, as a work list says it.

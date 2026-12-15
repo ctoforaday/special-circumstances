@@ -67,9 +67,9 @@ func TestARemovalNamesItsAct(t *testing.T) {
 		t.Run("5 show report --anchor/"+a.name, func(t *testing.T) {
 			runDir, c := removed(t, a.byCut, nil)
 			_, err := run(t, "show", "report", "--run", runDir, "--seat-id", lensSeat, "--anchor", c)
-			want := "because blue retired it"
+			want := "because it was retired — blue retired it at event"
 			if a.byCut {
-				want = "because blue's edit cut its sentence"
+				want = "because an edit cut its sentence — blue's edit at event"
 			}
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("show report --anchor %s after its %s: %v, want %q", c, a.name, err, want)

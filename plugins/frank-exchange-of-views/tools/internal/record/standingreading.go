@@ -535,7 +535,7 @@ func lostReadingAt(q recordsql.Querier, e *Event, v *recordpb.Verify, win Window
 // this scan cannot read, and it says so rather than reading the edit as one that touched nothing.
 func stampedParagraphs(m editAt) (before, after string, err error) {
 	if m.ed.OldParagraphs == nil || m.ed.NewParagraphs == nil {
-		return "", "", fmt.Errorf("blue's edit at event %d carries no stamped paragraphs, which every edit's write stamps, so what it changed cannot be read", m.id)
+		return "", "", fmt.Errorf("the edit at event %d carries no stamped paragraphs, which every edit's write stamps, so what it changed cannot be read", m.id)
 	}
 	return m.ed.GetOldParagraphs(), m.ed.GetNewParagraphs(), nil
 }
@@ -692,7 +692,7 @@ func rewordedTo(m editAt) (reworded string, removed bool, err error) {
 	}
 	start, end, lerr := bluedoc.LocateUnique(before, m.ed.GetOld())
 	if lerr != nil {
-		return "", false, fmt.Errorf("the old text of blue's edit at event %d does not locate once in the paragraphs the edit stamped before it, so what the edit left of the sentence a reading quoted cannot be told: %w", m.id, lerr)
+		return "", false, fmt.Errorf("the old text of the edit at event %d does not locate once in the paragraphs the edit stamped before it, so what the edit left of the sentence a reading quoted cannot be told: %w", m.id, lerr)
 	}
 	carried := map[string]bool{}
 	for _, sp := range anchor.Sentences(before) {

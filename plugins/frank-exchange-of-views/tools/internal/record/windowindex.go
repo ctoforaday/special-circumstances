@@ -78,10 +78,13 @@ func eventsAt(q recordsql.Querier) ([]*Event, WindowIndex, error) {
 	return evs, x, nil
 }
 
-// reaching is one gap a removal reaches: the gap, the removed anchor it reaches it through, and the act
-// that took the anchor out (by: anchor_removal's "by", RemovedByRetire or RemovedByEdit).
+// reaching is one gap a removal reaches: the gap, the removed anchor it reaches it through, the act
+// that took the anchor out (by: anchor_removal's "by", RemovedByRetire or RemovedByEdit), and the seat
+// that recorded it (Reaches stamps it off the event): blue's, or the bench's applying a ruling for the
+// raiser (plans/findings-fold.md §III.B0), which is no party's act and still reaches every other gap on
+// the anchor.
 type reaching struct {
-	gap, anchor, by string
+	gap, anchor, by, seat string
 }
 
 // A REACHING REMOVAL IS BLUE'S ACT ON EACH GAP IT REACHES (gblock, 2026-11-03; serving Closures are
@@ -182,7 +185,8 @@ func scanRows(q recordsql.Querier, query string, scan func(*sql.Rows) error) err
 	return rows.Err()
 }
 
-// Reaches is the gaps e reaches by the anchors it took out (reachingRemovalsOf), in gap order: a
+// Reaches is the gaps e reaches by the anchors it took out (reachingRemovalsOf), in gap order, each
+// stamped with e's seat: a
 // retire's, or a pure cut's removed_anchors; nil for an act that took none. A narrowed index panics,
 // as in LatestSittingOf: it was not read beside the record's rows.
 func (x WindowIndex) Reaches(e *Event) []reaching {
@@ -196,7 +200,16 @@ func (x WindowIndex) Reaches(e *Event) []reaching {
 		return nil
 	}
 	x.mustBeWhole("the gaps a removal reaches")
-	return x.reach[x.Of(e).ID]
+	rs := x.reach[x.Of(e).ID]
+	if len(rs) == 0 {
+		return nil
+	}
+	out := make([]reaching, len(rs))
+	for i, r := range rs {
+		r.seat = e.GetSeatId()
+		out[i] = r
+	}
+	return out
 }
 
 // IDs is each event's row id, aligned with evs: the place sequence a fold compares, read off the

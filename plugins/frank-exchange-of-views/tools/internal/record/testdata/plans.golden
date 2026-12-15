@@ -2844,15 +2844,17 @@
   CORRELATED SCALAR SUBQUERY
     SEARCH x USING COVERING INDEX close_accepts (accepts=?)
 
-== stmt abee6ef13dd7
--- SELECT ar."event_id", ar."by", COALESCE(r."reason", b."text"), r."claim" FROM "anchor_removal" ar LEFT JOIN "retire" r ON ar."by" = 'retire' AND r."event_id" = ar."event_id" LEFT JOIN "blue_edit" b ON ar."by" = 'edit' AND b."event_id" = ar."event_id" WHERE ar."anchor_id" = ? ORDER BY ar."event_id" LIMIT 1
+== stmt 2918b1987ea9
+-- SELECT ar."event_id", ar."by", e."seat_id", COALESCE(r."reason", b."text"), r."claim" FROM "anchor_removal" ar JOIN "events" e ON e."id" = ar."event_id" LEFT JOIN "retire" r ON ar."by" = 'retire' AND r."event_id" = ar."event_id" LEFT JOIN "blue_edit" b ON ar."by" = 'edit' AND b."event_id" = ar."event_id" WHERE ar."anchor_id" = ? ORDER BY ar."event_id" LIMIT 1
   MERGE (UNION ALL)
     LEFT
       SEARCH ra USING COVERING INDEX retire_anchors_value (value=?)
+      SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
       SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
       SEARCH b USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
     RIGHT
       SEARCH er USING COVERING INDEX blue_edit_removed_anchors_value (value=?)
+      SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
       SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
       SEARCH b USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
 

@@ -1168,10 +1168,10 @@ func readingDebtFact(b Blocker) string {
 		if b.reworded != "" {
 			to = fmt.Sprintf("%q", b.reworded)
 		}
-		return fmt.Sprintf("lens %s's reading of %s at event %d read it against %q and %s, and blue's edit at event %d changed that sentence to %s", ownerOr(b, failedChecker), b.Detail, b.since, b.Subject, how, b.lost, to)
+		return fmt.Sprintf("lens %s's reading of %s at event %d read it against %q and %s, and the edit at event %d changed that sentence to %s", ownerOr(b, failedChecker), b.Detail, b.since, b.Subject, how, b.lost, to)
 	}
 	if b.reworded != "" {
-		return fmt.Sprintf("lens %s's reading of %s at event %d read it against %q and %s, and blue's edit of a phrase inside it changed that sentence to %q", ownerOr(b, failedChecker), b.Detail, b.since, b.Subject, how, b.reworded)
+		return fmt.Sprintf("lens %s's reading of %s at event %d read it against %q and %s, and an edit of a phrase inside it changed that sentence to %q", ownerOr(b, failedChecker), b.Detail, b.since, b.Subject, how, b.reworded)
 	}
 	if b.unlocated {
 		return fmt.Sprintf("lens %s's reading of %s at event %d read it against %q and %s, and the report no longer holds that sentence once", ownerOr(b, failedChecker), b.Detail, b.since, b.Subject, how)

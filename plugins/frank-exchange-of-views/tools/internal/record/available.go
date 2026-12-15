@@ -312,7 +312,7 @@ func proposalOnClosed(g WorkGapState, dispatched int64) string {
 func remandedGapForChair(g WorkGapState, blueOut bool) string {
 	const head = "gap "
 	// A GAP ON A GAP HAS A LENS FOR ITS AUTHOR, which no epoch holds out.
-	author := authorName(g.author)
+	author := seatName(g.author)
 	blueOut = blueOut && g.author == blueRespondSeat
 	switch {
 	case g.route == routeRemandOwed && g.subjectClosed && g.lensDue:

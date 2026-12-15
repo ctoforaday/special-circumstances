@@ -386,8 +386,9 @@ func exchangeFold(evs []*Event, ids []int64, win WindowIndex, when ReadWhen, rem
 		case *recordpb.Retire:
 			// A retire naming the gap moves the report as an edit does: the anchor leaves a sentence that
 			// stays. A retire or a cut that takes out the anchor a gap is about without naming it is that
-			// gap's raiser's turn and no movement (lensTurnActsOf).
-			if g := retireAnswers(e); g != "" {
+			// gap's raiser's turn and no movement (lensTurnActsOf). The bench's retire applies the
+			// raiser's text in a ruling's transaction: no party's act, so no movement, as its edit is none.
+			if g := retireAnswers(e); g != "" && seatclass.RoleOfSeat(e.GetSeatId()) != "bench" {
 				movement[g] = append(movement[g], id)
 			}
 		case *recordpb.Close:

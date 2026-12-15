@@ -360,7 +360,7 @@ func TestAnAnchorOfEveryKindLeavesByItsCutOrItsRetire(t *testing.T) {
 				if !strings.Contains(readReport(t, runDir), "Water is wet"+tok) {
 					t.Fatalf("no %s anchor on the bullet:\n%s", kind, readReport(t, runDir))
 				}
-				said := "because blue's edit cut its sentence"
+				said := "because an edit cut its sentence — blue's edit at event"
 				if byCut {
 					if _, err := cut(t, runDir, "Water is wet"+tok+"."); err != nil {
 						t.Fatalf("the cut of the %s's sentence: %v", kind, err)
@@ -369,7 +369,7 @@ func TestAnAnchorOfEveryKindLeavesByItsCutOrItsRetire(t *testing.T) {
 						t.Errorf("the cut took %v, want [%s]", ev.GetRemovedAnchors(), id)
 					}
 				} else {
-					said = "because blue retired it"
+					said = "because it was retired — blue retired it at event"
 					if kind == "gap" {
 						closeQuoteGap(t, runDir, id)
 					}

@@ -290,6 +290,9 @@ func (r *runner) remedyRemovalSentences(blue string) string {
 		return "blue's reword of the sentence discharged the debt on it; a reword leaves it standing (F1)"
 	case b.Lost() == 0 || b.Reworded() != strings.TrimSuffix(removalRewording, "."):
 		return fmt.Sprintf("the debt on the reworded sentence names edit %d and the sentence %q, want the reword and %q", b.Lost(), b.Reworded(), removalRewording)
+	case !strings.Contains(b.WorkItem(), fmt.Sprintf(", and the edit at event %d changed that sentence to", b.Lost())):
+		// THE ITEM NAMES THE EDIT BY ITS EVENT, never by a role: the bench writes edits too.
+		return "the debt's item does not name the edit by its event: " + b.WorkItem()
 	}
 	path := fmt.Sprintf("/removal-cite-%d", foundSources.Add(1))
 	if r.lifecycleCite(blue, strings.TrimSuffix(s.uncited, "."), path, "") == "" {

@@ -112,14 +112,14 @@ func requireNotARetriedReading(w writeView, seatID string, v *recordpb.Verify) e
 	for _, s := range readings {
 		reworded, repeats, err := repeatedReading(edits, s.at, &recordpb.Verify{Claim: &s.claim}, landing, nowWords)
 		if err != nil {
-			return feov.Wrap(feov.Conflict, err, "blue's edits of the sentence read at event %d do not read, so whether this reading repeats one of this sitting cannot be told: %v", s.at, err)
+			return feov.Wrap(feov.Conflict, err, "the edits of the sentence read at event %d do not read, so whether this reading repeats one of this sitting cannot be told: %v", s.at, err)
 		}
 		if !repeats {
 			continue
 		}
 		changed := ""
 		if reworded != 0 {
-			changed = fmt.Sprintf(", reworded by blue's edit at event %d", reworded)
+			changed = fmt.Sprintf(", reworded by the edit at event %d", reworded)
 		}
 		tail := ""
 		if a := SupersedingAnswer(seatID, recordpb.EventType_EVENT_TYPE_VERIFY, v); a != "" {

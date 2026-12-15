@@ -425,7 +425,7 @@ func foldPlan(params Params, r planReads) Plan {
 		if heldOut && author == blueRespondSeat {
 			return fmt.Sprintf("; %s, and %s is not ready until blue has acted on it since the lens's last act there", blueHeldOutClause, g.minter)
 		}
-		return fmt.Sprintf("; %s is ready on it, and %s is not until %s has acted on it since the lens's last act there", authorName(author), g.minter, authorName(author))
+		return fmt.Sprintf("; %s is ready on it, and %s is not until %s has acted on it since the lens's last act there", seatName(author), g.minter, seatName(author))
 	}
 	// THE PARTIES ARGUE BEFORE THE BENCH RULES (closingowed.go). Each party owes its closing on a
 	// docketing and is readied for it with no gap engaged — the closing is not an exchange on the gap,
@@ -608,7 +608,7 @@ func foldPlan(params Params, r planReads) Plan {
 			toBench(g, recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, fmt.Sprintf("%s: %s — docketed for the bench, and PASS is not permitted until it rules or its raiser closes the gap", g.id, gradeMovementFact(b)), gradeMovementBasis(b))
 		case routeRemandOwed:
 			lens, blue := debate(g, route, x)
-			author, heldOut := authorName(closings.author(g.id)), heldOut && closings.author(g.id) == blueRespondSeat
+			author, heldOut := seatName(closings.author(g.id)), heldOut && closings.author(g.id) == blueRespondSeat
 			plan.RemandOwed = append(plan.RemandOwed, RemandOwed{GapID: g.id, Direction: g.direction})
 			ready := author + " is ready for the one more exchange the remand grants, and it begins with " + author + "'s act"
 			switch {
