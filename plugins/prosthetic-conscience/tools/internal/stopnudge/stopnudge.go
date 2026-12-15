@@ -65,8 +65,9 @@ type Thresholds struct {
 
 	// CONTEXT BANDS ARE FOR THE SESSION WITH NO NOTE, which the three measures above cannot see:
 	// each is an age relative to a note, so a session that never wrote one had nothing to measure
-	// and ran to automatic compaction in silence. These edges are live context tokens, absolute —
-	// the hook is handed no window size, so there is no percentage to take.
+	// and runs to automatic compaction in silence. These edges are live context tokens, absolute,
+	// so they apply across harnesses; when the harness supplies context_window_size, the emitted
+	// no-note line also reports that window denominator and percentage.
 	ContextNotice, ContextWarn, ContextUrgent int
 }
 
@@ -111,6 +112,9 @@ type State struct {
 
 	BranchHeadSeen    string `json:"branch_head_seen"`
 	BranchCommitsSeen int    `json:"branch_commits_seen"`
+
+	Model             string `json:"model,omitempty"`
+	ContextWindowSize int    `json:"context_window_size,omitempty"`
 }
 
 // maxEmissions is criterion 4's hard cap. It suppresses unconditionally, whatever the
@@ -252,7 +256,7 @@ func highestBand(m freshness.Measures, th Thresholds) (Band, bool) {
 // the context falls back below its edge — a compaction or a fresh start — and the next climb
 // past it is said again. That is the only re-arm, and it costs a write only on the reading that
 // drops a band.
-func DecideContext(rec *hookfailures.Recorder, dir, sessionID string, stopHookActive bool, u ctxusage.Measure, th Thresholds) Decision {
+func DecideContext(rec *hookfailures.Recorder, dir, sessionID string, stopHookActive bool, u ctxusage.Measure, windowSize int, model string, th Thresholds) Decision {
 	if stopHookActive {
 		return Decision{}
 	}
@@ -303,11 +307,17 @@ func DecideContext(rec *hookfailures.Recorder, dir, sessionID string, stopHookAc
 		return Decision{}
 	}
 
-	line := renderContext(u.Tokens, band)
+	line := renderContext(u.Tokens, windowSize, band)
 	st.ContextBandsSpent = append(st.ContextBandsSpent, band)
 	st.Emissions++
 	if len(line) > st.EmissionBytes {
 		st.EmissionBytes = len(line)
+	}
+	if model != "" {
+		st.Model = model
+	}
+	if windowSize > 0 {
+		st.ContextWindowSize = windowSize
 	}
 	if err := save(dir, st); err != nil {
 		// An unwritable state file disables the nudge PERMANENTLY — every later turn
@@ -349,10 +359,28 @@ func contextEdge(b Band, th Thresholds) int {
 // It names WHERE the note goes. A live session told only "write the checkpoint" wrote one at the
 // project root, where the search does not look, so the warning would have kept firing at a
 // session that had complied. Criterion 4 caps the line at 200 bytes.
-func renderContext(tokens int, band Band) string {
-	return fmt.Sprintf("context %dk tokens, no checkpoint note (%s): write %s now unless nothing is "+
+func formatWindow(tokens int) string {
+	if tokens >= 1_000_000 && tokens%1_000_000 == 0 {
+		return fmt.Sprintf("%dM", tokens/1_000_000)
+	}
+	return fmt.Sprintf("%dk", tokens/1000)
+}
+
+func renderContext(tokens, windowSize int, band Band) string {
+	plain := fmt.Sprintf("context %dk tokens, no checkpoint note (%s): write %s now unless nothing is "+
 		"in flight, then tell the human and propose a moment to compact or start fresh",
 		tokens/1000, band, checkpoint.FallbackPath(""))
+	if windowSize <= 0 {
+		return plain
+	}
+	pct := (int64(tokens)*100 + int64(windowSize)/2) / int64(windowSize)
+	withWin := fmt.Sprintf("context %dk/%s (%d%%), no checkpoint note (%s): write %s now unless nothing is "+
+		"in flight, then tell the human and propose a moment to compact or start fresh",
+		tokens/1000, formatWindow(windowSize), pct, band, checkpoint.FallbackPath(""))
+	if len(withWin) <= 200 {
+		return withWin
+	}
+	return plain
 }
 
 // StatePath is exported because the SEALER reads this file. seals.jsonl must carry the

@@ -3,6 +3,7 @@ package hookcore
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1391,4 +1392,105 @@ func TestReadAntigravityPostToolUsePromotesBashResultError(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReadClaudeModelAndContextWindow(t *testing.T) {
+	for _, ev := range []string{"PreToolUse", "PostToolUse", "Stop"} {
+		t.Run(ev, func(t *testing.T) {
+			payload := fmt.Sprintf(`{
+				"session_id":"s-model",
+				"hook_event_name":%q,
+				"model":"claude-sonnet-5-5",
+				"context_window":{"context_window_size":1000000}
+			}`, ev)
+			req := Read(ev, strings.NewReader(payload))
+			if req.Engine != EngineClaude {
+				t.Fatalf("Engine = %v, want EngineClaude", req.Engine)
+			}
+			if req.Model != "claude-sonnet-5-5" {
+				t.Errorf("Model = %q, want claude-sonnet-5-5", req.Model)
+			}
+			if req.ContextWindowSize != 1000000 {
+				t.Errorf("ContextWindowSize = %d, want 1000000", req.ContextWindowSize)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name    string
+		payload string
+	}{
+		{"absent", `{"session_id":"s1","hook_event_name":"Stop"}`},
+		{"non-object context_window", `{"session_id":"s1","context_window":"1000000"}`},
+		{"zero context_window_size", `{"session_id":"s1","context_window":{"context_window_size":0}}`},
+		{"negative context_window_size", `{"session_id":"s1","context_window":{"context_window_size":-1}}`},
+		{"antigravity payload", `{"conversationId":"c1","hookEventName":"Stop"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := Read("Stop", strings.NewReader(tc.payload))
+			if req.Model != "" {
+				t.Errorf("Model = %q, want empty", req.Model)
+			}
+			if req.ContextWindowSize != 0 {
+				t.Errorf("ContextWindowSize = %d, want 0", req.ContextWindowSize)
+			}
+		})
+	}
+}
+
+func TestRespondAntigravitySayPopulatesUserMarkdown(t *testing.T) {
+	checkStep := func(t *testing.T, step map[string]any, want string) {
+		t.Helper()
+		sm, ok := step["systemMessage"].(map[string]any)
+		if !ok {
+			t.Fatalf("missing systemMessage object: %+v", step)
+		}
+		if sm["systemMessage"] != want {
+			t.Errorf("systemMessage = %v, want %q", sm["systemMessage"], want)
+		}
+		meta, ok := sm["metadata"].(map[string]any)
+		if !ok {
+			t.Fatalf("missing metadata object: %+v", sm)
+		}
+		if meta["user_markdown"] != want {
+			t.Errorf("metadata.user_markdown = %v, want %q", meta["user_markdown"], want)
+		}
+	}
+
+	for _, ev := range []string{"SessionStart", "PreInvocation"} {
+		t.Run(ev+" direct Say", func(t *testing.T) {
+			req := Request{Engine: EngineAntigravity, Event: ev, SessionID: "conv-md", PluginDataDir: t.TempDir()}
+			var out, errb bytes.Buffer
+			Respond(req, Response{Say: "direct banner"}, &out, &errb, nil)
+			var doc struct {
+				InjectSteps []map[string]any `json:"injectSteps"`
+			}
+			if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+				t.Fatalf("unmarshal: %v\n%s", err, out.String())
+			}
+			if len(doc.InjectSteps) != 1 {
+				t.Fatalf("len(InjectSteps) = %d, want 1", len(doc.InjectSteps))
+			}
+			checkStep(t, doc.InjectSteps[0], "direct banner")
+		})
+	}
+
+	t.Run("PreInvocation queued Say", func(t *testing.T) {
+		dir := t.TempDir()
+		Respond(Request{Engine: EngineAntigravity, Event: "PostToolUse", SessionID: "conv-qmd", PluginDataDir: dir},
+			Response{Say: "queued banner"}, &bytes.Buffer{}, &bytes.Buffer{}, nil)
+		var out, errb bytes.Buffer
+		Respond(Request{Engine: EngineAntigravity, Event: "PreInvocation", SessionID: "conv-qmd", PluginDataDir: dir},
+			Response{}, &out, &errb, nil)
+		var doc struct {
+			InjectSteps []map[string]any `json:"injectSteps"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatalf("unmarshal: %v\n%s", err, out.String())
+		}
+		if len(doc.InjectSteps) != 1 {
+			t.Fatalf("len(InjectSteps) = %d, want 1", len(doc.InjectSteps))
+		}
+		checkStep(t, doc.InjectSteps[0], "queued banner")
+	})
 }

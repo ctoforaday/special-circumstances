@@ -154,17 +154,14 @@ var harnessAsymmetries = []asymmetryRow{
 	},
 	{
 		ID:              "system-message-metadata-panic",
-		Claim:           "Returning a systemMessage carrying metadata.user_markdown from SessionStart panics Antigravity's hookcaller and drops the message (while the same systemMessage without metadata is delivered); Claude Code accepts systemMessage with metadata on SessionStart cleanly.",
+		Claim:           "Both Claude Code and Antigravity accept a systemMessage carrying metadata.user_markdown on SessionStart without panicking and deliver it cleanly.",
 		ClaudeBehaviour: "Accepts {\"systemMessage\":\"...\",\"metadata\":{\"user_markdown\":\"...\"}} from SessionStart with exit_code 0 and completes cleanly.",
-		AgyBehaviour:    "Delivers systemMessage without metadata into transcript.jsonl, but panics hookcaller with \"type mismatch: cannot convert string to message\" and drops the message when metadata.user_markdown is present.",
+		AgyBehaviour:    "Delivers both plain systemMessage and systemMessage carrying metadata.user_markdown into transcript.jsonl cleanly with no hookcaller panic.",
 		RelyingOn: []string{
 			"shared/hookcore/hookcore.go",
-			"scripts/fetchbingen/fetch-bin.sh",
-			"plans/dual-target-claude-antigravity.md",
 		},
-		Upstream: []string{"google-antigravity/antigravity-cli#1774"},
-		Claude:   asymSystemMessageMetadataPanicClaude,
-		Agy:      asymSystemMessageMetadataPanicAgy,
+		Claude: asymSystemMessageMetadataPanicClaude,
+		Agy:    asymSystemMessageMetadataPanicAgy,
 	},
 	{
 		ID:              "workflow-child-attribution",
@@ -668,6 +665,18 @@ var harnessAsymmetries = []asymmetryRow{
 		},
 		Claude: asymAgentBodyRootSubstitutionClaude,
 		Agy:    asymAgentBodyRootSubstitutionAgy,
+	},
+	{
+		ID:              "hook-model-and-context-window",
+		Claim:           "Claude Code includes `model` and `context_window.context_window_size` on `PreToolUse`, `PostToolUse`, and `Stop` hook payloads (`hookcore.Read` extracts both); Antigravity omits both fields on `PreToolUse`, `PostToolUse`, and `Stop`.",
+		ClaudeBehaviour: "Populates non-empty `model` and positive `context_window.context_window_size` on `PreToolUse`, `PostToolUse`, and `Stop` stdin JSON payloads.",
+		AgyBehaviour:    "Omits both `model` and `context_window` from `PreToolUse`, `PostToolUse`, and `Stop` stdin JSON payloads.",
+		RelyingOn: []string{
+			"shared/hookcore/hookcore.go",
+			"plugins/prosthetic-conscience/tools/internal/stopnudge/main.go",
+		},
+		Claude: asymHookModelAndContextWindowClaude,
+		Agy:    asymHookModelAndContextWindowAgy,
 	},
 }
 
