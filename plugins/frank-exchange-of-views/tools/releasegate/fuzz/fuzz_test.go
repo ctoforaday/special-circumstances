@@ -5637,7 +5637,8 @@ func (r *runner) clearedBefore(closer, id string, mark int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer db.Close()
+	// The handle is the process's cached one for the file (recordsql.Open): closed here, every later
+	// read of this run would find it closed.
 	var closed int64
 	if err := db.QueryRow(`SELECT COALESCE(MIN("id"), 0) FROM "events" WHERE "id" > ? AND "type" = 'close' AND "seat_id" = ?`, mark, closer).Scan(&closed); err != nil {
 		return "", err
