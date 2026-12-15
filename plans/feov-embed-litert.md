@@ -182,7 +182,8 @@ Because nothing waits on it, every fork below can be ruled for the better design
 
 ### 3. Success criteria
 
-S1–S10 of `plans/native-helpers.md` stand. This plan holds `feov-embed` to them on the new engine, and adds:
+S1–S10 of `plans/native-helpers.md` stand, except S5's values and S6's single bar, which K4 and K5 replace (E3,
+E4). This plan holds `feov-embed` to them on the new engine, and adds:
 
 - **E1.** No pinned source, download or toolchain fetch in `feov-embed`'s build names `github.com/microsoft`;
   `TestNoPinNamesMicrosoft` (new, `nativesrc`) reads every `PINS.txt` record under `native/` and fails on one.
@@ -257,18 +258,23 @@ the agent's. Where the body depends on an open fork, it says which option it fol
   - **The lock.** Every Python input is pinned by sha256 in a lock written from the bench run's `pip freeze`. The
     bench's freeze holds versions only, so the lock's hashes are what the indexes serve when the lock is written;
     that they are the bytes the bench ran is an inference that neither index replaced a file. The bench's
-    `--uploaded-prior-to 2026-11-16T00:00:00Z` cutoff is kept as a second fence where it applies, and it is applied
-    when the lock is written, not at download: the runner image's pip 24.0 has no `--uploaded-prior-to` (pip added it
-    in 26.0), and installing a newer pip on the host would run a downloaded input there. The lock is written by
-    reading each file's sha256 and upload time from PyPI's JSON API (`https://pypi.org/pypi/<name>/<version>/json`,
-    `digests.sha256` and `upload_time_iso_8601`) as data, with no package code run; a PyPI file uploaded on or after
-    the cutoff is refused at that point, naming it. The PyTorch CPU index serves no upload time, so its files are
-    locked by sha256 alone. The cutoff covers only
-    `models.sh:22`'s install: the ten litert packages and their PyPI dependencies. It does not cover `pip==26.3`
-    (`:20`) or `torch==2.14.1+cpu` and its dependencies from `download.pytorch.org/whl/cpu` (`:21`): filelock,
-    fsspec, Jinja2, MarkupSafe, mpmath, networkx, setuptools, sympy and typing_extensions
-    (`litert-shrink/runs/47549003013/models-sigs/litert-sigs/freeze-venv-litert.txt`). Those are locked by hash and
-    by nothing else.
+    2026-11-16T00:00:00Z cutoff (the bench's `--uploaded-prior-to`, `models.sh:14`) is kept as a second fence, applied
+    by a program rather than by pip: the runner image's pip 24.0 has no `--uploaded-prior-to` (pip added it in 26.0),
+    and installing a newer pip on the host would run a downloaded input there.
+    - **The fence program, `fence.py`**, committed on the recipe branch, standard library only, run with `python3 -I`.
+      For every lock entry in the PyPI group it reads PyPI's JSON API (`https://pypi.org/pypi/<name>/<version>/json`)
+      as data, finds the locked file by its sha256 in `urls[].digests.sha256`, and refuses, naming the file, when the
+      sha256 is absent or that file's `upload_time_iso_8601` is at or after the cutoff. It prints which groups it
+      fenced and which it did not, and the count of files it checked; a count of zero is a refusal.
+    - **Groups.** Fenced: the PyPI group, which is pip 26.3 (uploaded 2026-11-02T20:34:25Z per PyPI's JSON) and
+      `models.sh:22`'s ten litert packages with their PyPI dependencies. Not fenced: `torch==2.14.1+cpu` and its
+      dependencies from `download.pytorch.org/whl/cpu` (`:21`): filelock, fsspec, Jinja2, MarkupSafe, mpmath,
+      networkx, setuptools, sympy and typing_extensions
+      (`litert-shrink/runs/47549003013/models-sigs/litert-sigs/freeze-venv-litert.txt`). That index serves no upload
+      time, so those are locked by hash and by nothing else.
+    - **Where it runs.** When the lock is written; in the download job, before `pip download` (its egress reaches
+      `pypi.org`); and in §V.1 against the committed `requirements.lock`. A fenced file uploaded at or after the
+      cutoff, including one added to an old version later, fails each of them.
   - **The Hugging Face files** are checked against pinned sha256 values. `models.sh:31` today prints
     `model.safetensors`'s sha256 and checks nothing.
   - **Third-party inputs of the defence itself.** Harden-Runner is a third-party action, pinned by commit sha;
@@ -292,9 +298,9 @@ the agent's. Where the body depends on an open fork, it says which option it fol
     checks (A.3, `PINS.txt`) prove only that the file shipped is the file converted.
   - **Residue, stated:** nothing in this plan detects a targeted change to the weights made by a compromised input
     during conversion. What constrains it is the inputs' provenance, as far as it is established: every Python wheel
-    is pinned by sha256; the PyPI packages of `models.sh:22` were uploaded before 2026-11-16 (`--uploaded-prior-to`,
-    `models.sh:14`); pip 26.3, and torch with its nine dependencies from the PyTorch CPU index, carry no date fence
-    (`models.sh:20-21`); and every Hugging Face file is pinned by sha256 at revision `17e1f347…` (A.1). Whether that
+    is pinned by sha256; every file in the PyPI group, pip 26.3 included, was uploaded before 2026-11-16, as
+    `fence.py` checks; torch with its nine dependencies from the PyTorch CPU index carry no date fence
+    (`models.sh:21`); and every Hugging Face file is pinned by sha256 at revision `17e1f347…` (A.1). Whether that
     cutoff precedes the incident's start, and when that revision was published, are not established here.
   - **Unverified on this repository's runners** (U15): `runsc` installing and running under Docker on
     `ubuntu-24.04`, `--network=none` holding under it, and Harden-Runner's block on the download step. A.0 probes
@@ -334,7 +340,7 @@ the agent's. Where the body depends on an open fork, it says which option it fol
   exports (0.984 / 0.966, `vecembed/realhelper_test.go:29-30`).
   - What the raise changes in the tree (B.8): the constants at `vecembed/realhelper_test.go:29-30` become 0.999 and
     0.995; the bars' source comment at `:27`, "The S5 and S6 bars (plans/vector-search.md §I.4, G2 and G3)", names
-    this plan's K4 as S5's source; `TestEmbedFidelityMeetsS5`'s doc comment at `:67-68`, which states "mean cosine
+    this plan's K4 as S5's source (and K5 as S6's); `TestEmbedFidelityMeetsS5`'s doc comment at `:67-68`, which states "mean cosine
     at least 0.984, min at least 0.966", states 0.999 and 0.995; and `vecembed/testdata/README.md:14`,
     which states the old bar as the one measured against these files, gains the new bar and this plan. The S5 log
     line (`:91`) and its two errors (`:93`, `:96`) print the bars with `%.3f`, which renders 0.999 and 0.995
@@ -541,6 +547,14 @@ the agent's. Where the body depends on an open fork, it says which option it fol
     package index, and no step on it runs Python. This is what A.1 builds.
   - One job: one allowlist holding all of them, stated. Fewer moving parts; the hosts on it during the conversion
     include the package indexes, though nothing outside the `--network=none` container runs Python.
+- **F-h. Where the committed `gvisor.sha512` comes from: a second origin, or the bucket on first use?** The bucket
+  serves the archive and its `.sha512` from one directory, so a value copied from there is trust on first use: it
+  proves every later run fetched the same bytes, not that the first fetch was genuine.
+  - **Recommended: a second origin.** When the pin is written, the bucket's `.sha512` is compared with the checksum
+    gVisor publishes for the same release through another channel (its GitHub release, if that release publishes
+    one), and the value is committed only when the two agree; A.0 records both. If no second origin publishes one
+    for the pinned release, F-h returns to gblock with that finding.
+  - Accept trust on first use from the bucket, stated, as §V.1 states it for `zizmor`.
 
 ## II. Technical Context
 
@@ -616,9 +630,9 @@ the agent's. Where the body depends on an open fork, it says which option it fol
   `models.sh:27`).
 - **Conversion.** litert-torch 0.10.0 exports one module with 8 signatures, `L64` … `L512` (`shrink.py:139-145`).
   ai-edge-quantizer 0.10.1 applies `dynamic_wi8_afp32`: int8 per-channel weights, activations quantized at run time.
-  The packages are pinned by version and by `--uploaded-prior-to 2026-11-16T00:00:00Z` (`models.sh:14`, `:22`,
+  The bench pinned the packages by version and by `--uploaded-prior-to 2026-11-16T00:00:00Z` (`models.sh:14`, `:22`,
   `:34-35`), on torch 2.14.1 from the PyTorch CPU index, which `models.sh:21` installs with its dependencies and no
-  date fence (K2).
+  date fence. The recipe pins every file by sha256 and applies the same cutoff to the PyPI group with `fence.py` (K2).
 - **Merge** (`shrink.py` `merge()`, `:51-127`). Three steps, none of which changes what a tensor holds:
   1. Identical buffers are stored once.
   2. Each shorter signature's position and token-type constants point into the 512 signature's buffer. There are 16
@@ -701,11 +715,15 @@ pushed after gblock approves the plan and creates `model-release`).
    - **Egress, block.** The same step under `egress-policy: block` with that allowlist succeeds, and a `curl` to a
      host not on it (`https://example.com`) fails.
    - **gVisor.** `runsc` installed as A.1 installs it, against the committed `gvisor.sha512`; the pinned release
-     date's bucket path is read first, and whether it serves `runsc` and `containerd-shim-runsc-v1` or only the
-     `gvisor.tar.zstd` archive (the `latest` path serves only the archive) decides which file the pin names; `docker info` lists `runsc`; a container started with
+     point release's bucket path serves only the `gvisor.tar.zstd` archive and its `.sha512` (as `latest` and
+     `20261207` do), and the step asserts that the archive holds `runsc` and `containerd-shim-runsc-v1`;
+     `docker info` lists `runsc`; a container started with
      `--runtime=runsc --network=none` on the pinned base image prints gVisor's kernel banner from `dmesg`, and the
      host's `docker inspect --format '{{.HostConfig.Runtime}}'` reads `runsc`; inside it, resolving `pypi.org` fails
      and a TCP connect to `1.1.1.1:443` fails. The step exits non-zero if any of these does not hold.
+   - **The convert job's egress, block.** The convert job's non-Python steps (gVisor's install, `sudo runsc install`
+     and the Docker restart, the image pull, an artifact download) run under `egress-policy: block` with that job's
+     allowlist and succeed, and a `curl` to a host not on it fails.
    - If any part fails, the conversion is not run, and the failure goes to gblock with the log: the ruling's
      mechanism did not hold on this repository's runners.
 1. **[NEW, off main] Recipe branch `model/gte-small-litert`.**
@@ -715,8 +733,14 @@ pushed after gblock approves the plan and creates `model-release`).
      workflow, `.github/workflows/model-gte-small-litert.yml`, with the download, the conversions and the five probe
      legs.
    - It adds, as committed files: `requirements.lock`; `hf.sha256`; `gvisor.sha512`, the pinned gVisor release's
-     sha512, copied from the bucket's published `.sha512` when the pin is written and never re-read from it; and
-     `fixtures.py`, which builds B.8's refused-model fixtures with the conversion's own tooling.
+     sha512, written when the pin is written as F-h rules and never re-read from the bucket; `fixtures.py`, which
+     builds B.8's refused-model fixtures with the conversion's own tooling; and `fence.py`, the date fence (K2).
+   - **The pins it names.** gVisor by its point-release path (`releases/release/<yyyymmdd>.<n>/x86_64/`), because a
+     bare date path serves that date's latest point release. The base image is `python:3.12-slim` by digest (the
+     bench's venvs ran Python 3.12 on `ubuntu-24.04`), and the download job's `--python-version 3.12
+     --implementation cp --abi cp312 --platform manylinux_2_17_x86_64` (and the newer manylinux tags the image's glibc
+     accepts) name that interpreter. Every `actions/download-artifact` in the workflow, in the convert jobs, the probe
+     legs and the release job, is pinned by commit sha at a release ≥ v4.1.3.
    - The probe takes two edits: `VerifyAndBuildFromBuffer` in place of `BuildFromFile` (U9), and input lookup by name
      in place of sorted order (`probe.cpp:57`).
    - **Trigger.** Whether `workflow_dispatch` fires for a workflow file that exists only on a non-default branch is
@@ -740,8 +764,8 @@ pushed after gblock approves the plan and creates `model-release`).
         the PyTorch CPU index. Each call names the container's interpreter and platform (`--python-version`,
         `--implementation`, `--abi`, `--platform`, read from the base image), so the wheels selected are the ones the
         container installs; the container's `--no-index` install is the check. The lock is written from the bench
-        run's `freeze-venv-litert.txt` with every file's sha256, and the date fence applied when it is written (K2:
-        PyPI's JSON API upload times, read as data). Then the nine Hugging Face files at revision `17e1f347…` with
+        run's `freeze-venv-litert.txt` with every file's sha256. `fence.py` runs first, and the step stops on its
+        refusal (K2). Then the nine Hugging Face files at revision `17e1f347…` with
         `curl`, each checked against its sha256 in the branch's `hf.sha256`; today `models.sh:31` prints the
         safetensors sha and checks nothing. No downloaded file is executed or imported in this step.
      3. Output: one artifact, `inputs`, holding the wheels and the Hugging Face files.
@@ -753,7 +777,8 @@ pushed after gblock approves the plan and creates `model-release`).
         `gvisor.sha512` (the bucket's own `.sha512` is not read); `runsc` and `containerd-shim-runsc-v1` from it;
         `sudo runsc install`; Docker restarted; the step refuses unless `docker info` lists `runsc`. The base image is
         pulled by digest.
-     3. Convert: the `inputs` artifact downloaded into an empty directory; `docker run --runtime=runsc --network=none`
+     3. Convert: the `inputs` artifact downloaded into an empty directory, and the nine Hugging Face files re-checked
+        there against `hf.sha256` (the wheels are re-checked by `--require-hashes` inside); `docker run --runtime=runsc --network=none`
         on the base image, that directory mounted read-only, one empty output directory mounted writable. Before the
         conversion, the step asserts from the host that `docker inspect` reads `runsc` and, from inside, that a
         resolve and a connect fail (§V.1). Inside: pip 26.3 installed from its wheel, then the lock with `--no-index
@@ -1141,7 +1166,8 @@ Lines are at `e092bb4b0`.
     "loading another model" case's expected `sha256 (<GOARCH>)` text (`:64`) follows K3.
   - **S5 and S6 in `vecembed/realhelper_test.go`** (the sweep is the census's last command):
     - S5 follows K4's ruling: the constants (`:29-30`) become 0.999 and 0.995; the bars' source comment (`:27`),
-      which today cites "plans/vector-search.md §I.4, G2 and G3", also names this plan's K4 as S5's source; and
+      which today cites "plans/vector-search.md §I.4, G2 and G3", also names this plan's K4 as S5's source and its K5
+      as S6's; and
       `TestEmbedFidelityMeetsS5`'s doc comment (`:67-68`) states 0.999 and 0.995 instead of 0.984 and 0.966.
       `vecembed/testdata/README.md:14` gains the new bar and this plan beside the history it records.
     - S6 follows K5's ruling, a logic change: `s6ChunksPerS` (`:31`) becomes a per-class bar keyed on
@@ -1172,7 +1198,8 @@ Lines are at `e092bb4b0`.
     - Where they live: `tools/internal/vecembed/testdata/refused/`, outside `native/`, so they are not in the
       helper's digest.
     - Each is a toy two-layer module of a few KB, produced by the recipe's convert job inside its gVisor container
-      (A.1, K2) and uploaded as the `refused-fixtures` artifact; `truncated.tflite` is cut from one of them. A
+      (A.1, K2) and uploaded as `refused-fixtures-a`; Part B commits `convert-a`'s, the run that also made the
+      released model; `truncated.tflite` is cut from one of them. A
       `README.md` beside them names the recipe commit, the run id and each file's sha256, and the test checks those
       values.
     - The structural fixtures are refused before allocation (B.2.3), so each stderr line names its property, never a
@@ -1214,7 +1241,8 @@ Lines are at `e092bb4b0`.
     `ASSETS` line under K3's grammar and stays true under F-c's per-arch line.
   - `plans/README.md:28-29`: rows.
   - `plans/native-helpers.md`: a status line naming this plan as superseding Part 3's engine, F3's `feov-embed`
-    extras, F10's two exports, L2, and S5's values (`:78`, by K4's ruling). Its body is not rewritten (`plans/README.md`: a plan is the record of what
+    extras, F10's two exports, L2, S5's values (`:78`, by K4's ruling) and S6's single bar (`:82`, by K5's
+    per-class bar). Its body is not rewritten (`plans/README.md`: a plan is the record of what
     changed).
   - `plans/vector-search.md` is shipped and stays as written.
 - **Outside the tree:**
@@ -1481,14 +1509,16 @@ Each check names what re-arms it.
    - Also: the workflow file's `permissions:` block reads `contents: read` and nothing else.
      `grep -n 'secrets\.' model-gte-small-litert.yml` finds no hit in any job that runs Python. Every `uses:` names a
      40-hex commit. `grep -n 'sha512' model-gte-small-litert.yml` shows gVisor's archive compared with the committed
-     `gvisor.sha512` and no fetch of the bucket's `.sha512`; no host step calls a pip other than the image's, and none
+     `gvisor.sha512` and no fetch of the bucket's `.sha512`; `python3 -I fence.py requirements.lock` on the
+     committed lock prints the groups it fenced and a non-zero count, and exits 0 (a fenced file uploaded at or after
+     2026-11-16T00:00:00Z exits non-zero naming it); no host step calls a pip other than the image's, and none
      runs `pip install`. The `release` job installs nothing, downloads `model-a` with `actions/download-artifact` at a
      commit of a release ≥ v4.1.3, refuses a directory holding anything but the one file, refuses unless all five
      `probe-sha-<target>` artifacts arrive, and refuses when any value differs from its own hash (A.3).
    - What it does not prove: the fidelity run measures how far the model is from FP32 gte-small on 300 texts; it is
      not evidence that no weight was tampered with (K2's residue). The sandbox assertions prove where the conversion
      ran, not what it produced.
-   - Re-armed by: any change to the recipe, the lock, `hf.sha256`, the workflow, the Harden-Runner, gVisor or base
+   - Re-armed by: any change to the recipe, the lock, `fence.py`, `hf.sha256`, the workflow, the Harden-Runner, gVisor or base
      image pins, or the Hugging Face revision.
 2. **Local gates.**
    - Command: `go -C scripts run ./check`, after `unset $(env | grep -o '^FEOV_[A-Z_]*')`.
@@ -1555,7 +1585,7 @@ Each check names what re-arms it.
 8. **Plan gate.**
    - Command: `/prosthetic-conscience:plan-audit plans/feov-embed-litert.md`.
    - Runs on this draft with K2, K4, K5 and K11 ruled and the other forks open, and again after gblock rules K1,
-     K3, K6–K10 and F-a–F-g.
+     K3, K6–K10 and F-a–F-h.
 9. **Warm search against the baseline (E8, R14, U13).** The accepted regression, measured.
    - Fixture: `run-archive/2026-11-12_is-91-prime-1838.tar.gz` (epoch 72), migrated twice in scratch: with FEOV
      1.75.0's `feov-migrate` for the baseline arm (as `feov-call-cost` did), and with Part B's own `feov-migrate` for
