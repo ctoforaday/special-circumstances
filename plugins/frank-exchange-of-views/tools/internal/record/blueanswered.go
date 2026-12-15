@@ -78,11 +78,11 @@ func blueAnswers(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID stri
 		a := answers[g]
 		switch {
 		// A REACHING REMOVAL FIRST, by a retire or a cut (gblock, 2026-11-03): "NO edit answers it"
-		// would be false of this gap. Blue took out the anchor the gap is about, so the gap's demand
-		// is met and only its lens can act on it now.
+		// would be false of this gap. Blue or the bench took out the anchor the gap is about, naming
+		// another gap or none, so the gap's demand is met and only its lens can act on it now.
 		case a.metAt > read[g]:
-			say(g, fmt.Sprintf("gap %s: %s, %s, at event %d, %s, naming no gap — a change to what the gap is about and your turn, not blue's answer: judge the report against the acceptance check you set at mint, then close it, or keep its grade with a regrade that says what still fails",
-				g, a.met.took(), a.met.how(g), a.metAt, a.met.result(demand[g])))
+			say(g, fmt.Sprintf("gap %s: %s, %s, at event %d, %s, %s — a change to what the gap is about and your turn, not blue's answer: judge the report against the acceptance check you set at mint, then close it, or keep its grade with a regrade that says what still fails",
+				g, a.met.took(), a.met.how(g), a.metAt, a.met.result(demand[g]), a.met.naming()))
 		case a.editedAt > read[g]:
 			say(g, fmt.Sprintf("gap %s has been ANSWERED by a change to the report (an edit or a retire answering it) — re-audit it against the acceptance check you set at mint, and either close it or keep its grade with a regrade that states what your own check still fails — blue reads that beside the gap, and the bench in the transcript", g))
 		case a.placedAt > read[g]:
@@ -124,8 +124,9 @@ type blueAnswer struct {
 	editedAt int64  // the latest change to the report answering it: an edit, old != new, or a retire
 	placedAt int64  // the latest evidence anchor — a citation or a computation — placed as its answer
 	placed   string // that anchor's id
-	// metAt is the latest reaching removal of it (WindowIndex.Reaches): a retire or a cut that took out
-	// the anchor it is about, whatever gap the act named. met is what it reached the gap through.
+	// metAt is the latest reaching removal of it (WindowIndex.Reaches): a retire or a cut, blue's or the
+	// bench's, that took out the anchor it is about and named another gap or none. met is what it
+	// reached the gap through.
 	metAt  int64
 	met    reaching
 	fateAt int64     // the latest fate naming it (Inquiry.answers), whatever its sitting was engaged on
@@ -186,6 +187,15 @@ func (r reaching) news() string {
 		return seatName(r.seat) + "'s cut of " + r.anchor + "'s sentence"
 	}
 	return seatName(r.seat) + "'s retire of " + r.anchor
+}
+
+// naming is the gap the reaching removal answers, as a work list says it: the act names another gap
+// than the one it reaches, or none (Reaches).
+func (r reaching) naming() string {
+	if r.answers != "" {
+		return "naming gap " + r.answers
+	}
+	return "naming no gap"
 }
 
 // how is what a reaching removal reached gap g through, as a work list says it.
@@ -318,8 +328,8 @@ func blueAnswersOf(evs []*Event, win WindowIndex, open map[string]bool, motions 
 		}
 	}
 	// A REACHING REMOVAL, by a retire or a cut, IS READ OFF THE WHOLE STREAM, not a sitting's acts: it
-	// meets the gap's demand
-	// whichever sitting recorded it.
+	// meets the gap's demand whichever sitting recorded it, the bench's included. The gap the act
+	// answers is not among those it reaches (Reaches): blue's act there is its answer, above.
 	for _, e := range evs {
 		for _, r := range win.Reaches(e) {
 			if open[r.gap] && after(r.gap, e) {

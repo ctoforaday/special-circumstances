@@ -79,21 +79,22 @@ func eventsAt(q recordsql.Querier) ([]*Event, WindowIndex, error) {
 }
 
 // reaching is one gap a removal reaches: the gap, the removed anchor it reaches it through, the act
-// that took the anchor out (by: anchor_removal's "by", RemovedByRetire or RemovedByEdit), and the seat
-// that recorded it (Reaches stamps it off the event): blue's, or the bench's applying a ruling for the
+// that took the anchor out (by: anchor_removal's "by", RemovedByRetire or RemovedByEdit), and, stamped
+// off the event by Reaches, the seat that recorded it — blue's, or the bench's applying a ruling for the
 // raiser (plans/findings-fold.md §III.B0), which is no party's act and still reaches every other gap on
-// the anchor.
+// the anchor — and the gap the act answers ("" for none), which it does not reach.
 type reaching struct {
-	gap, anchor, by, seat string
+	gap, anchor, by, seat, answers string
 }
 
-// A REACHING REMOVAL IS BLUE'S ACT ON EACH GAP IT REACHES (gblock, 2026-11-03; serving Closures are
-// history and L1): a removal — a retire or a pure cut — whose anchors hold an open gap's about_ref
-// meets that gap's demand whatever gap the act named, and without counting it as an act the lens's
-// turn on the gap never comes. It is read here, off anchor_removal's rows, and never off the act's
-// own `answers`: `--answers` is optional on both. A gap closed before the removal is not reached — a
-// closure is history. The gap whose own marker a cut took is not reached: a marker is no about_ref,
-// and that cut is its raiser's turn (lensTurnActsOf).
+// A REACHING REMOVAL IS AN ACT ON EACH GAP IT REACHES (gblock, 2026-11-03; serving Closures are
+// history and L1): a removal — a retire or a pure cut, blue's or the bench's — whose anchors hold an
+// open gap's about_ref meets that gap's demand, and without counting it as an act the lens's turn on
+// the gap never comes. It is read here, off anchor_removal's rows: `--answers` is optional on both, so
+// the act names at most one of the gaps about its anchors, and that one it answers rather than reaches
+// (Reaches). A gap closed before the removal is not reached — a closure is history. The gap whose own
+// marker a cut took is not reached: a marker is no about_ref, and that cut is its raiser's turn
+// (lensTurnActsOf).
 //
 // The gap-to-anchor reach is read through the demand_reach view, its one statement: the anchor a
 // gap is about. The three reads are joined here rather than in one statement, so a record
@@ -185,29 +186,31 @@ func scanRows(q recordsql.Querier, query string, scan func(*sql.Rows) error) err
 	return rows.Err()
 }
 
-// Reaches is the gaps e reaches by the anchors it took out (reachingRemovalsOf), in gap order, each
-// stamped with e's seat: a
-// retire's, or a pure cut's removed_anchors; nil for an act that took none. A narrowed index panics,
-// as in LatestSittingOf: it was not read beside the record's rows.
+// Reaches is the gaps e reaches by the anchors it took out (reachingRemovalsOf) — a retire's anchors,
+// or a pure cut's removed_anchors — in gap order, each stamped with e's seat and the gap e answers: every
+// gap about those anchors but the one e answers, which is its answer and no change to what that gap is
+// about. nil for an act that took none. A narrowed index panics, as in LatestSittingOf: it was not read
+// beside the record's rows.
 func (x WindowIndex) Reaches(e *Event) []reaching {
+	var answers string
 	switch b := mustBody(e).(type) {
 	case *recordpb.Retire:
+		answers = b.GetAnswers()
 	case *recordpb.BlueEdit:
 		if len(b.GetRemovedAnchors()) == 0 {
 			return nil
 		}
+		answers = b.GetAnswers()
 	default:
 		return nil
 	}
 	x.mustBeWhole("the gaps a removal reaches")
-	rs := x.reach[x.Of(e).ID]
-	if len(rs) == 0 {
-		return nil
-	}
-	out := make([]reaching, len(rs))
-	for i, r := range rs {
-		r.seat = e.GetSeatId()
-		out[i] = r
+	var out []reaching
+	for _, r := range x.reach[x.Of(e).ID] {
+		if r.gap != answers {
+			r.seat, r.answers = e.GetSeatId(), answers
+			out = append(out, r)
+		}
 	}
 	return out
 }

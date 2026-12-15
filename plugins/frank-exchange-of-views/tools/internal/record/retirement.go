@@ -232,8 +232,10 @@ func gapNewsOf(evs []*Event, ids []int64, win WindowIndex, gaps []blockerGap) []
 	answers := blueAnswersOf(evs, win, open, motions)
 	for _, g := range gaps {
 		a := answers[g.id]
-		// ONE EVENT, ONE ITEM: a removal that answers the gap it also reaches is named once, as the
-		// reaching removal below, which says what it reached the gap through.
+		// ONE EVENT, ONE ITEM: the act that closed a blue sitting engaged on the gap is its answer's
+		// place (blueAnswer.at), and where that act is a removal reaching the gap — one answering
+		// another gap, or none — it is named once, as the reaching removal below. A removal answering
+		// the gap reaches it not (Reaches), and is the answer.
 		if a.answered() && a.at != a.metAt {
 			out = append(out, gapNews{gap: g.id, at: a.at, item: "blue's answer to " + g.id})
 		}

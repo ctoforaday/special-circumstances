@@ -33,10 +33,10 @@ func TestABenchRemovalIsNamedByTheSeatThatRecordedIt(t *testing.T) {
 		said       string // AnchorRemoval.Said
 	}{
 		{"a retire", &recordpb.Retire{Claim: proto.String("the claim K-x backs"), Reason: proto.String("docket-rationale"), Anchors: []string{"K-x"}, Answers: proto.String("G0")},
-			"gap G1: judge retired K-x, which G1 is about", "judge's retire of K-x, which G1 is about", "judge retired it at event"},
+			"gap G1: the bench retired K-x, which G1 is about", "the bench's retire of K-x, which G1 is about", "the bench retired it at event"},
 		{"a cut", &recordpb.BlueEdit{Old: proto.String("the sentence K-x backs."), New: proto.String(""), Text: proto.String("docket-rationale"),
 			EditKey: proto.String("E-bench-cut"), RemovedAnchors: []string{"K-x"}, Answers: proto.String("G0")},
-			"gap G1: judge's edit cut the sentence holding K-x, which G1 is about", "judge's cut of K-x's sentence, which G1 is about", "judge's edit at event"},
+			"gap G1: the bench's edit cut the sentence holding K-x, which G1 is about", "the bench's cut of K-x's sentence, which G1 is about", "the bench's edit at event"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			run := minted(t).add("judge", c.removal).register("red-chair").seed()
@@ -51,7 +51,7 @@ func TestABenchRemovalIsNamedByTheSeatThatRecordedIt(t *testing.T) {
 				t.Errorf("the plan must say %s owes %q and name no act of blue's: %s", evLens, c.news, why)
 			}
 			lens := sittingOfRunT(t, run, "lens", evLens)
-			if !listsItem(lens, c.took) || listsItem(lens, "blue retired") || listsItem(lens, "blue's edit cut") {
+			if !listsItem(lens, c.took) || !listsItem(lens, "naming gap G0 — a change to what the gap is about") || listsItem(lens, "blue retired") || listsItem(lens, "blue's edit cut") || listsItem(lens, "judge retired") || listsItem(lens, "judge's") {
 				t.Errorf("the lens's list must name the bench's act as %q: %+v", c.took, lens.Open)
 			}
 			fam, err := MergedEvents(run)
@@ -78,9 +78,9 @@ func TestABenchRemovalIsNamedByTheSeatThatRecordedIt(t *testing.T) {
 		removal proto.Message
 		by      string
 	}{
-		{"retire", &recordpb.Retire{Claim: proto.String("the claim K-1 backs"), Reason: proto.String("docket-rationale"), Anchors: []string{"K-1"}}, "judge's retire"},
+		{"retire", &recordpb.Retire{Claim: proto.String("the claim K-1 backs"), Reason: proto.String("docket-rationale"), Anchors: []string{"K-1"}}, "the bench's retire"},
 		{"cut", &recordpb.BlueEdit{Old: proto.String("the sentence K-1 backs."), New: proto.String(""), Text: proto.String("docket-rationale"),
-			EditKey: proto.String("E-bench-cut"), RemovedAnchors: []string{"K-1"}}, "judge's cut"},
+			EditKey: proto.String("E-bench-cut"), RemovedAnchors: []string{"K-1"}}, "the bench's cut"},
 	} {
 		t.Run("a closed gap's answers, by the bench's "+c.name, func(t *testing.T) {
 			st := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingest().

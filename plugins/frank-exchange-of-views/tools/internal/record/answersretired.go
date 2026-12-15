@@ -55,7 +55,7 @@ func answersRetiredItems(evs []*Event, ids []int64, win WindowIndex, sa sittingA
 // retiredAnswersAt is the anchors placed as gap's answer that the act at the place at took out — a
 // retire's anchors or a pure cut's removed_anchors (anchor_removal, which gap_state's
 // answers_retired_event reads) — and that act as the news names it, by the seat that recorded it
-// (seatName): "blue's retire" or "blue's cut", or the bench's where its ruling applied the raiser's text.
+// (seatName): "blue's retire" or "blue's cut", or "the bench's" where its ruling applied the raiser's text.
 func retiredAnswersAt(evs []*Event, ids []int64, gap string, at int64) (out []string, by string) {
 	answering := map[string]bool{}
 	for i, e := range evs {

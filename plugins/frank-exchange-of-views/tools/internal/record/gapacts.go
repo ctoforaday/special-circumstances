@@ -285,9 +285,7 @@ func lensTurnActsOf(evs []*Event, ids []int64, win WindowIndex, acts map[string]
 				}
 			}
 			for _, r := range win.Reaches(e) {
-				if r.gap != b.GetAnswers() {
-					changed(r.gap, ids[i])
-				}
+				changed(r.gap, ids[i])
 			}
 		case *recordpb.Inquiry:
 			for _, g := range fates[e] {
@@ -303,9 +301,7 @@ func lensTurnActsOf(evs []*Event, ids []int64, win WindowIndex, acts map[string]
 			}
 		case *recordpb.Retire:
 			for _, r := range win.Reaches(e) {
-				if r.gap != retireAnswers(e) {
-					changed(r.gap, ids[i])
-				}
+				changed(r.gap, ids[i])
 			}
 		}
 	}

@@ -162,10 +162,18 @@ func estoppelTextsIn(evs []*Event) map[string]string {
 
 // DeclineStatsOf is DeclineStats over the family pieces themselves (events + the gap index),
 // for the run-shaped renders.
+//
+// THE BENCH'S APPLICATION IS ON NEITHER SIDE (plans/findings-fold.md §III.B0: "no party's act, so no
+// exchange, no answer"): its edit or retire answering a gap writes the raiser's statement under the
+// bench's seat, so it is no offer blue took (appliedVerbatim) and no decline. A gap blue left to the
+// bench counts as offered and unanswered.
 func DeclineStatsOf(evs []*Event, gaps map[string]*Gap) (offered, applied, declined int) {
 	verbatim := appliedVerbatim(evs, gaps)
 	answered := map[string]bool{}
 	for _, e := range evs {
+		if seatclass.RoleOfSeat(e.GetSeatId()) == "bench" {
+			continue
+		}
 		if ed, ok := recordpb.BodyAs[*recordpb.BlueEdit](e); ok {
 			if id := ed.GetAnswers(); id != "" {
 				answered[id] = true

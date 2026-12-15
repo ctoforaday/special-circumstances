@@ -87,16 +87,24 @@ func authorsOn(evs []*Event) func(gap string) string {
 // evs's mints, so a closing renders on its party's side (the author's, or the raiser's).
 func AuthorsOn(evs []*Event) func(gap string) string { return authorsOn(evs) }
 
-// seatName is how a sentence names the seat that recorded an act, or a gap's author: blue's responding
-// seat is blue, and every other seat — a lens, the author of a gap about its gap, or the bench applying
-// a ruling — its seat id. It reads the seat off the record, never off the act's kind: the bench writes
-// retires and edits too.
+// seatName is how a sentence names the seat that recorded an act, or a gap's author, by the seat's role
+// (seatclass.RoleOfSeat): every blue seat — blue-respond, blue-synthesize, frontier and each lane — is
+// blue; the bench, applying a ruling, is "the bench"; any other seat — a lens, the author of a gap
+// about its gap, the chair — its seat id. It reads the seat off the record, never off the act's kind:
+// the bench writes retires and edits too.
 func seatName(seat string) string {
-	if seat == blueRespondSeat {
+	switch seatclass.RoleOfSeat(seat) {
+	case "blue", seatclass.Lane.Role:
 		return "blue"
+	case "bench":
+		return "the bench"
 	}
 	return seat
 }
+
+// SeatName is seatName for the renderers outside the record: a change in `show changes` is named by
+// the seat that recorded it.
+func SeatName(seat string) string { return seatName(seat) }
 
 // ClosingByAuthor reports whether e is a closing its gap's subject's author filed (authorOf), read
 // through author; the other party's closing is the raiser's.

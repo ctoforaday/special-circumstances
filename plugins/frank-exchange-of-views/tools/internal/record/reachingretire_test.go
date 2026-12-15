@@ -306,7 +306,7 @@ func TestTheBackingListsNoCheckAnEditOutdated(t *testing.T) {
 }
 
 // ONE EVENT, ONE ITEM. `retire --anchor K-x --answers G1`, where G1 is about K-x, is blue's answer to
-// G1 and a reaching retire of it at once: the lens owes it once, as the retire it is.
+// G1 and no reach of it (WindowIndex.Reaches): the lens owes it once, as blue's answer.
 func TestARetireAnsweringTheGapItReachesIsOneItem(t *testing.T) {
 	st := newStage(t).cast(evLens, "red-chair", "blue-respond", "judge").ingestCited().
 		register("red-chair").dispatch(2, evLens).registerAs(evLens, "lens-mints").served(evLens, 2).
@@ -321,7 +321,7 @@ func TestARetireAnsweringTheGapItReachesIsOneItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	owes := lensOwesOf(fam.Events, fam.At.IDs(fam.Events), fam.At, sittingAnswersT(t, run), []blockerGap{{id: "G1", minter: evLens}}, nil)
-	if want := []string{"blue's retire of K-x, which G1 is about"}; !slices.Equal(owes[evLens], want) {
+	if want := []string{"blue's answer to G1"}; !slices.Equal(owes[evLens], want) {
 		t.Errorf("the lens owes %q for one retire, want %q", owes[evLens], want)
 	}
 }
