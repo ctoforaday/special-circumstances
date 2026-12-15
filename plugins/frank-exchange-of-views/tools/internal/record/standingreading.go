@@ -918,7 +918,9 @@ func debtBound(sitting, id int64) int64 {
 // citation reading is the citation, read off the ledger's standing checks that do not hold; the
 // subject of a found-source reading is the SENTENCE its claim locates to, the lens's latest such
 // reading per sentence standing (found, located at the read). A gap discharges in EITHER form (F9):
-// about the citation, or quoting the sentence that holds it. A found source read `absent` creates the
+// about the citation, or quoting the sentence that holds it — a CLOSED gap quoting it whether or not
+// its marker is still there (a close is final; a retire takes the marker and keeps the sentence). A
+// found source read `absent` creates the
 // debt only on an uncited sentence (F7 (a)), and the class any seat's 29 discharges.
 //
 // A LOST found reading — its claim taken out by blue's edit — stands as a debt (F1), unless the edit
@@ -928,9 +930,19 @@ func debtBound(sitting, id int64) int64 {
 // all, of the same url.
 func readingDebtsOf(evs []*Event, win WindowIndex, open map[string]bool, found []locatedReading) []Blocker {
 	mints, byGap := mintRowsOf(evs, win)
-	discharged := func(class recordpb.GapClass, bound int64, gapsIn, citesIn []string) bool {
+	retired := retiredAnchorsBySentence(evs)
+	// discharged is THE predicate: whether a gap of class stands on the subject whose sentence reads
+	// words and holds the tokens gapsIn and citesIn. A CLOSE IS FINAL (gblock, 2026-12-15): a closed
+	// gap whose marker a retire took off the sentence discharges as it did with the marker there —
+	// the retire keeps the sentence, and the report no longer says the gap stood on it.
+	discharged := func(class recordpb.GapClass, bound int64, words string, gapsIn, citesIn []string) bool {
 		for _, g := range gapsIn {
 			if m, ok := byGap[g]; ok && m.class == class && (open[g] || m.at >= bound) {
+				return true
+			}
+		}
+		for _, g := range retired[words] {
+			if m, ok := byGap[g]; ok && m.class == class && !open[g] && m.at >= bound {
 				return true
 			}
 		}
@@ -957,7 +969,8 @@ func readingDebtsOf(evs []*Event, win WindowIndex, open map[string]bool, found [
 			if c.holds || !ok || !FindsAgainst(v) {
 				continue
 			}
-			if discharged(obligedClass(v), debtBound(c.sitting, c.id), byCitation[s.anchor].gapsIn, []string{s.anchor}) {
+			cited := byCitation[s.anchor]
+			if discharged(obligedClass(v), debtBound(c.sitting, c.id), cited.words, cited.gapsIn, []string{s.anchor}) {
 				continue
 			}
 			out = append(out, Blocker{Kind: BlockerReadingDebt, Subject: s.anchor, Owner: c.seat, since: c.id, outcome: v.GetOutcome()})
@@ -999,10 +1012,27 @@ func readingDebtsOf(evs []*Event, win WindowIndex, open map[string]bool, found [
 		if class == recordpb.GapClass_GAP_CLASS_UNSOURCED_CLAIM && l.marked {
 			continue
 		}
-		if discharged(class, debtBound(l.sitting, l.id), l.gapsIn, l.citesIn) {
+		if discharged(class, debtBound(l.sitting, l.id), l.words, l.gapsIn, l.citesIn) {
 			continue
 		}
 		out = append(out, Blocker{Kind: BlockerReadingDebt, Subject: l.words, Owner: l.seat, Detail: l.v.GetUrl(), since: l.id, outcome: l.v.GetOutcome(), lost: l.lost, reworded: l.reworded, unlocated: !l.located})
+	}
+	return out
+}
+
+// retiredAnchorsBySentence is every anchor a retire took off its sentence — a gap's marker among them —
+// by the sentence's words as a debt's subject reads them (sentenceText): the retire's claim, which the verb stamps from
+// the report the retire lands on (bluedoc.SentenceAround), so the sentence the marker stood on is the
+// record's, not a seat's quote. Only a closed gap's marker is retired (F14).
+func retiredAnchorsBySentence(evs []*Event) map[string][]string {
+	out := map[string][]string{}
+	for _, e := range evs {
+		r, ok := recordpb.BodyAs[*recordpb.Retire](e)
+		if !ok {
+			continue
+		}
+		words := sentenceText(r.GetClaim())
+		out[words] = append(out[words], r.GetAnchors()...)
 	}
 	return out
 }
