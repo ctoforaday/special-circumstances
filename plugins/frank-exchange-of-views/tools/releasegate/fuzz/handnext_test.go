@@ -88,13 +88,30 @@ func (r *runner) handNext(seatID, agent string) {
 		before := time.Now()
 		defer func() { spent(spendQueueReads, time.Since(before)-writerTook) }()
 		reads.beforeID, reads.idErr = r.lastEventID()
+		// THE SITTING IS ONE STATEMENT, AND THE LIST BEFORE THE WRITER IS READ ONLY WHERE THE ORACLE
+		// COMPARES IT: with an item the lens is working in this sitting (headMovesOnlyOnDischarge reads
+		// the queue before only against that item). The whole list before every lens call was the
+		// sweep's largest spender — 403 ms a call, more than every feov-record process together (#1990).
 		// A LIST THAT DOES NOT READ IS SAID, never an oracle that silently holds nothing to account.
-		if w, err := record.WorkOfSeat(r.run(), "lens", seatID); err != nil {
-			r.noteActErr("queue oracle: " + seatID + "'s work list does not read before the writer runs: " + err.Error())
+		if id, err := r.latestSittingOf(seatID); err != nil {
+			r.noteActErr("queue oracle: " + seatID + "'s latest sitting does not read before the writer runs: " + err.Error())
 		} else {
-			reads.before = queueSet(w)
-			sittingID = w.SittingID()
+			sittingID = id
 			sitting = fmt.Sprintf("%s#%s#%d", seatID, agent, sittingID)
+			r.mu.Lock()
+			working := r.lensHead[sitting] != ""
+			r.mu.Unlock()
+			if working {
+				if w, err := record.WorkOfSeat(r.run(), "lens", seatID); err != nil {
+					r.noteActErr("queue oracle: " + seatID + "'s work list does not read before the writer runs: " + err.Error())
+					sitting = ""
+				} else if w.SittingID() != sittingID {
+					r.noteActErr(fmt.Sprintf("queue oracle: %s's work list is in sitting %d and the record's latest sitting is %d", seatID, w.SittingID(), sittingID))
+					sitting = ""
+				} else {
+					reads.before = queueSet(w)
+				}
+			}
 		}
 	}
 	cmd := exec.Command(r.writer, "-run", r.runDir, "-phase", string(sittingwrite.Next),
@@ -154,7 +171,19 @@ func queueSet(w record.WorkJSON) map[string]bool {
 	return queued
 }
 
-// lastEventID is the id of the record's latest event.
+// latestSittingOf is the opening of seatID's latest sitting (recordsql.LatestSitting), 0 where it
+// has none: the sitting the work list is in.
+func (r *runner) latestSittingOf(seatID string) (int64, error) {
+	db, err := recordsql.Open(filepath.Join(r.run().Records(), "record.db"))
+	if err != nil {
+		return 0, err
+	}
+	open, _, err := recordsql.LatestSitting(db, seatID)
+	return open.Int64, err
+}
+
+// lastEventID is the id of the record's latest event. recordsql.Open's handle is the process's
+// cached one for the file, never closed here.
 func (r *runner) lastEventID() (int64, error) {
 	db, err := recordsql.Open(filepath.Join(r.run().Records(), "record.db"))
 	if err != nil {
