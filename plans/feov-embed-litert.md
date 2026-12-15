@@ -304,8 +304,9 @@ option wording is the agent's.
     helper never runs Python. A structurally malformed flatbuffer is refused by the helper's verifying load
     (§III.B.2), which §V.1 runs on the merged file. That load checks the flatbuffer schema only, not tensor or buffer
     sizes and not what an op computes, so a well-formed file crafted against the runtime's kernels passes it. What
-    defends the weights is what this plan has: pinned inputs, A.2's independent second conversion on another runner,
-    and the fidelity check.
+    defends the weights is what this plan has: pinned inputs and the fidelity check. A.2's second conversion is a
+    reproducibility report, not a defence: a compromised input tampers both conversions alike, and the release job
+    does not compare them.
   - **S5 is not a tamper control.** S5 is a mean and a minimum cosine over 300 fixed reference texts against
     `ref_gte.npy` (computed before the incident). It catches a conversion that degrades the model broadly. A
     targeted weight change that keeps those 300 texts within the bar (a backdoor keyed to other inputs) passes it,
@@ -348,6 +349,8 @@ option wording is the agent's.
         takes `gte-small.int8.ort` as the release asset name. Those releases publish only `gte-small.int8.amd64.ort`
         and `gte-small.int8.arm.ort`, so `--fix` cannot fetch their model until FEOV is updated. The new reader
         refuses a line with extra fields, naming it, and never guesses.
+    - #2010 rewrites `native/feov-embed/ASSETS`, so it moves `feov-embed`'s digest once more: every cached vector is
+      re-embedded a third time (after Part A and Part B), and `native-build` and `native-run` re-run.
     - So #2010 ships with a prosthetic-conscience release alongside the FEOV release that carries it. Releases are
       gblock's call.
   - Part B writes the per-arch line `gte-small.int8.tflite amd64=gte-small.int8.tflite arm64=gte-small.int8.tflite`
@@ -409,7 +412,7 @@ option wording is the agent's.
   with an exemption to AGENTS.md's "Committed tooling is Go" rule scoped to the model-conversion recipe alone.**
   - The converter is Python; litert-torch has no other front end. The recipe's files on main (§III.A.1):
     `models.sh`, `shrink.py`, `idsio.py`, `fence.py`, `fixtures.py`, `requirements.lock`,
-    `requirements-torch.lock`, `hf.sha256`, `gvisor.sha512`, and the probe legs' `probe.cpp`, `probe-build.sh`, `SOURCES` and `tally.py`; and the workflow
+    `requirements-torch.lock`, `hf.sha256`, `gvisor.sha512`, and the probe legs' `probe.cpp`, `probe-build.sh`, `SOURCES.txt` and `tally.py`; and the workflow
     `.github/workflows/model-gte-small-litert.yml`.
   - The AGENTS.md edit lands in the same PR as the recipe (Part A). It is a repository-instruction change, stated in
     present tense: the Python files of `plugins/frank-exchange-of-views/native/feov-embed/convert/` are the one
@@ -422,7 +425,7 @@ option wording is the agent's.
     - Every later edit to a recipe file, a comment included, re-keys every cached vector, and re-arms
       `native-build` and `native-run` (`native/` is in `releaseassets.DeriveNativeSet`'s trees, `native.go:74-87`).
     - An untracked file there moves the digest (`nativesrc.go:69-72`), so no step writes inside it: every Python
-      call is `python3 -I -B` (no `__pycache__`), and the recipe's work and output directories are outside
+      call runs with `-I -B` (no `__pycache__`), and the recipe's work and output directories are outside
       `native/`.
     - The plugin's install carries `native/` (`scripts/installshape/stage_test.go:3`), so the recipe ships to every
       install as inert source, as `native/`'s C++ and `tools/`' Go do; nothing at install or run time executes it.
@@ -447,6 +450,8 @@ option wording is the agent's.
   - Unmeasured: no saved bench log names the ops of the 6 builtin nodes ("1 XNNPACK + 6 builtin of 672 nodes" only).
     A.2's probe legs log them per signature and hard-fail on the check (F-e). If one of the 6 is a heavy op, the
     check refuses the real model on every leg, Part A stops, and the op list goes to gblock.
+    A likely candidate is a `DEQUANTIZE` of the int8 embedding table feeding a builtin `GATHER`, which dynamic-range
+    quantization can leave outside the delegate; the 6 builtin nodes include at least the embedding lookups.
   - Residue: a light op left outside the delegate passes, which costs a little speed and is visible in S6.
   - Rejected: the exact measured plan (1 XNNPACK node and 6 builtin nodes), which hard-refuses vector search on any
     user CPU where XNNPACK partitions differently, one CI may never draw.
@@ -472,6 +477,8 @@ option wording is the agent's.
     on a prosthetic-conscience release).
 - **K9. Where `feov-embed`'s build lives. RULED (gblock, 2026-12-15): its own `native/feov-embed/build.sh`, sourced
   only inside `native/build.sh`'s `feov-embed` branch; `feov-ocr`'s build reads nothing under `native/feov-embed/`.**
+  The recipe's probe build (Part A) reaches it through that same branch, with a probe flag (B.1), never by sourcing
+  it directly.
   - Every helper's digest covers `native/build.sh` and `native/PINS.txt` (`nativesrc/nativesrc.go:65-67`), and
     `tessocr.Identity()` carries `feov-ocr@<digest[:12]>` (`internal/tessocr/tessocr.go:68-75`). So any edit to
     `build.sh` moves `feov-ocr`'s identity, line 1 of all 65 corpus goldens (13 pages × 5 targets), and every cached
@@ -775,18 +782,20 @@ plugins/frank-exchange-of-views/native/feov-embed/convert/
   hf.sha256            [NEW] the nine Hugging Face files at revision `17e1f347…`
   gvisor.sha512        [NEW] the pinned gVisor point release's archive (F-h)
   probe.cpp            [NEW] bench `probe.cpp`, two edits (A.1)
-  probe-build.sh       [NEW] bench `build.sh`'s `litert` path, building `probe.cpp`, reading SOURCES
-  SOURCES              [NEW] the 12 source commits as `git <commit> <name> <url>` records (B.3's record kind)
+  probe-build.sh       [NEW] bench `build.sh`'s `litert` path, building `probe.cpp`, reading SOURCES.txt
+  SOURCES.txt          [NEW] the 12 source commits as `git <commit> <name> <url>` records (B.3's record kind)
   tally.py             [NEW] bench `tally.py`: fidelity and the per-signature plan; writes the probe's ids
 .github/workflows/model-gte-small-litert.yml  [NEW] download, convert-a/-b, the five probe legs, release (A.1, A.3)
 AGENTS.md                                     [MODIFY] the recipe's exemption from "Committed tooling is Go" (K7)
 plugins/frank-exchange-of-views/tools/internal/nativehelper/digest_gen.go  [REGENERATE] feov-embed's digest (K7)
 ```
 
-- **AGENTS.md** (`:35`, "Committed tooling is Go: …") gains, in present tense: "The one exemption is the model-
-  conversion recipe in `plugins/frank-exchange-of-views/native/feov-embed/convert/`: its Python (`shrink.py`,
+- **AGENTS.md** (`:35`, "Committed tooling is Go: …") gains, in present tense: "The model-conversion recipe in
+  `plugins/frank-exchange-of-views/native/feov-embed/convert/` is exempt: its Python (`shrink.py`,
   `idsio.py`, `fence.py`, `fixtures.py`, `tally.py`) exists because litert-torch has no other front end, and runs only
-  in that recipe's workflow, `model-gte-small-litert.yml`." `CLAUDE.md` imports AGENTS.md, so no other carrier changes.
+  in that recipe's workflow, `model-gte-small-litert.yml`." It does not claim to be the only Python in the tree
+  (`scripts/universe-*.py` and `skills/research-protocol/scripts/debate.py` predate it); it scopes this exemption.
+  `CLAUDE.md` imports AGENTS.md, so no other carrier changes.
 - **The digest.** `convert/` is under `native/feov-embed/**`, so `digest_gen.go` is regenerated in this PR and every
   cached vector is re-embedded once when it merges (K7's stated cost). The PR re-arms `native-build`, `native-run`
   (on ONNX Runtime, unchanged but for the digest) and the release fuzz (`digest_gen.go` is under FEOV's `tools/`).
@@ -796,9 +805,10 @@ plugins/frank-exchange-of-views/tools/internal/nativehelper/digest_gen.go  [REGE
   format, standard library only. The bench made its ids inside the conversion with `transformers`; this change is
   unmeasured until A.2 (U7).
 - **One LiteRT build recipe after Part B.** Until Part B, the probe's LiteRT build is `probe-build.sh`, reading
-  `SOURCES`. Part B moves the 12 records into `native/feov-embed/PINS.txt` and the build into
-  `native/feov-embed/build.sh` (B.1, B.3), deletes `SOURCES`, and makes `probe-build.sh` source the LiteRT library
-  build from `native/feov-embed/build.sh`, so one recipe and one pin list remain.
+  `SOURCES.txt` (named `.txt` so `.gitattributes`' `*.txt text eol=lf` keeps the Windows legs' shell reader free of
+  `\r`). Part B moves the 12 records into `native/feov-embed/PINS.txt` and the build into
+  `native/feov-embed/build.sh` (B.1, B.3), deletes `SOURCES.txt`, and makes `probe-build.sh` one call of
+  `native/build.sh feov-embed --probe`, so one recipe and one pin list remain.
 
 0. **[MEASURE, first] A.0, the sandbox probe (U15).** The PR's first commit holds the workflow with A.0's jobs only,
    on `ubuntu-24.04`, running no conversion:
@@ -823,18 +833,20 @@ plugins/frank-exchange-of-views/tools/internal/nativehelper/digest_gen.go  [REGE
    - **The convert job's egress, block.** The convert job's non-Python steps (gVisor's install, `sudo runsc install`
      and the Docker restart, the image pull, an artifact download) run under `egress-policy: block` with that job's
      allowlist and succeed, and a `curl` to a host not on it fails.
+   - **The probe legs' interpreter.** On each of the five target runners, the Python the image ships under the
+     name A.1's probe legs use prints its version, at least 3.10.
    - If any part fails, the conversion is not run, and the failure goes to gblock with the log: the ruling's
      mechanism did not hold on this repository's runners.
 1. **[NEW, on main through Part A's PR] The recipe and its workflow.**
    - The recipe is taken from `bench/litert-shrink` `e477c87e4`, keeping only what conversion and the probe legs read
-     (the tree above). Its work and output directories are outside `native/`, and every Python call is
-     `python3 -I -B`, so nothing is written under `convert/` (K7).
+     (the tree above). Its work and output directories are outside `native/`, and every Python call runs
+     with `-I -B`, so nothing is written under `convert/` (K7).
    - **The pins it names.** gVisor by its point-release path, because a bare date path serves that date's latest
      point release; its archive's sha512 is committed as F-h rules. The base image is `python:3.12-slim` by digest
      (the bench's venvs ran Python 3.12 on `ubuntu-24.04`), and the download job's `--python-version 3.12
      --implementation cp --abi cp312 --platform manylinux_2_17_x86_64` (and the newer manylinux tags the image's
      glibc accepts) name that interpreter. Every `actions/download-artifact` in the workflow, in the convert jobs, the
-     probe legs and the release job, is pinned by commit sha at a release ≥ v4.1.3.
+     probe legs and the release job, is pinned by commit sha at a release ≥ v4.1.7.
    - The probe takes two edits: `VerifyAndBuildFromBuffer` in place of `BuildFromFile` (U9), and input lookup by name
      in place of sorted order (`probe.cpp:57`).
    - **Triggers.** `pull_request`, with `paths:` naming `convert/**` and the workflow file: the download, the two
@@ -887,8 +899,9 @@ plugins/frank-exchange-of-views/tools/internal/nativehelper/digest_gen.go  [REGE
         output is the model's sha256, computed on the runner outside the container.
    - **The probe legs, on the five targets.** Each builds the C++ probe with `probe-build.sh` (no Python), downloads
      `model-a`, and runs it on the ids `tally.py ids` wrote. Fidelity is computed by `tally.py`, standard library only
-     (its header: "Standard library only, so it runs anywhere without an install"), run with `python3 -I -B`; nothing
-     is installed, so no leg imports a third-party input. Each leg uploads one artifact, `probe-sha-<target>`,
+     (its header: "Standard library only, so it runs anywhere without an install"), run with `-I -B` by the Python
+     the runner image ships, named per OS (`python3` on Linux and macOS, `python` on Windows) and refused below 3.10;
+     A.0 runs that interpreter check on all five target runners. Nothing is installed, so no leg imports a third-party input. Each leg uploads one artifact, `probe-sha-<target>`,
      holding the sha256 of the file it loaded and ran, one line, and fails its job on the checks A.2 lists (F-e).
      Its last step runs `git status --porcelain --ignored -- plugins/frank-exchange-of-views/native/` and fails on any
      output, so a recipe step that wrote under `native/` (K7's digest) is red, not silent.
@@ -919,8 +932,9 @@ plugins/frank-exchange-of-views/tools/internal/nativehelper/digest_gen.go  [REGE
      `convert-a`, `convert-b` and the probe-leg job (F-e). It runs no Python and installs nothing. A matrix job keeps
      one leg's output, so the five legs' values arrive as five artifacts, not as job outputs.
    - **What it reads, and how.**
-     - The model: `actions/download-artifact`, pinned by commit sha at a release ≥ v4.1.3 (the fix for
-       GHSA-cxww-7g56-2vh6, arbitrary file write on extraction), downloads the artifact `model-a` by name into an
+     - The model: `actions/download-artifact`, pinned by commit sha at a release ≥ v4.1.7 (GHSA-cxww-7g56-2vh6,
+       arbitrary file write on extraction; OSV names 4.1.3 as the fix and other trackers 4.1.7, so the later is the
+       floor), downloads the artifact `model-a` by name into an
        empty directory. The job refuses unless that directory holds exactly one regular file, named
        `gte-small.int8.tflite`. It hashes that file; nothing from it is executed, sourced or interpolated into a
        script.
@@ -954,8 +968,8 @@ plugins/frank-exchange-of-views/native/
   feov-embed/PINS.txt          [MODIFY] LiteRT sources and the one model; header names both record kinds (B.3)
   feov-embed/ASSETS            [MODIFY] one model, under both arch keys (B.4)
   feov-embed/ops.config        [DELETE] ONNX Runtime's reduced operator set; LiteRT registers the builtin resolver
-  feov-embed/convert/SOURCES   [DELETE] its 12 records move into feov-embed/PINS.txt (B.3)
-  feov-embed/convert/probe-build.sh [MODIFY] sources the LiteRT library build from feov-embed/build.sh (B.1)
+  feov-embed/convert/SOURCES.txt   [DELETE] its 12 records move into feov-embed/PINS.txt (B.3)
+  feov-embed/convert/probe-build.sh [MODIFY] one call of `native/build.sh feov-embed --probe probe.cpp` (B.1)
 plugins/frank-exchange-of-views/tools/
   devcmd/nativedigest/verify_test.go               [MODIFY] the missing-export case names the model (B.8)
   devcmd/nativedigest/main_test.go                 [MODIFY] the arm64 export test reads the one model (B.8)
@@ -1005,10 +1019,15 @@ plans/native-helpers.md        [MODIFY] a status line (B.8)
   - the feov-ocr build, `:381-521`
   - the staticproof call, `:703-710`
 - **The LiteRT build** (`native/feov-embed/build.sh`, K9) is `convert/probe-build.sh`'s LiteRT library build (the
-  bench's `build.sh` `litert` path, Part A) with its `probe` target replaced by `main.cpp` and `frame.cpp`. The
-  library build moves into `native/feov-embed/build.sh` as a function, and `convert/probe-build.sh` sources it and
-  links `probe.cpp` against it, so main holds one LiteRT build recipe; the probe legs of a later conversion run build
-  from it:
+  bench's `build.sh` `litert` path, Part A) with its `probe` target replaced by `main.cpp` and `frame.cpp`, so main
+  holds one LiteRT build recipe:
+  - **The probe goes through the same entry.** The toolchain (zig, cmake, MSVC selection) is set up by
+    `native/build.sh` (`:303-379`), not by the helper's script, so the probe cannot source `native/feov-embed/build.sh`
+    alone. Part B gives `native/build.sh`'s `feov-embed` branch one flag, `--probe <file.cpp>`: the same toolchain,
+    pins and LiteRT library build, linking the named source in place of `main.cpp` and `frame.cpp` and skipping the
+    helper's staticproof and asset steps. `convert/probe-build.sh` becomes that call, and `convert/SOURCES.txt` goes.
+    Part B changes `convert/**`, so its PR also runs the model workflow's probe legs on the new build (no release:
+    `pull_request` runs carry none), and they must stay green.
   - Linux and darwin: zig cross on ubuntu-24.04, as today. `releaseassets.BuilderFor` (`releaseassets.go:168-180`)
     is unchanged.
   - Windows: MSVC on `windows-2025` and `windows-11-arm`, with the generator from `vswhere`. That is main's existing
@@ -1051,14 +1070,17 @@ changes:
      verifier refuses a structurally malformed file before the interpreter reads it. It checks no tensor sizes and no
      op semantics. `tflite::Verify` is not passed as `extra_verifier`: its `bytes_required` equality check would
      refuse the merge's step 2, whose 14 shorter constants point into the 512 signature's larger buffer.
-   - Then `InterpreterBuilder(model, BuiltinOpResolver)`, `SetNumThreads(1)`. When the test-only knob B.8's
-     `TestTheDelegateKnobIsRefused` sets is present, the resolver is `BuiltinOpResolverWithoutDefaultDelegates`
+   - Then `InterpreterBuilder(model, BuiltinOpResolver)`, `SetNumThreads(1)`. When the environment variable
+     `NATIVE_HELPER_TEST_NO_DELEGATE=1` is set (B.8's `TestTheDelegateKnobIsRefused` sets it; no name in the tree
+     holds it today), the resolver is `BuiltinOpResolverWithoutDefaultDelegates`
      instead (`tflite/kernels/register.h:26-27` at the pinned LiteRT `4352e261`, an alias of the class in
-     `tflite/core/kernels/register.h`), so no XNNPACK delegate is applied and item 3's plan check must refuse.
-2. **Allocate through the interpreter, once, for every signature**, after item 3's structural checks and before its
-   plan check. `Interpreter::AllocateTensors()` applies the
-   default XNNPACK delegate to every subgraph; `SignatureRunner::AllocateTensors` does not (`probe.cpp:89-91`). Then
-   take one `SignatureRunner` per signature.
+     `tflite/core/kernels/register.h`), so no XNNPACK delegate is applied and item 3's plan check must refuse. The shipped binary honours it too; a user
+     who sets it gets only that refusal, never a slower helper.
+2. **Allocate every signature, once**, after item 3's structural checks and before its plan check.
+   `Interpreter::AllocateTensors()` runs first: it applies the default XNNPACK delegate to every subgraph
+   (`SignatureRunner::AllocateTensors` alone does not, `probe.cpp:89-91`), and allocates only the primary subgraph.
+   Then the helper takes one `SignatureRunner` per signature and calls `AllocateTensors()` on each, so all 8 are
+   allocated, the shape the bench measured.
    - Eager allocation is what was measured: 185.0 ms, RSS 257–303 MB, paid by every command (§I.2).
    - Its share of E4's 1.5 s cold query is unmeasured (U2). F-b ruled eager; §V.3 measures it, and lazy allocation
      returns to gblock only if §V.3 fails.
@@ -1105,7 +1127,7 @@ changes:
   - `:12` `onnxruntime-1.31.1.tar.gz`
   - `:13-14` both `.ort` exports
 - **Add:**
-  - the 12 source commits, moved from Part A's `convert/SOURCES`, which Part B deletes;
+  - the 12 source commits, moved from Part A's `convert/SOURCES.txt`, which Part B deletes;
   - the 4 configure-time downloads of §II.1 (pthreadpool, FP16, OouraFFT, ARM_NEON_2_x86_SSE), as `<sha256> <file>
     <url>` records, **only if the LiteRT build is fed from them** (§II.1); otherwise none of the four is added;
   - one record `<sha256> gte-small.int8.tflite https://github.com/ctoforaday/special-circumstances/releases/download/model-gte-small-litert-v1/gte-small.int8.tflite`.
@@ -1115,7 +1137,7 @@ changes:
   - `build.sh` `pin_field`, `:79-108`
 
   The bench's `<name> <url> <commit>` is a second record shape. Part A wrote it as `git <commit> <name> <url>` in
-  `convert/SOURCES`, read only by `probe-build.sh`; Part B makes it a second record kind of `PINS.txt`, read by one
+  `convert/SOURCES.txt`, read only by `probe-build.sh`; Part B makes it a second record kind of `PINS.txt`, read by one
   new `nativesrc` function. `readPins` and `releaseassets.ExportPins`
   (`dist.go:86-89`) both refuse any record without exactly 3 fields today, so both learn to skip a `git` record and to
   refuse a line that is neither shape: a commit record can never be read as a sha256 download. `pin_field`'s awk
@@ -1248,7 +1270,9 @@ Lines are at `e092bb4b0`.
       on amd64 without it the figure set from §V.4's AVX2-only measurement (about 0.9×, rounded down to one decimal),
       with a comment naming the run id that measured it. The log line (`:124-125`) prints the class beside the bar,
       and the comparison (`:129-130`) reads it. `TestEmbedSpeedMeetsS6`'s doc comment (`:100-103`) states both bars
-      and this plan, and its "handshake with the model's hash and session" names LiteRT's interpreter.
+      and this plan, and its "handshake with the model's hash and session" names LiteRT's interpreter. The same phrase
+      in `TestEveryEmbedOpFitsTheDeadline`'s doc comment (`:138-139`, "the model's hash and the session included")
+      names the interpreter's load and allocation. The sweep that finds both is the census's `session` command.
 - **New tests:**
   - `TestNoPinNamesMicrosoft` (E1).
   - `TestEveryRefusedModelNamesItsReason` (E5, in `internal/vecembed`, run by `native-run`). One fixture per property
@@ -1273,15 +1297,18 @@ Lines are at `e092bb4b0`.
     - Each is a toy two-layer module of a few KB, produced by `convert/fixtures.py` in the convert job inside its
       gVisor container (A.1, K2) and uploaded as `refused-fixtures-a`; Part B commits A.3's run's `convert-a` set,
       the run that also made the released model; `truncated.tflite` is cut from one of them. A `README.md` beside
-      them names that run's commit (`$GITHUB_SHA` on main), its run id and each file's sha256, and the test checks
-      those values.
+      them names the run that built them (its commit and run id) and each file's sha256, and the test checks those
+      values. A fixture that does not break exactly its property is fixed in `fixtures.py` by a PR, whose
+      `pull_request` run builds the set without a release job; Part B commits that run's set, and the README names
+      that run instead.
     - The structural fixtures are refused before allocation (B.2.3), so each stderr line names its property, never a
       TFLite allocation message.
     - The test copies the built helper and one fixture, as `gte-small.int8.tflite`, into a temp directory and sets
       `t.Setenv("NATIVE_HELPER_DIR", tempdir)`: `Locate` looks only there when it is set (`client.go:186-198`), the
       child inherits `os.Environ()` (`client.go:476`), and `main.cpp:160-164` tries `$NATIVE_HELPER_DIR/<model>`
       first, so the child loads the fixture and never the real model native-run's directory holds.
-  - `TestTheDelegateKnobIsRefused`: the XNNPACK-plan refusal is exercised by an environment knob only a test sets.
+  - `TestTheDelegateKnobIsRefused`: the XNNPACK-plan refusal is exercised by `NATIVE_HELPER_TEST_NO_DELEGATE=1`
+    (B.2.1), set by the test with `t.Setenv`.
     With it, the helper builds its interpreter with `BuiltinOpResolverWithoutDefaultDelegates` (B.2.1, verified at
     the pinned LiteRT commit), so no XNNPACK delegate is applied. The helper must refuse, naming the first op left
     outside the delegate (F-a).
@@ -1451,7 +1478,8 @@ $ git grep -n -E "\bModelID(For)?\(" -- plugins/frank-exchange-of-views/tools | 
   - `nativedigest/verify_test.go` (#2015; `:83` writes an empty `PINS.txt` fixture).
 
   The grammar readers that learn the `git` record (B.3) are `nativesrc.go:129-149`, `dist.go:62-106` and
-  `build.sh:79-108`, and the new shell reader in `native/feov-embed/build.sh`. The rest name the file, read
+  `build.sh:79-108`, and the new shell reader in `native/feov-embed/build.sh`. A fourth reader, `build.sh:369-373`
+  (`stack_pin`, the `feov-ocr` tarball lookup), reads only `feov-ocr`'s pins by field 2, and is UNCHANGED. The rest name the file, read
   `feov-ocr`'s pins or write a fixture, and are UNCHANGED.
 - **`ASSETS` readers.** The ten sites in B.4 (`nativedigest -verify` is #2015's, read through `nativesrc.Assets`,
   so the grep finds it only by its test), plus tests and contract tests; all are UNCHANGED in Part B, whose line
@@ -1517,7 +1545,17 @@ plugins/frank-exchange-of-views/tools/internal/vecembed/testdata/README.md:14:un
 
 - MODIFY under K4 (B.8): `realhelper_test.go:27`, `:29-30`, `:67-68`; `testdata/README.md:14`.
 - MODIFY under K5's ruling (B.8): `realhelper_test.go:31`, `:124-125`, `:129-130`, and the doc comment `:100-103`. `cpu_test.go:75` is read, not changed.
-- MODIFY as text (B.8): `cpu_test.go:15` ("ONNX Runtime's kernels").
+- MODIFY as text (B.8): `cpu_test.go:15` ("ONNX Runtime's kernels"); `realhelper_test.go:100` and `:139` ("session",
+  ONNX Runtime's term for the loaded model), found by the command below.
+
+```
+$ git grep -n -i -E '\bsession\b|operator set|minimal build' -- plugins/frank-exchange-of-views/tools/internal/vecembed plugins/frank-exchange-of-views/tools/internal/nativehelper plugins/frank-exchange-of-views/native docs
+```
+
+  Its engine hits: `native/build.sh:282` and `:639` (ONNX Runtime's `core/session` headers; deleted with their regions,
+  B.1), `main.cpp:4` (rewritten, B.2), `ops.config:1` (deleted), `realhelper_test.go:100` and `:139` (above). The rest
+  are `docs/local-development.md`, `docs/setup-script.md` and `docs/commit-signing.md` on agent sessions, and
+  `vecembed/vocab.txt:5220`, a token; UNCHANGED.
 - UNCHANGED: `:32` and `:132-133` (the cold-query bar, 1.5 s, which this plan keeps), `:35` (`s6Targets`), `:69` and
   `:104` (the test names), `:91-96` (the S5 log line and comparisons read the constants).
 
@@ -1600,8 +1638,8 @@ Each check names what re-arms it.
      40-hex commit; `grep -n 'sha512' model-gte-small-litert.yml` shows gVisor's archive compared with the committed
      `gvisor.sha512` and no fetch of the bucket's `.sha512`; the `release` job's `if:` admits only
      `workflow_dispatch` on `refs/heads/main`; no host step calls a pip other than the image's, and none runs `pip
-     install`; every Python call is `python3 -I -B`. The `release` job installs nothing, `needs:` the convert jobs and
-     the probe legs, downloads `model-a` with `actions/download-artifact` at a commit of a release ≥ v4.1.3, refuses a
+     install`; every Python call runs with `-I -B`. The `release` job installs nothing, `needs:` the convert jobs and
+     the probe legs, downloads `model-a` with `actions/download-artifact` at a commit of a release ≥ v4.1.7, refuses a
      directory holding anything but the one file, refuses unless all five `probe-sha-<target>` artifacts arrive, and
      refuses when any value differs from its own hash (A.3).
    - **The PR's own CI.** `go -C scripts run ./check` (§V.2) with `digest_gen.go` regenerated; `native-build` and
