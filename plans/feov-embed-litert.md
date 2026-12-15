@@ -1,9 +1,9 @@
 # `feov-embed` moves from ONNX Runtime to LiteRT
 
 > STATUS: draft for gblock, rewritten 2026-12-10 as the engine swap only. gblock approved writing this plan on
-> 2026-12-05; no code moves until he approves it. gblock ruled K2, K4, K5 and K11 on 2026-12-15 (§I.1, §I.4); the
-> other forks in §I.4 are open and are his; every other choice here is the lead's, reversible, and disclosed. The
-> plan-audit gate runs on this draft with those forks open, and again after they are ruled (§V.8).
+> 2026-12-05; no code moves until he approves it. gblock ruled every fork in §I.4 on 2026-12-15 (K2, K4, K5 and K11
+> first, the rest later that day); the body follows each ruling, and no fork is open. Every other choice here is the
+> lead's, reversible, and disclosed. The plan-audit gate runs on this draft with every fork ruled (§V.8).
 > **Premise (2026-12-10).** `github.com/microsoft/onnxruntime` is public again, and the pinned
 > `onnxruntime-1.31.1.tar.gz` matches its sha256 in `native/feov-embed/PINS.txt:12`. #2012 (merged 2026-12-10)
 > empties `NATIVE_HELPERS_PAUSED` and returns `feov-embed`'s six tests to `NATIVE_RUN_MUST_PASS`, so FEOV builds and
@@ -62,6 +62,16 @@ against `ref_gte.npy` on all five targets, against ONNX Runtime's 0.98443 on x64
    arm64; on AVX2-only x64, about 0.9× the figure §V.4 measures there.
 8. **K11, the release job's gate is a protected `model-release` environment whose required reviewer is gblock
    (gblock, 2026-12-15).** He creates it before any push carries the release job.
+9. **The rest of §I.4, ruled by gblock on 2026-12-15:** K1 (the pause mechanism is deleted), F-d (the preflight's
+   refusal reason, `native-build`'s 75-minute timeout and K1's deletion ship as one small PR before Part B: Part 0), K3 with
+   F-c (`ASSETS` takes one installed name, in its own PR after Part B, #2010), K6 (mirror later, #2009), K7 (the
+   conversion recipe lives on main under `native/feov-embed/convert/`, with a Python exemption in AGENTS.md scoped
+   to it), K8 (`model-gte-small-v1` is deleted after the first LiteRT FEOV release, #2011), K9 (`feov-embed` gets its
+   own `native/feov-embed/build.sh`), K10 (the LiteRT swap), F-a (a property-level delegate check), F-b (eager
+   allocation of all 8 signatures; lazy only if §V.3 fails), F-e (the probe legs hard-fail, and the release job
+   `needs:` them), F-f (Part B states the orphaned `.ort` residue; #2010 prunes), F-g (download and conversion are
+   separate jobs with separate allowlists), F-h (gVisor's sha512 is committed only when the bucket's value and the
+   GitHub release's `SHA512SUMS` agree), and `fence.py` is kept.
 
 **Why, with ONNX Runtime reachable.**
 - **The dependency is Microsoft's to withdraw, and it was withdrawn once.** `github.com/microsoft/onnxruntime`
@@ -89,9 +99,10 @@ against `ref_gte.npy` on all five targets, against ONNX Runtime's 0.98443 on x64
 The op does not move. The frame op (`embed`, op 16), its arguments (int64 ids and an all-ones int64 mask per
 text, exact length, at most 512 ids: `internal/vecembed/vecembed.go:16`, `:23`, and the request loop at
 `vecembed.go:109-117`), its result (384 float32, mean-pooled, L2-normalized), the frame's bytes, `ProtocolVersion` and
-`nativehelper`'s child transport are unchanged. Everything that changes is under `native/`, in the per-arch `ASSETS`
-machinery (fork K3), in `hooks.yml`'s native jobs, in `setup`'s preflight line (B.2.3), and in tests and text that
-name ONNX Runtime, the `.ort` exports or S5's and S6's bars.
+`nativehelper`'s child transport are unchanged. Everything that changes is under `native/`, in a new workflow for the
+model (Part A), in `hooks.yml`'s native jobs, in `setup`'s preflight line (Part 0), in AGENTS.md's Go-only rule (the
+recipe's exemption, K7), and in tests and text that name ONNX Runtime, the `.ort` exports or S5's and S6's bars. The
+per-arch `ASSETS` machinery is simplified after Part B, in #2010 (K3).
 
 ### 2. Why not something else (the value case)
 
@@ -112,7 +123,7 @@ The naive alternatives, and what this plan beats each by:
 - **A new C++ dependency tree of 16 upstream sources**, against ONNX Runtime's tarball, Boost.MP11, a Python wheel and
   the hash-checked dependency downloads ONNX Runtime's configure makes (counted by `ort_check_fetches`, not listed).
   The trade is fewer Microsoft-hosted sources, not fewer sources: each of the 16 can vanish the way `onnxruntime`
-  did, and K6's recommendation does not mirror them (R4, fork K6, #2009).
+  did, and K6's ruling mirrors them later, not now (R4, #2009).
   - 12 repositories pinned by commit: LiteRT, TensorFlow and 10 dependencies (`bench/embedstatic/PINS.txt` on
     `e477c87e4`, records at lines 5–6 and 10–19; line 22 is CTranslate2, not part of this build).
   - Up to 4 configure-time downloads that LiteRT's CMake makes itself, each hash-checked (§II.1): pthreadpool, FP16,
@@ -154,7 +165,8 @@ helper, epoch 74), not main.
 
 - The 89% share is measured: spawn and handshake are 376.2 of 424.8 ms.
 - 507 ms is a projection from probe arms, not a measured search (§V.9 measures it). It assumes eager allocation of all
-  8 signatures; allocating only the bucket a search needs (L64 for a query) was not measured and could lower it (F-b).
+  8 signatures, which F-b's ruling ships; allocating only the bucket a search needs (L64 for a query) was not
+  measured, and F-b's ruling moves to it only if §V.3 fails.
 - The hash is per process under both columns: "once per helper process" (ruling 2) is today's behaviour under
   per-call spawning, so this plan claims no saving from it.
 - A plain read (`count-claims`) is 16.1 ms and does not touch the helper.
@@ -169,16 +181,16 @@ which was unreachable for 23 days; with LiteRT none is. Second, fidelity from ma
 min below S5's 0.966) to 0.9996, a gain whose effect on retrieval is unmeasured; K4 raises S5 to hold it. CTranslate2 also gives both and
 misses S6 on all three S6 targets. LiteRT is the only measured engine that gives both, clears S5 on every target,
 clears S6 on the CPUs each S6 target drew, and builds static on all five. gblock ruled on 2026-12-10 that the swap
-continues (ruling 4) with ONNX Runtime public again; the hosted-tarball option is set beside that ruling as K10, and
-it stays available if Part A or Part B fails a check.
+continues (ruling 4) with ONNX Runtime public again; K10 set the hosted-tarball option beside that ruling, and
+gblock ruled the swap.
 
 Its price:
 - speed on AVX2-only x64, under 5.0 (4.83) and about 0.68× of ONNX Runtime: K5 ruled a bar per CPU class;
 - a warm search about 82 ms slower under the per-call shape, accepted by gblock (ruling 1);
-- 16 upstream sources in place of ONNX Runtime's, none of them Microsoft's: K6, gblock's;
+- 16 upstream sources in place of ONNX Runtime's, none of them Microsoft's, mirrored later (K6, #2009);
 - a one-time model conversion on a PyPI toolchain, run as K2 ruled (download behind an allowlist, convert in gVisor).
 
-Because nothing waits on it, every fork below can be ruled for the better design rather than the faster release.
+Because nothing waits on it, every fork below was ruled for the better design rather than the faster release.
 
 ### 3. Success criteria
 
@@ -197,38 +209,35 @@ E4). This plan holds `feov-embed` to them on the new engine, and adds:
   spawn, the model's hash, load, allocation of 8 signatures and one embed. The cold query on the one-file model is
   **unmeasured** (R2).
 - **E5.** Every signature the helper serves runs through the XNNPACK delegate. At startup the helper refuses a model
-  that fails the check fork F-a picks: the exact measured plan, or every heavy op delegated (§III.B.2). It refuses by
+  that fails F-a's ruled property-level check: every heavy op inside the XNNPACK delegate (§III.B.2). It refuses by
   exiting non-zero before the handshake, with its reason as the **last line it writes to stderr**. Go reports
   `helper-crashed` carrying that stderr, and `setup`'s preflight line prints the reason: today `helperPreflightDetail`
-  drops `Stderr` (`internal/setup/run.go:449-476`), and B.2.3 changes it. A builtin fallback returns plausible vectors slowly, and it
-  must never pass silently.
+  drops `Stderr` (`internal/setup/run.go:449-476`), and Part 0 changes it. A builtin fallback returns plausible
+  vectors slowly, and it must never pass silently.
 - **E6.** `NATIVE_RUN_MUST_PASS` holds feov-embed's six tests as #2012 restored them (one renamed, B.8) and
-  the two new real-helper tests (B.7); the pause mechanism is gone or stays emptied (fork K1); and the release job's
+  the two new real-helper tests (B.7); the pause mechanism is gone (K1, Part 0); and the release job's
   `dist` step expects `gte-small.int8.tflite` for every target (`TestTheReleaseExpectsTheRealModel`, B.8).
 - **E7.** One model file, pinned by sha256 in `native/feov-embed/PINS.txt`; the conversion that produced it is
-  recorded with every input pinned by hash (§III.A). The released file's sha256 equals the sha256 the probe legs
-  hashed and ran (A.3).
+  committed on main under `native/feov-embed/convert/` with every input pinned by hash (§III.A, K7). The released
+  file's sha256 equals the sha256 the probe legs hashed and ran (A.3).
 - **E8.** The warm-search cost of the swap is measured, not asserted: Part B's warm `show report --search` against
   FEOV 1.75.0's in the same interleaved rounds (§V.9). No bar; the figures go to gblock beside the 507 ms projection he
   accepted.
+
 ### 4. Forks for gblock
 
-K2, K4, K5 and K11 are RULED (gblock, 2026-12-15); each says so, and the plan's body follows the ruling. Every other
-fork is open: a question with the lead's recommendation first, decided by gblock, not here. The option wording is
-the agent's. Where the body depends on an open fork, it says which option it follows.
+Every fork is RULED (gblock, 2026-12-15); each entry says so, and the plan's body follows the ruling with no branch
+on it. Each rejected option keeps one line in its entry, with its reason; its machinery is not in the body. The
+option wording is the agent's.
 
-- **K1. The pause mechanism (`NATIVE_HELPERS_PAUSED`, #1903), emptied by #2012: delete it in Part B, or keep
-  it as a general tool?**
-  - **Recommended: delete it in Part B** (or in F-d's earlier PR, under F-d's recommendation). After #2012 the list
-    is empty, so no configuration reaches #1903's
-    code: the `native-scope` filter (`releaseassets.Unpaused`), the `Require` skip and their tests, all guarding an
-    empty string. The release's `dist` check refusing a tag without every helper predates #1903 and stays. History
-    holds the mechanism, and an upstream that vanishes again is answered the way #1903 answered this one. Part B is
-    where it goes when F-d keeps it there, because Part B already edits `hooks.yml`'s native jobs and
-    `releaseassets`; it is not part of the engine concept, and its own small PR serves as well.
-  - Keep it, emptied: one variable to set the next time a pinned upstream disappears. R4 makes that likelier, with 16
-    sources and K6's recommendation not to mirror them: a vanished source then reddens every native leg until it is
-    mirrored (#2009) or paused. Its tests keep running against a synthetic list.
+- **K1. The pause mechanism (`NATIVE_HELPERS_PAUSED`, #1903), emptied by #2012. RULED (gblock, 2026-12-15):
+  delete it, in Part 0 (F-d).**
+  - After #2012 the list is empty, so no configuration reaches #1903's code: the `native-scope` filter
+    (`releaseassets.Unpaused`), the `Require` skip and their tests, all guarding an empty string. The release's `dist`
+    check refusing a tag without every helper predates #1903 and stays. History holds the mechanism, and an upstream
+    that vanishes again is answered the way #1903 answered this one, or by #2009's mirror.
+  - Rejected: keep it, emptied, as one variable to set the next time a pinned upstream disappears; it is code no
+    configuration reaches, and K6's mirror (#2009) is the answer to a vanished source.
 - **K2. The conversion toolchain during the supply-chain incident. RULED (gblock, 2026-12-15): convert now, in two
   steps — download behind an egress allowlist, convert inside gVisor with no network.**
   - **The threat is code execution, not only a tampered model.** `pip install` and every `import` of torch,
@@ -242,46 +251,53 @@ the agent's. Where the body depends on an open fork, it says which option it fol
        `egress-policy: block` and an allowlist of `pypi.org`, `files.pythonhosted.org`, `download.pytorch.org`,
        `huggingface.co` and the Hugging Face CDN hosts its downloads redirect to. Those CDN hosts are read from an
        `egress-policy: audit` run of the same step (A.0), not guessed. The step runs `pip download --require-hashes
-       --only-binary=:all:` against the hash lock, with the pip the runner image ships (pip 24.0 on `ubuntu-24.04`),
+       --only-binary=:all:` against the two hash locks, with the pip the runner image ships (pip 24.0 on `ubuntu-24.04`),
        never one of the run's downloaded inputs, and fetches the nine Hugging Face files with `curl`, each checked
        against its pinned sha256. Wheels only and no install, so no package code runs in this step.
-    2. **Convert inside gVisor.** gVisor's release at a pinned date is fetched from its bucket and checked against a
-       sha512 committed on the recipe branch (`gvisor.sha512`); `runsc` and `containerd-shim-runsc-v1` are installed
-       from it, `sudo runsc install` runs, Docker restarts, and the step refuses unless `docker info` lists `runsc`. It then runs `docker run --runtime=runsc
+    2. **Convert inside gVisor.** gVisor's archive at a pinned point release is fetched from its bucket and checked
+       against a sha512 committed on main beside the recipe (`gvisor.sha512`, written as F-h rules); `runsc` and
+       `containerd-shim-runsc-v1` are installed from it, `sudo runsc install` runs, Docker restarts, and the step refuses unless `docker info` lists `runsc`. It then runs `docker run --runtime=runsc
        --network=none` on a base image pinned by digest, with the downloaded wheels and Hugging Face files mounted
        read-only and an output directory mounted writable. Inside, pip installs from the local directory only
-       (`--no-index --find-links <dir> --require-hashes`), and the conversion writes the model to the output
-       directory. A malicious `.pth` or import hook then runs with no network, behind gVisor's syscall boundary.
+       (`--no-index --find-links <dir> --require-hashes`): first pip 26.3, by the image's own pip against its
+       `requirements.lock` line, so that wheel is hash-checked before it runs, then both locks by pip 26.3; the
+       conversion writes the model to the output directory. A malicious `.pth` or import hook then runs with no
+       network, behind gVisor's syscall boundary.
   - **What stays from the quarantine.** The recipe workflow's `permissions:` are `contents: read` and nothing else; it
     references no secret; every job that downloads or converts checks out with `persist-credentials: false`. The
     release is created by a separate job with `contents: write` that runs no Python and installs nothing (A.3).
-  - **The lock.** Every Python input is pinned by sha256 in a lock written from the bench run's `pip freeze`. The
-    bench's freeze holds versions only, so the lock's hashes are what the indexes serve when the lock is written;
+  - **The lock.** Every Python input is pinned by sha256 in a lock written from the bench run's `pip freeze`, as two
+    files because `pip download` takes one index per call: `requirements.lock` for PyPI (pip 26.3 among them) and
+    `requirements-torch.lock` for the PyTorch CPU index. The bench's freeze holds versions only, so the locks' hashes are what the indexes serve when the locks are written;
     that they are the bytes the bench ran is an inference that neither index replaced a file. The bench's
     2026-11-16T00:00:00Z cutoff (the bench's `--uploaded-prior-to`, `models.sh:14`) is kept as a second fence, applied
     by a program rather than by pip: the runner image's pip 24.0 has no `--uploaded-prior-to` (pip added it in 26.0),
     and installing a newer pip on the host would run a downloaded input there.
-    - **The fence program, `fence.py`**, committed on the recipe branch, standard library only, run with `python3 -I`.
-      For every lock entry in the PyPI group it reads PyPI's JSON API (`https://pypi.org/pypi/<name>/<version>/json`)
-      as data, finds the locked file by its sha256 in `urls[].digests.sha256`, and refuses, naming the file, when the
-      sha256 is absent or that file's `upload_time_iso_8601` is at or after the cutoff. It prints which groups it
-      fenced and which it did not, and the count of files it checked; a count of zero is a refusal.
-    - **Groups.** Fenced: the PyPI group, which is pip 26.3 (uploaded 2026-11-02T20:34:25Z per PyPI's JSON) and
-      `models.sh:22`'s ten litert packages with their PyPI dependencies. Not fenced: `torch==2.14.1+cpu` and its
-      dependencies from `download.pytorch.org/whl/cpu` (`:21`): filelock, fsspec, Jinja2, MarkupSafe, mpmath,
-      networkx, setuptools, sympy and typing_extensions
-      (`litert-shrink/runs/47549003013/models-sigs/litert-sigs/freeze-venv-litert.txt`). That index serves no upload
-      time, so those are locked by hash and by nothing else.
-    - **Where it runs.** When the lock is written; in the download job, before `pip download` (its egress reaches
-      `pypi.org`); and in §V.1 against the committed `requirements.lock`. A fenced file uploaded at or after the
+    - **The fence program, `fence.py`**, committed on main under `native/feov-embed/convert/` (K7), standard library
+      only, run with `python3 -I -B`. It holds the unfenced set as a constant: exactly `torch==2.14.1+cpu` and its
+      nine dependencies from `download.pytorch.org/whl/cpu` (`models.sh:21`), each as `name==version` from
+      `litert-shrink/runs/47549003013/models-sigs/litert-sigs/freeze-venv-litert.txt`: filelock, fsspec, Jinja2,
+      MarkupSafe, mpmath, networkx, setuptools, sympy and typing_extensions. That index serves no upload time, so those
+      ten are locked by hash and by nothing else, and they are exactly `requirements-torch.lock`'s entries.
+    - **Every entry of `requirements.lock` is fenced**, pip 26.3 included (uploaded 2026-11-02T20:34:25Z per PyPI's JSON), with
+      `models.sh:22`'s ten litert packages and their PyPI dependencies. For each, `fence.py` reads PyPI's JSON API
+      (`https://pypi.org/pypi/<name>/<version>/json`) as data, finds the locked file by its sha256 in
+      `urls[].digests.sha256`, and refuses, naming the file, when the sha256 is absent or that file's
+      `upload_time_iso_8601` is at or after the cutoff.
+    - **It refuses, before any request, a lock it cannot fence:** an entry of `requirements-torch.lock` that is not
+      one of the ten, any of the ten missing from it, and any of the ten found in `requirements.lock`, each named. An entry no
+      fence covers is therefore never accepted. It prints the fenced and unfenced entries and the count of files it
+      checked against PyPI; a count of zero is a refusal. §V.1 proves the refusal on a lock with one entry added.
+    - **Where it runs.** When the locks are written; in the download job, before `pip download` (its egress reaches
+      `pypi.org`); and in §V.1 against the two committed locks. A fenced file uploaded at or after the
       cutoff, including one added to an old version later, fails each of them.
   - **The Hugging Face files** are checked against pinned sha256 values. `models.sh:31` today prints
     `model.safetensors`'s sha256 and checks nothing.
   - **Third-party inputs of the defence itself.** Harden-Runner is a third-party action, pinned by commit sha;
-    gVisor's release is a third-party archive, pinned by a sha512 committed on the recipe branch, never by the
-    `.sha512` file the bucket serves beside it (that one only catches transport corruption); the base image is
-    pinned by digest. Every third-party input's expected hash is a value committed on the recipe branch, and the
-    workflow compares the downloaded bytes with that value. Each is trusted to the extent of that pin. Harden-Runner's block runs on a runner where a step has
+    gVisor's release is a third-party archive, pinned by a sha512 committed on main (F-h: committed only when the
+    bucket's `.sha512` and the GitHub release's `SHA512SUMS` agree; the workflow never reads either at run time); the
+    base image is pinned by digest. Every third-party input's expected hash is a value committed on main, in `convert/` or in
+    the workflow file, and the workflow compares the downloaded bytes with that value. Each is trusted to the extent of that pin. Harden-Runner's block runs on a runner where a step has
     `sudo`; it constrains the download step, which runs no package code, and nothing after it depends on it.
   - **No sandbox defends the output weights.** gVisor and the egress block stop a compromised input from reaching
     the network or the runner; neither can tell a tampered model from a true one. The model itself is data, and the
@@ -314,27 +330,29 @@ the agent's. Where the body depends on an open fork, it says which option it fol
     - Cloud Run sandboxes: credentials and infrastructure outside this repository for a one-time job.
     - Docker `sbx`: not established on GitHub-hosted runners, and the `runsc` runtime gives the same boundary through
       Docker already there.
-- **K3. The per-arch `ASSETS` grammar (L2), now that one file serves every arch: simplify it, or keep it?**
-  - **Recommended: simplify.** `ASSETS` lines become `<installed name>` alone, with the installed name equal to the
-    release asset name. `fetch-bin.sh`, `nativedigest`, `nativesrc`, `releaseassets` and `sc-doctor` lose the per-arch
-    field and its tests. Nothing else uses the per-arch form (`feov-ocr`'s `ASSETS` is empty).
+- **K3. The per-arch `ASSETS` grammar (L2), now that one file serves every arch. RULED (gblock, 2026-12-15):
+  simplify it, in its own PR after Part B (with F-c), tracked in #2010.**
+  - `ASSETS` lines become `<installed name>` alone, with the installed name equal to the release asset name. Every
+    reader in B.4's list loses the per-arch field and its tests. Nothing else uses the per-arch form (`feov-ocr`'s
+    `ASSETS` is empty).
     - Cost: `fetch-bin.sh` is generated into three plugins' `hooks/`, so the change reaches every plugin's hook
-      script. It re-arms the release-fuzz path filter (§V.5). It needs the live harness tests only if hookcore's
+      script. It re-arms the release-fuzz path filter. It needs the live harness tests only if hookcore's
       Antigravity paths move, and they do not.
     - FEOV's own `fetch-bin.sh` ships in the same plugin version as its `ASSETS`, so the two always agree.
     - The other reader is cross-plugin: `sc-doctor` (prosthetic-conscience) reads FEOV's installed `ASSETS`. Version
-      skew either way is residue:
+      skew either way is #2010's residue:
       - **Old `sc-doctor`, new FEOV.** An installed older `sc-doctor` takes the line's `<GOARCH>=` field as the export
         (`doctor/main.go:142-150`). An arch-less line gives it an empty export, so it cannot name or fetch the model
         for `--fix`.
       - **New `sc-doctor`, an installed FEOV on ONNX Runtime** (1.75.0, or one tagged before Part B). The new reader
         takes `gte-small.int8.ort` as the release asset name. Those releases publish only `gte-small.int8.amd64.ort`
-        and `gte-small.int8.arm.ort`, so `--fix` cannot fetch their model until FEOV is updated. The new reader refuses a line with extra fields, naming it, and never
-        guesses.
-    - So the recommended option ships with a prosthetic-conscience release alongside the FEOV release that carries
-      it. Releases are gblock's call. Fork F-c decides whether this lands in Part B or after it (#2010).
-  - Keep the grammar and write `gte-small.int8.tflite amd64=gte-small.int8.tflite arm64=gte-small.int8.tflite`. Less
-    churn now, no skew, and a per-arch mechanism with no per-arch user stays in nine readers.
+        and `gte-small.int8.arm.ort`, so `--fix` cannot fetch their model until FEOV is updated. The new reader
+        refuses a line with extra fields, naming it, and never guesses.
+    - So #2010 ships with a prosthetic-conscience release alongside the FEOV release that carries it. Releases are
+      gblock's call.
+  - Part B writes the per-arch line `gte-small.int8.tflite amd64=gte-small.int8.tflite arm64=gte-small.int8.tflite`
+    (B.4): every reader parses it, so the engine concept is complete in that state, and #2010 finishes K3's.
+  - Rejected: keep the per-arch grammar for good (a per-arch mechanism with no per-arch user stays in ten readers).
 - **K4. S5's bar. RULED (gblock, 2026-12-15): raise it to mean ≥ 0.999, min ≥ 0.995.** Measured on LiteRT: 0.99958
   mean on every target, worst min 0.9964 on windows-arm64. S5 was written as "the measured values" of the ONNX
   exports (0.984 / 0.966, `vecembed/realhelper_test.go:29-30`).
@@ -378,147 +396,134 @@ the agent's. Where the body depends on an open fork, it says which option it fol
   - Not taken: 5.0 on every draw, under which a must-pass red on linux-amd64 is expected whenever an AVX2-only CPU
     is drawn; and a faster engine path on AVX2 (more threads, another quantization), a design change needing new
     measurement.
-- **K6. Upstream availability: mirror the 16 sources, or accept the risk?**
+- **K6. Upstream availability of the 16 sources. RULED (gblock, 2026-12-15): accept now, mirror later, tracked in
+  #2009.**
   - The 16 sources are the 12 commit-pinned repositories and up to 4 configure-time downloads (§II.1). Two of the
     downloads are already served by Google's `storage.googleapis.com/mirror.tensorflow.org` (OouraFFT,
     ARM_NEON_2_x86_SSE). pthreadpool and FP16 come from GitHub archive URLs.
-  - **Recommended: accept now, mirror later if it recurs.** Every source is fetched by commit or checked by hash, so a
-    mirror cannot substitute content. The risk is availability only, and a mirror is one more one-time release to
-    maintain.
-    - "Mirror later" is deferred work, tracked in #2009, which names the 16 sources and the trigger (any one of
-      them unreachable from `native-build`).
-  - Mirror now: a one-time release on this repository holding a `git archive` tarball per pinned commit and a copy
-    of each of the 4 downloads, each pinned by sha256 in `native/feov-embed/PINS.txt` in main's existing
-    `<sha256> <file> <url>` grammar. The 4 downloads are redirected with `FETCHCONTENT_SOURCE_DIR_*` or a patched
-    URL. The mirror covers all 16.
-- **K7. Where the conversion recipe lives, and who runs it.** AGENTS.md: "Committed tooling is Go … never Node/`.mjs`".
-  The converter is Python; litert-torch has no other front end.
-  - **Recommended: the recipe stays off main, frozen at a tag.**
-    - The model's one-time release (as F10) is tagged on a commit of a `model/gte-small-litert` branch that holds
-      exactly the recipe: `models.sh`, `shrink.py`, `idsio.py`, the hash lock, and the quarantined workflow (K2).
-    - The release notes name the commit, the run id and every input's sha256. main pins only the output's sha256 and
-      URL.
-    - The recipe is reviewable at the tag, never rebuilt by a release, and never in the helper's source digest.
-  - Commit the recipe under `native/feov-embed/model/` with a Python exemption to the Go-only rule, run by a
-    `workflow_dispatch` job on main. It then enters the source digest (`nativedigest` hashes `native/<helper>/**`), so
-    a comment edit to the recipe re-keys every cached vector.
-  - Re-convert in every FEOV release. This is only possible if two conversions are byte-identical, which is
-    unmeasured (§III.A.2 measures it). If they are not, F10's reasoning holds for this model as it did for the ONNX
-    exports. It would also put the Python inputs in the release job, which K2's quarantine forbids.
-- **K8. The old model release `model-gte-small-v1`: delete it once a LiteRT FEOV release ships, or leave it?**
-  - **Recommended: delete it then.** Until Part B merges, main's build reads both exports from it
-    (`native/feov-embed/PINS.txt:13-14`); after, nothing does. Every FEOV release on ONNX Runtime (1.75.0, and any
-    tagged before Part B) carries its own copies of both exports as release assets, so no published release depends
-    on it. A stale model release next to the new one invites a wrong pin. Deleting a release is irreversible and
-    outward-facing, so it is listed as his.
-    - The deletion waits on a later event (the first LiteRT FEOV release), so it is tracked in #2011.
-    - What it breaks: `feov-embed`'s native build on every commit before Part B (a bisect, a rebuild of an old tag, a
-      universe build of an old checkout) fails its download. Recoverable: the exports are sha-identical to the copies
-      in the FEOV releases, so the release can be re-created from them.
-  - Leave it: it costs nothing, and it is the provenance record of what the ONNX Runtime releases shipped.
-- **F-a. The grain of the startup refusal (E5): the exact measured plan, or a property-level check?**
-  - **Recommended: property-level.** Every heavy op (`FULLY_CONNECTED`, `BATCH_MATMUL`, the quantize and dequantize
-    ops) sits inside the XNNPACK delegate's node, and no builtin node outside it is one of those. That is checked per
-    signature and refused with the op's name.
-    - It still catches the failure that matters: a builtin fallback for the matmuls.
-    - Unmeasured: no saved bench log names the ops of the 6 builtin nodes ("1 XNNPACK + 6 builtin of 672 nodes" only).
-      §V.1's probe legs log them per signature. If one is a heavy op, the property check as stated refuses the real
-      model on every target, and F-a returns to gblock with the list.
-    - It does not refuse a CPU where XNNPACK partitions the cheap ops differently. Residue: a light op left outside
-      the delegate passes, which costs a little speed and is visible in S6.
-  - Exact: exactly 1 XNNPACK node and 6 builtin nodes, as every bench run logged. It is simplest to state, but it
-    hard-refuses vector search on any user CPU where XNNPACK makes a different partition. CI draws only the CPUs it
-    draws, so such a CPU may never have been seen before a user hits it. The refusal is loud, but it takes away a
-    feature that would have worked.
-- **F-b. Allocation: all 8 signatures eagerly, or lazily per signature?**
-  - The measured shape is eager: 185.0 ms to load and allocate all 8 (`feov-call-cost/RESULT.md`, LiteRT probe arm),
+  - Every source is fetched by commit or checked by hash, so a mirror cannot substitute content. The risk is
+    availability only. #2009 names the 16 sources and the trigger (any one of them unreachable from `native-build`).
+  - Rejected: mirror now (a one-time release of a `git archive` tarball per pinned commit and a copy of each
+    download), one more release to maintain before any source has vanished.
+- **K7. Where the conversion recipe lives. RULED (gblock, 2026-12-15): on main, under `native/feov-embed/convert/`,
+  with an exemption to AGENTS.md's "Committed tooling is Go" rule scoped to the model-conversion recipe alone.**
+  - The converter is Python; litert-torch has no other front end. The recipe's files on main (§III.A.1):
+    `models.sh`, `shrink.py`, `idsio.py`, `fence.py`, `fixtures.py`, `requirements.lock`,
+    `requirements-torch.lock`, `hf.sha256`, `gvisor.sha512`, and the probe legs' `probe.cpp`, `probe-build.sh`, `SOURCES` and `tally.py`; and the workflow
+    `.github/workflows/model-gte-small-litert.yml`.
+  - The AGENTS.md edit lands in the same PR as the recipe (Part A). It is a repository-instruction change, stated in
+    present tense: the Python files of `plugins/frank-exchange-of-views/native/feov-embed/convert/` are the one
+    exemption, because litert-torch has no other front end, and they run only in that recipe's workflow.
+  - **What the location costs, stated.** `nativesrc.Inputs` walks `native/<helper>/**` (`nativesrc.go:65-67`), so the
+    recipe is in `feov-embed`'s source digest:
+    - Part A's merge moves `feov-embed`'s digest while it is still on ONNX Runtime: `digest_gen.go` is regenerated
+      in Part A, and every cached `.vec` and `report_vecs.bin` is re-embedded once then (§II.4's mechanism), and
+      once more at Part B.
+    - Every later edit to a recipe file, a comment included, re-keys every cached vector, and re-arms
+      `native-build` and `native-run` (`native/` is in `releaseassets.DeriveNativeSet`'s trees, `native.go:74-87`).
+    - An untracked file there moves the digest (`nativesrc.go:69-72`), so no step writes inside it: every Python
+      call is `python3 -I -B` (no `__pycache__`), and the recipe's work and output directories are outside
+      `native/`.
+    - The plugin's install carries `native/` (`scripts/installshape/stage_test.go:3`), so the recipe ships to every
+      install as inert source, as `native/`'s C++ and `tools/`' Go do; nothing at install or run time executes it.
+  - Rejected: the recipe off main on a frozen branch and tag (reviewable at the tag, never in the digest, but
+    outside main's review and CI); and re-conversion in every FEOV release (needs byte-identical conversions,
+    unmeasured, and puts the Python inputs in the release job, which K2's quarantine forbids).
+- **K8. The old model release `model-gte-small-v1`. RULED (gblock, 2026-12-15): delete it once the first LiteRT FEOV
+  release ships, tracked in #2011.**
+  - Until Part B merges, main's build reads both exports from it (`native/feov-embed/PINS.txt:13-14`); after, nothing
+    does. Every FEOV release on ONNX Runtime (1.75.0, and any tagged before Part B) carries its own copies of both
+    exports as release assets, so no published release depends on it. A stale model release next to the new one
+    invites a wrong pin. The deletion is irreversible and outward-facing; it waits on a later event, so #2011 holds
+    it.
+  - What it breaks: `feov-embed`'s native build on every commit before Part B (a bisect, a rebuild of an old tag, a
+    universe build of an old checkout) fails its download. Recoverable: the exports are sha-identical to the copies
+    in the FEOV releases, so the release can be re-created from them.
+  - Rejected: leave it, as the provenance record of what the ONNX Runtime releases shipped.
+- **F-a. The grain of the startup refusal (E5). RULED (gblock, 2026-12-15): property-level.**
+  - Every heavy op (`FULLY_CONNECTED`, `BATCH_MATMUL`, the quantize and dequantize ops) sits inside the XNNPACK
+    delegate's node, and no builtin node outside it is one of those. That is checked per signature and refused with
+    the op's name. It catches the failure that matters: a builtin fallback for the matmuls.
+  - Unmeasured: no saved bench log names the ops of the 6 builtin nodes ("1 XNNPACK + 6 builtin of 672 nodes" only).
+    A.2's probe legs log them per signature and hard-fail on the check (F-e). If one of the 6 is a heavy op, the
+    check refuses the real model on every leg, Part A stops, and the op list goes to gblock.
+  - Residue: a light op left outside the delegate passes, which costs a little speed and is visible in S6.
+  - Rejected: the exact measured plan (1 XNNPACK node and 6 builtin nodes), which hard-refuses vector search on any
+    user CPU where XNNPACK partitions differently, one CI may never draw.
+- **F-b. Allocation of the 8 signatures. RULED (gblock, 2026-12-15): eager, all 8; lazy only if §V.3 fails.**
+  - Eager is the measured shape: 185.0 ms to load and allocate all 8 (`feov-call-cost/RESULT.md`, LiteRT probe arm),
     peak RSS 257–303 MB per helper process. Under the per-call shape every command pays both, and the 507 ms
-    projection of §I.2 assumes them. A query needs only the L64 signature; allocating that one alone was not
-    measured.
-  - `vecembed.Default()` spawns a helper per use:
-    - per fetch prewarm: `fetchcache.go:867` (`prewarmSourceVectors`), `pageread.go:536` and `readscanned.go:234`
-      (`prewarmReadingVectors`);
-    - per search.
-  - Concurrent `feov-record` processes (parallel seats) can therefore hold several helpers at once (R12).
-  - **Recommended: lazy, if §V.3 shows it is needed.** Ship eager, as measured, and measure cold start and RSS × the
-    number of concurrent seats in §V.3. If either fails (cold query over 1.5 s, or RSS × concurrency over the budget
-    gblock sets), move to lazy per-signature delegation.
-    - Lazy delegation means one interpreter per signature, or `ModifyGraphWithDelegate` per subgraph. That is a
-      design change, and it returns to gblock with the numbers.
-  - Lazy from the start: less memory and a faster cold start, but an unmeasured path, and an XNNPACK weight pack on
-    the first use of each length inside a request's deadline.
-- **F-c. K3's grammar change: inside Part B, or its own PR after it?**
-  - **Recommended: its own PR, after Part B.** Part B keeps the per-arch grammar, with both arches naming one file.
-    The engine concept is complete in that state: every reader parses it, and one file under two arch keys is a
-    valid per-arch line. K3's simplification is a second concept the swap makes possible, and it is the cross-plugin
-    one: it regenerates `fetch-bin.sh` in three plugins and ships with a prosthetic-conscience release. Kept apart,
-    Part B's review and any bisect of a native red stay inside FEOV, and the FEOV release that first ships LiteRT does
-    not wait on a prosthetic-conscience release.
-    - That follow-up is K3's concept unfinished, so it is tracked in #2010, which lists B.4's readers.
-  - Bundled: both in one PR. One review of everything the swap touches; Part B grows by B.4's nine readers and their
-    tests, and its FEOV release ships beside a prosthetic-conscience release.
-- **K9. Where `feov-embed`'s build lives: split it out of `native/build.sh`, or edit it in place?** Every helper's
-  digest covers `native/build.sh` and `native/PINS.txt` (`nativesrc/nativesrc.go:65-67`), and `tessocr.Identity()` carries
-  `feov-ocr@<digest[:12]>` (`internal/tessocr/tessocr.go:68-75`). So any edit to `build.sh` moves `feov-ocr`'s
-  identity, line 1 of all 65 corpus goldens (13 pages × 5 targets), and every cached OCR reading
-  (`scripts/check/gates.go:336-337` says the same). Part B edits `build.sh` once either way, to delete ONNX Runtime.
-  - **Recommended: split.** Part B moves the LiteRT build into `native/feov-embed/build.sh`. `native/build.sh` keeps
-    the shared toolchain and dispatch, and it sources the helper's script. `nativesrc.Inputs` is unchanged: the new file
-    is under `native/feov-embed/**`. The OCR goldens move once, in Part B. A later change to the LiteRT build recipe (a flag, a
-    workaround, a new target fix) then leaves OCR untouched. In place, every such edit to `build.sh` re-reads every
-    cached page. A pin bump in `native/feov-embed/PINS.txt` touches only `feov-embed` either way.
-  - Edit in place. That is less structure, but every future `feov-embed` build-recipe change re-keys OCR.
-  - Either way, Part B's goldens refresh in two passes. `TestCorpusGoldens` is in `NATIVE_RUN_MUST_PASS`
-    (`hooks.yml:403` at `e092bb4b0`), and the `ocr-corpus` job (`hooks.yml:586-625`, linux-amd64) runs the same goldens:
+    projection of §I.2 assumes them.
+  - `vecembed.Default()` spawns a helper per fetch prewarm (`fetchcache.go:867`, `pageread.go:536`,
+    `readscanned.go:234`) and per search, so concurrent `feov-record` processes hold several at once (R12).
+  - §V.3 fails when the cold query exceeds 1.5 s on an S6 target. §V.3 also measures RSS with 16 helpers at once and
+    reports the total to gblock; no RSS bar is set here. On a failure, Part B does not leave draft, and lazy
+    per-signature delegation (one interpreter per signature, or `ModifyGraphWithDelegate` per subgraph) returns to
+    gblock as a design change with the numbers.
+  - Rejected: lazy from the start (less memory and a faster cold start, but an unmeasured path, and an XNNPACK
+    weight pack on the first use of each length inside a request's deadline).
+- **F-c. Where K3's grammar change lands. RULED (gblock, 2026-12-15): its own PR, after Part B (#2010).**
+  - Part B keeps the per-arch grammar, with both arches naming one file. K3's simplification is a second concept the
+    swap makes possible, and the cross-plugin one: it regenerates `fetch-bin.sh` in three plugins and ships with a
+    prosthetic-conscience release. Kept apart, Part B's review and any bisect of a native red stay inside FEOV, and
+    the FEOV release that first ships LiteRT does not wait on a prosthetic-conscience release.
+  - #2010 lists B.4's readers, `nativedigest -verify` (#2015) among them, and F-f's prune.
+  - Rejected: both in Part B (one review, but Part B grows by ten readers and their tests and its FEOV release waits
+    on a prosthetic-conscience release).
+- **K9. Where `feov-embed`'s build lives. RULED (gblock, 2026-12-15): its own `native/feov-embed/build.sh`, sourced
+  only inside `native/build.sh`'s `feov-embed` branch; `feov-ocr`'s build reads nothing under `native/feov-embed/`.**
+  - Every helper's digest covers `native/build.sh` and `native/PINS.txt` (`nativesrc/nativesrc.go:65-67`), and
+    `tessocr.Identity()` carries `feov-ocr@<digest[:12]>` (`internal/tessocr/tessocr.go:68-75`). So any edit to
+    `build.sh` moves `feov-ocr`'s identity, line 1 of all 65 corpus goldens (13 pages × 5 targets), and every cached
+    OCR reading (`scripts/check/gates.go:336-337` says the same). Part B edits `build.sh` once, to delete ONNX Runtime
+    and dispatch to the new script; the OCR goldens move once, in Part B. A later change to the LiteRT build recipe
+    then leaves OCR untouched, and a pin bump in `native/feov-embed/PINS.txt` touches only `feov-embed`.
+  - `nativesrc.Inputs` is unchanged: the new file is under `native/feov-embed/**`.
+  - Part B's goldens refresh in two passes. `TestCorpusGoldens` is in `NATIVE_RUN_MUST_PASS` (`hooks.yml:403` at
+    `e092bb4b0`), and the `ocr-corpus` job (`hooks.yml:586-625`, linux-amd64) runs the same goldens:
     1. The PR's first `native-run` and `ocr-corpus` are red on the goldens, by design.
     2. Commit line 1 of each golden from that run's `corpus-readings-<target>` artifacts (`hooks.yml:492-496`), after
        checking that each differs from main on line 1 only.
     3. Re-run: green.
-
-- **K10. The value case: the LiteRT swap, or host ONNX Runtime's pinned tarball and its Microsoft archives here?**
-  gblock ruled "Continue it" on 2026-12-10 (ruling 4); this fork sets the cheap rival of §I.2 beside that ruling so
-  it is ruled with both laid out, and it is his to leave as ruled.
-  - **Recommended: the swap, as ruled.** It removes Microsoft as the author of the engine, not only as its host, so
-    an upgrade or fix never waits on Microsoft's repository; and it raises fidelity from main's S5 floor to 0.9996. It
-    costs K5's AVX2 speed, the ≈ 82 ms warm search (ruling 1), 16 new upstream sources (K6) and a conversion on a
-    PyPI toolchain (K2).
-  - Host ONNX Runtime 1.31.1's tarball and its six `deps.txt` archives from `github.com/microsoft` on this repository
-    (a one-time release, `PINS.txt` records, ONNX Runtime's existing mirror directory, `native/build.sh:137-153`).
-    No fetch from Microsoft, today's speed and warm search, no conversion. The engine stays Microsoft's: the next
-    version or fix comes from its repository. Fidelity stays at main's S5 line, and S5 stays 0.984 / 0.966: K4's
-    raise lands with Part B (B.8), and ONNX Runtime's 0.98443 would fail 0.999.
+  - Rejected: edit `native/build.sh` in place (less structure, but every future `feov-embed` build-recipe change
+    re-keys OCR).
+- **K10. The value case. RULED (gblock, 2026-12-15): the LiteRT swap**, as ruled on 2026-12-10 ("Continue it",
+  ruling 4). It removes Microsoft as the author of the engine, not only as its host, and raises fidelity from main's
+  S5 floor to 0.9996. It costs K5's AVX2 speed, the ≈ 82 ms warm search (ruling 1), 16 new upstream sources (K6) and
+  a conversion on a PyPI toolchain (K2).
+  - Rejected: host ONNX Runtime 1.31.1's tarball and its six `deps.txt` archives on this repository (no fetch from
+    Microsoft and today's speed, but the engine stays Microsoft's, and fidelity stays at main's S5 line).
 - **K11. The approval gate on Part A's release job. RULED (gblock, 2026-12-15): a protected GitHub `environment`,
   `model-release`, whose required reviewer is gblock, on the `release` job only; gblock creates it before the release
   job is pushed.**
   - The job waits in the run until he approves it there; no session, agent bot included, can approve for him. It
-    works under the `push` trigger A.1 uses. GitHub creates a named environment that does not exist with no
-    protection rules, and the agent account cannot add a reviewer rule, so the order is load-bearing: gblock (an
-    admin) creates `model-release` with himself as required reviewer, §V.1 reads its `protection_rules`, and only
-    then is the commit adding the `release` job pushed (A.1).
+    works under the `workflow_dispatch` trigger the release run uses (A.3). GitHub creates a named environment that
+    does not exist with no protection rules, and the agent account cannot add a reviewer rule, so the order is
+    load-bearing: gblock (an admin) creates `model-release` with himself as required reviewer, §V.1 reads its
+    `protection_rules`, and only then is the commit adding the `release` job pushed to Part A's PR.
   - Residue, stated: the environment records his approval; it does not enforce it against a session with write
     access, which could push a workflow without the `environment:` line or run `gh release create` directly.
-  - Not taken: a `workflow_dispatch` input set on his word (a convention, and its firing from a workflow only on a
-    non-default branch is unobserved, U14); no release job, with the release created by hand.
-- **F-d. Three pieces of Part B ship without the swap: split them out first, or keep them in Part B?** B.2.3's
-  preflight reason (useful on ONNX Runtime today: any helper refusal is printed), B.1's `native-build`
-  `timeout-minutes: 75`, and K1's pause deletion.
-  - **Recommended: split them into one small PR before Part B.** Each stands on today's helper, each is reviewable
-    alone, and Part B's diff then holds only the engine concept. B.2.3's test drives the fake helper, so it needs no
-    LiteRT. The timeout's 75 min is set from LiteRT's measured legs and ONNX Runtime's 22–31 min, so it suits both.
-  - Keep them in Part B: one PR carries every change the swap motivated; Part B is larger by three small pieces.
-- **F-e. What the probe legs do with K4's bar, F-a's check and the verifying load: fail the job, or report for
-  gblock to read?**
-  - The push that adds the `release` job runs the conversion again (A.1), and R6 rates differing conversions High,
-    so that run's file is new bytes; the probe legs of that run are the only measurement standing behind the release
-    before it exists. Part B's `TestEmbedFidelityMeetsS5` in `native-run` re-checks it, but only after the release
-    is published, and a release tag is never re-tagged (A.3).
-  - **Recommended: hard fails.** Each probe leg exits non-zero when its fidelity is under K4's ruled bar, when any
-    signature fails F-a's check (at F-a's ruled grain), or when `VerifyAndBuildFromBuffer` refuses the file. The
-    `release` job `needs:` all five legs (A.3), so a failed leg blocks it without anyone reading a log. gblock's
-    approval under K11 still follows, on a run whose legs passed.
-  - Report only: the legs print the figures and pass; gblock reads the five logs before approving under K11. One
-    gate instead of two, and the bar applied by a reader rather than by the job.
-- **F-f. The orphaned `gte-small.int8.ort` after an in-place update: prune it, or state the residue?**
+  - Rejected: a `workflow_dispatch` input set on his word (a convention, not a gate); no release job, with the
+    release created by hand.
+- **F-d. Three pieces that stand without the swap. RULED (gblock, 2026-12-15): one small PR before Part B, Part 0.**
+  The three are the preflight's refusal reason (`setup`'s display of B.2.3's refusal, useful on ONNX Runtime today: any helper
+  refusal is printed), `native-build`'s `timeout-minutes: 75`, and K1's pause deletion. Each stands on today's
+  helper, and Part B's diff then holds only the engine concept. The preflight test drives the fake helper, so it
+  needs no LiteRT; the 75 minutes are set from LiteRT's measured legs and ONNX Runtime's 22–31 min, so they suit
+  both engines.
+  - Rejected: keep them in Part B (one PR for every change the swap motivated, three small pieces larger).
+- **F-e. What the probe legs do with K4's bar, F-a's check and the verifying load. RULED (gblock, 2026-12-15): hard
+  fails, and the `release` job `needs:` the legs.**
+  - The release run converts again (A.3), and R6 rates differing conversions High, so that run's file is new bytes;
+    its probe legs are the only measurement standing behind the release before it exists. Part B's
+    `TestEmbedFidelityMeetsS5` in `native-run` re-checks it only after the release is published, and a release tag
+    is never re-tagged.
+  - Each probe leg exits non-zero when its fidelity is under K4's bar, when any signature fails F-a's check, or when
+    `VerifyAndBuildFromBuffer` refuses the file. The `release` job `needs:` all five legs (A.3), so a failed leg
+    blocks it without anyone reading a log. gblock's approval under K11 follows, on a run whose legs passed.
+  - Rejected: report only, with gblock reading five logs before approving (the bar applied by a reader, not the job).
+- **F-f. The orphaned `gte-small.int8.ort` after an in-place update. RULED (gblock, 2026-12-15): Part B states the
+  residue; #2010 prunes.**
   - `fetch-bin.sh` installs each file an `ASSETS` line names into `libexec/` and never removes a file no line names
     (`scripts/fetchbingen/fetch-bin.sh:316-333` on `e092bb4b0`). Claude Code installs each plugin version into its
     own cache directory, so it leaves nothing behind. An in-place plugin directory (Antigravity's
@@ -526,35 +531,33 @@ the agent's. Where the body depends on an open fork, it says which option it fol
   - Where it sits today: every FEOV release so far ships binaries in `bin/` (1.75.0's cache holds
     `bin/gte-small.int8.ort`), and `sc-doctor -fix` removes a stray `bin/` that nothing reads
     (`doctor/straybin.go`, on main and in no prosthetic-conscience release yet; `plans/plugin-bin-folder.md` R6). So
-    a 1.75.0 `.ort` goes with its `bin/`. The orphan this fork is about is `libexec/gte-small.int8.ort`, left only by
-    a FEOV release that ships `libexec/` (#2000) while still on ONNX Runtime, that is, one tagged after #2000 and
-    before Part B.
-  - **Recommended: state the residue in Part B, and prune in #2010.** #2010 (K3's grammar, F-c) already regenerates
-    `fetch-bin.sh` into the three plugins and ships with a prosthetic-conscience release; pruning `libexec/` files
-    that no `ASSETS` line and no helper or binary names belongs there, beside the `ASSETS` reader it changes, with a
-    test. Until then the residue is at most one 33.8 MB file per in-place install that took such a release.
-  - Prune in Part B: Part B then edits `fetch-bin.sh` and its three generated copies, which F-c keeps out of Part B,
-    and needs a prosthetic-conscience release beside the FEOV release.
-  - Accept for good: no prune anywhere; the file stays until the plugin directory is reinstalled.
-- **F-g. Egress allowlist scope: split the download and the conversion into two jobs, or one job-wide allowlist?**
-  Harden-Runner's policy is per job, and the conversion's non-Python steps (gVisor's install, the image pull, GitHub's
-  artifact hosts) need hosts K2's ruled list does not name; gVisor's bucket is `storage.googleapis.com`, which
-  reaches every Google Cloud Storage bucket.
-  - **Recommended: split.** A download job whose allowlist is the ruled four, the Hugging Face CDN and GitHub's
-    checkout and artifact hosts, handing the wheels and files to the convert jobs as the `inputs` artifact; convert
-    jobs whose allowlist is gVisor's bucket, the image registry and GitHub's artifact hosts, with no Python index or
-    Hugging Face host. While the downloaded inputs sit on a runner outside the container, its egress reaches no
-    package index, and no step on it runs Python. This is what A.1 builds.
-  - One job: one allowlist holding all of them, stated. Fewer moving parts; the hosts on it during the conversion
-    include the package indexes, though nothing outside the `--network=none` container runs Python.
-- **F-h. Where the committed `gvisor.sha512` comes from: a second origin, or the bucket on first use?** The bucket
-  serves the archive and its `.sha512` from one directory, so a value copied from there is trust on first use: it
-  proves every later run fetched the same bytes, not that the first fetch was genuine.
-  - **Recommended: a second origin.** When the pin is written, the bucket's `.sha512` is compared with the checksum
-    gVisor publishes for the same release through another channel (its GitHub release, if that release publishes
-    one), and the value is committed only when the two agree; A.0 records both. If no second origin publishes one
-    for the pinned release, F-h returns to gblock with that finding.
-  - Accept trust on first use from the bucket, stated, as §V.1 states it for `zizmor`.
+    a 1.75.0 `.ort` goes with its `bin/`. The orphan is `libexec/gte-small.int8.ort`, left only by a FEOV release that
+    ships `libexec/` (#2000) while still on ONNX Runtime, that is, one tagged after #2000 and before Part B.
+  - #2010 already regenerates `fetch-bin.sh` into the three plugins and ships with a prosthetic-conscience release;
+    it prunes `libexec/` files that no `ASSETS` line and no helper or binary names, with a test. Until then the
+    residue is at most one 33.8 MB file per in-place install that took such a release (B.8 states it).
+  - Rejected: prune in Part B (edits `fetch-bin.sh` and its three copies, which F-c keeps out of Part B); accept for
+    good (the file stays until the plugin directory is reinstalled).
+- **F-g. Egress allowlist scope. RULED (gblock, 2026-12-15): the download and the conversion are separate jobs with
+  separate Harden-Runner allowlists.**
+  - Harden-Runner's policy is per job, and the conversion's non-Python steps (gVisor's install, the image pull,
+    GitHub's artifact hosts) need hosts K2's ruled list does not name; gVisor's bucket is `storage.googleapis.com`,
+    which reaches every Google Cloud Storage bucket.
+  - The download job's allowlist is the ruled four, the Hugging Face CDN and GitHub's checkout and artifact hosts; it
+    hands the wheels and files to the convert jobs as the `inputs` artifact. The convert jobs' allowlist is gVisor's
+    bucket, the image registry and GitHub's checkout and artifact hosts, with no Python index or Hugging Face host.
+    While the downloaded inputs sit on a runner outside the container, its egress reaches no package index, and no
+    step on it runs Python outside the container. A.1 builds this.
+  - Rejected: one job-wide allowlist holding all of them (the package indexes reachable during the conversion).
+- **F-h. Where the committed `gvisor.sha512` comes from. RULED (gblock, 2026-12-15): two origins that agree.**
+  - The bucket serves the archive and its `.sha512` from one directory, so a value copied from there alone is trust
+    on first use. gVisor's GitHub release for the same point release publishes `SHA512SUMS` (observed 2026-12-15 for
+    `release-20261207.4`: its line for `gvisor-x86_64.tar.zstd` equals the bucket's
+    `releases/release/20261207.4/x86_64/gvisor.tar.zstd.sha512`).
+  - When the pin is written, the two values are compared, and `gvisor.sha512` is committed only when they agree. §V.1
+    re-reads both for the pinned point release and compares them with the committed value. If they ever disagree, the
+    pin is not written and the finding goes to gblock.
+  - Rejected: trust on first use from the bucket alone.
 
 ## II. Technical Context
 
@@ -632,7 +635,8 @@ the agent's. Where the body depends on an open fork, it says which option it fol
   ai-edge-quantizer 0.10.1 applies `dynamic_wi8_afp32`: int8 per-channel weights, activations quantized at run time.
   The bench pinned the packages by version and by `--uploaded-prior-to 2026-11-16T00:00:00Z` (`models.sh:14`, `:22`,
   `:34-35`), on torch 2.14.1 from the PyTorch CPU index, which `models.sh:21` installs with its dependencies and no
-  date fence. The recipe pins every file by sha256 and applies the same cutoff to the PyPI group with `fence.py` (K2).
+  date fence. The recipe pins every file by sha256 and applies the same cutoff, with `fence.py`, to every lock entry outside
+  the ten from the PyTorch CPU index (K2).
 - **Merge** (`shrink.py` `merge()`, `:51-127`). Three steps, none of which changes what a tensor holds:
   1. Identical buffers are stored once.
   2. Each shorter signature's position and token-type constants point into the 512 signature's buffer. There are 16
@@ -691,136 +695,229 @@ the agent's. Where the body depends on an open fork, it says which option it fol
 
 ## III. Proposed Changes (the spec)
 
-Two parts, shipped in order. Part A has no code on main. Part B is one PR, because the helper, its build, its pins
-and its tests change engine together: a main with the helper on one engine and its build, pins or must-pass tests on
-the other builds nothing that passes. Part B's base is a main that holds #2012, so `feov-embed` builds
-and its six tests are must-pass on ONNX Runtime before Part B swaps them.
+Three parts, in this order, then #2010:
+- **Part 0** (F-d) is one small PR of three pieces that stand on today's ONNX Runtime helper.
+- **Part A** (K7) is one PR that puts the conversion recipe and its workflow on main, followed by one dispatched run of
+  that workflow on main that publishes the model release. Part 0 and Part A do not depend on each other.
+- **Part B** is one PR, because the helper, its build, its pins and its tests change engine together: a main with the
+  helper on one engine and its build, pins or must-pass tests on the other builds nothing that passes. Its base is a
+  main that holds #2012, Part 0 and Part A's PR, and it pins Part A's release.
+- **#2010** (K3, F-c, F-f), after Part B: `ASSETS` takes one installed name, and `fetch-bin.sh` prunes what no line
+  names. It is K3's concept, tracked there; its reader list is B.4's.
 
-### Part A: the model, published once (fork K7 decides where the recipe lives; the steps below assume its recommendation)
+### Part 0: what stands without the swap (one PR, before Part B; F-d)
 
-Every step runs on the recipe branch `model/gte-small-litert`, in workflows triggered by `push` to it (A.1, U14).
-The order is A.0, then A.1 and A.2 (one workflow, pushed without its `release` job), then A.3 (the `release` job,
-pushed after gblock approves the plan and creates `model-release`).
+```
+plugins/frank-exchange-of-views/tools/
+  internal/setup/run.go                             [MODIFY] the preflight prints the refusal reason (0.1)
+  internal/setup/helper_preflight_test.go           [MODIFY] the preflight reason test (0.1)
+  internal/nativehelper/testdata/fakehelper/main.go [MODIFY] mode "refuse-at-start" (0.1)
+  internal/nativehelper/require.go                  [MODIFY] EnvPaused, its doc bullet and its skip go (0.3)
+  internal/nativehelper/client_test.go              [MODIFY] the two paused cases go (0.3)
+scripts/releaseassets/releaseassets.go              [MODIFY] EnvPaused and Unpaused go (0.3)
+scripts/releaseassets/main.go                       [MODIFY] the pausedList parameter and its print go (0.3)
+scripts/releaseassets/paused_test.go                [DELETE] (0.3)
+scripts/releaseassets/scope_test.go                 [MODIFY] the extra argument goes (0.3)
+.github/workflows/hooks.yml                         [MODIFY] the pause block goes (0.3); native-build's timeout (0.2)
+```
 
-0. **[MEASURE, first] A.0, the sandbox probe (U15).** A minimal workflow on the branch, on `ubuntu-24.04`, that
-   runs no conversion:
+1. **`setup`'s preflight prints the helper's refusal reason.** Today it does not. `helperPreflightDetail`
+   (`internal/setup/run.go:449-476`) formats an `ErrCrashed` from `Helper`, `Path`, `Exit` and `Op`, then appends
+   `Detail`. It drops `Stderr`, so the line reads `helper-crashed, feov-embed at <path>: exit status 1 during
+   handshake`, and the reason is lost. On ONNX Runtime today any helper that dies before its handshake loses its
+   reason the same way; under Part B it is E5's refusal.
+   - [MODIFY] For an error on the handshake op, append the stderr tail's last non-empty line to that line.
+   - [MODIFY] The fake helper (`nativehelper/testdata/fakehelper/main.go`) gains the mode `"refuse-at-start"`: write
+     one reason line to the stderr pipe and exit 1 before reading the handshake. Its mode table (`:12-37`) names it.
+     None of its modes does this today: `"crash-before-capture"` dies on `selftest-sleep`, after a good handshake.
+   - [NEW] Test in `internal/setup/helper_preflight_test.go`, beside `TestSetupNamesAMismatchedHelper`: the fake helper
+     in `"refuse-at-start"`; the preflight line must contain its reason line. The test fails on main's
+     `helperPreflightDetail`.
+2. **`native-build` gets `timeout-minutes: 75`** (`hooks.yml:310-385` at `e092bb4b0`, which sets none, so the default
+   is 360 min). 75 is about 2.8× the slowest LiteRT leg measured (26 min 57 s, B.1) and above ONNX Runtime's 22–31 min
+   on Windows (`plans/native-helpers.md` Part 0), so it suits both engines, and a wedged build cannot spend six hours.
+3. **The pause mechanism goes (K1).** #2012 emptied `NATIVE_HELPERS_PAUSED` and left #1903's code in place. Every
+   line #1903 added goes (`gh pr diff 1903`, 7 files; lines against `0837cd89f` except `hooks.yml`, read at
+   `e092bb4b0`):
+
+   | File | What goes |
+   |---|---|
+   | `hooks.yml:36-41` | the env block and its comment |
+   | `nativehelper/require.go` | `:9-11` `EnvPaused`, `:22-31` its doc bullet, `:44-49` the skip case |
+   | `nativehelper/client_test.go:547` (the `paused` field), `:556-557`, `:563`, `:570-572` | the two paused cases and their env filtering |
+   | `releaseassets/releaseassets.go:143-166` | `EnvPaused`, `Unpaused` |
+   | `releaseassets/main.go:76`, `:104-121` | the `pausedList` parameter and its print |
+   | `releaseassets/paused_test.go` | the whole file |
+   | `releaseassets/scope_test.go:87`, `:112`, `:117` | the extra argument |
+
+   No document names the mechanism outside `plans/` (`git grep -n -E 'NATIVE_HELPERS_PAUSED|EnvPaused|Unpaused|pausedList'
+   -- docs README.md AGENTS.md 'plugins/*/README.md'` finds nothing at `5eed2fd1e`); the plans that do are records.
+   The release's `dist` check refusing a tag without every helper predates #1903 and stays.
+
+Part 0 changes `hooks.yml` and FEOV's `tools/`, so it re-arms the release fuzz and CI's `actionlint` (§V.11).
+
+### Part A: the model, published once (K2, K7, K11)
+
+Part A's PR adds the recipe under `plugins/frank-exchange-of-views/native/feov-embed/convert/` (written `convert/`
+below), its workflow, and AGENTS.md's exemption. The order is A.0, then A.1 and A.2 (the PR's workflow without its
+`release` job), then the `release` job's commit (after gblock creates `model-release`), the PR's merge, and A.3 (one
+dispatched run on main).
+
+```
+plugins/frank-exchange-of-views/native/feov-embed/convert/
+  models.sh            [NEW] bench `bench/embedstatic/models.sh`, its `sigs` path only
+  shrink.py            [NEW] bench `shrink.py`, `sigs` and `merge`; named signature inputs (A.1)
+  idsio.py             [NEW] bench `bench/embed/py/idsio.py`
+  fence.py             [NEW] the date fence (K2)
+  fixtures.py          [NEW] B.8's refused-model fixtures, built with the conversion's own tooling
+  requirements.lock    [NEW] the PyPI inputs by sha256, pip 26.3 among them; every entry fenced (K2)
+  requirements-torch.lock [NEW] exactly the ten unfenced inputs from the PyTorch CPU index, by sha256 (K2)
+  hf.sha256            [NEW] the nine Hugging Face files at revision `17e1f347…`
+  gvisor.sha512        [NEW] the pinned gVisor point release's archive (F-h)
+  probe.cpp            [NEW] bench `probe.cpp`, two edits (A.1)
+  probe-build.sh       [NEW] bench `build.sh`'s `litert` path, building `probe.cpp`, reading SOURCES
+  SOURCES              [NEW] the 12 source commits as `git <commit> <name> <url>` records (B.3's record kind)
+  tally.py             [NEW] bench `tally.py`: fidelity and the per-signature plan; writes the probe's ids
+.github/workflows/model-gte-small-litert.yml  [NEW] download, convert-a/-b, the five probe legs, release (A.1, A.3)
+AGENTS.md                                     [MODIFY] the recipe's exemption from "Committed tooling is Go" (K7)
+plugins/frank-exchange-of-views/tools/internal/nativehelper/digest_gen.go  [REGENERATE] feov-embed's digest (K7)
+```
+
+- **AGENTS.md** (`:35`, "Committed tooling is Go: …") gains, in present tense: "The one exemption is the model-
+  conversion recipe in `plugins/frank-exchange-of-views/native/feov-embed/convert/`: its Python (`shrink.py`,
+  `idsio.py`, `fence.py`, `fixtures.py`, `tally.py`) exists because litert-torch has no other front end, and runs only
+  in that recipe's workflow, `model-gte-small-litert.yml`." `CLAUDE.md` imports AGENTS.md, so no other carrier changes.
+- **The digest.** `convert/` is under `native/feov-embed/**`, so `digest_gen.go` is regenerated in this PR and every
+  cached vector is re-embedded once when it merges (K7's stated cost). The PR re-arms `native-build`, `native-run`
+  (on ONNX Runtime, unchanged but for the digest) and the release fuzz (`digest_gen.go` is under FEOV's `tools/`).
+- **No copy of the reference data.** The probe legs read `ref_gte.npy` and the 300 texts' token ids from
+  `plugins/frank-exchange-of-views/tools/internal/vecembed/testdata/` (`ref_gte.npy`; `hf_tokens_400.json`'s `speed`
+  key, the ids `TestTokenizerParity400` holds Go's tokenizer to). `tally.py ids` writes them in the probe's input
+  format, standard library only. The bench made its ids inside the conversion with `transformers`; this change is
+  unmeasured until A.2 (U7).
+- **One LiteRT build recipe after Part B.** Until Part B, the probe's LiteRT build is `probe-build.sh`, reading
+  `SOURCES`. Part B moves the 12 records into `native/feov-embed/PINS.txt` and the build into
+  `native/feov-embed/build.sh` (B.1, B.3), deletes `SOURCES`, and makes `probe-build.sh` source the LiteRT library
+  build from `native/feov-embed/build.sh`, so one recipe and one pin list remain.
+
+0. **[MEASURE, first] A.0, the sandbox probe (U15).** The PR's first commit holds the workflow with A.0's jobs only,
+   on `ubuntu-24.04`, running no conversion:
    - **Egress, audit.** Harden-Runner (pinned by commit sha, ≥ v2.16.0) with `egress-policy: audit`, then A.1's
      download job's steps as written, and Harden-Runner in audit mode in a job running the convert job's
      non-Python steps (gVisor's install and the image pull). Each egress report lists every host its job reached,
      with the step that reached it. The download job's becomes its allowlist: the ruled four, the Hugging Face CDN
      hosts the nine files redirect to, and GitHub's checkout and artifact hosts. The convert job's becomes its own:
-     gVisor's bucket, the image registry and GitHub's artifact hosts (F-g). Every host beyond the ruled four and the
-     Hugging Face CDN is named in the workflow beside the step that needs it, and none is reachable from inside the
-     conversion container, which has no network.
-   - **Egress, block.** The same step under `egress-policy: block` with that allowlist succeeds, and a `curl` to a
+     gVisor's bucket, the image registry and GitHub's checkout and artifact hosts (F-g). Every host beyond the ruled
+     four and the Hugging Face CDN is named in the workflow beside the step that needs it, and none is reachable from
+     inside the conversion container, which has no network.
+   - **Egress, block.** The same steps under `egress-policy: block` with that allowlist succeed, and a `curl` to a
      host not on it (`https://example.com`) fails.
-   - **gVisor.** `runsc` installed as A.1 installs it, against the committed `gvisor.sha512`; the pinned release
-     point release's bucket path serves only the `gvisor.tar.zstd` archive and its `.sha512` (as `latest` and
-     `20261207` do), and the step asserts that the archive holds `runsc` and `containerd-shim-runsc-v1`;
-     `docker info` lists `runsc`; a container started with
-     `--runtime=runsc --network=none` on the pinned base image prints gVisor's kernel banner from `dmesg`, and the
-     host's `docker inspect --format '{{.HostConfig.Runtime}}'` reads `runsc`; inside it, resolving `pypi.org` fails
-     and a TCP connect to `1.1.1.1:443` fails. The step exits non-zero if any of these does not hold.
+   - **gVisor.** The pinned point release's bucket path (`releases/release/<yyyymmdd>.<n>/x86_64/`) serves two
+     archives, `gvisor.tar.zstd` and `gvisor.tar.bz2`, each with a `.sha512` (observed 2026-12-15 at `20261207.4`
+     and at the bare date path `20261207`). The workflow fetches `gvisor.tar.zstd` alone and checks it against the
+     committed `gvisor.sha512`, never the bucket's file. The step asserts that the archive holds `runsc` and
+     `containerd-shim-runsc-v1`; `runsc` is installed as A.1 installs it; `docker info` lists `runsc`; a container
+     started with `--runtime=runsc --network=none` on the pinned base image prints gVisor's kernel banner from
+     `dmesg`, and the host's `docker inspect --format '{{.HostConfig.Runtime}}'` reads `runsc`; inside it, resolving
+     `pypi.org` fails and a TCP connect to `1.1.1.1:443` fails. The step exits non-zero if any of these does not hold.
    - **The convert job's egress, block.** The convert job's non-Python steps (gVisor's install, `sudo runsc install`
      and the Docker restart, the image pull, an artifact download) run under `egress-policy: block` with that job's
      allowlist and succeed, and a `curl` to a host not on it fails.
    - If any part fails, the conversion is not run, and the failure goes to gblock with the log: the ruling's
      mechanism did not hold on this repository's runners.
-1. **[NEW, off main] Recipe branch `model/gte-small-litert`.**
-   - It is cut from `bench/litert-shrink` `e477c87e4` and keeps only what conversion and the probe legs read:
-     `models.sh` (its `sigs` path), `shrink.py` (`sigs` and `merge`), `idsio.py`; the probe's `probe.cpp`, the bench
-     `build.sh` (`litert` path), `bench/embedstatic/PINS.txt`, `tally.py`, `ref_gte.npy` and the reference ids; and one
-     workflow, `.github/workflows/model-gte-small-litert.yml`, with the download, the conversions and the five probe
-     legs.
-   - It adds, as committed files: `requirements.lock`; `hf.sha256`; `gvisor.sha512`, the pinned gVisor release's
-     sha512, written when the pin is written as F-h rules and never re-read from the bucket; `fixtures.py`, which
-     builds B.8's refused-model fixtures with the conversion's own tooling; and `fence.py`, the date fence (K2).
-   - **The pins it names.** gVisor by its point-release path (`releases/release/<yyyymmdd>.<n>/x86_64/`), because a
-     bare date path serves that date's latest point release. The base image is `python:3.12-slim` by digest (the
-     bench's venvs ran Python 3.12 on `ubuntu-24.04`), and the download job's `--python-version 3.12
-     --implementation cp --abi cp312 --platform manylinux_2_17_x86_64` (and the newer manylinux tags the image's glibc
-     accepts) name that interpreter. Every `actions/download-artifact` in the workflow, in the convert jobs, the probe
-     legs and the release job, is pinned by commit sha at a release ≥ v4.1.3.
+1. **[NEW, on main through Part A's PR] The recipe and its workflow.**
+   - The recipe is taken from `bench/litert-shrink` `e477c87e4`, keeping only what conversion and the probe legs read
+     (the tree above). Its work and output directories are outside `native/`, and every Python call is
+     `python3 -I -B`, so nothing is written under `convert/` (K7).
+   - **The pins it names.** gVisor by its point-release path, because a bare date path serves that date's latest
+     point release; its archive's sha512 is committed as F-h rules. The base image is `python:3.12-slim` by digest
+     (the bench's venvs ran Python 3.12 on `ubuntu-24.04`), and the download job's `--python-version 3.12
+     --implementation cp --abi cp312 --platform manylinux_2_17_x86_64` (and the newer manylinux tags the image's
+     glibc accepts) name that interpreter. Every `actions/download-artifact` in the workflow, in the convert jobs, the
+     probe legs and the release job, is pinned by commit sha at a release ≥ v4.1.3.
    - The probe takes two edits: `VerifyAndBuildFromBuffer` in place of `BuildFromFile` (U9), and input lookup by name
      in place of sorted order (`probe.cpp:57`).
-   - **Trigger.** Whether `workflow_dispatch` fires for a workflow file that exists only on a non-default branch is
-     unobserved here (U14): GitHub documents that it needs the file on the default branch, and this repository has
-     dispatched only `hooks` and `race-nightly`. Every job therefore runs on `push` to the branch, which needs
-     nothing on main.
-   - **The release job is absent from the branch until its gate exists (K11).** The pushes that run A.0, A.1 and
-     A.2 carry no `release` job. The commit adding it is pushed after gblock approves the plan, creates
-     `model-release` with himself as required reviewer, and §V.1 has read that rule. No run of the recipe workflow
-     can reach `contents: write` or `gh release create` before then.
+   - **Triggers.** `pull_request`, with `paths:` naming `convert/**` and the workflow file: the download, the two
+     conversions and the five probe legs. `workflow_dispatch`: the same jobs and the `release` job, whose `if:`
+     admits only `workflow_dispatch` on `refs/heads/main`. A dispatch needs the file on the default branch, which
+     Part A's merge provides; this repository already dispatches `hooks` and `race-nightly`.
+   - **The release job enters the PR only after its gate exists (K11).** The PR's commits that run A.0, A.1 and A.2
+     carry no `release` job. The commit adding it is pushed after gblock creates `model-release` with himself as
+     required reviewer and §V.1 has read that rule. No run of the workflow can reach `contents: write` or `gh release
+     create` before then, and no `pull_request` run reaches it after.
    - **Permissions.** Workflow level: `permissions: { contents: read }`. No job but `release` widens it, and no job
      references a secret or requests `id-token`. Every `actions/checkout` sets `persist-credentials: false`. Every
      action is pinned by full commit sha.
-   - **The download job (K2's ruling, step 1), on `ubuntu-24.04`.** Under F-g's recommendation it is its own job; under
-     F-g's other option its steps open the convert job.
+   - **The download job (K2's ruling, step 1; F-g), on `ubuntu-24.04`.**
      1. Harden-Runner, first step, `egress-policy: block`, with A.0's allowlist for this job: the ruled four, the
         Hugging Face CDN hosts, and the GitHub hosts its checkout and artifact upload reach.
-     2. Download, no install, with the pip the runner image ships (never a downloaded one): `pip download
-        --require-hashes --only-binary=:all: --no-deps` against `requirements.lock`, in two groups because one
-        command cannot carry two indexes: pip 26.3 and the PyPI packages from PyPI; torch and its dependencies from
-        the PyTorch CPU index. Each call names the container's interpreter and platform (`--python-version`,
+     2. `python3 -I -B convert/fence.py convert/requirements.lock convert/requirements-torch.lock` runs first, with the runner image's `python3`, and
+        the job stops on its refusal (K2).
+     3. Download, no install, with the pip the runner image ships (never a downloaded one): `pip download
+        --require-hashes --only-binary=:all: --no-deps`, twice because one command cannot carry two indexes:
+        `requirements.lock` from PyPI, and `requirements-torch.lock` from the PyTorch CPU index. Each call names the container's interpreter and platform (`--python-version`,
         `--implementation`, `--abi`, `--platform`, read from the base image), so the wheels selected are the ones the
-        container installs; the container's `--no-index` install is the check. The lock is written from the bench
-        run's `freeze-venv-litert.txt` with every file's sha256. `fence.py` runs first, and the step stops on its
-        refusal (K2). Then the nine Hugging Face files at revision `17e1f347…` with
-        `curl`, each checked against its sha256 in the branch's `hf.sha256`; today `models.sh:31` prints the
-        safetensors sha and checks nothing. No downloaded file is executed or imported in this step.
-     3. Output: one artifact, `inputs`, holding the wheels and the Hugging Face files.
-   - **The convert job (K2's ruling, step 2), on `ubuntu-24.04`, run twice as `convert-a` and `convert-b` (A.2).**
+        container installs; the container's `--no-index` install is the check. The locks are written from the bench
+        run's `freeze-venv-litert.txt` with every file's sha256. Then the nine Hugging Face files at revision
+        `17e1f347…` with `curl`, each checked against its sha256 in `hf.sha256`; today `models.sh:31` prints the
+        safetensors sha and checks nothing. No downloaded file is executed or imported in this job.
+     4. Output: one artifact, `inputs`, holding the wheels and the Hugging Face files.
+   - **The convert job (K2's ruling, step 2; F-g), on `ubuntu-24.04`, run twice as `convert-a` and `convert-b` (A.2).**
      1. Harden-Runner, first step, `egress-policy: block`, with A.0's allowlist for this job: gVisor's bucket host,
-        the base image's registry hosts and GitHub's artifact hosts. No Python index and no Hugging Face host is on
-        it.
-     2. gVisor: the release archive at a pinned date from gVisor's bucket, checked against the sha512 committed in
+        the base image's registry hosts and GitHub's checkout and artifact hosts. No Python index and no Hugging Face
+        host is on it.
+     2. gVisor: `gvisor.tar.zstd` at the pinned point release from gVisor's bucket, checked against the committed
         `gvisor.sha512` (the bucket's own `.sha512` is not read); `runsc` and `containerd-shim-runsc-v1` from it;
         `sudo runsc install`; Docker restarted; the step refuses unless `docker info` lists `runsc`. The base image is
         pulled by digest.
      3. Convert: the `inputs` artifact downloaded into an empty directory, and the nine Hugging Face files re-checked
-        there against `hf.sha256` (the wheels are re-checked by `--require-hashes` inside); `docker run --runtime=runsc --network=none`
-        on the base image, that directory mounted read-only, one empty output directory mounted writable. Before the
+        there against `hf.sha256`; `docker run --runtime=runsc --network=none` on the base image, that directory and
+        the checkout's `convert/` mounted read-only, one empty output directory mounted writable. Before the
         conversion, the step asserts from the host that `docker inspect` reads `runsc` and, from inside, that a
-        resolve and a connect fail (§V.1). Inside: pip 26.3 installed from its wheel, then the lock with `--no-index
-        --find-links <inputs> --require-hashes`; `shrink.py sigs` and `merge`; and the refused-model fixtures B.8
-        names, built by `fixtures.py` on the same tooling. Everything is written to the output directory and nowhere
-        else.
+        resolve and a connect fail (§V.1). Inside: pip 26.3 installed by the image's pip with `--no-index
+        --find-links <inputs> --require-hashes` against its `requirements.lock` line, so its wheel is hash-checked
+        before it runs; then both locks by pip 26.3 the same way; `shrink.py sigs` and `merge`; and the refused-model
+        fixtures B.8 names, built by `fixtures.py` on the same tooling. Everything is written to the output directory
+        and nowhere else.
      4. Outputs. The output directory is written by untrusted code, so the host reads only fixed names and refuses a
         symlink or any non-regular file among them before hashing or uploading. Three artifacts, each uploaded by a
         name carrying the job's letter: `model-a` (or `model-b`) holding exactly one file, `gte-small.int8.tflite`,
         copied alone into a fresh directory; `refused-fixtures-a` holding B.8's fixtures and their sha256 list;
         `logs-a`. upload-artifact v4 refuses two artifacts of one name in one run, hence the letter. The job's one
         output is the model's sha256, computed on the runner outside the container.
-   - **The probe legs, on the five targets.** Each builds the C++ probe with the bench's `build.sh` (no Python),
-     downloads `model-a`, and runs it. Fidelity is computed by `tally.py`, the recipe's own
-     script, standard library only (its header: "Standard library only, so it runs anywhere without an install"),
-     run with `python3 -I`; nothing is installed, so no leg imports a third-party input. Each leg uploads one
-     artifact, `probe-sha-<target>`, holding the sha256 of the file it loaded and ran, one line. Under F-e's
-     recommendation each leg also fails its job on the checks A.2 lists.
+   - **The probe legs, on the five targets.** Each builds the C++ probe with `probe-build.sh` (no Python), downloads
+     `model-a`, and runs it on the ids `tally.py ids` wrote. Fidelity is computed by `tally.py`, standard library only
+     (its header: "Standard library only, so it runs anywhere without an install"), run with `python3 -I -B`; nothing
+     is installed, so no leg imports a third-party input. Each leg uploads one artifact, `probe-sha-<target>`,
+     holding the sha256 of the file it loaded and ran, one line, and fails its job on the checks A.2 lists (F-e).
+     Its last step runs `git status --porcelain --ignored -- plugins/frank-exchange-of-views/native/` and fails on any
+     output, so a recipe step that wrote under `native/` (K7's digest) is red, not silent.
    - The wrapper names the signature inputs `input_ids` and `attention_mask` and the output `last_hidden_state`. The
      helper looks them up by name and refuses a model without them (§III.B.2).
      - The bench's probe matched inputs by **sorted** name order (`probe.cpp:57`). That is a pattern standing in for a
        schema, and the helper does not inherit it.
-     - This one change to the recipe is unmeasured. A2's fidelity run covers it.
-2. **[MEASURE] A2, reproducibility and fidelity of the recipe as frozen.**
+     - This change to the recipe and the ids' new source are unmeasured. A.2's fidelity run covers them (U7).
+2. **[MEASURE] A.2, reproducibility and fidelity of the recipe as committed.**
    - `convert-a` and `convert-b` run on two runners on the same `inputs` artifact, and the workflow compares
-     their models' sha256 (U3).
+     their models' sha256 (U3). Either answer is reported to gblock; the one-time release stands as K7 ruled.
    - The probe runs on all five targets with `convert-a`'s merged file:
-     - fidelity against `ref_gte.npy`, against K4's ruled bar (mean ≥ 0.999, min ≥ 0.995);
-     - the per-signature execution plan, against F-a's check;
+     - fidelity against `ref_gte.npy`, against K4's bar (mean ≥ 0.999, min ≥ 0.995);
+     - the per-signature execution plan, logged with the op of every builtin node, against F-a's property-level
+       check;
      - `tflite::FlatBufferModel::VerifyAndBuildFromBuffer` on the merged file. It must accept it. The bench probe used
        `BuildFromFile`, which skips the verifier, so whether the merge's shared tables and prefix buffers pass the
        verifier is unmeasured (U9).
      - on Windows, the first run of the merged file (U1).
-   - Under F-e's recommendation, a leg whose fidelity is under the bar, whose plan fails F-a's check, or whose
-     verifying load refuses the file fails its job.
-   - Byte-identical conversions reopen K7's third option. Different bytes confirm the one-time release.
+   - A leg whose fidelity is under the bar, whose plan fails F-a's check, or whose verifying load refuses the file
+     fails its job (F-e).
 3. **[NEW, outward-facing: run only after gblock approves the plan] Release `model-gte-small-litert-v1`.**
-   - It is created with `gh release create --latest=false` on the recipe commit (F10's pattern) and holds exactly
-     one asset, `gte-small.int8.tflite`.
-   - It is created by a separate `release` job with `environment: model-release` (K11), `contents: write`, and
-     `needs:` `convert-a`, `convert-b` and the probe-leg job. It runs no Python and installs nothing. A matrix job
-     keeps one leg's output, so the five legs' values arrive as five artifacts, not as job outputs.
+   - After Part A's PR merges, one `workflow_dispatch` of `model-gte-small-litert.yml` on main runs the download, both
+     conversions, the five probe legs and the `release` job. The release is created with `gh release create
+     --latest=false --target "$GITHUB_SHA"` on that main commit (F10's pattern) and holds exactly one asset,
+     `gte-small.int8.tflite`.
+   - It is created by the `release` job with `environment: model-release` (K11), `contents: write`, and `needs:`
+     `convert-a`, `convert-b` and the probe-leg job (F-e). It runs no Python and installs nothing. A matrix job keeps
+     one leg's output, so the five legs' values arrive as five artifacts, not as job outputs.
    - **What it reads, and how.**
      - The model: `actions/download-artifact`, pinned by commit sha at a release ≥ v4.1.3 (the fix for
        GHSA-cxww-7g56-2vh6, arbitrary file write on extraction), downloads the artifact `model-a` by name into an
@@ -833,42 +930,38 @@ pushed after gblock approves the plan and creates `model-release`).
      - Each value reaches its `run:` body through `env:` only, never as `${{ … }}` inside the script, and is refused
        unless it matches `^[0-9a-f]{64}$`.
    - **The check.** The job's own hash of the downloaded file must equal the conversion's value and each of the five
-     legs' values. Any difference refuses the release, naming the leg: the file published is the file A2 measured.
+     legs' values. Any difference refuses the release, naming the leg: the file published is the file A.2 measured.
      Then it runs `gh release create`.
    - **Its notes**, each value from a source that ran no Python: the commit and run id (`$GITHUB_SHA`,
-     `$GITHUB_RUN_ID`); the lock's sha256 and each pinned input's sha256, computed and read by the release job from
-     its own checkout of the recipe commit (`requirements.lock`, `hf.sha256`); the Hugging Face revision from that
-     checkout; and the output's sha256 from the job's own hash of the file. No value from a job that ran Python
-     enters the notes except through the equality above.
+     `$GITHUB_RUN_ID`); both locks' sha256 and each pinned input's sha256, computed and read by the release job from
+     its own checkout of `$GITHUB_SHA` (`convert/requirements.lock`, `convert/requirements-torch.lock`,
+     `convert/hf.sha256`); the Hugging Face revision
+     from that checkout; and the output's sha256 from the job's own hash of the file. No value from a job that ran
+     Python enters the notes except through the equality above.
    - Its tag matches no `*--v*` trigger.
    - It is never re-tagged. A new conversion is `-v2`.
-   - The branch opens no pull request, so no CI linter reads this workflow; §V.1 runs `zizmor` on it locally.
+   - The workflow is on main, so CI's linters read it with every PR that touches it; §V.1 also runs `zizmor` on it.
 
 ### Part B: `feov-embed` on LiteRT (one PR)
 
-Pieces F-d's recommendation moves into an earlier PR are marked "(F-d)": under that recommendation they land before
-Part B; under "keep" they are Part B's. Pieces that depend on K1 or K3 follow those forks; under F-c's recommendation
-K3's grammar is #2010's and not in Part B.
+Part B's base holds Part 0 and Part A's PR, and its `PINS.txt` names Part A's release.
 
 ```
 plugins/frank-exchange-of-views/native/
-  build.sh                     [MODIFY] delete every ONNX Runtime region (B.1); with K9, dispatch feov-embed to its own script
-  feov-embed/build.sh          [NEW, if K9] the LiteRT build for the five targets, with the `git` record reader (B.1, B.3)
+  build.sh                     [MODIFY] delete every ONNX Runtime region; dispatch feov-embed to its own script (B.1, K9)
+  feov-embed/build.sh          [NEW] the LiteRT build for the five targets, with the `git` record reader (B.1, B.3, K9)
   feov-embed/main.cpp          [MODIFY] LiteRT interpreter, signature per length, padding, delegate check (B.2)
   feov-embed/PINS.txt          [MODIFY] LiteRT sources and the one model; header names both record kinds (B.3)
-  feov-embed/ASSETS            [MODIFY] one model (K3, F-c)
+  feov-embed/ASSETS            [MODIFY] one model, under both arch keys (B.4)
   feov-embed/ops.config        [DELETE] ONNX Runtime's reduced operator set; LiteRT registers the builtin resolver
+  feov-embed/convert/SOURCES   [DELETE] its 12 records move into feov-embed/PINS.txt (B.3)
+  feov-embed/convert/probe-build.sh [MODIFY] sources the LiteRT library build from feov-embed/build.sh (B.1)
 plugins/frank-exchange-of-views/tools/
-  devcmd/nativedigest/main_test.go                 [MODIFY] the arm64 export test (B.8, K3)
   devcmd/nativedigest/verify_test.go               [MODIFY] the missing-export case names the model (B.8)
-  internal/nativehelper/digest_gen.go              [REGENERATE] feov-embed's digest and asset; feov-ocr's digest too (K9)
+  devcmd/nativedigest/main_test.go                 [MODIFY] the arm64 export test reads the one model (B.8)
+  internal/nativehelper/digest_gen.go              [REGENERATE] feov-embed's digest and asset; feov-ocr's digest (K9)
   internal/nativehelper/nativesrc/nativesrc.go     [MODIFY] the `git` record reader; readPins skips it, refuses neither shape (B.3)
   internal/nativehelper/nativesrc/nativesrc_test.go [MODIFY] TestNoPinNamesMicrosoft (E1); the onnx hit (B.8)
-  internal/nativehelper/require.go                 [MODIFY if K1 = delete] EnvPaused and its skip go (F-d)
-  internal/nativehelper/client_test.go             [MODIFY if K1 = delete] the paused cases (F-d)
-  internal/nativehelper/testdata/fakehelper/main.go [MODIFY if it lacks it] "write to stderr, exit before the handshake" (B.2.3, F-d)
-  internal/setup/run.go                            [MODIFY] preflight prints the refusal reason (B.2.3, F-d)
-  internal/setup/helper_preflight_test.go          [MODIFY] the preflight reason test (B.2.3, F-d)
   internal/vecembed/realhelper_test.go             [MODIFY] S5/S6 bars, their logic and cites; the renamed test (K4, K5, B.8)
   internal/vecembed/refused_test.go                [NEW] TestEveryRefusedModelNamesItsReason, TestTheDelegateKnobIsRefused (B.8)
   internal/vecembed/testdata/refused/              [NEW] the refused-model fixtures and their README.md (B.8)
@@ -877,11 +970,11 @@ plugins/frank-exchange-of-views/tools/
   internal/vecembed/vecembed_test.go               [MODIFY] the model name and export wording (B.8)
   internal/vecembed/cpu_test.go                    [MODIFY] the comment at :14-16 (B.8)
   internal/tessocr/testdata/corpus/*/reading.*.golden [REGENERATE] line 1 only, all 65 (K9)
-scripts/releaseassets/         [MODIFY] dist.go's pin reader skips `git` records (B.3); TestTheReleaseExpectsTheRealModel (B.8); installhelpers_test.go (B.8); pause removal (K1, F-d); ASSETS grammar (K3)
+scripts/releaseassets/         [MODIFY] dist.go's pin reader skips `git` records (B.3); TestTheReleaseExpectsTheRealModel and installhelpers_test.go (B.8)
 scripts/internal/staticproof/  [MODIFY] feov-embed's PE allowlist and size comment (B.6)
 scripts/installshape/release_test.go [MODIFY] the comment at :6-9 (B.8)
 scripts/universe.sh            [MODIFY] `git` and `c++` join the tool check (B.1)
-.github/workflows/hooks.yml    [MODIFY] pause block per K1 (F-d); MUST_PASS: one rename, two new tests; native-build timeout (B.7, F-d)
+.github/workflows/hooks.yml    [MODIFY] NATIVE_RUN_MUST_PASS: one rename, two new tests (B.7)
 docs/c-stack.md                [MODIFY] swept whole (B.8)
 docs/local-development.md      [MODIFY] :110, the helper and the tools (B.8)
 plans/README.md                [MODIFY] rows (B.8)
@@ -911,8 +1004,11 @@ plans/native-helpers.md        [MODIFY] a status line (B.8)
   - `marchfix`, which moves into the LiteRT build
   - the feov-ocr build, `:381-521`
   - the staticproof call, `:703-710`
-- **The LiteRT build** (`native/feov-embed/build.sh` under K9) is the bench's `build.sh` `litert` path with its
-  `probe` target replaced by `main.cpp` and `frame.cpp`:
+- **The LiteRT build** (`native/feov-embed/build.sh`, K9) is `convert/probe-build.sh`'s LiteRT library build (the
+  bench's `build.sh` `litert` path, Part A) with its `probe` target replaced by `main.cpp` and `frame.cpp`. The
+  library build moves into `native/feov-embed/build.sh` as a function, and `convert/probe-build.sh` sources it and
+  links `probe.cpp` against it, so main holds one LiteRT build recipe; the probe legs of a later conversion run build
+  from it:
   - Linux and darwin: zig cross on ubuntu-24.04, as today. `releaseassets.BuilderFor` (`releaseassets.go:168-180`)
     is unchanged.
   - Windows: MSVC on `windows-2025` and `windows-11-arm`, with the generator from `vswhere`. That is main's existing
@@ -939,10 +1035,7 @@ plans/native-helpers.md        [MODIFY] a status line (B.8)
   | windows-arm64 | 24 min 56 s |
   | windows-amd64 | 26 min 57 s |
 
-  ONNX Runtime took 22–31 min on Windows (`plans/native-helpers.md` Part 0). `native-build` has no
-  `timeout-minutes` today (`hooks.yml:310-385` at `e092bb4b0`), so the default is 360 min. `timeout-minutes: 75` is
-  set (in Part B, or in F-d's earlier PR under its recommendation): about 2.8× the slowest measured leg, which a
-  wedged build cannot spend six hours past.
+  Part 0 set `native-build`'s `timeout-minutes: 75` (0.2), about 2.8× the slowest leg here.
 
 #### B.2 The helper (`native/feov-embed/main.cpp`)
 
@@ -967,7 +1060,8 @@ changes:
    default XNNPACK delegate to every subgraph; `SignatureRunner::AllocateTensors` does not (`probe.cpp:89-91`). Then
    take one `SignatureRunner` per signature.
    - Eager allocation is what was measured: 185.0 ms, RSS 257–303 MB, paid by every command (§I.2).
-   - Its share of E4's 1.5 s cold query is unmeasured (U2). Fork F-b decides eager or lazy.
+   - Its share of E4's 1.5 s cold query is unmeasured (U2). F-b ruled eager; §V.3 measures it, and lazy allocation
+     returns to gblock only if §V.3 fails.
    - An allocation failure is refused like item 3's checks: exit non-zero before the handshake, with
      `allocation failed: <TFLite's status and message>` as the last stderr line.
 3. **At startup, refuse a model that is not the measured one: exit non-zero before answering the handshake, with the
@@ -983,27 +1077,18 @@ changes:
    - one output, `last_hidden_state`, float32 `[1, L, 384]`;
    - the signature lengths L, read from the input tensors' dims, never parsed from the key string, form a strictly
      increasing set whose largest is 512 = `MaxIDs`;
-   - the execution-plan check fork F-a picks. Property-level: every `FULLY_CONNECTED`, `BATCH_MATMUL`, quantize and
-     dequantize op is inside the XNNPACK delegate node. Exact: one XNNPACK node and 6 builtin nodes. The exact shape is
-     what every bench run logged for all 8 lengths: on all five targets for the 8-file form (`embed-static/RESULT.md`, grid,
-     "backend"), and on the three measured targets for the one-file form (`litert-shrink/RESULT.md`: "1 XNNPACK + 6
-     builtin of 672 nodes").
+   - F-a's property-level plan check: every `FULLY_CONNECTED`, `BATCH_MATMUL`, quantize and dequantize op is inside
+     the XNNPACK delegate node, and the refusal names the first such op left outside it. Every bench run logged one
+     XNNPACK node and 6 builtin nodes for all 8 lengths: on all five targets for the 8-file form
+     (`embed-static/RESULT.md`, grid, "backend"), and on the three measured targets for the one-file form
+     (`litert-shrink/RESULT.md`: "1 XNNPACK + 6 builtin of 672 nodes"); which ops the 6 are is logged by A.2.
 
    Go reports the exit as `helper-crashed` on the handshake op, carrying the exit status and the stderr tail. The
    frame read that finds the stream ended reaps the process and returns `ErrCrashed` with `Exit` and `Stderr`
    (`nativehelper/client.go:405-412`; `errors.go:17-18`). It never comes back as an empty or degraded result.
 
-   **`setup`'s preflight must print the reason** (in Part B, or in F-d's earlier PR under its recommendation; the
-   change stands on today's helper). Today it does not. `helperPreflightDetail`
-   (`internal/setup/run.go:449-476`) formats an `ErrCrashed` from `Helper`, `Path`, `Exit` and `Op`, then appends
-   `Detail`. It drops `Stderr`, so the line reads `helper-crashed, feov-embed at <path>: exit status 1 during
-   handshake`, and the refusal's reason is lost.
-   - [MODIFY] For an error on the handshake op, append the stderr tail's last non-empty line to that line.
-   - [NEW] Test in `internal/setup`: a fake helper (`nativehelper/testdata/fakehelper`) that writes a refusal reason
-     to stderr and exits before the handshake. The preflight line must contain that reason. The test fails on main's
-     `helperPreflightDetail`.
-   - The fake helper learns the misbehaviour "write X to stderr, exit before the handshake" if it lacks it
-     (`testdata/fakehelper/main.go`).
+   `setup`'s preflight prints that last line on the handshake op's error: Part 0 made it (0.1), so Part B changes
+   nothing there.
 4. **Per text.**
    - n = the ids' length. Use the smallest signature with L ≥ n.
    - If n is greater than 512, return an op error naming n. The helper never truncates; Go already did.
@@ -1020,7 +1105,7 @@ changes:
   - `:12` `onnxruntime-1.31.1.tar.gz`
   - `:13-14` both `.ort` exports
 - **Add:**
-  - the 12 source commits;
+  - the 12 source commits, moved from Part A's `convert/SOURCES`, which Part B deletes;
   - the 4 configure-time downloads of §II.1 (pthreadpool, FP16, OouraFFT, ARM_NEON_2_x86_SSE), as `<sha256> <file>
     <url>` records, **only if the LiteRT build is fed from them** (§II.1); otherwise none of the four is added;
   - one record `<sha256> gte-small.int8.tflite https://github.com/ctoforaday/special-circumstances/releases/download/model-gte-small-litert-v1/gte-small.int8.tflite`.
@@ -1029,14 +1114,16 @@ changes:
   - `releaseassets.ExportPins`, `dist.go:62-106`
   - `build.sh` `pin_field`, `:79-108`
 
-  The bench's `<name> <url> <commit>` is a second record shape. Part B adds it as a second record kind in the same
-  file, `git <commit> <name> <url>`, read by one new `nativesrc` function. `readPins` and `releaseassets.ExportPins`
+  The bench's `<name> <url> <commit>` is a second record shape. Part A wrote it as `git <commit> <name> <url>` in
+  `convert/SOURCES`, read only by `probe-build.sh`; Part B makes it a second record kind of `PINS.txt`, read by one
+  new `nativesrc` function. `readPins` and `releaseassets.ExportPins`
   (`dist.go:86-89`) both refuse any record without exactly 3 fields today, so both learn to skip a `git` record and to
   refuse a line that is neither shape: a commit record can never be read as a sha256 download. `pin_field`'s awk
   matches on the file field and ignores it.
-- **Two readers of the `git` kind, both refusing.** The Go reader in `nativesrc`, and the shell reader in
-  `native/feov-embed/build.sh` that drives the fetch: the bench's `fetch_git`/`checkout_sha` (bench `build.sh:34-41`)
-  adapted to `git <commit> <name> <url>`. The shell reader refuses, naming the line, a `git` record without exactly
+- **Two readers of the `git` kind, both refusing.** The Go reader in `nativesrc`, and the shell reader that drives
+  the fetch: the bench's `fetch_git`/`checkout_sha` (bench `build.sh:34-41`) adapted to `git <commit> <name> <url>`,
+  written in Part A's `probe-build.sh` and moved by Part B into `native/feov-embed/build.sh`, which the probe build
+  then sources (B.1). The shell reader refuses, naming the line, a `git` record without exactly
   four fields, a commit that is not 40 lowercase hex, or a URL under `github.com/microsoft`; `checkout_sha`'s
   `git rev-parse HEAD` comparison and Microsoft refusal stay as a second line.
 - **Every prose statement of the `PINS.txt` grammar names both record kinds.** The statements (`git grep -n -E
@@ -1053,14 +1140,16 @@ changes:
   from `native/feov-embed/PINS.txt` (the 12 source commits above), so a reader that returns nothing fails it rather
   than passing it.
 
-#### B.4 Assets (fork K3)
+#### B.4 Assets
 
-- **Under the recommended simplification**, `ASSETS` is `gte-small.int8.tflite`. The per-arch grammar goes from every
-  reader:
+- **Part B writes** `gte-small.int8.tflite amd64=gte-small.int8.tflite arm64=gte-small.int8.tflite`: one file under
+  both arch keys, a valid per-arch line every reader parses today. `PINS.txt` pins that file (B.3).
+- **#2010 (K3, F-c), after Part B,** simplifies the line to `gte-small.int8.tflite` and removes the per-arch grammar
+  from every reader. Its reader list, which #2010's body carries:
   - `nativesrc.Assets`, `nativesrc.go:165-209`, which today refuses a line without an arch at `:181-183`
   - `nativedigest -assets -arch`, `nativedigest/main.go:69-91` at `e092bb4b0`
   - `nativedigest -verify` (#2015), `verifyBuild`'s `a.Export[runtime.GOARCH]`, `nativedigest/main.go:180-186` at
-    `e092bb4b0`; not in #2010's reader list yet, which gains it
+    `e092bb4b0`
   - `AssetPin.SHA256 map[GOARCH]string` and the handshake lookup, `nativehelper/client.go:44-55`, `:292-297`
   - `releaseassets.ReadAssets`, `dist.go:29-60`
   - `fetch-bin.sh:291-302`, in `scripts/fetchbingen/fetch-bin.sh`, regenerated into the three plugin copies
@@ -1069,14 +1158,13 @@ changes:
   - `scripts/universe.sh:601-672` at `e092bb4b0` (its `-assets -arch` call, `:626-627`, and the `-verify` calls,
     `:638`, `:662`)
   - `fetch-bin-platforms`' fake helper line, `hooks.yml:1494`, `:1506` at `e092bb4b0`
-- **Under the other option**, only `ASSETS` and `PINS.txt` change.
-- **Fork F-c's recommendation** puts the simplification in its own PR after Part B. Part B then writes
-  `gte-small.int8.tflite amd64=gte-small.int8.tflite arm64=gte-small.int8.tflite`, and the list above is that PR's.
+
+  and the fixture-only per-arch tests B.8 lists, and F-f's prune of `libexec/` files no `ASSETS` line names.
 - **The handshake contract's text** names the ASSETS order:
   - `native/frame/frame.h:12`: "then the sha256 of each extra asset it loaded, in its ASSETS order";
   - `nativehelper/frame.go:27`.
 
-  It is unchanged under both options: one asset, one sha256.
+  It is unchanged: one asset, one sha256.
 - **A universe build runs E5's refusal on the host.** Since #2015, `universe.sh` reuses a cached helper only when
   `nativedigest -verify` passes its handshake, and dies when a fresh build fails it (`:635-644`, `:661-663`). Under
   LiteRT that handshake runs B.2's load, structural checks, allocation and plan check, so a model the helper refuses
@@ -1084,24 +1172,9 @@ changes:
   `ErrCrashed`, whose `Error()` appends the helper's stderr (`nativehelper/errors.go:76-78`). Each reuse pays one
   spawn, hash, load and allocation, about 0.4 s (§I.2).
 
-#### B.5 Pause (fork K1)
+#### B.5 Pause
 
-#2012 emptied `NATIVE_HELPERS_PAUSED` and left #1903's code in place. Under the recommended deletion (in Part B, or in
-F-d's earlier PR under its recommendation), every line #1903 added goes (`gh pr diff 1903`, 7 files; lines against
-`0837cd89f` except `hooks.yml`, read at `e092bb4b0`):
-
-| File | What goes |
-|---|---|
-| `hooks.yml:36-41` | the env block and its comment |
-| `nativehelper/require.go` | `:9-11` `EnvPaused`, `:22-31` its doc bullet, `:44-49` the skip case |
-| `nativehelper/client_test.go:547` (the `paused` field), `:556-557`, `:563`, `:570-572` | the two paused cases and their env filtering |
-| `releaseassets/releaseassets.go:143-166` | `EnvPaused`, `Unpaused` |
-| `releaseassets/main.go:76`, `:104-121` | the `pausedList` parameter and its print |
-| `releaseassets/paused_test.go` | the whole file |
-| `releaseassets/scope_test.go:87`, `:112`, `:117` | the extra argument |
-
-Under "keep", none of these changes: the list is already empty, and #2012 rewrote the block's comment without
-naming ONNX Runtime (`hooks.yml:36-40`).
+None in Part B: Part 0 deleted the mechanism (K1, 0.3).
 
 #### B.6 staticproof
 
@@ -1126,7 +1199,6 @@ naming ONNX Runtime (`hooks.yml:36-40`).
 
 Lines are at `e092bb4b0`.
 
-- **Pause:** `:36-41` per K1 (B.5).
 - **`NATIVE_RUN_MUST_PASS`** (`:397-417`) holds, since #2012 (`:412-417`), the six names #1903 removed:
   - `TestEmbedWithBuiltHelper`
   - `TestTokenizerParity400`
@@ -1135,15 +1207,15 @@ Lines are at `e092bb4b0`.
   - `TestEveryEmbedOpFitsTheDeadline`
   - `TestEmbedLoadsTheExportForItsArch`
 
-  Part B renames the last to `TestEmbedLoadsThePinnedModel` in the list (B.8), and adds the two new tests that run against the real helper (B.8, E5), each of which can run in the servercore
-  container because it drives the built `feov-embed`, not a Go-built fake:
+  Part B renames the last to `TestEmbedLoadsThePinnedModel` in the list (B.8), and adds the two new tests that run
+  against the real helper (B.8, E5), each of which can run in the servercore container because it drives the built
+  `feov-embed`, not a Go-built fake:
   - `TestEveryRefusedModelNamesItsReason`
   - `TestTheDelegateKnobIsRefused`
 
   `TestEveryMustPassNameIsATest` (`releaseassets/native_test.go:98-123`) guards the names. A real-helper test left
   off the list would be skipped by a missing helper and read as a pass.
-- **`native-build`** (`:310-385`) gets `timeout-minutes: 75` (B.1; in F-d's earlier PR under its recommendation).
-  Its steps are unchanged.
+- **`native-build`** (`:310-385`): unchanged in Part B; Part 0 set its timeout (0.2).
 - **`native-run`, `native-fuzz`, `release`:** unchanged in shape.
   - The release download merges every `native-*` artifact (`:2213-2219`). Every `feov-embed` leg ships the same
     model file, so the merge overwrites identical bytes.
@@ -1157,13 +1229,14 @@ Lines are at `e092bb4b0`.
   - `TestMissingOrMismatchedHelperRefusesByName`'s expected text (`vecembed_test.go:298`) names
     `gte-small.int8.tflite`, and the per-arch "export" wording beside it (`vecembed_test.go:282`, `:286`: "the one
     gte-small export", "another gte-small export") and at `realhelper_test.go:54` names the one model.
-  - `TestEveryArm64TargetStagesThePinnedArmExport` (`nativedigest/main_test.go:131-147`) is deleted under K3's
-    recommendation. Under keep, it asserts one export for both arches.
+  - `TestEveryArm64TargetStagesThePinnedArmExport` (`nativedigest/main_test.go:131-147`) asserts that the arm64
+    key names `gte-small.int8.tflite`, the file amd64 names; #2010 deletes it with the per-arch grammar.
   - `TestInstallHelpersStagesEachExportUnderItsInstalledName` (`releaseassets/installhelpers_test.go:62-98`) follows
     the real `ASSETS`.
   - `TestVerifyRunsTheHandshake` (`nativedigest/verify_test.go`, #2015) stages the real `ASSETS`' exports; its
     "feov-embed without its export" case expects a refusal naming `.ort` (`:65`), which becomes `.tflite`. Its
-    "loading another model" case's expected `sha256 (<GOARCH>)` text (`:64`) follows K3.
+    "loading another model" case's expected `sha256 (<GOARCH>)` text (`:64`) is unchanged in Part B, whose line
+    keeps both arch keys; #2010 changes it.
   - **S5 and S6 in `vecembed/realhelper_test.go`** (the sweep is the census's last command):
     - S5 follows K4's ruling: the constants (`:29-30`) become 0.999 and 0.995; the bars' source comment (`:27`),
       which today cites "plans/vector-search.md §I.4, G2 and G3", also names this plan's K4 as S5's source and its K5
@@ -1197,11 +1270,11 @@ Lines are at `e092bb4b0`.
 
     - Where they live: `tools/internal/vecembed/testdata/refused/`, outside `native/`, so they are not in the
       helper's digest.
-    - Each is a toy two-layer module of a few KB, produced by the recipe's convert job inside its gVisor container
-      (A.1, K2) and uploaded as `refused-fixtures-a`; Part B commits `convert-a`'s, the run that also made the
-      released model; `truncated.tflite` is cut from one of them. A
-      `README.md` beside them names the recipe commit, the run id and each file's sha256, and the test checks those
-      values.
+    - Each is a toy two-layer module of a few KB, produced by `convert/fixtures.py` in the convert job inside its
+      gVisor container (A.1, K2) and uploaded as `refused-fixtures-a`; Part B commits A.3's run's `convert-a` set,
+      the run that also made the released model; `truncated.tflite` is cut from one of them. A `README.md` beside
+      them names that run's commit (`$GITHUB_SHA` on main), its run id and each file's sha256, and the test checks
+      those values.
     - The structural fixtures are refused before allocation (B.2.3), so each stderr line names its property, never a
       TFLite allocation message.
     - The test copies the built helper and one fixture, as `gte-small.int8.tflite`, into a temp directory and sets
@@ -1215,39 +1288,37 @@ Lines are at `e092bb4b0`.
   - `TestTheReleaseExpectsTheRealModel` (`scripts/releaseassets`): `ExportPins` and `ExpectedDist` on the checkout's
     real `native/` tree. A FEOV dist must expect exactly `gte-small.int8.tflite` for every target, pinned to
     `native/feov-embed/PINS.txt`'s sha256. Today's dist tests are fixture-only (`dist_test.go:152-216`).
-  - The setup preflight test (B.2.3).
-- **Fixture-only per-arch tests** follow K3:
+- **Fixture-only per-arch tests** are unchanged in Part B and are #2010's (K3):
   - `nativesrc_test.go:52-54`, `:183-201`
   - `dist_test.go:152-216`
   - `doctor/native_fix_test.go:21-40` and its six tests
   - `client_test.go:248-282`
-
-  Under keep, they stay as generic reader tests.
 - **Comments and docs:**
   - `vecembed.go:71-74`: the target stays in the id because XNNPACK's kernels differ per ISA, not because exports
     differ.
   - `vecembed/cpu_test.go:14-16`: XNNPACK's kernels, not ONNX Runtime's.
   - `scripts/installshape/release_test.go:6-9`: LiteRT.
-  - `docs/c-stack.md`, swept whole against Part B under whichever K9 option is ruled: `:3` adds the LiteRT stack;
+  - `docs/c-stack.md`, swept whole against Part B: `:3` adds the LiteRT stack;
     `:7`, "Pinned sources and toolchain (zig, cmake), each by sha256", states the grammar's two kinds, sources pinned
     by sha256 and sources pinned by commit (`git` records, B.3); the "Build
-    for one target" row (`:8`) and the build paragraph (`:14`) name `native/feov-embed/build.sh` under K9's split;
+    for one target" row (`:8`) and the build paragraph (`:14`) name `native/feov-embed/build.sh` (K9);
     the Windows row (`:19`, `*-windows-gnu`) states that `feov-embed` builds with MSVC on the target's runner; `:32`
     (which `.tbd` stubs `native/build.sh` writes) follows B.1's deletions and K9's move of the CoreFoundation shim;
-    `:42` ("each workaround in `native/build.sh`") names both scripts under the split.
+    `:42` ("each workaround in `native/build.sh`") names both scripts.
   - `docs/local-development.md:110` (at `e092bb4b0`): the helper list names `feov-embed` beside `feov-ocr`, and the
     tool list gains `git` and `c++` (B.1). `python3` stays in it: `feov-ocr`'s build runs it (`build.sh:481`) after B.1
-    deletes the flatbuffers wheel and ONNX Runtime's `build.py` calls; "Each `ASSETS` export" reads as one model per
-    `ASSETS` line under K3's grammar and stays true under F-c's per-arch line.
+    deletes the flatbuffers wheel and ONNX Runtime's `build.py` calls; "Each `ASSETS` export" stays true of Part B's
+    per-arch line and of #2010's one-name line.
   - `plans/README.md:28-29`: rows.
   - `plans/native-helpers.md`: a status line naming this plan as superseding Part 3's engine, F3's `feov-embed`
     extras, F10's two exports, L2, S5's values (`:78`, by K4's ruling) and S6's single bar (`:82`, by K5's
     per-class bar). Its body is not rewritten (`plans/README.md`: a plan is the record of what
     changed).
   - `plans/vector-search.md` is shipped and stays as written.
+- **Residue, stated (F-f):** an in-place plugin directory (Antigravity's `~/.gemini/config/plugins/<plugin>/`) that
+  took a FEOV release shipping `libexec/` on ONNX Runtime keeps `libexec/gte-small.int8.ort`, about 33.8 MB, after
+  updating to Part B's release; nothing reads it, and #2010's prune removes it.
 - **Outside the tree:**
-  - Close draft #1898 (ONNX Runtime's source from a third party's fork): Microsoft's repository serves the pinned
-    tarball again, and this plan removes the source. The close is gblock's or done on his word.
   - The archived tarball in `~/.claude/scratch/onnxruntime-404/` stops being anything's input. Its note is folded and
     discarded once Part B merges.
   - `model-gte-small-v1`: K8.
@@ -1365,11 +1436,11 @@ $ git grep -n -E "\bModelID(For)?\(" -- plugins/frank-exchange-of-views/tools | 
     - `nativedigest/main_test.go:136-137`, `nativedigest/verify_test.go:65`, `realhelper_test.go:56,62`,
       `vecembed_test.go:298`;
     - `installhelpers_test.go`, which reads the real `ASSETS`.
-  - Generic per-arch fixtures, which follow K3:
+  - Generic per-arch fixtures, UNCHANGED in Part B and #2010's (K3):
     - `nativedigest/main_test.go:155-156`, `client_test.go:251,257,273,282`;
     - `nativesrc_test.go`, `dist_test.go`, `doctor/native_fix_test.go`.
   - The plan hits are records.
-- **Pause.** All six files are B.5, and they are #1903's additions. `gh pr diff 1903` touches seven files; the seventh
+- **Pause.** All six files are Part 0's (0.3), and they are #1903's additions. `gh pr diff 1903` touches seven files; the seventh
   is `scope_test.go`, whose three `""` arguments carry no name the pattern matches (`scope_test.go:87,112,117`).
 - **`ops.config`.** `build.sh:221` and `:619` go with their regions; the plan hits are records.
 - **`PINS.txt` readers.** A second command was needed, because the first one's pathspec missed the tools trees:
@@ -1383,7 +1454,8 @@ $ git grep -n -E "\bModelID(For)?\(" -- plugins/frank-exchange-of-views/tools | 
   `build.sh:79-108`, and the new shell reader in `native/feov-embed/build.sh`. The rest name the file, read
   `feov-ocr`'s pins or write a fixture, and are UNCHANGED.
 - **`ASSETS` readers.** The ten sites in B.4 (`nativedigest -verify` is #2015's, read through `nativesrc.Assets`,
-  so the grep finds it only by its test), plus tests and contract tests that follow K3:
+  so the grep finds it only by its test), plus tests and contract tests; all are UNCHANGED in Part B, whose line
+  every reader parses, and are #2010's (K3):
   - `fetchbin_contract_test.go`, `installshape/release_test.go`, `staticproof/size_test.go`;
   - `scope_test.go`, `universetest/local_release_test.go`, `nativedigest/verify_test.go` (`:86` writes an empty
     `feov-ocr` `ASSETS` fixture, UNCHANGED; its real-tree case is B.8's);
@@ -1395,14 +1467,14 @@ $ git grep -n -E "\bModelID(For)?\(" -- plugins/frank-exchange-of-views/tools | 
   - comparer: `hybridsearch/cache.go:146-176`.
 - **Sites the greps above do not reach**, found by reading:
   - `.github/actions/install-helpers/action.yml:36-66`: reads `nativedigest -assets` output and not the string
-    `ASSETS`. It follows K3.
+    `ASSETS`. UNCHANGED in Part B; #2010's (K3).
   - `native/frame/frame.h:12` and `nativehelper/frame.go:27`: the handshake contract, "the sha256 of each extra asset
     it loaded, in its ASSETS order". UNCHANGED (one asset).
   - `scripts/staticproof/main.go:20`: the flag help names `feov-embed`. UNCHANGED.
   - `vecembed/vecembedtest/fake.go`: the fake embedder; it reports a `ModelID` and no engine. UNCHANGED.
-  - `nativehelper/testdata/fakehelper/main.go`: the fake helper. MODIFY if it lacks "write to stderr and exit before
-    the handshake" (B.2.3's test).
-  - `internal/setup/run.go:449-476`: `helperPreflightDetail` drops `Stderr`. MODIFY (B.2.3).
+  - `nativehelper/testdata/fakehelper/main.go`: the fake helper, which has no mode that writes to stderr and exits
+    before the handshake. MODIFY in Part 0 (0.1).
+  - `internal/setup/run.go:449-476`: `helperPreflightDetail` drops `Stderr`. MODIFY in Part 0 (0.1).
   - `scripts/internal/staticproof/staticproof.go:77-79`: the Mach-O figure "232 (feov-embed)". Re-measured (B.6).
   - `fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`: the prewarm spawns (R12, F-b). UNCHANGED.
 - **OCR identity coupling** is not a grep: `nativesrc.go:65-67` with `tessocr.go:68-75`. Line 1 of the 65 goldens
@@ -1456,19 +1528,19 @@ L × I is likelihood × impact.
 | # | Risk | L × I | Mitigation |
 |---|---|---|---|
 | R1 | **S6 goes red on linux-amd64 whenever the runner draws an AVX2-only CPU** (EPYC 7763), which GitHub's pool serves. The static build measured 4.83 there (windows-amd64), under 5.0; the 5.4–5.6 in bench2 was the PyPI wheel's. S6 is must-pass, so a single 5.0 bar would block a release on a draw. Users on such CPUs get about 0.68× the ONNX helper's 7.1 | H × M | K5's ruling: a bar per CPU class, the AVX2-only one set from §V.4's measurement of the static one-file model on linux-amd64 AVX2-only before Part B leaves draft; the drawn CPU is in every S6 log line (`cpuDesc`) |
-| R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query. Under the per-call shape every query is cold; projected about 0.5 s from the parts (§I.2), never measured whole | M × M | §V.3 measures it before Part B merges; F-b names lazy per-signature delegation as the alternative, ruled by gblock |
-| R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H | K2's ruling (A.0, A.1): the inputs are downloaded as wheels, with no install, on a runner whose egress Harden-Runner blocks to an allowlist; the conversion runs inside a `runsc` container with `--network=none`, its inputs mounted read-only, so an input's code runs with no network behind gVisor's syscall boundary; read-only `contents` token, no secrets, `persist-credentials: false`; the release is created by a separate job that runs no Python and checks the file's sha256 against the conversion and every probe leg; Harden-Runner, `runsc` and the base image are themselves third-party inputs pinned by commit sha, sha512 and digest; the hash lock and HF sha256 pin every input to the bytes the indexes serve when the lock is written (that these are the bench's bytes is an inference; the date fence does not cover pip, torch or torch's nine dependencies; K2); the verifying flatbuffer load refuses a structurally malformed file, and checks no tensor sizes or op semantics (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2 |
-| R4 | One of 16 upstream sources disappears, as onnxruntime did: 12 commit-pinned repositories, plus pthreadpool, FP16, OouraFFT and ARM_NEON_2_x86_SSE fetched at configure (§II.1) | L × H | Fetch by commit or hash, so content cannot be swapped; K6's mirror covers all 16 if chosen, and two of them already come from Google's TensorFlow mirror; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
+| R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query. Under the per-call shape every query is cold; projected about 0.5 s from the parts (§I.2), never measured whole | M × M | §V.3 measures it before Part B leaves draft; F-b's ruling: eager ships, and lazy per-signature delegation returns to gblock only if §V.3 fails |
+| R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H | K2's ruling (A.0, A.1): the inputs are downloaded as wheels, with no install, on a runner whose egress Harden-Runner blocks to an allowlist; the conversion runs inside a `runsc` container with `--network=none`, its inputs mounted read-only, so an input's code runs with no network behind gVisor's syscall boundary; read-only `contents` token, no secrets, `persist-credentials: false`; the release is created by a separate job that runs no Python and checks the file's sha256 against the conversion and every probe leg; Harden-Runner, `runsc` and the base image are themselves third-party inputs pinned by commit sha, sha512 and digest; the two hash locks and HF sha256 pin every input to the bytes the indexes serve when the locks are written (that these are the bench's bytes is an inference); `fence.py` holds every PyPI file, pip 26.3 included, to an upload before 2026-11-16 and refuses a lock entry no fence covers; only `torch==2.14.1+cpu` and its nine dependencies, the whole of `requirements-torch.lock`, carry no date fence (K2); the verifying flatbuffer load refuses a structurally malformed file, and checks no tensor sizes or op semantics (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2 |
+| R4 | One of 16 upstream sources disappears, as onnxruntime did: 12 commit-pinned repositories, plus pthreadpool, FP16, OouraFFT and ARM_NEON_2_x86_SSE fetched at configure (§II.1) | L × H | Fetch by commit or hash, so content cannot be swapped; K6's ruled mirror, later, covers all 16 (#2009), and two of them already come from Google's TensorFlow mirror; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
 | R5 | The merged model was never run on Windows (U1) | M × M | A.2 runs it on all five before the release is created; native-run runs it again on every leg |
 | R6 | Two conversions differ, so the model cannot be rebuilt and the one-time release is load-bearing | H × L | F10's pattern: sha256 pinned, tag matches no trigger, never re-tagged; a deleted release fails native-build's download loudly (as `plans/native-helpers.md` R12) |
-| R7 | A builtin fallback (delegate not applied, or a new op XNNPACK refuses) runs silently slower with different numerics | M × M | E5's startup refusal at F-a's grain (or an allocation failure, refused with its reason, B.2.2); the knob test (B.8). Where the refusal surfaces: a search returns it (`reportsearch.go:60-63`; `SearchSourceHybrid` and `SearchCrossSourcesHybrid` return the error), `setup` prints it (B.2.3), and a universe build dies with it (B.4); the three prewarm sites swallow it, as they swallow any embedder error today (`fetchcache/sourcevectors.go:126-132`), so each prewarm pays a refused spawn quietly |
-| R7a | The exact-plan check (F-a, exact) refuses vector search on a user CPU where XNNPACK partitions differently, one that CI never drew | L × M | F-a's recommended property-level check; the refusal names the op, and `setup` prints it (B.2.3) |
+| R7 | A builtin fallback (delegate not applied, or a new op XNNPACK refuses) runs silently slower with different numerics | M × M | E5's startup refusal at F-a's grain (or an allocation failure, refused with its reason, B.2.2); the knob test (B.8). Where the refusal surfaces: a search returns it (`reportsearch.go:60-63`; `SearchSourceHybrid` and `SearchCrossSourcesHybrid` return the error), `setup` prints it (0.1), and a universe build dies with it (B.4); the three prewarm sites swallow it, as they swallow any embedder error today (`fetchcache/sourcevectors.go:126-132`), so each prewarm pays a refused spawn quietly |
+| R7a | XNNPACK leaves a heavy op outside its delegate on a user CPU CI never drew, so F-a's check refuses vector search there | L × M | F-a's ruled check is property-level, not the exact plan, so a different partition of the light ops passes; the refusal names the op, and `setup` prints it (0.1) |
 | R8 | darwin-arm64 speed jitter, with rounds as low as 5.91 (`a_sigs_nonames`) and 6.31, on virtual M1 runners | M × L | The median of the 100-chunk run is the S6 figure. A red there is re-run once on a quiet runner before it is believed (AGENTS.md: a red under load is unproven until reproduced) |
-| R9 | Windows LiteRT legs (25–27 min) and the release's wait grow | M × L | `timeout-minutes: 75` (B.1); F13's cache on main pushes; F2's uncached tag build is about 27 min against ONNX Runtime's 22–31 |
+| R9 | Windows LiteRT legs (25–27 min) and the release's wait grow | M × L | `timeout-minutes: 75` (Part 0, 0.2); F13's cache on main pushes; F2's uncached tag build is about 27 min against ONNX Runtime's 22–31 |
 | R10 | The `build.sh` edit re-keys every cached OCR reading and all 65 goldens' line 1 | H × L | K9 limits it to once; native-run regenerates and compares per target (`plans/native-helpers.md` R9) |
 | R11 | `git` or a host C++ compiler (`c++`, for the host `flatc`) is absent from a universe host or a runner image | L × M | `universe.sh`'s tool check fails naming it (B.1); runners carry both |
-| R12 | Memory × concurrency. Each helper holds 257–303 MB with 8 signatures allocated, and `vecembed.Default()` spawns one per fetch prewarm (`fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`) and per search. N concurrent `feov-record` processes (parallel seats) hold up to N × 303 MB. A helper that refuses its model (R7) frees its memory at exit but is spawned again by every prewarm, which swallows the refusal | M × M | §V.3 measures RSS with several seats fetching at once; F-b (lazy per-signature) if it exceeds the budget gblock sets |
-| R13 | The startup refusal's reason is lost in `setup`'s preflight line, so a refused model reads as an unexplained crash | H × L | B.2.3's `helperPreflightDetail` change and its test, which fails on main (in Part B, or in F-d's earlier PR under its recommendation) |
+| R12 | Memory × concurrency. Each helper holds 257–303 MB with 8 signatures allocated, and `vecembed.Default()` spawns one per fetch prewarm (`fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`) and per search. N concurrent `feov-record` processes (parallel seats) hold up to N × 303 MB. A helper that refuses its model (R7) frees its memory at exit but is spawned again by every prewarm, which swallows the refusal | M × M | §V.3 measures RSS with 16 helpers at once and reports the total to gblock before Part B leaves draft; F-b's ruling moves to lazy per-signature allocation only if §V.3 fails |
+| R13 | The startup refusal's reason is lost in `setup`'s preflight line, so a refused model reads as an unexplained crash | H × L | Part 0's `helperPreflightDetail` change and its test, which fails on main (0.1) |
 | R14 | **A warm report search is slower**: about 507 ms projected against 424.8 ms measured, because every search spawns the helper and pays the model's hash, load and allocation of 8 signatures, and the 32-token query pads to L64 (30.2 ms against 12.7) | H × L | Accepted by gblock on 2026-12-10 (ruling 1). §V.9 measures it against 1.75.0 in the same rounds and reports it; F-b's lazy allocation could narrow it; #2007's persistent helper removes it |
 
 ## V. Verification Plan (the checklist)
@@ -1476,27 +1548,44 @@ L × I is likelihood × impact.
 Each check names what re-arms it.
 
 1. **Part A: the sandbox, reproducibility and fidelity.**
-   - **A.0 first (U15).** Command: a push of A.0's probe workflow to `model/gte-small-litert`; `gh run list --branch
-     model/gte-small-litert` names the run, and `gh run view <id> --log` is read. Expected, each read from the log:
-     - Harden-Runner's audit-mode egress report, every host listed with the step that reached it; that list is
-       written into A.1's workflow as the allowlist;
-     - under `egress-policy: block`, the download step succeeding and `curl https://example.com` failing;
+   - **A.0 first (U15, U14).** Command: Part A's PR opened with its first commit, A.0's workflow; `gh pr checks <PR>`
+     names the run of `model-gte-small-litert.yml`, and `gh run view <id> --log` is read. Expected, each read from the
+     log:
+     - Harden-Runner's audit-mode egress report for each job, every host listed with the step that reached it; each
+       list is written into A.1's workflow as that job's allowlist;
+     - under `egress-policy: block`, each job's steps succeeding and `curl https://example.com` failing;
+     - the pinned point release's bucket path listing `gvisor.tar.zstd`, `gvisor.tar.bz2` and their `.sha512` files,
+       and the fetched `gvisor.tar.zstd` matching the committed `gvisor.sha512`;
      - `docker info` listing `runsc`; `docker inspect --format '{{.HostConfig.Runtime}}'` on the conversion
        container reading `runsc`; gVisor's banner in `dmesg` inside it;
      - inside the `--network=none` container, resolving `pypi.org` failing and a TCP connect to `1.1.1.1:443`
        failing; the step exits non-zero if either succeeds.
      - Any miss stops Part A and goes to gblock with the log.
-   - **A.1 and A.2.** Command: a push to `model/gte-small-litert` runs the recipe workflow without its `release` job;
-     the run is named and read as above. Expected:
+   - **A.1 and A.2.** Command: the PR's push that replaces A.0's jobs with A.1's runs the workflow without its
+     `release` job; the run is named and read as above. Expected:
      - in each convert job, the same runtime and no-network assertions as A.0, run on the conversion container
        itself (`docker inspect` reads `runsc`; a resolve and a connect from inside fail) before the conversion
        starts;
      - two conversions' sha256 compared and reported (U3);
-     - the probe on all five targets reporting fidelity ≥ K4's ruled bar (mean 0.999, min 0.995);
-     - 8 signatures, each passing F-a's check, with the plan logged;
+     - the probe on all five targets reporting fidelity ≥ K4's bar (mean 0.999, min 0.995);
+     - 8 signatures, each passing F-a's property-level check, with the plan and the 6 builtin nodes' ops logged;
      - `VerifyAndBuildFromBuffer` accepting the merged file (U9);
      - the first Windows run of the merged file (U1);
-     - under F-e's recommendation, each probe leg's job red on any of the three checks above.
+     - each probe leg's job green, and red on any of the three checks above (F-e).
+   - **The fence (K2).** Commands, from the PR's checkout, in a scratch copy under `~/.claude/scratch/`:
+     - `python3 -I -B convert/fence.py convert/requirements.lock convert/requirements-torch.lock` prints the fenced
+       and the ten unfenced entries and a non-zero count of files checked against PyPI, and exits 0.
+     - The refusal of an unfenced entry: a copy of `requirements-torch.lock` with one entry added that is not among
+       the ten (`requests` at a pinned version and hash); `fence.py` on it exits non-zero naming that entry, and prints
+       no file checked against PyPI, because it refuses before any request.
+     - The date fence: a copy of `requirements.lock` with one entry replaced by a release uploaded at or after
+       2026-11-16T00:00:00Z (chosen when the check is written, its upload time read from PyPI's JSON); `fence.py` on it
+       exits non-zero naming that file.
+   - **gVisor's pin (F-h).** Command: for the pinned point release, `curl` the bucket's
+     `releases/release/<point release>/x86_64/gvisor.tar.zstd.sha512`, and `gh release download release-<point release>
+     --repo google/gvisor -p SHA512SUMS -O -`. Expected: the bucket's value, the `gvisor-x86_64.tar.zstd` line of
+     `SHA512SUMS` and the committed `convert/gvisor.sha512` are one value. Any disagreement stops Part A and goes to
+     gblock. (Observed for `20261207.4` on 2026-12-15: the first two agree.)
    - **Before the push that adds the `release` job (A.1, K11):**
      - `gh api repos/ctoforaday/special-circumstances/environments/model-release --jq '.protection_rules'` shows a
        `required_reviewers` rule naming gblock;
@@ -1506,27 +1595,36 @@ Each check names what re-arms it.
        `~/.claude/scratch/zizmor/`, checked against a sha256 recorded here the first time it is fetched and on every
        install after; never from PyPI. The release publishes no checksum file, so that first record is trust on
        first use: it proves later installs are the same bytes, not that the first was genuine.
-   - Also: the workflow file's `permissions:` block reads `contents: read` and nothing else.
-     `grep -n 'secrets\.' model-gte-small-litert.yml` finds no hit in any job that runs Python. Every `uses:` names a
-     40-hex commit. `grep -n 'sha512' model-gte-small-litert.yml` shows gVisor's archive compared with the committed
-     `gvisor.sha512` and no fetch of the bucket's `.sha512`; `python3 -I fence.py requirements.lock` on the
-     committed lock prints the groups it fenced and a non-zero count, and exits 0 (a fenced file uploaded at or after
-     2026-11-16T00:00:00Z exits non-zero naming it); no host step calls a pip other than the image's, and none
-     runs `pip install`. The `release` job installs nothing, downloads `model-a` with `actions/download-artifact` at a
-     commit of a release ≥ v4.1.3, refuses a directory holding anything but the one file, refuses unless all five
-     `probe-sha-<target>` artifacts arrive, and refuses when any value differs from its own hash (A.3).
+   - Also, read from the workflow file: the `permissions:` block reads `contents: read` and nothing else;
+     `grep -n 'secrets\.' model-gte-small-litert.yml` finds no hit in any job that runs Python; every `uses:` names a
+     40-hex commit; `grep -n 'sha512' model-gte-small-litert.yml` shows gVisor's archive compared with the committed
+     `gvisor.sha512` and no fetch of the bucket's `.sha512`; the `release` job's `if:` admits only
+     `workflow_dispatch` on `refs/heads/main`; no host step calls a pip other than the image's, and none runs `pip
+     install`; every Python call is `python3 -I -B`. The `release` job installs nothing, `needs:` the convert jobs and
+     the probe legs, downloads `model-a` with `actions/download-artifact` at a commit of a release ≥ v4.1.3, refuses a
+     directory holding anything but the one file, refuses unless all five `probe-sha-<target>` artifacts arrive, and
+     refuses when any value differs from its own hash (A.3).
+   - **The PR's own CI.** `go -C scripts run ./check` (§V.2) with `digest_gen.go` regenerated; `native-build` and
+     `native-run` green on ONNX Runtime with the new digest; the four `release-fuzz` parts and `release-fuzz-tally`
+     green on the final head (the `digest_gen.go` change re-arms them); CI's `qlty` and `actionlint` on the new
+     workflow and Python files read from the PR's checks, not a local run; each probe leg's last step (A.1) green,
+     so no recipe step wrote under `native/`.
+   - **A.3, the release run.** Command: after the merge, `gh workflow run model-gte-small-litert.yml --ref main`;
+     the run is read as above, gblock approves its `release` job in `model-release`, and
+     `gh release view model-gte-small-litert-v1 --json assets,targetCommitish` shows one asset,
+     `gte-small.int8.tflite`, on the run's `$GITHUB_SHA`, whose sha256 equals the five legs' values in the log.
    - What it does not prove: the fidelity run measures how far the model is from FP32 gte-small on 300 texts; it is
      not evidence that no weight was tampered with (K2's residue). The sandbox assertions prove where the conversion
      ran, not what it produced.
-   - Re-armed by: any change to the recipe, the lock, `fence.py`, `hf.sha256`, the workflow, the Harden-Runner, gVisor or base
-     image pins, or the Hugging Face revision.
+   - Re-armed by: any change under `convert/` (the recipe, either lock, `fence.py`, `hf.sha256`, `gvisor.sha512`),
+     the workflow, the Harden-Runner or base image pins, or the Hugging Face revision.
 2. **Local gates.**
    - Command: `go -C scripts run ./check`, after `unset $(env | grep -o '^FEOV_[A-Z_]*')`.
    - Expected: 0 failures, read from the fail count, not the exit code.
    - Covered: `TestNativeDigestMatchesSources`, `nativedigest -check`, `TestNoPinNamesMicrosoft`, staticproof's
-     tests, releaseassets' tests including `TestTheReleaseExpectsTheRealModel`, the setup preflight test (B.2.3,
-     which builds the fake helper), and `fetchbingen -check` if K3 changes `fetch-bin.sh`.
-   - Re-armed by: any file in B's tree.
+     tests, and releaseassets' tests including `TestTheReleaseExpectsTheRealModel`. `fetch-bin.sh` is unchanged in
+     Part B (K3 is #2010's).
+   - Re-armed by: any file in Part A's or Part B's tree.
 3. **Cold start (U2).**
    - Command: `TestEmbedSpeedMeetsS6` in native-run on the three S6 targets. Under the per-call shape this cold query
      is what every search and every prewarm pays.
@@ -1584,8 +1682,8 @@ Each check names what re-arms it.
    - Re-armed by: `native/build.sh`, `native/PINS.txt`.
 8. **Plan gate.**
    - Command: `/prosthetic-conscience:plan-audit plans/feov-embed-litert.md`.
-   - Runs on this draft with K2, K4, K5 and K11 ruled and the other forks open, and again after gblock rules K1,
-     K3, K6–K10 and F-a–F-h.
+   - Runs on this draft with every fork ruled (2026-12-15), and again on any revision before gblock approves it.
+   - Re-armed by: any edit to this plan.
 9. **Warm search against the baseline (E8, R14, U13).** The accepted regression, measured.
    - Fixture: `run-archive/2026-11-12_is-91-prime-1838.tar.gz` (epoch 72), migrated twice in scratch: with FEOV
      1.75.0's `feov-migrate` for the baseline arm (as `feov-call-cost` did), and with Part B's own `feov-migrate` for
@@ -1605,6 +1703,15 @@ Each check names what re-arms it.
     - The first FEOV tag after Part B runs the release job's `releaseassets -check` with the model in `$DIST`. Per
       F12 there is no dry run.
     - The tag is gblock's call.
+11. **Part 0 (F-d).**
+    - Command: `go -C scripts run ./check` on Part 0's branch, after `unset $(env | grep -o '^FEOV_[A-Z_]*')`.
+      Expected: 0 failures, read from the fail count. It runs the new preflight test, which builds the fake helper in
+      `"refuse-at-start"`; that test fails on main's `helperPreflightDetail` (run once against it before the fix).
+    - `git grep -n -E 'NATIVE_HELPERS_PAUSED|EnvPaused|Unpaused|pausedList' -- scripts .github plugins` finds nothing.
+    - CI on the PR's final head: `native-build` green with `timeout-minutes: 75` in `hooks.yml`; `actionlint` (CI's,
+      not a local `qlty`); the four `release-fuzz` parts and `release-fuzz-tally` green (Part 0 changes `hooks.yml`
+      and FEOV's `tools/`).
+    - Re-armed by: `internal/setup/run.go`, the fake helper, `hooks.yml`'s native jobs, `releaseassets`.
 
 ### Unverified at the time of writing (each is a check above)
 
@@ -1618,7 +1725,8 @@ Each check names what re-arms it.
 - **U6.** LiteRT's configure-download lists were saved for linux-amd64 and windows-arm64 only (§II.1). linux-arm64,
   darwin-arm64 and windows-amd64 are inferred, not read. Whether the build can be fed all four so that it fetches
   nothing is unmeasured. Covered by §V.6.
-- **U7.** The recipe change to named signature inputs (A.1) is unmeasured. Covered by §V.1.
+- **U7.** The recipe change to named signature inputs and the probe's ids read from `hf_tokens_400.json` (A.1) are
+  unmeasured. Covered by §V.1.
 - **U8.** The static one-file model's speed on linux-amd64 with an AVX2-only CPU was never measured. The static 8-file
   build did 4.83 on windows-amd64 (EPYC 7763); the PyPI wheel did 5.4–5.6. Covered by §V.4 (K5).
 - **U9.** `VerifyAndBuildFromBuffer` has never run on the merged file; the bench used `BuildFromFile`. Covered by §V.1.
@@ -1631,8 +1739,9 @@ Each check names what re-arms it.
   share stays an inference.
 - **U13.** The warm search on LiteRT under the per-call shape is projected from probe arms (about 507 ms), never
   measured. Covered by §V.9.
-- **U14.** Whether `workflow_dispatch` fires for a workflow that exists only on a non-default branch is unobserved;
-  A.1 uses `push` and K11 ruled the environment gate, so nothing depends on it.
+- **U14.** That Part A's PR, which adds the workflow file, runs it on its own `pull_request` events, and that a
+  `workflow_dispatch` of it on main runs after the merge, are GitHub's documented behaviour, not yet observed for this
+  file. Covered by §V.1: A.0's run is the first, and A.3's dispatch the second.
 - **U15.** K2's mechanism on this repository's runners: `runsc` installing and running under Docker on
   `ubuntu-24.04`, `--network=none` holding under it, and Harden-Runner's block holding on the download step with the
   Hugging Face CDN hosts unknown until audited. Covered by A.0 and §V.1.
