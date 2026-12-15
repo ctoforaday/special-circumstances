@@ -249,6 +249,26 @@ func blueInquiryItemsOf(evs []*Event, win WindowIndex, seatID string) []Item {
 	return out
 }
 
+// synthesizerInquiryItemsOf is the synthesizer's blocking items for the inquiries the lanes left open:
+// each open one whose fate was last recorded before its sitting opened, of the open-inquiry kind
+// blue-respond owes, cleared as blue-respond's is by a fate recorded this sitting. Where the lanes
+// disagree on it (LanesDisagree), the item names each lane's latest fate.
+func synthesizerInquiryItemsOf(evs []*Event, win WindowIndex, seatID string) []Item {
+	sitting := win.LatestSittingOf(seatID)
+	var out []Item
+	for _, a := range InquiriesOf(evs, win) {
+		if !a.Open() || a.Fate > sitting {
+			continue
+		}
+		what := fmt.Sprintf("inquiry %s is at %q, an inquiry the lanes left open — settle it before your sitting ends, reading each lane's part and the inquiry's history (`show inquiries`): confirmed or refuted where the research in the report answers it, abandoned where it was taken up and gave no answer, declined where nothing took it up, deferred where it is worth taking and not by this run; `underway` again, with what the research learned, only where it goes on", a.ID, a.Status)
+		if a.LanesDisagree() {
+			what += ". Here the lanes disagree — " + laneFatesClause(a.LaneFates()) + " — and its fate is yours to settle from what each found"
+		}
+		out = append(out, Item{Blocks: true, Kind: ItemKind(BlockerOpenInquiry), Subject: about(SubjectInquiry, a.ID), What: what})
+	}
+	return out
+}
+
 // StandingInquiryCheck is the check that stands on the inquiry, nil where none does.
 func StandingInquiryCheck(run Run, id string) (*InquiryCheckStep, error) {
 	var out *InquiryCheckStep

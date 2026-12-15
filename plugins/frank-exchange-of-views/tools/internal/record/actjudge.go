@@ -64,6 +64,10 @@ func judgeAct(w writeView, seatID string, body proto.Message) error {
 			return err
 		}
 		return refuseMintReportVoice(b)
+	case *recordpb.Inquiry:
+		// A LANE SETTLES NO INQUIRY THE LANES DISAGREE ON (requireLanesAgree): archived records hold
+		// such contradictions, and an archived fate is what a lane did.
+		return requireLanesAgree(w, seatID, b)
 	case *recordpb.Finding:
 		// The same rule as a mint's: a finding about an anchor out of the report is about nothing in it.
 		return requireAboutAnchorLive(q, b.GetAboutKind(), b.GetAboutRef(), "finding")

@@ -940,6 +940,9 @@ type runner struct {
 	partRefused   map[string]int
 	partsRecorded int
 	withheld      map[string]bool
+	// sharedInquiry is the inquiry the frontier proposes for every lane to settle, "" on a run that
+	// proposes none (lanesdisagree_test.go).
+	sharedInquiry string
 }
 
 func (r *runner) coin(pct int) bool { return r.rng.Intn(100) < pct }
@@ -6330,6 +6333,9 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		// nothing of the question's to ready blue-respond on.
 		r.splitQuestion(seatID)
 		r.coverQuestionParts(seatID)
+		// EVERY INQUIRY THE LANES LEFT OPEN gets a fate: each is a blocking item on the synthesizer's
+		// work list.
+		r.synthesizerSettlesLeftOpen(seatID)
 		r.extras("blue", seatID, nil)
 		// A FORCED CHAIN THAT WANTS BLUE ABSENT HAS ITS FIRST PLAN WITHOUT BLUE: an inquiry the
 		// synthesis leaves open readies blue-respond on the first plan, and later plans ready it on the
@@ -6337,6 +6343,9 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		if r.chainWantsBlueAbsent() {
 			r.settleOpenInquiries(seatID)
 		}
+		// THE BASE PHASE ENDS with the inquiry every lane settled open or settled by the synthesizer,
+		// and no lane's fate on it after the lanes disagreed.
+		r.sharedInquiryEndsBase(seatID)
 		// A forced run's seats file no petition: a petition readies the bench (see chairEnvelope).
 		if !r.forcedVerdict() {
 			r.maybePetition(seatID)
@@ -6782,6 +6791,8 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 				r.frontierReadsNoPart(seatID)
 				// THE FRONTIER SPLITS THE QUESTION: the split is a blocking item on its work list.
 				r.splitQuestion(seatID)
+				// AND PROPOSES THE INQUIRY EVERY LANE SETTLES at a fate of its own (lanesdisagree_test.go).
+				r.frontierProposesShared(seatID)
 			}
 			// The non-prose lens channel is the RECORD now, not red/candidates files: a
 			// citation lens records cite events, and every red lens records finding events

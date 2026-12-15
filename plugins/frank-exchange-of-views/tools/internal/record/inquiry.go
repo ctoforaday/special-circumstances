@@ -2,9 +2,13 @@ package record
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
 // AN INQUIRY HAS A LIFECYCLE, BECAUSE THE UNIT IS THE CHOICE, NOT THE ENTRY.
@@ -88,6 +92,116 @@ type InquiryCheckStep struct {
 func (a *Inquiry) Open() bool {
 	return a.Status == recordpb.Word(recordpb.InquiryStatus_INQUIRY_STATUS_PROPOSED) ||
 		a.Status == recordpb.Word(recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY)
+}
+
+// fateSettles reports whether a fate settles its inquiry: every fate but `proposed` and `underway`.
+func fateSettles(status string) bool {
+	return status != recordpb.Word(recordpb.InquiryStatus_INQUIRY_STATUS_PROPOSED) &&
+		status != recordpb.Word(recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY)
+}
+
+// LaneFate is one lane's latest record of an inquiry's fate.
+type LaneFate struct{ SeatID, Status string }
+
+// LaneFates is each lane's latest record of the inquiry's fate, in the order the lanes first
+// recorded one. A seat that is no lane has none.
+func (a *Inquiry) LaneFates() []LaneFate {
+	var out []LaneFate
+	for _, s := range a.Steps {
+		if seatclass.RoleOfSeat(s.SeatID) != seatclass.Lane.Role {
+			continue
+		}
+		if i := slices.IndexFunc(out, func(f LaneFate) bool { return f.SeatID == s.SeatID }); i >= 0 {
+			out[i].Status = s.Status
+			continue
+		}
+		out = append(out, LaneFate{SeatID: s.SeatID, Status: s.Status})
+	}
+	return out
+}
+
+// LanesDisagree reports whether the lanes disagree on the inquiry: at some step, two lanes' latest
+// records were different settled fates, or a lane recorded `underway` after another lane's settled
+// record. Read off the steps alone — each record's seat and fate — and kept once it holds: the lanes
+// sit only in the base phase, and what the synthesizer settles afterwards does not make them agree.
+//
+// A DIFFERENT SETTLED FATE IS A DISAGREEMENT FOR EVERY PAIR the fates' meanings give: confirmed
+// against refuted; an approach that ran (confirmed, refuted, abandoned) against one never run or
+// left to a later run (declined, deferred); abandoned, which gave no answer, against one that did.
+func (a *Inquiry) LanesDisagree() bool {
+	latest := map[string]string{}
+	for _, s := range a.Steps {
+		if seatclass.RoleOfSeat(s.SeatID) != seatclass.Lane.Role {
+			continue
+		}
+		for other, st := range latest {
+			if other == s.SeatID || !fateSettles(st) {
+				continue
+			}
+			if s.Status == recordpb.Word(recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY) ||
+				fateSettles(s.Status) && s.Status != st {
+				return true
+			}
+		}
+		latest[s.SeatID] = s.Status
+	}
+	return false
+}
+
+// requireLanesAgree refuses a lane's record of an inquiry's fate where the lanes disagree on it, or
+// would: another lane's latest record is a different settled fate from the one this record settles,
+// or the lanes already disagree (LanesDisagree). `underway` is never refused — it is the act the
+// refusal leaves open, and the one that puts the lane's result on the record where the synthesizer,
+// which settles every inquiry the lanes leave open, reads it. A refusal is said to the seat alone, so
+// refusing into nothing would lose the result.
+//
+// THE ROLE SCOPES THE RULE: a lane sits only in the base phase, and every other blue seat records a
+// fate over the lanes' as it reads the research. The refusal names the other lane and its fate, never
+// where on the record it stands.
+func requireLanesAgree(w writeView, seatID string, b *recordpb.Inquiry) error {
+	status := recordpb.Word(b.GetStatus())
+	if b.GetSupersedesStatus() == "" || seatclass.RoleOfSeat(seatID) != seatclass.Lane.Role ||
+		status == recordpb.Word(recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY) {
+		return nil
+	}
+	evs, win, err := eventsAt(w.q)
+	if err != nil {
+		return fmt.Errorf("the record's inquiries could not be read, so whether the lanes disagree on inquiry %s cannot be told: %w", b.GetInquiryId(), err)
+	}
+	all := InquiriesOf(evs, win)
+	i := slices.IndexFunc(all, func(a *Inquiry) bool { return a.ID == b.GetInquiryId() })
+	if i < 0 {
+		return nil
+	}
+	a := all[i]
+	var others []LaneFate
+	for _, f := range a.LaneFates() {
+		if f.SeatID != seatID {
+			others = append(others, f)
+		}
+	}
+	open := fmt.Sprintf("Record it `underway`, with your own result as the reason (`inquiry record --id %s --as underway --reason \"<what your approach found>\"`): the synthesizer settles it, reading each lane's part and the inquiry's history", a.ID)
+	if a.LanesDisagree() {
+		return feov.Errorf(feov.Conflict, "the lanes disagree on inquiry %s — %s — so no lane settles it, and nothing was recorded. %s", a.ID, laneFatesClause(others), open)
+	}
+	if !fateSettles(status) {
+		return nil
+	}
+	for _, f := range others {
+		if fateSettles(f.Status) && f.Status != status {
+			return feov.Errorf(feov.Conflict, "%s settled inquiry %s at %q, and %q would make the lanes disagree on it, so nothing was recorded. A lane does not settle an inquiry another lane settled otherwise. %s", f.SeatID, a.ID, f.Status, status, open)
+		}
+	}
+	return nil
+}
+
+// laneFatesClause names each lane with its latest fate: `blue-lane-1 "confirmed", blue-lane-2 "underway"`.
+func laneFatesClause(fs []LaneFate) string {
+	named := make([]string, 0, len(fs))
+	for _, f := range fs {
+		named = append(named, fmt.Sprintf("%s %q", f.SeatID, f.Status))
+	}
+	return strings.Join(named, ", ")
 }
 
 // InquiriesOf folds the events into one Inquiry per id, in proposal order, for the run-shaped

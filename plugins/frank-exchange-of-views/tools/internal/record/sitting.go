@@ -347,6 +347,12 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 		if seatID == blueRespondSeat {
 			s.Open = append(s.Open, blueInquiryItemsOf(evs, win, seatID)...)
 		}
+		// THE SYNTHESIZER SETTLES EACH INQUIRY THE LANES LEFT OPEN (synthesizerInquiryItemsOf): a lane
+		// whose result contradicts another lane's records it `underway` (requireLanesAgree), and the
+		// synthesizer, which reads every part, is the seat that settles it.
+		if seatID == synthesizerSeat {
+			s.Open = append(s.Open, synthesizerInquiryItemsOf(evs, win, seatID)...)
+		}
 		// THE QUESTION'S SPLIT AND EACH PART'S COVERAGE ARE BLUE'S (questionpart.go): the frontier owes
 		// the split, the synthesizer each part's coverage, blue-respond both while they hold the PASS.
 		if castOfEvents(evs) != nil {
