@@ -10,7 +10,7 @@ import (
 )
 
 func guardCmd(bin, ev string) string {
-	return `B="${CLAUDE_PLUGIN_ROOT}/bin/` + bin + `"; if [ -x "$B" ] || [ -x "$B.exe" ]; then exec "$B"; fi; ` +
+	return `B="${CLAUDE_PLUGIN_ROOT}/libexec/` + bin + `"; if [ -x "$B" ] || [ -x "$B.exe" ]; then exec "$B"; fi; ` +
 		`F="${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh"; if [ -f "$F" ]; then exec sh "$F" hook ` + ev + `; fi; echo x >&2`
 }
 
@@ -62,7 +62,7 @@ func TestAnEventPrefixIsNotTheEvent(t *testing.T) {
 }
 
 func TestAGuardThatSkipsFetchBinFails(t *testing.T) {
-	cmd := `B="${CLAUDE_PLUGIN_ROOT}/bin/x"; if [ -x "$B" ]; then exec "$B"; fi; echo missing >&2`
+	cmd := `B="${CLAUDE_PLUGIN_ROOT}/libexec/x"; if [ -x "$B" ]; then exec "$B"; fi; echo missing >&2`
 	got := guardProblems("p", hooksDoc(t, "Stop", cmd))
 	if len(got) != 1 || !strings.Contains(got[0], "does not hand") {
 		t.Fatalf("want the does-not-hand problem, got %v", got)
@@ -70,9 +70,26 @@ func TestAGuardThatSkipsFetchBinFails(t *testing.T) {
 }
 
 func TestNoGuardAtAllIsLoud(t *testing.T) {
-	got := guardProblems("p", hooksDoc(t, "Stop", "echo not a guard"))
-	if len(got) != 1 || !strings.Contains(got[0], "no guard found") {
-		t.Fatalf("want the no-guard problem, got %v", got)
+	got := strings.Join(guardProblems("p", hooksDoc(t, "Stop", "echo not a guard")), "\n")
+	if !strings.Contains(got, "no guard found") || !strings.Contains(got, "neither the ensure entry nor a guard") {
+		t.Fatalf("want the no-guard and not-a-guard problems, got %v", got)
+	}
+}
+
+// A guard that runs its binary from any folder but libexec/ is not skipped as "not a guard": no
+// binary is on PATH and nothing installs anywhere else, so it would never run its binary.
+func TestAGuardOutsideLibexecIsLoud(t *testing.T) {
+	for _, folder := range []string{"bin", "scripts"} {
+		old := strings.Replace(guardCmd("x", "Stop"), "/libexec/", "/"+folder+"/", 1)
+		doc := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":` + jsonQuote(ensureEntry) + `}]}],"Stop":[{"hooks":[{"type":"command","command":` + jsonQuote(guardCmd("y", "Stop")) + `}]}],"PreToolUse":[{"hooks":[{"type":"command","command":` + jsonQuote(strings.Replace(old, "hook Stop;", "hook PreToolUse;", 1)) + `}]}]}}`
+		if got := guardProblems("p", []byte(doc)); len(got) != 1 || !strings.Contains(got[0], "a PreToolUse hook is neither the ensure entry nor a guard") {
+			t.Fatalf("%s/: want the PreToolUse not-a-guard problem, got %v", folder, got)
+		}
+		agyOld := strings.Replace(agyGuardCmd("x", "PreToolUse"), "/libexec/", "/"+folder+"/", 1)
+		agyDoc := `{"p-hooks":{"SessionStart":[{"command":` + jsonQuote(agyEnsureEntry) + `}],"Stop":[{"command":` + jsonQuote(agyGuardCmd("y", "Stop")) + `}],"PreToolUse":[{"command":` + jsonQuote(agyOld) + `}]}}`
+		if got := agyGuardProblems("p", []byte(agyDoc)); len(got) != 1 || !strings.Contains(got[0], "a PreToolUse hook is neither the ensure entry nor a guard") {
+			t.Fatalf("%s/: want the agy PreToolUse not-a-guard problem, got %v", folder, got)
+		}
 	}
 }
 
@@ -108,7 +125,9 @@ func TestAnUnguardedEnsureEntryIsNotCounted(t *testing.T) {
 	m["hooks"].(map[string]any)["SessionStart"] = []any{map[string]any{"hooks": []any{map[string]any{
 		"type": "command", "command": `sh "${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh" ensure SessionStart`}}}}
 	b, _ := json.Marshal(m)
-	if got := guardProblems("p", b); len(got) != 1 || !strings.Contains(got[0], "ensure") {
+	// It is reported twice: as a hook that is neither the ensure entry nor a guard, and as the
+	// missing version check it fails to supply.
+	if got := guardProblems("p", b); len(got) != 2 || !strings.Contains(strings.Join(got, "\n"), "no SessionStart hook runs the version check") {
 		t.Fatalf("an unguarded ensure must not satisfy the check, got %v", got)
 	}
 }
@@ -152,7 +171,7 @@ func TestASessionStartBinaryCarriesTheVersionCheck(t *testing.T) {
 }
 
 func agyGuardCmd(bin, ev string) string {
-	return `R="${PWD}"; B="$R/bin/` + bin + `"; if [ -x "$B" ] || [ -x "$B.exe" ]; then exec "$B"; fi; ` +
+	return `R="${PWD}"; B="$R/libexec/` + bin + `"; if [ -x "$B" ] || [ -x "$B.exe" ]; then exec "$B"; fi; ` +
 		`F="$R/hooks/fetch-bin.sh"; if [ -f "$F" ]; then exec sh "$F" hook ` + ev + `; fi`
 }
 
@@ -184,7 +203,7 @@ func TestAgyGuardProblems(t *testing.T) {
 		}
 	})
 	t.Run("missing fetch-bin fallback fails", func(t *testing.T) {
-		doc := `{"p-hooks":{"SessionStart":[{"command":` + jsonQuote(agyEnsureEntry) + `}],"Stop":[{"command":"R=\"${PWD}\"; B=\"$R/bin/x\"; exec \"$B\""}]}}`
+		doc := `{"p-hooks":{"SessionStart":[{"command":` + jsonQuote(agyEnsureEntry) + `}],"Stop":[{"command":"R=\"${PWD}\"; B=\"$R/libexec/x\"; exec \"$B\""}]}}`
 		got := agyGuardProblems("p", []byte(doc))
 		if len(got) != 1 || !strings.Contains(got[0], "does not hand") {
 			t.Fatalf("want missing fetch-bin problem, got %v", got)
@@ -212,13 +231,12 @@ func TestCheckPluginsWiresBothClaudeAndAgyGuards(t *testing.T) {
 		t.Helper()
 		root := t.TempDir()
 		pDir := filepath.Join(root, "plugins", "demo")
-		for _, sub := range []string{"hooks", "bin", ".claude-plugin"} {
+		for _, sub := range []string{"hooks", ".claude-plugin"} {
 			if err := os.MkdirAll(filepath.Join(pDir, sub), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		}
 		_ = os.WriteFile(filepath.Join(pDir, "hooks", "fetch-bin.sh"), want, 0o644)
-		_ = os.WriteFile(filepath.Join(pDir, "bin", ".gitkeep"), nil, 0o644)
 		_ = os.WriteFile(filepath.Join(pDir, ".claude-plugin", "hooks.json"), []byte(claudeHooks), 0o644)
 		_ = os.WriteFile(filepath.Join(pDir, "hooks.json"), []byte(agyHooks), 0o644)
 		// Seed the hookinvocation_test.go copy checked by ensureCopyProblems.
@@ -237,12 +255,12 @@ func TestCheckPluginsWiresBothClaudeAndAgyGuards(t *testing.T) {
 		t.Fatalf("valid plugin reported problems: %v", got)
 	}
 
-	badClaude := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":` + jsonQuote(ensureEntry) + `}]}],"Stop":[{"hooks":[{"type":"command","command":"exec \"${CLAUDE_PLUGIN_ROOT}/bin/x\""}]}]}}`
+	badClaude := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":` + jsonQuote(ensureEntry) + `}]}],"Stop":[{"hooks":[{"type":"command","command":"exec \"${CLAUDE_PLUGIN_ROOT}/libexec/x\""}]}]}}`
 	if got := checkPlugins(setup(t, badClaude, validAgy), []string{"demo"}, want); len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), "does not hand") {
 		t.Fatalf("checkPlugins did not wire Claude guardProblems: %v", got)
 	}
 
-	badAgy := `{"demo-hooks":{"SessionStart":[{"command":` + jsonQuote(agyEnsureEntry) + `}],"Stop":[{"command":"R=\"${PWD}\"; exec \"$R/bin/x\""}]}}`
+	badAgy := `{"demo-hooks":{"SessionStart":[{"command":` + jsonQuote(agyEnsureEntry) + `}],"Stop":[{"command":"R=\"${PWD}\"; exec \"$R/libexec/x\""}]}}`
 	if got := checkPlugins(setup(t, validClaude, badAgy), []string{"demo"}, want); len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), "does not hand") {
 		t.Fatalf("checkPlugins did not wire Antigravity agyGuardProblems: %v", got)
 	}

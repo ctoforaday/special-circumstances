@@ -95,7 +95,7 @@ grep -c '<a phrase from your change>' $M/frank-exchange-of-views/skills/research
 
 The universe's marketplace is a `directory` source, and Claude Code loads a directory source's
 plugins from that directory: `${CLAUDE_PLUGIN_ROOT}`, each skill's base directory, the agent
-definitions, `hooks.json` and `bin/` all resolve under `$WORKDIR.marketplace/plugins/<name>`. The
+definitions, `hooks.json` and `libexec/` all resolve under `$WORKDIR.marketplace/plugins/<name>`. The
 stream's `init` event names it — every entry of `plugins[].path` is a staged-marketplace path.
 `claude plugin install` still copies each plugin into the versioned cache
 (`$WORKDIR/plugins/cache/…`) and names that copy in `installed_plugins.json`, but a session does not
@@ -103,11 +103,11 @@ load from it: a run's stream and transcripts reference the cache nowhere.
 
 So a check that reads the cache proves what was installed, not what runs. Grep the staged
 marketplace for a prompt, skill or constitution change; for a binary, `cmp` the staged copy against
-the local release copy (`$WORKDIR.release/...`), or ask the staged one directly (`$M/frank-exchange-of-views/bin/feov-record --schema`).
+the local release copy (`$WORKDIR.release/...`), or ask the staged one directly (`$M/frank-exchange-of-views/libexec/feov-record --schema`).
 
 ### Binaries are built in the checkout into the local release
 
-`build` builds each plugin's Go binaries from the checkout's `tools/` with `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w"` into the local release (`$WORKDIR.release`), so `--version` carries the commit. `build` also compiles `scripts/agylend` (`-buildvcs=false`) into `$WORKDIR/bin/agylend`, which `run` and `shell` under `--harness agy` invoke to lend a refresh-stripped Antigravity access token over a pipe (dying naming `universe.sh ... build` if the binary is missing). Every `build` also builds each native helper a plugin carries under `native/` (`feov-ocr`) into the same release, or reuses it from the helper cache (`${XDG_CACHE_HOME:-~/.cache}/sc-universe/native/<helper>/<digest>/`), keyed by the helper's source digest (`nativedigest -print`), so only a change to a helper's inputs rebuilds it. A cache miss runs `native/build.sh`, which fetches the `zig` and `cmake` that `native/PINS.txt` pins (on a linux-x86_64 host; elsewhere set `ZIG` and `CMAKE`) and runs `go`, `curl`, `tar`, `xz`, `sha256sum`, `flock`, `make` and `python3` from `PATH`; `build` checks those first and, when one is absent, exits non-zero naming it. Each `ASSETS` export is downloaded from its `PINS.txt` record and checked against its sha256, and an export with no record fails the build. It never skips a helper: a release without one fails the fetch. `fetch-bin.sh fetch` then installs each binary, helper, and model asset from the local release into the staged marketplace's `bin/`.
+`build` builds each plugin's Go binaries from the checkout's `tools/` with `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w"` into the local release (`$WORKDIR.release`), so `--version` carries the commit. `build` also compiles `scripts/agylend` (`-buildvcs=false`) into `$WORKDIR/bin/agylend`, which `run` and `shell` under `--harness agy` invoke to lend a refresh-stripped Antigravity access token over a pipe (dying naming `universe.sh ... build` if the binary is missing). Every `build` also builds each native helper a plugin carries under `native/` (`feov-ocr`) into the same release, or reuses it from the helper cache (`${XDG_CACHE_HOME:-~/.cache}/sc-universe/native/<helper>/<digest>/`), keyed by the helper's source digest (`nativedigest -print`), so only a change to a helper's inputs rebuilds it. An entry is reused only when its helper passes the handshake the runtime runs for that digest (`nativedigest -verify`); one that fails it, such as another digest's build copied under the key, is discarded and rebuilt, and a fresh build that fails it dies before it is cached. A cache miss runs `native/build.sh`, which fetches the `zig` and `cmake` that `native/PINS.txt` pins (on a linux-x86_64 host; elsewhere set `ZIG` and `CMAKE`) and runs `go`, `curl`, `tar`, `xz`, `sha256sum`, `flock`, `make` and `python3` from `PATH`; `build` checks those first and, when one is absent, exits non-zero naming it. Each `ASSETS` export is downloaded from its `PINS.txt` record and checked against its sha256, and an export with no record fails the build. It never skips a helper: a release without one fails the fetch. `fetch-bin.sh fetch` then installs each binary, helper, and model asset from the local release into the staged marketplace's `bin/`.
 
 ## Seeing what is happening
 
@@ -190,7 +190,7 @@ closed, the chair's verdict. It calls out **hook-written sitting spans** specifi
 count is zero by construction under a top-level-process harness and non-zero here — it is the
 one-glance evidence that subagent dispatch is real.
 
-The engine also ships its own instruments: `feov-record dashboard <runDir> <transcriptDir> --watch`
+The engine also ships its own instruments: `<plugin root>/libexec/feov-record dashboard <runDir> <transcriptDir> --watch`
 renders board-mass trend, live seats with a completion ETA, cost-so-far and the run's scorecards to
 `dashboard.html` every 15s, and `--serve <port>` hosts it over HTTPS behind a per-run secret URL.
 
@@ -207,7 +207,7 @@ It isolates the other way too: the run's source tree is `$WORKDIR/src`, so its `
 its pins and its push freeze sit there, away from the tree you develop in.
 
 Hooks are universe-local: `${CLAUDE_PLUGIN_ROOT}` resolves to *this* universe's staged marketplace,
-and the `hooks.json` there points at that root's own `bin/`. Nothing reaches outside `$WORKDIR`,
+and the `hooks.json` there points at that root's own `libexec/`. Nothing reaches outside `$WORKDIR`,
 `$WORKDIR.marketplace`, and `$WORKDIR.release`.
 
 **The exception is narrower than it first looks: `build` mutates the universe IN PLACE.** It
@@ -335,7 +335,7 @@ nothing is. A payload with no `session_id`, or one of this plugin's agents dispa
 that leads no live run there, is attributed to nothing and recorded on the hooks' failure record
 (stage `run-membership`). A run resumed in a NEW session, once the run's lead session has ended, is
 attributed only after the new session runs
-`feov-record take-over <runDir> --from-session <the run's lead session> --seat-id operator`; the
+`<plugin root>/libexec/feov-record take-over <runDir> --from-session <the run's lead session> --seat-id operator`; the
 take-over names the session it replaces and cannot see whether that session is still running, so it
 is for a resume only. `setup` refuses a second live run in one project, whatever session leads it —
 two runs share the project's run directories and the memory capture writes — a re-setup of a run

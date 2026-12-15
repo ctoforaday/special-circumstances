@@ -30,13 +30,13 @@ import (
 )
 
 // binRef pulls the binary name out of the shipped command string. The commands are
-// `B="${CLAUDE_PLUGIN_ROOT}/bin/<name>"; if [ -x "$B" ] …`, and that shape is itself
+// `B="${CLAUDE_PLUGIN_ROOT}/libexec/<name>"; if [ -x "$B" ] …`, and that shape is itself
 // load-bearing: a bare path to a missing binary is what disabled sessions in 1082275,
 // so the wrapper degrades instead of failing the event.
-var binRef = regexp.MustCompile(`\$\{CLAUDE_PLUGIN_ROOT\}/bin/([a-z0-9-]+)`)
+var binRef = regexp.MustCompile(`\$\{CLAUDE_PLUGIN_ROOT\}/libexec/([a-z0-9-]+)`)
 
-// agyBinRef pulls the binary name out of the Antigravity root hooks.json command string (`B="$R/bin/<name>"`).
-var agyBinRef = regexp.MustCompile(`\$R/bin/([a-z0-9-]+)`)
+// agyBinRef pulls the binary name out of the Antigravity root hooks.json command string (`B="$R/libexec/<name>"`).
+var agyBinRef = regexp.MustCompile(`\$R/libexec/([a-z0-9-]+)`)
 
 type hooksFile struct {
 	Hooks map[string][]struct {
@@ -73,7 +73,7 @@ func registered(t *testing.T) map[string]string {
 			for _, h := range e.Hooks {
 				m := binRef.FindStringSubmatch(h.Command)
 				if m == nil {
-					t.Errorf("%s: command names no ${CLAUDE_PLUGIN_ROOT}/bin/<binary>: %q", event, h.Command)
+					t.Errorf("%s: command names no ${CLAUDE_PLUGIN_ROOT}/libexec/<binary>: %q", event, h.Command)
 					continue
 				}
 				out[event] = m[1]
@@ -134,11 +134,11 @@ func TestEveryCommandDegradesWhenTheBinaryIsMissing(t *testing.T) {
 }
 
 // build compiles every registered binary once, into one directory laid out the way the
-// plugin ships: <root>/bin/<name>.
+// plugin ships: <root>/libexec/<name>.
 func build(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	bin := filepath.Join(root, "bin")
+	bin := filepath.Join(root, "libexec")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestTheShippedBinariesHonourTheIOContract(t *testing.T) {
 	for event, name := range registered(t) {
 		for label, payload := range payloads {
 			t.Run(event+"/"+label, func(t *testing.T) {
-				cmd := exec.Command(filepath.Join(root, "bin", buildid.ExeName(name)))
+				cmd := exec.Command(filepath.Join(root, "libexec", buildid.ExeName(name)))
 				cmd.Env = append(os.Environ(),
 					"CLAUDE_PLUGIN_ROOT="+root,
 					"CLAUDE_PROJECT_DIR="+project,
@@ -409,7 +409,7 @@ func TestAntigravityHooksResolveAndHonourStrictProtojsonContract(t *testing.T) {
 		for _, command := range cmds {
 			m := agyBinRef.FindStringSubmatch(command)
 			if m == nil {
-				t.Fatalf("%s command names no $R/bin/<binary>: %q", event, command)
+				t.Fatalf("%s command names no $R/libexec/<binary>: %q", event, command)
 			}
 			binName := m[1]
 			if _, err := os.Stat(filepath.Join("..", "..", "cmd", binName)); err != nil {

@@ -5,10 +5,9 @@
 // itself and every sibling, in whatever layout the plugin is installed. Text a binary prints for
 // someone to run — a refusal's remedy, a hook message, a help example, the reply line telepathy
 // send delivers into another session — names the program through Of. A bare name is resolved by
-// whatever PATH the reader's shell has, and reaches whichever copy PATH finds first, or none:
-// today both harnesses put a plugin's bin/ folder on PATH, and a folder outside PATH, or another
-// plugin's copy ahead of it, turns the same bare name into another program or no program. The
-// path is right in either case.
+// whatever PATH the reader's shell has, and reaches whichever copy PATH finds first, or none: a
+// plugin's libexec/ is on PATH on neither harness, so the same bare name is another install's
+// program or no program. The path is right.
 package progpath
 
 import (

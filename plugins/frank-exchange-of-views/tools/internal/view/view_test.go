@@ -307,6 +307,59 @@ func TestMarkdownArchiveShowsCarriedClosures(t *testing.T) {
 	}
 }
 
+// EACH CLOSING ARM PRINTS ITS OWN BODY. A SUPERSEDED GAP HAS NONE: the successor's mint closed it, and the successor line is
+// the whole of what the archive can say about that act.
+func TestMarkdownArchivePrintsEachClosingArmsBody(t *testing.T) {
+	runDir := t.TempDir()
+	seatID := "red-chair"
+	mint := func(id, problem string, supersedes ...string) *recordpb.Mint {
+		return &recordpb.Mint{GapId: proto.String(id), Problem: proto.String(problem), Supersedes: supersedes,
+			Severity: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Class: recordpb.GapClass_GAP_CLASS_SPEC_UNDERSPECIFICATION.Enum(),
+			AcceptanceCheck: proto.String("the check runs"), CheckKind: recordtest.P(recordpb.CheckKind_CHECK_KIND_DOCUMENT),
+			Likelihood: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Impact: recordtest.P(recordpb.Grade_GRADE_MEDIUM)}
+	}
+	writeShard(t, runDir, []*record.Event{
+		recordtest.At(t, seatID, seatID+":mint:G1", mint("G1", "p1")),
+		recordtest.At(t, seatID, seatID+":mint:G2", mint("G2", "p2", "G1")),
+	})
+	// A GAP THE LENS CLOSED AND THE BENCH THEN RULED holds both bodies, and the archive prints both:
+	// the lens's anchor, and the ruling whose word heads the entry.
+	writeShard(t, runDir, []*record.Event{
+		recordtest.At(t, seatID, seatID+":mint:G3", mint("G3", "p3")),
+		recordtest.At(t, "red-chair", "red-chair:motion:M1", &recordpb.Motion{
+			MotionId: proto.String("M1"),
+			Basis:    proto.String("red cannot settle G3"),
+			Filing:   &recordpb.Motion_Docket{Docket: &recordpb.DocketMotion{GapId: proto.String("G3")}},
+		}),
+		recordtest.At(t, seatID, seatID+":close:G3", &recordpb.Close{GapId: proto.String("G3"), Prose: proto.String("verified at the leaf"),
+			ClosureClass: recordtest.P(recordpb.Disposition_DISPOSITION_REPAIRED),
+			AnchorSeat:   proto.String("L1"), AnchorTool: proto.String("git show"), AnchorTarget: proto.String("7bc501e:f")}),
+		recordtest.At(t, "judge", "judge:motion-rule:M1", &recordpb.MotionRule{
+			MotionId: proto.String("M1"),
+			Opinion:  proto.String("because"),
+			Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{
+				Disposition: recordtest.P(recordpb.Disposition_DISPOSITION_NOT_A_DEFECT),
+				Principle:   proto.String("correctness first"),
+				Tension:     proto.String("speed against certainty"),
+				ReviewFlag:  proto.String("none"),
+				Settled:     proto.String("the claim as it stood may not be re-asserted"),
+				Final:       proto.Bool(true),
+			}},
+		}),
+	})
+	archive := md(t, runDir, "archive")
+	if want := "## G3 — not_a_defect\np3\nverification anchor: L1 | git show | 7bc501e:f\nbench ruling: not_a_defect\n"; !strings.Contains(archive, want) {
+		t.Errorf("a gap red closed and the bench ruled is not %q:\n%s", want, archive)
+	}
+	// The entry is matched to its blank line, so nothing stands between it and the next.
+	if want := "## G1 — superseded\np1\nsuccessor: G2\n\n"; !strings.Contains(archive, want) {
+		t.Errorf("a superseded gap's archive entry is not %q:\n%s", want, archive)
+	}
+	if strings.Contains(archive, "undefined") {
+		t.Errorf("the archive printed a field no body holds:\n%s", archive)
+	}
+}
+
 // THE ANOMALY HALF OF THIS TEST IS GONE; the unminted-findings half is what it was really for.
 //
 // It asserted a "multi-nonce seat" anomaly and a `## render anomalies` footer, produced when one
@@ -744,6 +797,14 @@ func TestMarkdownDebateAndInquiry(t *testing.T) {
 	}
 	if !strings.Contains(inquiry, "- **Q1 try the archive** — the archive is offline (blue-respond)") {
 		t.Errorf("an abandoned inquiry row is wrong:\n%s", inquiry)
+	}
+	// A BENCH-CLOSED GAP HAS NO `close` BODY, so the archive names the ruling and prints no anchor.
+	archive := md(t, runDir, "archive")
+	if want := "## G1 — repaired\nthe claim outruns its evidence\nbench ruling: repaired\n"; !strings.Contains(archive, want) {
+		t.Errorf("a bench-closed gap's archive entry is not %q:\n%s", want, archive)
+	}
+	if strings.Contains(archive, "verification anchor") || strings.Contains(archive, "undefined") {
+		t.Errorf("a bench-closed gap printed an anchor it does not have:\n%s", archive)
 	}
 	// THE METHOD PRINTS ONCE ON THE ROW, THE LATEST, AS THE REASON DOES; THE SUPERSEDED RECORD PRINTS
 	// ITS OWN under the path. The first abandoned record's method was superseded by the second, and a
