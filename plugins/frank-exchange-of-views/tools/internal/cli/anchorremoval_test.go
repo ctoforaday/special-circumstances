@@ -130,8 +130,8 @@ func TestAnchorRemovalIsOneView(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &at); err != nil {
 			t.Fatalf("show evidence --anchor %s did not parse: %v\n%s", c, err, out)
 		}
-		if at.Retired == nil || at.Retired.By != record.RemovedByEdit || at.Retired.Reason != "the claim cannot stand" {
-			t.Errorf("%s's removal as show evidence states it = %+v, want the cut with its reason", c, at.Retired)
+		if at.Retired == nil || at.Retired.By != record.RemovedByEdit || at.Retired.Seat != "blue-respond" || at.Retired.Reason != "the claim cannot stand" {
+			t.Errorf("%s's removal as show evidence states it = %+v, want blue's cut with its reason", c, at.Retired)
 		}
 	})
 	t.Run("fold/anchorchecks", func(t *testing.T) {
