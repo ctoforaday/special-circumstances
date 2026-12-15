@@ -45,6 +45,7 @@ type gapActs map[string][]struct {
 // (F21), whatever gap the cut names.
 func actsOnGaps(evs []*record.Event, carried map[string][]string) (acts, changes gapActs, minted map[string]int) {
 	acts, changes, minted = gapActs{}, gapActs{}, map[string]int{}
+	author := record.AuthorsOn(evs)
 	answering := map[string]string{}                // evidence anchor → the gap it was placed as the answer to
 	about := map[string][]string{}                  // anchor → the gaps minted about it
 	anchored := map[string][]string{}               // inquiry id → the gaps minted about it
@@ -127,18 +128,22 @@ func actsOnGaps(evs []*record.Event, carried map[string][]string) (acts, changes
 		}
 		// A REMOVAL REACHES THE GAP ABOUT ITS ANCHOR, AND EACH GAP CARRYING A READING OF IT: the one it
 		// names is its act, every other its lens's turn. A cut also changes the gap whose own marker it
-		// took (F21, the raiser's turn), named or not.
+		// took (F21, the raiser's turn), named or not. A CHANGE IT REACHES IS ENTERED UNDER THE REACHED
+		// GAP'S AUTHOR, whoever wrote it (record.lensTurnActsOf): the bench's retire or cut applying a
+		// ruling for the raiser is no party's act and the raiser's turn on every other gap on the anchor
+		// (plans/findings-fold.md §III.B0), and entered under the bench it gave no lens its turn (seed 21
+		// at c8b5a32e2).
 		reaches := func(answers string, anchors []string, ownMarker bool) {
 			add(seat, i, answers)
 			reached := map[string]bool{answers: true}
 			for _, a := range anchors {
 				if _, gap := minted[a]; gap && ownMarker {
-					addTo(changes, seat, i, a)
+					addTo(changes, author(a), i, a)
 				}
 				for _, g := range slices.Concat(about[a], carried[a]) {
 					if !reached[g] {
 						reached[g] = true
-						addTo(changes, seat, i, g)
+						addTo(changes, author(g), i, g)
 					}
 				}
 			}
@@ -483,7 +488,11 @@ func (r *runner) tallyLensTurns(plan map[string]any) {
 		}
 		var turns, why []string
 		for _, a := range turnActs[gap] {
-			turns = append(turns, fmt.Sprintf("%s@%d:%s", a.seat, a.at, b.Events[a.at].GetType()))
+			turn := fmt.Sprintf("%s@%d:%s", a.seat, a.at, b.Events[a.at].GetType())
+			if by := b.Events[a.at].GetSeatId(); by != a.seat {
+				turn += " by " + by
+			}
+			turns = append(turns, turn)
 		}
 		whys, _ := plan["why"].([]any)
 		for _, w := range whys {
