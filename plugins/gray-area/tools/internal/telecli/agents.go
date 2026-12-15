@@ -15,6 +15,7 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
+	"github.com/ctoforaday/special-circumstances/shared/agydaemon"
 )
 
 // bringBack is how long a restarted Remote Control server brings its own sessions back for: "about
@@ -65,6 +66,9 @@ conversation's next turn. Each row counts the messages, gives the oldest one's t
 and marks those this session sent ('yours') and those sent from outside any agent
 session ('from a shell'). agy's own notices are counted apart, as '+N agy notices',
 and so are the wake messages telepathy sends, as '+N wakes': neither is mail.
+Once a conversation holds as many unread wakes as agy-wake allows, its row adds
+'no more at daemon start': its turns fail before they read the mailbox, and only a
+new message telepathy send queues wakes it again.
 A message leaves the list when the client reads it: the client's own record, the
 same whether or not the recipient runs telepathy. The client records no time of
 reading, so none is shown. A message whose file is missing or does not parse is
@@ -260,7 +264,7 @@ func printWakeOff(out io.Writer, env *Env) {
 		// nothing it could have written.
 		return
 	}
-	dropIn := filepath.Join(env.DropInDir, dropInName)
+	dropIn := filepath.Join(env.DropInDir, agydaemon.DropInName)
 	b, err := os.ReadFile(dropIn)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -269,9 +273,9 @@ func printWakeOff(out io.Writer, env *Env) {
 		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s cannot be read (%v)\n", dropIn, err)
 		return
 	}
-	program, ok := dropInWakeProgram(string(b))
+	program, ok := agydaemon.WakeProgram(string(b))
 	if !ok {
-		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s holds no %s<program>%s<file> line\n", dropIn, wakeLine, wakeArgs)
+		fmt.Fprintf(out, "\nagy-wake not measured: the daemon's drop-in %s holds no %s<program>%s<file> line\n", dropIn, agydaemon.WakeLine, agydaemon.WakeArgs)
 		return
 	}
 	state, err := stateOfProgram(program)
@@ -331,7 +335,10 @@ func printWaiting(out io.Writer, env *Env) {
 				notices = "+%d agy notice"
 			}
 			wakes := "+%d wakes"
-			if w.Wakes == 1 {
+			switch {
+			case w.Wakes >= peer.MaxUnreadWakes:
+				wakes = "+%d wakes, no more at daemon start"
+			case w.Wakes == 1:
 				wakes = "+%d wake"
 			}
 			var note []string

@@ -79,11 +79,11 @@ case "${1:-}" in
         if [ "${STUB_INSTALL_WRITE_STALE:-}" = "1" ]; then
           mkt_root="${PWD}.marketplace/plugins/$pname"
           if [ -d "$mkt_root" ]; then
-            mkdir -p "$mkt_root/bin" "$mkt_root/.fetch"
-            printf '#!/bin/sh\necho stale\n' > "$mkt_root/bin/alpha"
-            chmod +x "$mkt_root/bin/alpha"
+            mkdir -p "$mkt_root/libexec" "$mkt_root/.fetch"
+            printf '#!/bin/sh\necho stale\n' > "$mkt_root/libexec/alpha"
+            chmod +x "$mkt_root/libexec/alpha"
             echo "prosthetic-conscience--v1.0.0" > "$mkt_root/.fetch/installed"
-            echo "$mkt_root/bin/alpha" >> "$STUB_DIR/stale_written"
+            echo "$mkt_root/libexec/alpha" >> "$STUB_DIR/stale_written"
           fi
         fi
         exit 0
@@ -226,12 +226,12 @@ func newTestFixture(t *testing.T) *testFixture {
 		t.Fatalf("prosthetic-conscience's hooks.json has no PreToolUse guard to copy (%v)", err)
 	}
 	guardCmd := rh.Hooks["PreToolUse"][0].Hooks[0].Command
-	if !strings.Contains(guardCmd, "/bin/sc-pretooluse") || !strings.Contains(guardCmd, "hook PreToolUse") {
+	if !strings.Contains(guardCmd, "/libexec/sc-pretooluse") || !strings.Contains(guardCmd, "hook PreToolUse") {
 		t.Fatalf("the real PreToolUse guard changed shape: %s", guardCmd)
 	}
 	var fh hooksFile
 	fh.Hooks = map[string][]hookMatcher{"PreToolUse": {{Matcher: "Bash", Hooks: []hookCommand{{Type: "command",
-		Command: strings.Replace(guardCmd, "/bin/sc-pretooluse", "/bin/alpha", 1)}}}}}
+		Command: strings.Replace(guardCmd, "/libexec/sc-pretooluse", "/libexec/alpha", 1)}}}}}
 	fixtureHooks, err := json.MarshalIndent(fh, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -365,17 +365,29 @@ func (f *testFixture) addFakeHelper(t *testing.T, buildSh, digest string) {
 
 // writeDigest makes the stub nativedigest print d for -print. For -assets it prints the
 // `<installed file> <export>` pairs writeAssets gave it (none by default), or, when writeAssets
-// gave it a refusal, prints that and exits 1, as the real one refuses an unpinned export.
+// gave it a refusal, prints that and exits 1, as the real one refuses an unpinned export. For
+// -verify it logs the -dir to nativedigest.verify.log and passes only when the helper binary
+// there holds d, the stub build.sh's stand-in for the digest a handshake reports.
 func (f *testFixture) writeDigest(t *testing.T, d string) {
 	t.Helper()
 	stub := fmt.Sprintf(`#!/bin/sh
-if [ "$1" = -assets ]; then
-  d="$(dirname "$0")"
-  if [ -f "$d/nativedigest.refusal" ]; then cat "$d/nativedigest.refusal" >&2; exit 1; fi
-  [ -f "$d/nativedigest.assets" ] && cat "$d/nativedigest.assets"
-  exit 0
-fi
-echo %q
+want=%q
+s="$(dirname "$0")"
+case "$1" in
+-assets)
+  if [ -f "$s/nativedigest.refusal" ]; then cat "$s/nativedigest.refusal" >&2; exit 1; fi
+  [ -f "$s/nativedigest.assets" ] && cat "$s/nativedigest.assets"
+  exit 0 ;;
+-verify)
+  helper="$2" dir=""
+  while [ $# -gt 0 ]; do [ "$1" = -dir ] && dir="$2"; shift; done
+  echo "$dir" >> "$s/nativedigest.verify.log"
+  got="$(cat "$dir/$helper"_* 2>/dev/null)"
+  [ "$got" = "$want" ] && exit 0
+  echo "helper-digest-mismatch: $helper in $dir: source digest $got, this binary was built for $want" >&2
+  exit 1 ;;
+esac
+echo "$want"
 `, d)
 	if err := os.WriteFile(filepath.Join(f.binDir, "nativedigest"), []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
@@ -453,7 +465,7 @@ func waitFor(path string) bool {
 }
 
 // assertGuardInstallsNothing runs the guard of a root a dead build left, and requires the fetch it
-// detaches to fail, leaving .fetch/failed and no bin/alpha: no older release is installed.
+// detaches to fail, leaving .fetch/failed and no libexec/alpha: no older release is installed.
 func assertGuardInstallsNothing(t *testing.T, root string, env []string) {
 	t.Helper()
 	guard(t, root, env)
@@ -472,16 +484,16 @@ func assertGuardInstallsNothing(t *testing.T, root string, env []string) {
 		t.Fatalf("the guard's fetch left no .fetch/failed within 60 s")
 	}
 	// The fetch's EXIT trap removes its lock after failed is written; wait for that, so nothing is
-	// still writing into the root when bin/ is read.
+	// still writing into the root when libexec/ is read.
 	lock := filepath.Join(root, ".fetch", "lock")
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		if _, err := os.Stat(lock); err != nil {
 			break
 		}
 	}
-	if _, err := os.Stat(filepath.Join(root, "bin", "alpha")); err == nil {
+	if _, err := os.Stat(filepath.Join(root, "libexec", "alpha")); err == nil {
 		cause, _ := os.ReadFile(failed)
-		t.Fatalf("the guard installed bin/alpha after a build died (.fetch/failed: %s)", cause)
+		t.Fatalf("the guard installed libexec/alpha after a build died (.fetch/failed: %s)", cause)
 	}
 }
 
@@ -564,10 +576,10 @@ func TestBuildInstallsFromTheLocalRelease(t *testing.T) {
 		t.Fatalf("release landed at %s/.release instead of sibling", absWorkDir)
 	}
 
-	// Each staged root's bin/<n> equals $WORKDIR.release/<p>--v<v>/<n>_linux_<arch>
+	// Each staged root's libexec/<n> equals $WORKDIR.release/<p>--v<v>/<n>_linux_<arch>
 	hostArch := runtime.GOARCH
 	tagDir := filepath.Join(expectedRelease, "prosthetic-conscience--v1.0.0")
-	stagedBin := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "bin")
+	stagedBin := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec")
 
 	for _, name := range []string{"alpha", "beta"} {
 		relAsset := filepath.Join(tagDir, fmt.Sprintf("%s_linux_%s", name, hostArch))
@@ -715,10 +727,10 @@ func TestBuildFailsNamingABinaryThatDidNotBuild(t *testing.T) {
 		t.Errorf("output missing tag %s:\n%s", wantTag, out)
 	}
 
-	// Root's bin/ holds no alpha (all or none)
-	stagedAlpha := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "bin", "alpha")
+	// Root's libexec/ holds no alpha (all or none)
+	stagedAlpha := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec", "alpha")
 	if _, err := os.Stat(stagedAlpha); err == nil {
-		t.Errorf("bin/alpha exists despite beta build failure (all-or-none violated)")
+		t.Errorf("libexec/alpha exists despite beta build failure (all-or-none violated)")
 	}
 
 	// Deletion check: must fail at fetch step, not at ensure assertion
@@ -772,9 +784,9 @@ func TestEverySessionFetchesOnlyTheLocalRelease(t *testing.T) {
 		t.Errorf("shell_env missing SC_RELEASE_BASE_URL=%s:\n%s", expectedURL, string(shellEnvData))
 	}
 
-	// With a staged bin/alpha deleted, PreToolUse restores it
+	// With a staged libexec/alpha deleted, PreToolUse restores it
 	stagedRoot := filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience")
-	stagedAlpha := filepath.Join(stagedRoot, "bin", "alpha")
+	stagedAlpha := filepath.Join(stagedRoot, "libexec", "alpha")
 	if err := os.Remove(stagedAlpha); err != nil {
 		t.Fatalf("removing %s: %v", stagedAlpha, err)
 	}
@@ -782,7 +794,7 @@ func TestEverySessionFetchesOnlyTheLocalRelease(t *testing.T) {
 	shellEnvLines := strings.Split(strings.TrimSpace(string(shellEnvData)), "\n")
 	guard(t, stagedRoot, shellEnvLines)
 	if !waitFor(stagedAlpha) {
-		t.Fatalf("staged bin/alpha was not restored by the PreToolUse guard within 60 s")
+		t.Fatalf("staged libexec/alpha was not restored by the PreToolUse guard within 60 s")
 	}
 	if !waitFor(filepath.Join(stagedRoot, ".fetch", "installed")) {
 		t.Fatalf("the guard's fetch did not finish within 60 s")
@@ -819,7 +831,7 @@ func TestEverySessionFetchesOnlyTheLocalRelease(t *testing.T) {
 	}
 	_ = os.Remove(shellPIDFile)
 
-	// r10 gap: with stub claude plugin install writing stale bin/alpha, build ends with bin/alpha equal to release asset
+	// r10 gap: with stub claude plugin install writing stale libexec/alpha, build ends with libexec/alpha equal to release asset
 	staleEnv := []string{"STUB_INSTALL_WRITE_STALE=1"}
 	out5, code5 := f.runUniverse(t, nil, staleEnv, "build", "--dir="+relDir)
 	if code5 != 0 {
@@ -838,7 +850,7 @@ func TestEverySessionFetchesOnlyTheLocalRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(alphaData, want) {
-		t.Fatalf("staged bin/alpha (%d bytes) is not the release asset %s (%d bytes) after a stale install", len(alphaData), releaseAlpha, len(want))
+		t.Fatalf("staged libexec/alpha (%d bytes) is not the release asset %s (%d bytes) after a stale install", len(alphaData), releaseAlpha, len(want))
 	}
 
 	// r10 gap: after a build that carries a helper, a build that dies after staging — flock, a tool
@@ -848,7 +860,7 @@ func TestEverySessionFetchesOnlyTheLocalRelease(t *testing.T) {
 	f.addFakeHelper(t, `#!/usr/bin/env bash
 set -e
 target="$2"
-echo "fake-helper-binary" > "$3/${1}_${target%%-*}_${target##*-}"
+nativedigest -print "$1" > "$3/${1}_${target%%-*}_${target##*-}"
 `, "digest-r10")
 	if out, code := f.runUniverse(t, nil, nil, "build", "--dir="+relDir); code != 0 {
 		t.Fatalf("the build carrying the helper failed (exit %d):\n%s", code, out)
@@ -878,7 +890,7 @@ host_os="${target%%-*}"
 host_arch="${target##*-}"
 ext=""
 [ "$host_os" = "windows" ] && ext=".exe"
-echo "fake-helper-binary" > "$outdir/${helper}_${host_os}_${host_arch}${ext}"
+nativedigest -print "$helper" > "$outdir/${helper}_${host_os}_${host_arch}${ext}"
 `, "digest-111122223333")
 
 	relDir := "wd/"
@@ -894,12 +906,12 @@ echo "fake-helper-binary" > "$outdir/${helper}_${host_os}_${host_arch}${ext}"
 	if err != nil {
 		t.Fatalf("local release missing helper asset %s: %v", helperAsset, err)
 	}
-	stagedData, err := os.ReadFile(filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "bin", "fake"))
+	stagedData, err := os.ReadFile(filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec", "fake"))
 	if err != nil {
-		t.Fatalf("staged bin/fake missing: %v", err)
+		t.Fatalf("staged libexec/fake missing: %v", err)
 	}
 	if !bytes.Equal(relData, stagedData) {
-		t.Errorf("staged bin/fake does not equal the release's helper")
+		t.Errorf("staged libexec/fake does not equal the release's helper")
 	}
 
 	// With a tool native/build.sh runs off PATH (flock; it fetches its own zig and cmake) and the
@@ -937,7 +949,9 @@ host_os="${target%%-*}"
 host_arch="${target##*-}"
 ext=""
 [ "$host_os" = "windows" ] && ext=".exe"
-echo "fake-helper-binary" > "$outdir/${helper}_${host_os}_${host_arch}${ext}"
+# The binary reports the digest build.sh computed, as -DFEOV_HELPER_DIGEST compiles it in;
+# STUB_BUILT_FOR stands in for a build.sh that computed another.
+if [ -n "${STUB_BUILT_FOR:-}" ]; then echo "$STUB_BUILT_FOR"; else nativedigest -print "$helper"; fi > "$outdir/${helper}_${host_os}_${host_arch}${ext}"
 `, "digest-1")
 
 	relDir := "wd/"
@@ -1018,6 +1032,87 @@ echo "fake-helper-binary" > "$outdir/${helper}_${host_os}_${host_arch}${ext}"
 	}
 }
 
+// TestBuildDiscardsACachedHelperBuiltForAnotherDigest: a cache entry is reused only when its
+// helper passes nativedigest -verify for the digest its key names. An entry copied under another
+// key (2026-11-22: feov-embed's 4e1bcf8d… held a build reporting e8245e10…) is discarded and
+// rebuilt; a matching one is reused; and a build that reports another digest than the key's dies
+// before it is cached.
+func TestBuildDiscardsACachedHelperBuiltForAnotherDigest(t *testing.T) {
+	f := newTestFixture(t)
+	buildLog := filepath.Join(f.stubDir, "helper_build.log")
+	verifyLog := filepath.Join(f.binDir, "nativedigest.verify.log")
+	f.addFakeHelper(t, `#!/usr/bin/env bash
+set -e
+target="$2"
+echo "call" >> "$STUB_DIR/helper_build.log"
+if [ -n "${STUB_BUILT_FOR:-}" ]; then echo "$STUB_BUILT_FOR"; else nativedigest -print "$1"; fi > "$3/${1}_${target%%-*}_${target##*-}"
+`, "digest-1")
+
+	relDir := "wd/"
+	cacheHome := filepath.Join(f.scratch, "cache")
+	cacheEnv := []string{"XDG_CACHE_HOME=" + cacheHome}
+	entry := func(d string) string { return filepath.Join(cacheHome, "sc-universe", "native", "fake", d) }
+	built := func(d string) string {
+		b, _ := os.ReadFile(filepath.Join(entry(d), "fake_linux_"+runtime.GOARCH))
+		return strings.TrimSpace(string(b))
+	}
+
+	if out, code := f.runUniverse(t, nil, cacheEnv, "build", "--dir="+relDir); code != 0 {
+		t.Fatalf("1st build failed (exit %d):\n%s", code, out)
+	}
+	if n := countCalls(t, buildLog); n != 1 || built("digest-1") != "digest-1" {
+		t.Fatalf("the 1st build made %d build.sh calls and cached a build for %q, want 1 and digest-1", n, built("digest-1"))
+	}
+	if n := countCalls(t, verifyLog); n != 1 {
+		t.Fatalf("the 1st build verified %d builds before caching, want 1", n)
+	}
+
+	// The incident's shape: digest-1's entry copied whole under digest-2's key.
+	if err := os.CopyFS(entry("digest-2"), os.DirFS(entry("digest-1"))); err != nil {
+		t.Fatal(err)
+	}
+	f.writeDigest(t, "digest-2")
+	out, code := f.runUniverse(t, nil, cacheEnv, "build", "--dir="+relDir)
+	if code != 0 {
+		t.Fatalf("the build over the copied entry failed (exit %d):\n%s", code, out)
+	}
+	if !strings.Contains(out, "discarding cached helper fake (digest-2)") || !strings.Contains(out, "source digest digest-1") {
+		t.Errorf("the build did not say it discarded the copied entry and why:\n%s", out)
+	}
+	if n := countCalls(t, buildLog); n != 2 {
+		t.Fatalf("the copied entry was reused: build.sh ran %d times, want 2", n)
+	}
+	if got := built("digest-2"); got != "digest-2" {
+		t.Fatalf("digest-2's entry holds a build for %q after the rebuild, want digest-2", got)
+	}
+
+	// A matching entry is verified and reused.
+	verified := countCalls(t, verifyLog)
+	if out, code := f.runUniverse(t, nil, cacheEnv, "build", "--dir="+relDir); code != 0 {
+		t.Fatalf("the build over the matching entry failed (exit %d):\n%s", code, out)
+	} else if !strings.Contains(out, "reusing cached helper fake (digest-2)") {
+		t.Errorf("the build did not reuse the matching entry:\n%s", out)
+	}
+	if n := countCalls(t, buildLog); n != 2 {
+		t.Fatalf("the matching entry was rebuilt: build.sh ran %d times, want 2", n)
+	}
+	if n := countCalls(t, verifyLog); n != verified+1 {
+		t.Fatalf("the matching entry was reused after %d verifications, want 1", n-verified)
+	}
+
+	// A build.sh that compiled in another digest than the key's: the build dies naming it, and
+	// nothing is cached under the key.
+	f.writeDigest(t, "digest-3")
+	out, code = f.runUniverse(t, nil, append([]string{"STUB_BUILT_FOR=digest-0"}, cacheEnv...), "build", "--dir="+relDir)
+	if code == 0 || !strings.Contains(out, "fake: the helper native/build.sh built fails its handshake for digest-3") {
+		t.Fatalf("expected the build to die on the mismatched build; exit %d:\n%s", code, out)
+	}
+	left, _ := filepath.Glob(entry("digest-3") + "*")
+	if len(left) != 0 {
+		t.Fatalf("the mismatched build left %v in the cache", left)
+	}
+}
+
 // TestBuildReleasesTheExportBuildShStaged: the export a helper's ASSETS names for the host arch,
 // as nativedigest -assets resolves it, is what native/build.sh stages beside the binary (fetched
 // from its pin); universe puts it in the cache entry and the local release, and fetch-bin.sh
@@ -1029,7 +1124,7 @@ func TestBuildReleasesTheExportBuildShStaged(t *testing.T) {
 set -e
 target="$2"
 echo "call" >> "$STUB_DIR/helper_build.log"
-echo "fake-helper-binary" > "$3/${1}_${target%%-*}_${target##*-}"
+nativedigest -print "$1" > "$3/${1}_${target%%-*}_${target##*-}"
 [ -n "${STUB_NO_EXPORT:-}" ] || echo "model weights for ${target##*-}" > "$3/model.${target##*-}.bin"
 `, "digest-export-1")
 
@@ -1054,7 +1149,7 @@ echo "fake-helper-binary" > "$3/${1}_${target%%-*}_${target##*-}"
 	}
 	for _, p := range []string{
 		filepath.Join(absWorkDir+".release", "prosthetic-conscience--v1.0.0", export),
-		filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "bin", "model.bin"),
+		filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec", "model.bin"),
 		filepath.Join(entry("digest-export-1"), export),
 	} {
 		if got, err := os.ReadFile(p); err != nil || string(got) != body {

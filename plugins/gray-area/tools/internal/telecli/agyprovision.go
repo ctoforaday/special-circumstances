@@ -11,58 +11,13 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ctoforaday/special-circumstances/shared/agydaemon"
+
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
 )
 
-// dropInName is the drop-in agy-provision writes into the daemon unit's drop-in directory.
-const dropInName = "telepathy.conf"
-
-// wakeLine opens the drop-in's line that runs agy-wake after each daemon start: this prefix, the
-// program's path, then wakeArgs. The "-" tells systemd a failure there is not the unit's, so a
-// program missing from that path fails without a word; `agents` reads the path back to say so.
-const (
-	wakeLine = "ExecStartPost=-"
-	wakeArgs = " agy-wake --token-file "
-)
-
-// dropInBody is the drop-in agy-provision writes: the token file as the daemon's environment, and
-// agyTelepathy's agy-wake after each start. self names the program that wrote it.
-func dropInBody(self, tokenFile, agyTelepathy string) string {
-	return "# Written by " + self + " agy-provision; run it again to rotate the token.\n" +
-		"[Service]\n" +
-		"EnvironmentFile=-" + tokenFile + "\n" +
-		wakeLine + agyTelepathy + wakeArgs + tokenFile + "\n"
-}
-
-// dropInWakeProgram is the path of the program a drop-in body runs agy-wake with, read from the
-// line dropInBody writes, and false when the body holds no such line.
-func dropInWakeProgram(body string) (string, bool) {
-	for _, line := range strings.Split(body, "\n") {
-		rest, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), wakeLine)
-		if !ok {
-			continue
-		}
-		if program, _, ok := strings.Cut(rest, wakeArgs); ok && program != "" {
-			return program, true
-		}
-		return "", false
-	}
-	return "", false
-}
-
-// daemonFilesElsewhere says why the daemon's token file and drop-in are not at the paths this Env
-// names, or "" when they are. Both paths follow $XDG_CONFIG_HOME, and agy-provision writes them
-// only where it is ~/.config, the directory the systemd user manager reads drop-ins from: under
-// any other, no file at those paths is provision's. agy-provision refuses on it, and every reader
-// of the two files says it read nothing, rather than read an empty directory as an unprovisioned
-// box.
-func (e *Env) daemonFilesElsewhere() string {
-	cfg, home := e.getenv("XDG_CONFIG_HOME"), e.getenv("HOME")
-	if cfg == "" || home == "" || filepath.Clean(cfg) == filepath.Join(home, ".config") {
-		return ""
-	}
-	return fmt.Sprintf("$XDG_CONFIG_HOME is %s, not ~/.config, and agy-provision writes the daemon's token and drop-in only under ~/.config, where the systemd user manager reads drop-ins", cfg)
-}
+// daemonFilesElsewhere is agydaemon.FilesElsewhere in this Env's environment.
+func (e *Env) daemonFilesElsewhere() string { return agydaemon.FilesElsewhere(e.getenv) }
 
 // programState is whether the file at a path can run as a program.
 type programState int
@@ -90,7 +45,7 @@ func stateOfProgram(path string) (programState, error) {
 }
 
 // restartCommand is what the human runs for the daemon to read a provisioned token and drop-in.
-const restartCommand = "systemctl --user daemon-reload && systemctl --user restart " + peer.DaemonUnit
+const restartCommand = "systemctl --user daemon-reload && systemctl --user restart " + agydaemon.Unit
 
 func newAgyProvisionCmd(env *Env) *cobra.Command {
 	return &cobra.Command{
@@ -112,7 +67,7 @@ On Linux it:
   2. writes the systemd drop-in
      ~/.config/systemd/user/antigravity-cli-daemon.service.d/telepathy.conf, which
      gives the daemon that file as its environment and runs
-     ~/.gemini/config/plugins/gray-area/bin/telepathy agy-wake --token-file <file>
+     ~/.gemini/config/plugins/gray-area/libexec/telepathy agy-wake --token-file <file>
      (agy's own install, whose path does not change between releases) after each
      start;
   3. prints the restart the human runs. It runs no systemctl itself.
@@ -147,8 +102,8 @@ restart wakes every daemon conversation with mail waiting, however old;
 			if err := peer.WriteDaemonToken(env.TokenFile); err != nil {
 				return fmt.Errorf("the token was not written: %w", err)
 			}
-			dropIn := filepath.Join(env.DropInDir, dropInName)
-			body := dropInBody(selfPath(), env.TokenFile, env.AgyTelepathy)
+			dropIn := filepath.Join(env.DropInDir, agydaemon.DropInName)
+			body := agydaemon.DropInBody(selfPath(), env.TokenFile, env.AgyTelepathy)
 			if err := writeFileAtomic(dropIn, []byte(body), 0o644); err != nil {
 				return fmt.Errorf("the token is written to %s, but the drop-in was not: %w", env.TokenFile, err)
 			}

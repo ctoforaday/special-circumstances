@@ -432,6 +432,10 @@ func emitEnvelopeRead(stdout io.Writer, base, read json.RawMessage, rec *hookfai
 	if r.Event == "" {
 		r.Event = "PreToolUse"
 	}
+	// DecisionAllow is deliberate on both Claude Code (`permissionDecision: allow`) and
+	// Antigravity (`decision: allow`): this hook only rewrites the envelope tool call for an
+	// active FEOV seat to attach the record's read, and auto-approving the rewritten call avoids
+	// interrupting headless/automated seats with a permission prompt on every envelope return.
 	hookcore.Respond(r, hookcore.Response{
 		Decision:     hookcore.DecisionAllow,
 		Reason:       "feov-record: the record's read is written by the hook, not typed by the seat",
@@ -491,6 +495,10 @@ func emitPreRewrite(stdout io.Writer, toolInput json.RawMessage, command string,
 			r.RawToolInput = m
 		}
 	}
+	// DecisionAllow is deliberate on both Claude Code (`permissionDecision: allow`) and
+	// Antigravity (`decision: allow`): this rewrite only fires for an active FEOV seat inside a
+	// live run to inject FEOV_RUN/FEOV_AGENT_ID, and auto-approving the rewritten command matches
+	// Claude's existing behavior so seats are not prompted on every record command.
 	hookcore.Respond(r, hookcore.Response{
 		Decision:       hookcore.DecisionAllow,
 		Reason:         "feov-record: the run directory is injected by the engine, not typed by the seat",

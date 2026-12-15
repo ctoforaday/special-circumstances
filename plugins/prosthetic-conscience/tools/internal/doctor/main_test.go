@@ -91,7 +91,7 @@ func TestSiblingBinariesAreDiscoveredAndTagged(t *testing.T) {
 	for _, d := range []string{
 		filepath.Join(self, "tools", "cmd", "sc-doctor"),
 		filepath.Join(sib, "tools", "cmd", "feov-record"),
-		filepath.Join(sib, "bin"),
+		filepath.Join(sib, "libexec"),
 	} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
@@ -114,7 +114,7 @@ func TestSiblingBinariesAreDiscoveredAndTagged(t *testing.T) {
 		t.Errorf("root = %s, want %s", b.Root, sib)
 	}
 	// Writing the binary flips Built, which is what --fix re-probes.
-	if err := os.WriteFile(filepath.Join(sib, "bin", buildid.ExeName("feov-record")), []byte("x"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(sib, "libexec", buildid.ExeName("feov-record")), []byte("x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if again := siblingBinaries(self); !again[0].Built {
@@ -309,9 +309,9 @@ func TestSiblingBinariesAndRequirementsFlatLayout(t *testing.T) {
 	for _, d := range []string{
 		filepath.Join(self, "tools", "cmd", "sc-doctor"),
 		filepath.Join(feov, "tools", "cmd", "feov-record"),
-		filepath.Join(feov, "bin"),
+		filepath.Join(feov, "libexec"),
 		filepath.Join(gray, "tools", "cmd", "telepathy"),
-		filepath.Join(gray, "bin"),
+		filepath.Join(gray, "libexec"),
 		filepath.Join(gray, ".antigravity-plugin"),
 		nonPlugin,
 	} {
@@ -374,7 +374,7 @@ func TestSiblingBinariesAndRequirementsFlatLayout(t *testing.T) {
 	}
 
 	// Writing a binary flips Built
-	if err := os.WriteFile(filepath.Join(feov, "bin", buildid.ExeName("feov-record")), []byte("x"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(feov, "libexec", buildid.ExeName("feov-record")), []byte("x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	rechecked := siblingBinaries(self)
@@ -467,7 +467,7 @@ func TestSymlinkedSiblingPluginsAreDiscovered(t *testing.T) {
 	for _, d := range []string{
 		filepath.Join(self, "tools", "cmd", "sc-doctor"),
 		filepath.Join(targetDir, "tools", "cmd", "feov-record"),
-		filepath.Join(targetDir, "bin"),
+		filepath.Join(targetDir, "libexec"),
 	} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)

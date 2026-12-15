@@ -16,7 +16,7 @@ import (
 //     spawned inside an Antigravity shell (which inherits PLUGIN_ROOT) never resolves the wrong
 //     plugin.
 //  2. envPluginRoot (PLUGIN_ROOT) — Antigravity's native plugin-root hook variable.
-//  3. The binary's own grandparent (bin/<hook> -> <plugin>) when IsPluginDir confirms it holds a
+//  3. The binary's own grandparent (libexec/<hook> -> <plugin>) when IsPluginDir confirms it holds a
 //     plugin marker.
 //
 // executable is injectable so tests can pin the grandparent fallback without relocating binaries.

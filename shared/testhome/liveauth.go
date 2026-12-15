@@ -117,7 +117,7 @@ var ErrAgyTokenNotRefreshed = errors.New("agy did not refresh")
 var ErrAgyTokenWaitTooLong = errors.New("antigravity token wait exceeds max")
 
 // DefaultMaxScanBytes is the per-file ceiling for HostRefreshGuard.CheckTempHome (64 MiB — large
-// enough to scan staged Go hook binaries under fakeHome/bin/ while still failing closed "not
+// enough to scan staged Go hook binaries under fakeHome's plugin libexec/ folders while still failing closed "not
 // scanned" on arbitrarily huge files).
 const DefaultMaxScanBytes int64 = 64 << 20
 

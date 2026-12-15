@@ -2739,7 +2739,9 @@ func (r *runner) execCall(agent string, owed bool, args ...string) (string, erro
 	if agent != "" {
 		cmd.Env = append(os.Environ(), seatenv.AgentVar+"="+agent)
 	}
+	start := time.Now()
 	out, err := cmd.CombinedOutput()
+	spent(spendRecord, time.Since(start))
 	r.progress.Store(time.Now().UnixNano())
 	noteExec(args, err, out)
 	if err != nil {
@@ -2755,7 +2757,9 @@ func (r *runner) execCall(agent string, owed bool, args ...string) (string, erro
 		r.handNext(seat, agent)
 	}
 	// THE ANCHOR ORACLES JUDGE THE RECORD AFTER EVERY ACT IT ADMITTED (anchororacle_test.go).
+	oracles := time.Now()
 	r.anchorOracles()
+	spent(spendAnchor, time.Since(oracles))
 	if r.forceOwedComputation && seat == computationOwner {
 		r.countOwnerAct(args)
 	}
@@ -5952,7 +5956,8 @@ func (r *runner) clearedBefore(closer, id string, mark int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer db.Close()
+	// The handle is the process's cached one for the file (recordsql.Open): closed here, every later
+	// read of this run would find it closed.
 	var closed int64
 	if err := db.QueryRow(`SELECT COALESCE(MIN("id"), 0) FROM "events" WHERE "id" > ? AND "type" = 'close' AND "seat_id" = ?`, mark, closer).Scan(&closed); err != nil {
 		return "", err

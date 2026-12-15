@@ -304,6 +304,62 @@ func TestMarkdownArchiveShowsCarriedClosures(t *testing.T) {
 	}
 }
 
+// EACH CLOSING ARM PRINTS ITS OWN BODY. A gap the bench alone closed holds a ruling and no anchor,
+// and prints the ruling alone.
+func TestMarkdownArchivePrintsEachClosingArmsBody(t *testing.T) {
+	runDir := t.TempDir()
+	seatID := "red-chair"
+	mint := func(id, problem string) *recordpb.Mint {
+		return &recordpb.Mint{GapId: proto.String(id), Problem: proto.String(problem),
+			Severity: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Class: recordpb.GapClass_GAP_CLASS_SPEC_UNDERSPECIFICATION.Enum(),
+			AcceptanceCheck: proto.String("the check runs"), CheckKind: recordtest.P(recordpb.CheckKind_CHECK_KIND_DOCUMENT),
+			Likelihood: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Impact: recordtest.P(recordpb.Grade_GRADE_MEDIUM)}
+	}
+	// THE BENCH'S CLOSING BODY IS A DOCKETING'S RULING: the docketing names the gap, the ruling sides
+	// and carries the disposition.
+	docketed := func(docketing, gap string) []*record.Event {
+		return []*record.Event{
+			recordtest.At(t, "red-chair", "red-chair:docketing:"+docketing, &recordpb.Docketing{
+				DocketingId: proto.String(docketing), GapId: proto.String(gap),
+				Cause: recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE.Enum(), Basis: proto.String("red cannot settle " + gap),
+			}),
+			recordtest.At(t, "judge", "judge:motion-rule:"+docketing, &recordpb.MotionRule{
+				Opinion: proto.String("because"),
+				Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{
+					DocketingId: proto.String(docketing), SidedWith: recordpb.SidedWith_SIDED_WITH_AUTHOR.Enum(),
+					Disposition: recordtest.P(recordpb.Disposition_DISPOSITION_NOT_A_DEFECT),
+					Principle:   proto.String("correctness first"),
+					Tension:     proto.String("speed against certainty"),
+					ReviewFlag:  proto.String("none"),
+					Settled:     proto.String("the claim as it stood may not be re-asserted"),
+					Final:       proto.Bool(true),
+				}},
+			}),
+		}
+	}
+	// A GAP THE LENS CLOSED AND THE BENCH THEN RULED holds both bodies, and the archive prints both:
+	// the lens's anchor, and the ruling whose word heads the entry.
+	writeShard(t, runDir, []*record.Event{
+		recordtest.At(t, seatID, seatID+":mint:G3", mint("G3", "p3")),
+		recordtest.At(t, seatID, seatID+":close:G3", &recordpb.Close{GapId: proto.String("G3"), Prose: proto.String("verified at the leaf"),
+			ClosureClass: recordtest.P(recordpb.Disposition_DISPOSITION_REPAIRED),
+			AnchorSeat:   proto.String("L1"), AnchorTool: proto.String("git show"), AnchorTarget: proto.String("7bc501e:f")}),
+	})
+	writeShard(t, runDir, docketed("D-3", "G3"))
+	writeShard(t, runDir, append([]*record.Event{recordtest.At(t, seatID, seatID+":mint:G4", mint("G4", "p4"))}, docketed("D-4", "G4")...))
+	archive := md(t, runDir, "archive")
+	if want := "## G3 — not_a_defect\np3\nverification anchor: L1 | git show | 7bc501e:f\nbench ruling: not_a_defect\n"; !strings.Contains(archive, want) {
+		t.Errorf("a gap red closed and the bench ruled is not %q:\n%s", want, archive)
+	}
+	// The entry is the archive's last and is matched to its end, so nothing follows the ruling.
+	if want := "## G4 — not_a_defect\np4\nbench ruling: not_a_defect"; !strings.HasSuffix(strings.TrimRight(archive, "\n"), want) {
+		t.Errorf("a gap the bench alone closed is not %q:\n%s", want, archive)
+	}
+	if strings.Contains(archive, "undefined") {
+		t.Errorf("the archive printed a field no body holds:\n%s", archive)
+	}
+}
+
 func TestTelemetryIsComputed(t *testing.T) {
 	runDir := t.TempDir()
 	r1 := "red-chair"

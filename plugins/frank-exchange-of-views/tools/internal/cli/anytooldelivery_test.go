@@ -50,7 +50,7 @@ func TestAnyToolCallHandsALensItsReportText(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	bin := filepath.Join(root, "bin")
+	bin := filepath.Join(root, "libexec")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}

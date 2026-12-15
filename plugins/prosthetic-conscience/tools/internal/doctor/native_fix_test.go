@@ -195,14 +195,14 @@ func TestStampWaitsForEveryHelper(t *testing.T) {
 		{buildid.ExeName("fake-helper"), "the ASSETS file model.bin"},
 	} {
 		if step.place != "" {
-			mustWrite(t, filepath.Join(root, "bin", step.place), step.place)
+			mustWrite(t, filepath.Join(root, "libexec", step.place), step.place)
 		}
 		stampInstalled(binariesOf(root, "fixture", "1.0.0"))
 		if _, err := os.Stat(stamp); err == nil {
 			t.Fatalf(".fetch/installed was written while %s is missing", step.missing)
 		}
 	}
-	mustWrite(t, filepath.Join(root, "bin", "model.bin"), "model")
+	mustWrite(t, filepath.Join(root, "libexec", "model.bin"), "model")
 	stampInstalled(binariesOf(root, "fixture", "1.0.0"))
 	if _, err := os.Stat(stamp); err != nil {
 		t.Fatalf(".fetch/installed was not written once every entry is present: %v", err)
@@ -245,10 +245,10 @@ func TestStampRecordsTheCommitWithHelpersPresent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(root, "bin", buildid.ExeName("alpha")), string(data))
-	mustWrite(t, filepath.Join(root, "bin", buildid.ExeName("feov-ocr")), "helper")
-	mustWrite(t, filepath.Join(root, "bin", buildid.ExeName("feov-embed")), "helper")
-	mustWrite(t, filepath.Join(root, "bin", "gte-small.int8.ort"), "export")
+	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("alpha")), string(data))
+	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("feov-ocr")), "helper")
+	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("feov-embed")), "helper")
+	mustWrite(t, filepath.Join(root, "libexec", "gte-small.int8.ort"), "export")
 	if h := HeadCommit(root); h != "" {
 		t.Fatalf("the fixture install sits in a git tree (HEAD %s); the case needs none", h)
 	}
@@ -283,9 +283,9 @@ func TestFixFetchesTheExportForItsArch(t *testing.T) {
 				t.Errorf("%s was not fetched; report:\n%s", name, strings.Join(report, "\n"))
 			}
 		}
-		got, err := os.ReadFile(filepath.Join(root, "bin", "gte-small.int8.ort"))
+		got, err := os.ReadFile(filepath.Join(root, "libexec", "gte-small.int8.ort"))
 		if err != nil || string(got) != exportBytes {
-			t.Fatalf("bin/gte-small.int8.ort = %q (%v), want the %s export's bytes %q", got, err, runtime.GOARCH, exportBytes)
+			t.Fatalf("libexec/gte-small.int8.ort = %q (%v), want the %s export's bytes %q", got, err, runtime.GOARCH, exportBytes)
 		}
 		logged, err := os.ReadFile(ghLog)
 		if err != nil {
@@ -318,7 +318,7 @@ func TestFixFetchesTheExportForItsArch(t *testing.T) {
 		if !strings.Contains(l, "fetch failed") || !strings.Contains(l, "has no asset for "+runtime.GOARCH) {
 			t.Fatalf("the report does not name the file and %s:\n%s", runtime.GOARCH, strings.Join(report, "\n"))
 		}
-		if _, err := os.Stat(filepath.Join(root, "bin", "gte-small.int8.ort")); err == nil {
+		if _, err := os.Stat(filepath.Join(root, "libexec", "gte-small.int8.ort")); err == nil {
 			t.Fatal("an export was installed for a line that names none for this arch")
 		}
 	})
@@ -344,16 +344,16 @@ func TestDoctorJudgesHelpersByPresenceOnly(t *testing.T) {
 
 	// Built from the committed tree, so the stamp is clean and names the commit
 	// installed_plugins.json records, whatever state the real checkout is in.
-	build := exec.Command("go", "build", "-o", filepath.Join(root, "bin", buildid.ExeName("alpha")), "./cmd/alpha")
+	build := exec.Command("go", "build", "-o", filepath.Join(root, "libexec", buildid.ExeName("alpha")), "./cmd/alpha")
 	build.Dir = filepath.Join(root, "tools")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	mustWrite(t, filepath.Join(cache, "installed_plugins.json"),
 		fmt.Sprintf(`{"plugins":{"frank-exchange-of-views@special-circumstances":[{"installPath":%q,"version":"1.0.0","gitCommitSha":%q}]}}`, root, commit))
-	mustWrite(t, filepath.Join(root, "bin", buildid.ExeName("feov-ocr")), "not a go binary")
-	mustWrite(t, filepath.Join(root, "bin", buildid.ExeName("feov-embed")), "not a go binary")
-	mustWrite(t, filepath.Join(root, "bin", "gte-small.int8.ort"), "ort bytes")
+	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("feov-ocr")), "not a go binary")
+	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("feov-embed")), "not a go binary")
+	mustWrite(t, filepath.Join(root, "libexec", "gte-small.int8.ort"), "ort bytes")
 
 	var out bytes.Buffer
 	if code := run([]string{"-root", root}, &out, "", noExecutable, fix); code != 0 {

@@ -327,20 +327,29 @@ func archiveMD(in Input) []byte {
 		if cc == "" {
 			cc = "repaired"
 		}
-		// A BENCH-CLOSED GAP CARRIES NO `close` BODY. Closure and BenchClosure are separate
-		// messages now, so every field of the anchor triple is ABSENT for one — which is exactly
-		// what the single-payload read already rendered, because a bench disposition never held
-		// an anchor key either. Read as pointers: `carried_from` is a PRESENCE question.
-		var anchorSeat, anchorTool, anchorTarget, carriedFrom *string
+		// EACH CLOSING ARM PRINTS WHAT ITS OWN BODY HOLDS, and an arm with no body prints nothing.
+		// The verification anchor is a `close` body's: a carry's `carried_from`, or the whole triple
+		// (the write refuses a close holding neither). The bench's closing body is a docket ruling,
+		// which holds a disposition and no anchor. A gap red closed and the bench later ruled
+		// prints both lines.
+		var lines []string
 		if c := g.Closure; c != nil {
-			anchorSeat, anchorTool, anchorTarget, carriedFrom = c.AnchorSeat, c.AnchorTool, c.AnchorTarget, c.CarriedFrom
+			switch {
+			case c.CarriedFrom != nil:
+				lines = append(lines, "verification anchor: CARRIED from "+c.GetCarriedFrom())
+			case c.GetAnchorSeat() != "" && c.GetAnchorTool() != "" && c.GetAnchorTarget() != "":
+				lines = append(lines, fmt.Sprintf("verification anchor: %s | %s | %s", c.GetAnchorSeat(), c.GetAnchorTool(), c.GetAnchorTarget()))
+			}
 		}
-		anchor := fmt.Sprintf("%s | %s | %s", undefStr(anchorSeat), undefStr(anchorTool), undefStr(anchorTarget))
-		if carriedFrom != nil {
-			anchor = "CARRIED from " + undefStr(carriedFrom)
+		if b := g.BenchClosure; b != nil {
+			lines = append(lines, "bench ruling: "+recordpb.Word(b.GetDisposition()))
 		}
-		archiveParts = append(archiveParts, fmt.Sprintf("## %s — %s\n%s\nverification anchor: %s\n",
-			g.ID, cc, g.Current().GetProblem(), anchor))
+		body := ""
+		if len(lines) > 0 {
+			body = "\n" + strings.Join(lines, "\n")
+		}
+		archiveParts = append(archiveParts, fmt.Sprintf("## %s — %s\n%s%s\n",
+			g.ID, cc, g.Current().GetProblem(), body))
 	}
 	return []byte(strings.Join(archiveParts, "\n"))
 }

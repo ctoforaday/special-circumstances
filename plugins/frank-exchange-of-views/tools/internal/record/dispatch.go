@@ -1094,6 +1094,14 @@ func firstAfter(xs []int64, at int64) (int64, bool) {
 	return xs[k], true
 }
 
+// lastAfter is the last of an ascending sequence that follows at.
+func lastAfter(xs []int64, at int64) (int64, bool) {
+	if len(xs) == 0 || xs[len(xs)-1] <= at {
+		return 0, false
+	}
+	return xs[len(xs)-1], true
+}
+
 // sittingFor IS THE ONE ANSWER TO "HAS THIS SEAT SAT FOR WHAT IT WAS DISPATCHED FOR": its sitting
 // for a dispatch is the first sitting it opened after the dispatch row (dispatchLedger: the hook's
 // bracket, or a register no bracket preceded), and a seat that has not opened one

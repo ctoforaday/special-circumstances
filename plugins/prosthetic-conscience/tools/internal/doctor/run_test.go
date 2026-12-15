@@ -31,16 +31,16 @@ func manifestJSON(tier string) string {
 }
 
 // doctorRoot builds <tmp>/<plugin>/<version>/ with a manifest and a tools/cmd/<name>
-// layout, i.e. the marketplace-cache shape the doctor is written against. bin/ is
-// created non-empty so the fixture is not itself an EMPTY-BIN WINDOW — that warning
+// layout, i.e. the marketplace-cache shape the doctor is written against. libexec/ is
+// created non-empty so the fixture is not itself an EMPTY-LIBEXEC WINDOW — that warning
 // is exercised deliberately in TestRunDanceWarningDowngradesReady.
 func doctorRoot(t *testing.T, manifest string, cmds ...string) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "prosthetic-conscience", "0.9.1")
-	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "libexec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "bin", ".keep"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "libexec", ".keep"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if manifest != "" {
@@ -103,7 +103,7 @@ func TestRunVerdicts(t *testing.T) {
 // A built binary flips the verdict — the fact --fix exists to establish.
 func TestRunReadyOnceTheBinaryIsBuilt(t *testing.T) {
 	root := doctorRoot(t, manifestJSON("optional"), "sc-doctor")
-	if err := os.WriteFile(filepath.Join(root, "bin", buildid.ExeName("sc-doctor")), []byte("x"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "libexec", buildid.ExeName("sc-doctor")), []byte("x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	out, _ := doctor(t, root)
@@ -143,19 +143,13 @@ func TestRunManifestFailures(t *testing.T) {
 func TestRunDanceWarningDowngradesReady(t *testing.T) {
 	root := doctorRoot(t, manifestJSON("optional"))
 	// A newer version dir than the one running, shaped as an install leaves it: its binary is
-	// declared under tools/cmd, and bin/ holds only the tracked .gitkeep.
+	// declared under tools/cmd, and it has no libexec/ until a fetch creates it.
 	newer := filepath.Join(filepath.Dir(root), "0.9.2")
 	if err := os.MkdirAll(filepath.Join(newer, "tools", "cmd", "sc-doctor"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(newer, "bin"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(newer, "bin", ".gitkeep"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	out, _ := doctor(t, root)
-	if !strings.Contains(out, "DANCE INCOMPLETE") || !strings.Contains(out, "EMPTY-BIN WINDOW") {
+	if !strings.Contains(out, "DANCE INCOMPLETE") || !strings.Contains(out, "EMPTY-LIBEXEC WINDOW") {
 		t.Fatalf("both cache warnings expected:\n%s", out)
 	}
 	if !strings.Contains(out, "VERDICT: DEGRADED") {
@@ -192,8 +186,8 @@ func TestFixIsWiredAndReProbes(t *testing.T) {
 			if b.Built {
 				continue
 			}
-			_ = os.MkdirAll(filepath.Join(b.Root, "bin"), 0o755)
-			_ = os.WriteFile(filepath.Join(b.Root, "bin", buildid.ExeName(b.Name)), []byte("x"), 0o755)
+			_ = os.MkdirAll(filepath.Join(b.Root, "libexec"), 0o755)
+			_ = os.WriteFile(filepath.Join(b.Root, "libexec", buildid.ExeName(b.Name)), []byte("x"), 0o755)
 		}
 		fixed = append(fixed, bins...)
 		return []string{"provisioned"}
@@ -222,13 +216,13 @@ func TestPlainRunNeverProvisions(t *testing.T) {
 	if len(fixed) != 0 {
 		t.Fatal("a plain run called the provisioner")
 	}
-	if _, err := os.Stat(filepath.Join(root, "bin", buildid.ExeName("sc-doctor"))); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "libexec", buildid.ExeName("sc-doctor"))); !os.IsNotExist(err) {
 		t.Fatal("a plain run installed a binary")
 	}
 }
 
 func TestResolveRoot(t *testing.T) {
-	exe := func() (string, error) { return filepath.Join("plugin", "bin", "sc-doctor"), nil }
+	exe := func() (string, error) { return filepath.Join("plugin", "libexec", "sc-doctor"), nil }
 	cases := []struct {
 		name, flag, env string
 		exe             func() (string, error)
@@ -287,7 +281,7 @@ func TestHookBinariesTagsItsOwnPluginAndVersion(t *testing.T) {
 			t.Errorf("root = %q, want %q", b.Root, root)
 		}
 		if b.Built {
-			t.Errorf("%s reported built with no bin/", b.Name)
+			t.Errorf("%s reported built with no libexec/", b.Name)
 		}
 	}
 }
