@@ -1,6 +1,7 @@
 package fuzz
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -104,11 +105,30 @@ func TestTheBenchsRetireForTheRaiserIsTheTurnOfEveryOtherLensOnTheAnchor(t *test
 		t.Fatal(err)
 	}
 	said := fmt.Sprintf("%+v", w)
-	if want := "judge retired " + cite; !strings.Contains(said, want) {
+	if want := "the bench retired " + cite; !strings.Contains(said, want) {
 		t.Errorf("%s's work list does not name the bench's act as %q: %s", other, want, said)
 	}
-	if strings.Contains(said, "blue retired "+cite) || strings.Contains(said, "blue's retire of "+cite) {
-		t.Errorf("%s's work list names the bench's retire of %s as blue's: %s", other, cite, said)
+	if want := "naming gap " + ruled + " — a change to what the gap is about"; !strings.Contains(said, want) {
+		t.Errorf("%s's work list does not name the gap the bench's retire answered, %q: %s", other, want, said)
+	}
+	if strings.Contains(said, "blue retired "+cite) || strings.Contains(said, "blue's retire of "+cite) || strings.Contains(said, "judge retired") {
+		t.Errorf("%s's work list names the bench's retire of %s as blue's or by the bench's seat id: %s", other, cite, said)
+	}
+	// SHOW CHANGES AND SHOW EVIDENCE NAME THE SEAT THAT RECORDED THE RETIRE: the bench's, never blue's.
+	changes := r.mustExec(t, "--seat-id", other, "show", "changes", "--id", ruled)
+	for _, want := range []string{"## Changes the bench recorded against it (1)", "**The bench's reason**: "} {
+		if !strings.Contains(changes, want) {
+			t.Errorf("show changes --id %s does not say %q:\n%s", ruled, want, changes)
+		}
+	}
+	if strings.Contains(changes, "Changes blue recorded") || strings.Contains(changes, "Blue's reason") {
+		t.Errorf("show changes --id %s names the bench's retire as blue's:\n%s", ruled, changes)
+	}
+	var at struct {
+		Retired *record.EvidenceRetiredJSON `json:"retired"`
+	}
+	if err := json.Unmarshal([]byte(r.mustExec(t, "--json", "--seat-id", other, "show", "evidence", "--anchor", cite)), &at); err != nil || at.Retired == nil || at.Retired.Seat != "judge" {
+		t.Errorf("show evidence --anchor %s's retired = %+v (%v), want the bench's seat", cite, at.Retired, err)
 	}
 }
 

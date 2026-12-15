@@ -764,7 +764,7 @@ type WorkGapJSON struct {
 	// IT IS NEVER OMITTED. An empty list on a `marked` gap is the answer "blue has not changed this
 	// sentence", the commonest state a lens dispatched to verify a repair finds. A pure cut takes the
 	// gap's anchor with its sentence and is listed; the gap reads `gone`: the gap's anchor is not in
-	// the report — blue cut its sentence; that is not silence — judge the report as it stands. A gap
+	// the report — an edit cut its sentence; that is not silence — judge the report as it stands. A gap
 	// reads `gone` too where a retire took its marker after its close, or a migrated mint never
 	// placed.
 	EditedSince []GapEdit `json:"edited_since"`
@@ -2053,7 +2053,7 @@ const (
 // GoneTeaching is what a `gone` open gap asks of its reader, word for word wherever it is taught: an
 // open gap's own marker leaves the report only with its sentence, by a cut, since a retire of it is
 // refused while the gap is open.
-const GoneTeaching = "the gap's anchor is not in the report — blue cut its sentence; that is not silence — judge the report as it stands"
+const GoneTeaching = "the gap's anchor is not in the report — an edit cut its sentence; that is not silence — judge the report as it stands"
 
 // LocationStates names each location state and what it asks of a reader; the work, board and
 // evidence help pages render it.

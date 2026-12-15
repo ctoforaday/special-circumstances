@@ -2,7 +2,9 @@ package view
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
@@ -28,7 +30,8 @@ import (
 //     navigation hint: what moved, who
 //     moved it, and which gap each edit claims to answer.
 //   - SCOPED to a gap (--id) — the comparison. Red's required_fix and acceptance check
-//     above the edits blue recorded against them, with the exact old→new spans.
+//     above the changes recorded against them — blue's, and the bench's where a ruling for the
+//     raiser applied the raiser's text — with the exact old→new spans.
 
 // changesMD renders the blue_edit stack. gapID "" is the unscoped form.
 //
@@ -44,7 +47,7 @@ func changesMD(in Input, gapID string) ([]byte, error) {
 	}
 
 	out := []string{
-		"# blue changes — RENDERED PROJECTION (source of truth: the record, records/record.db)",
+		"# changes — RENDERED PROJECTION (source of truth: the record, records/record.db)",
 		"",
 		"Every recorded change to the report — each edit, and each anchor retired from a",
 		"sentence the report keeps — in record order, grouped by the sitting that made it (`seat #N` is that",
@@ -112,11 +115,11 @@ func changesMD(in Input, gapID string) ([]byte, error) {
 	return []byte(strings.Join(out, "\n")), nil
 }
 
-// changesForGap is the comparison form: what red required, then what blue did about it.
+// changesForGap is the comparison form: what red required, then the changes recorded against it.
 func changesForGap(sel record.ChangesJSON) []byte {
 	g := sel.Gap
 	out := []string{
-		fmt.Sprintf("# blue changes answering %s — RENDERED PROJECTION", g.ID),
+		fmt.Sprintf("# changes answering %s — RENDERED PROJECTION", g.ID),
 		"",
 		"## What red required",
 		"",
@@ -167,22 +170,31 @@ func changesForGap(sel record.ChangesJSON) []byte {
 	}
 	if len(sel.Edits) == 0 {
 		out = append(out,
-			"## Changes blue recorded against it: NONE",
+			"## Changes recorded against it: NONE",
 			"",
-			"_Blue recorded no edit and no anchor's retire answering this gap. That is not proof",
+			"_No seat recorded an edit or an anchor's retire answering this gap. That is not proof",
 			"nothing changed — an edit or a retire that omitted `--answers` is invisible here — but it is",
 			"the honest state of the join, and the unscoped `show changes` lists every change including",
 			"the unattributed ones._", "")
 		return []byte(strings.Join(out, "\n"))
 	}
 
-	out = append(out, fmt.Sprintf("## Changes blue recorded against it (%d)", len(sel.Edits)), "")
+	// A CHANGE IS NAMED BY THE SEAT THAT RECORDED IT (record.SeatName): the bench's ruling for the
+	// raiser writes the raiser's edit or retire under the bench's seat (plans/findings-fold.md §III.B0).
+	var by []string
+	for _, e := range sel.Edits {
+		if n := record.SeatName(e.Seat); !slices.Contains(by, n) {
+			by = append(by, n)
+		}
+	}
+	out = append(out, fmt.Sprintf("## Changes %s recorded against it (%d)", strings.Join(by, " and "), len(sel.Edits)), "")
 	for i, e := range sel.Edits {
+		reason := "**" + capitalized(record.SeatName(e.Seat)) + "'s reason**: " + e.Reason
 		if e.Retired != "" {
 			out = append(out,
 				fmt.Sprintf("### %d. `%s` #%d · %s", i+1, e.Seat, e.Sitting, what(e)),
 				"",
-				"**Blue's reason**: "+e.Reason,
+				reason,
 				"",
 				"The sentence it stood on stays word for word: "+oneLine(e.Old),
 				"")
@@ -191,7 +203,7 @@ func changesForGap(sel record.ChangesJSON) []byte {
 		out = append(out,
 			fmt.Sprintf("### %d. `%s` #%d · %s", i+1, e.Seat, e.Sitting, delta(e.Old, e.New)),
 			"",
-			"**Blue's reason**: "+e.Reason,
+			reason,
 			"",
 			"```diff",
 			"- "+oneLine(e.Old),
@@ -200,6 +212,12 @@ func changesForGap(sel record.ChangesJSON) []byte {
 			"")
 	}
 	return []byte(strings.Join(out, "\n"))
+}
+
+// capitalized is s with its first letter upper-cased, as a label opening a line names a seat.
+func capitalized(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
 }
 
 // what names a change: a retire by the anchor it took off a kept sentence, named by its

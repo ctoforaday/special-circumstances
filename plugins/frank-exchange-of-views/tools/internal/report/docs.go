@@ -197,7 +197,7 @@ func (rd readers) assemble(run record.Run, mark string) ([]Doc, map[string]bool,
 		{File: FileRun, Nav: "Run", Title: "the run",
 			Blurb: "how the machinery behaved: what the seats logged, the record's own invariant check, and what the run cost", Body: body[FileRun].String()},
 		{File: FileChangelog, Nav: "Changelog", Title: "changelog",
-			Blurb: "the provenance of this report: every ask a later certification superseded, and every edit blue made to it, with blue's reason and the span it replaced", Body: body[FileChangelog].String()},
+			Blurb: "the provenance of this report: every ask a later certification superseded, and every edit made to it, blue's and the bench's, with its seat's reason and the span it replaced", Body: body[FileChangelog].String()},
 	}
 
 	// THE EVIDENCE LAYER IS RESOLVED WITHIN EACH DOCUMENT.

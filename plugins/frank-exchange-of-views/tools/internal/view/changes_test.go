@@ -164,3 +164,37 @@ func TestDeltaCountsRunesNotBytes(t *testing.T) {
 		t.Errorf("delta = %q, want -2 chars", got)
 	}
 }
+
+// A CHANGE IS NAMED BY THE SEAT THAT RECORDED IT (record.SeatName): the bench's for-raiser ruling writes
+// the raiser's edit or retire under its own seat (plans/findings-fold.md §III.B0), so the scoped form's
+// heading names every seat its rows hold and each row's reason is its seat's, never "Blue's" for the bench.
+func TestChangesScopedNamesEachChangeBySeat(t *testing.T) {
+	runDir := t.TempDir()
+	seedChanges(t, runDir)
+	writeShard(t, runDir, []*record.Event{
+		recordtest.At(t, "judge", "judge:blue_edit:e4", &recordpb.BlueEdit{
+			Answers: proto.String("G1"),
+			Old:     proto.String("five approaches"),
+			New:     proto.String("five approaches sharing one definition"),
+			Text:    proto.String("the raiser's text, applied by the ruling"),
+		}),
+	})
+	b, err := Markdown(runtest.Open(t, runDir), "changes", "G1")
+	if err != nil {
+		t.Fatalf("scoped changes: %v", err)
+	}
+	out := string(b)
+	for _, want := range []string{
+		"# changes answering G1",
+		"## Changes blue and the bench recorded against it (3)",
+		"**Blue's reason**: drop the independence claim",
+		"**The bench's reason**: the raiser's text, applied by the ruling",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("scoped changes is missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "**Blue's reason**: the raiser's text") {
+		t.Errorf("the bench's change carries blue's reason label:\n%s", out)
+	}
+}

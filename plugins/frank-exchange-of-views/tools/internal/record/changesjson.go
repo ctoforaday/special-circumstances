@@ -28,9 +28,10 @@ type ChangesJSON struct {
 	// NOT omitempty, so the key a seat read on the page is in every document, and null says "unscoped".
 	Gap *ChangesGapJSON `json:"gap"`
 	// Edits is every recorded change in record order — each edit, and each retire, which takes one
-	// anchor off a sentence the report keeps word for word — and on the scoped form every one answering the gap. NOT omitempty: an empty list is "blue recorded
-	// no edit", which on a run past epoch 0 is itself a defect, and an absent key would read as a
-	// projection that does not carry edits.
+	// anchor off a sentence the report keeps word for word, blue's or the bench's applying a ruling for
+	// the raiser — and on the scoped form every one answering the gap. NOT omitempty: an empty list is
+	// "no change recorded", which on a run past epoch 0 is itself a defect, and an absent key would read
+	// as a projection that does not carry edits.
 	Edits []EditJSON `json:"edits"`
 	// FatesAndParts is, on the form scoped to one gap, each inquiry fate and each question part blue
 	// recorded naming the gap (Inquiry.answers, QuestionPart.answers): the author's answer to a gap about
@@ -92,14 +93,16 @@ type GapVersionJSON struct {
 type EditJSON struct {
 	// EventID is the change's event, the id a spot-check's stamped changes name: the changes behind a
 	// pin are those with a later id.
-	EventID int64  `json:"event_id"`
+	EventID int64 `json:"event_id"`
+	// Seat is the seat that recorded the change: a blue seat's, or the bench's where its ruling for the
+	// raiser applied the raiser's text.
 	Seat    string `json:"seat"`
 	Sitting int    `json:"sitting"`
 	Epoch   int    `json:"epoch"`
 	// Answers is the gap this edit responds to, empty for an edit answering none — which is a real
 	// case ("blue's own") and not a missing value.
 	Answers string `json:"answers"`
-	// Old and New are the spans as blue typed them and as the tool matched them against the report.
+	// Old and New are the spans as the seat stated them and as the tool matched them against the report.
 	// They are the POINT of this projection: a reader comparing them is reading the change rather
 	// than a description of it.
 	Old string `json:"old"`
@@ -107,7 +110,8 @@ type EditJSON struct {
 	// Delta is New minus Old in characters, kept because it was the only thing the markdown gave and
 	// a reader scanning for the big rewrites uses it.
 	Delta int `json:"delta"`
-	// Reason is blue's account of the edit. It sits BESIDE the diff rather than instead of it.
+	// Reason is the recording seat's account of the edit. It sits BESIDE the diff rather than instead
+	// of it.
 	Reason string `json:"reason"`
 	// AppliedVerbatim and Accepted are how the edit came about — red's prescribed text taken as
 	// given, and taken through the accept path. Estoppel is enforced on the first, on a lens's mint,

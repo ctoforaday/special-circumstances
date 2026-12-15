@@ -383,7 +383,7 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 		// the synthesizer are party to no dispute and owe none.
 		//
 		// IT OWES THE REMEDY OF A FAILED CHECK (failedcheck.go): the PASS gate's blocker, cleared when
-		// the anchor leaves the report — by blue's retire of it, or with its sentence by a cut — or by
+		// the anchor leaves the report — by a retire of it, or with its sentence by a cut — or by
 		// the fresh check blue's rewrite of the sentence leaves it owed.
 		for _, b := range passBlockersOf(evs, ids, win, reads.sat, blockerGapsOfStates(all), freshMaterialOfStates(all), reads.found, reads.parts) {
 			switch {

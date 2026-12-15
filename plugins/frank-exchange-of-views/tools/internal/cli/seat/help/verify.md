@@ -10,7 +10,7 @@ ONE VERB, TWO SUBJECTS, EXACTLY ONE PER CALL: a citation blue made, named by its
 
 {{.UnplacedEvidenceRule}}
 
-THE REPORT HOLDS NO SENTENCE FOR AN ANCHOR that is not in the report (blue retired it off a sentence that stays, or blue's edit cut its sentence and the anchor left with it — the refusal names that act, its event and its reason — or the anchor never placed), nor for any anchor while the report does not render (the board's anomalies say why; record with `log` that you could not check it).
+THE REPORT HOLDS NO SENTENCE FOR AN ANCHOR that is not in the report (a retire took it off a sentence that stays, or an edit cut its sentence and the anchor left with it — the refusal names that act, the seat that recorded it, blue's or the bench's, its event and its reason — or the anchor never placed), nor for any anchor while the report does not render (the board's anomalies say why; record with `log` that you could not check it).
 
 {{.ChangedSentenceRule}}
 

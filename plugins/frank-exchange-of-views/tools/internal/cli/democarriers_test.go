@@ -255,7 +255,7 @@ func TestTheAnchorLifecyclePagesSayIt(t *testing.T) {
 			"A computation leaves by a `retire` naming it alone, its sentence kept",
 		}},
 		{"show changes --help", page(blueSeat, "show", "changes"), []string{
-			"each edit, and each anchor blue retired from a sentence the report keeps, named by its kind",
+			"each edit, and each anchor retired from a sentence the report keeps, named by its kind — each under the seat that recorded it",
 		}},
 		{"show evidence --help", page(lensSeat, "show", "evidence"), []string{
 			"An anchor out of the report is in no document, and in none of these lists or counts",

@@ -222,8 +222,8 @@ var layout = []Section{
 		Path:    "The bench's `certify`: its last statement is the one the debate carries, and each earlier one is listed here.",
 		compose: func(a *assembly, _ Section) string { return supersededAsks(a.fam, a.partsAt) }},
 	{File: FileChangelog, Heading: "Edits to the report", Composer: Tool,
-		From:    "the edits on the record, grouped by the sitting that made each: the gap it answers, blue's reason, and the span it replaced beside the text that replaced it",
-		Path:    "Blue's `edit`, which records the span it replaces, the new text and why.",
+		From:    "the edits on the record, grouped by the sitting that made each: the gap it answers, its seat's reason, and the span it replaced beside the text that replaced it",
+		Path:    "Blue's `edit`, which records the span it replaces, the new text and why, and the bench's ruling for the raiser, which applies the raiser's text as an edit.",
 		compose: func(a *assembly, _ Section) string { return editHistory(a.fam) }},
 }
 

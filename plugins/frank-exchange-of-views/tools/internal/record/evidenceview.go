@@ -330,7 +330,7 @@ type EvidenceJSON struct {
 	// check removes the row. It holds a PASS (passBlockersOf).
 	Unchecked []EvidenceUncheckedJSON `json:"unchecked"`
 	// Retires is every retire on the record, in record order: an anchor taken off a sentence that
-	// stays. NOT omitempty: `[]` is "blue retired nothing".
+	// stays. NOT omitempty: `[]` is "no seat retired anything".
 	Retires []EvidenceRetireJSON `json:"retires"`
 	Counts  struct {
 		Sources      int `json:"sources"`
@@ -358,12 +358,15 @@ type EvidenceRetireJSON struct {
 }
 
 // EvidenceRetiredJSON is the act that took an anchor out of the report, a retire or a cut: its
-// events.id, the act (By), and its recorded reason.
+// events.id, the act (By), the seat that recorded it, and its recorded reason.
 type EvidenceRetiredJSON struct {
 	Event int64 `json:"event"`
 	// By is the act that took the anchor out: "retire", which keeps its sentence, or "edit", a pure
 	// cut that took the sentence with it (anchor_removal's by).
-	By     string `json:"by"`
+	By string `json:"by"`
+	// Seat is the seat that recorded the act: a blue seat's, or the bench's where its ruling for the
+	// raiser applied the raiser's retire or cut (plans/findings-fold.md §III.B0).
+	Seat   string `json:"seat"`
 	Reason string `json:"reason"`
 }
 
@@ -485,9 +488,9 @@ func EvidenceJSONOf(evs []*Event, win WindowIndex, report string, renderErr erro
 		var by EvidenceRetiredJSON
 		switch b := mustBody(e).(type) {
 		case *recordpb.Retire:
-			took, by = b.GetAnchors(), EvidenceRetiredJSON{Event: win.Of(e).ID, By: RemovedByRetire, Reason: b.GetReason()}
+			took, by = b.GetAnchors(), EvidenceRetiredJSON{Event: win.Of(e).ID, By: RemovedByRetire, Seat: e.GetSeatId(), Reason: b.GetReason()}
 		case *recordpb.BlueEdit:
-			took, by = b.GetRemovedAnchors(), EvidenceRetiredJSON{Event: win.Of(e).ID, By: RemovedByEdit, Reason: b.GetText()}
+			took, by = b.GetRemovedAnchors(), EvidenceRetiredJSON{Event: win.Of(e).ID, By: RemovedByEdit, Seat: e.GetSeatId(), Reason: b.GetText()}
 		}
 		for _, a := range took {
 			if _, first := retiredBy[a]; !first {
