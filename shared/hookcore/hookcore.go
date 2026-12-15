@@ -878,11 +878,15 @@ func respondAntigravity(req Request, resp Response, stdout, stderr io.Writer) in
 		}
 		if len(out.Overwrite) > 0 && out.Decision == "" {
 			out.Decision = string(DecisionAllow)
+			out.Reason = resp.Reason
 		}
 		if resp.Say != "" {
 			queuePending(req.PluginDataDir, pendingQueueKey(req), pendingItem{Say: resp.Say})
 		}
-		if resp.Decision == DecisionNone && resp.UpdatedCommand == "" && len(resp.UpdatedInput) == 0 {
+		// Antigravity's PreToolUse contract requires `decision` on every JSON reply (`{}` or
+		// `{"overwrite":...}` without a decision is undefined / denies). A pass-through response
+		// prints nothing; any printed reply is guaranteed to carry `decision`.
+		if out.Decision == "" {
 			return 0
 		}
 		b, _ := json.Marshal(out)
