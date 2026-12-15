@@ -15,7 +15,8 @@ import (
 // sentence that names it names the bench, never blue. The reaching removal is still the lens's turn on
 // each other gap about the anchor (T-B45): the plan engages it there, its list holds the removal, it
 // owes it (lensOwesOf), the refusal that finds the anchor gone says who took it out, and a closed gap
-// whose answers the bench took out says so to its lens. Seed 21 at c8b5a32e2 printed the bench's
+// whose answers the bench took out says so to its lens. The gap the removal answers, G0, is closed
+// `repaired` by the ruling that writes it, so G0's raiser has nothing on G0 to audit. Seed 21 at c8b5a32e2 printed the bench's
 // retire as "blue's retire".
 func TestABenchRemovalIsNamedByTheSeatThatRecordedIt(t *testing.T) {
 	minted := func(t *testing.T) *stage {
@@ -39,7 +40,22 @@ func TestABenchRemovalIsNamedByTheSeatThatRecordedIt(t *testing.T) {
 			"gap G1: the bench's edit cut the sentence holding K-x, which G1 is about", "the bench's cut of K-x's sentence, which G1 is about", "the bench's edit at event"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			run := minted(t).add("judge", c.removal).register("red-chair").seed()
+			// AS `motion docket rule --for-raiser` WRITES IT: D(G0) at impasse, the bench's removal answering G0,
+			// then the ruling closing G0 `repaired`, one transaction (applyText).
+			ruling := &recordpb.MotionRule{Opinion: proto.String("the raiser's road"), Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{
+				DocketingId: proto.String("D0"), SidedWith: recordpb.SidedWith_SIDED_WITH_RAISER.Enum(), Disposition: recordpb.Disposition_DISPOSITION_REPAIRED.Enum(),
+				Final: proto.Bool(true), Principle: proto.String("p"), Tension: proto.String("t"), ReviewFlag: proto.String("none"), Settled: proto.String("s")}}}
+			run := minted(t).docketMotion("red-chair", "D0", "G0").register("judge").add("judge", c.removal).add("judge", ruling).register("red-chair").seed()
+			// G0 IS CLOSED BY THE RULING THAT APPLIED THE REMOVAL, so the act answering it leaves its raiser
+			// nothing to audit there: no item names G0 as its subject. Reaches leaves the answered gap out on
+			// that ground, not because the bench's act is blue's answer.
+			fam, err := FamilyOf(run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if g0 := fam.Gap("G0"); g0 == nil || g0.Open || !g0.ClosedByBench {
+				t.Fatalf("G0 after the ruling applying the bench's removal: %+v, want it closed by the bench", g0)
+			}
 			plan, err := PlanDispatch(run)
 			if err != nil {
 				t.Fatal(err)
@@ -51,14 +67,19 @@ func TestABenchRemovalIsNamedByTheSeatThatRecordedIt(t *testing.T) {
 				t.Errorf("the plan must say %s owes %q and name no act of blue's: %s", evLens, c.news, why)
 			}
 			lens := sittingOfRunT(t, run, "lens", evLens)
+			for _, it := range lens.Open {
+				if it.Subject != nil && it.Subject.Kind == SubjectGap && it.Subject.ID == "G0" {
+					t.Errorf("closed G0 carries an item for its raiser: %q", it.What)
+				}
+			}
 			if !listsItem(lens, c.took) || !listsItem(lens, "naming gap G0 — a change to what the gap is about") || listsItem(lens, "blue retired") || listsItem(lens, "blue's edit cut") || listsItem(lens, "judge retired") || listsItem(lens, "judge's") {
 				t.Errorf("the lens's list must name the bench's act as %q: %+v", c.took, lens.Open)
 			}
-			fam, err := MergedEvents(run)
+			merged, err := MergedEvents(run)
 			if err != nil {
 				t.Fatal(err)
 			}
-			owes := lensOwesOf(fam.Events, fam.At.IDs(fam.Events), fam.At, sittingAnswersT(t, run), []blockerGap{{id: "G1", minter: evLens}}, nil)
+			owes := lensOwesOf(merged.Events, merged.At.IDs(merged.Events), merged.At, sittingAnswersT(t, run), []blockerGap{{id: "G1", minter: evLens}}, nil)
 			if !slices.Contains(owes[evLens], c.news) {
 				t.Errorf("the lens owes %q, want %q", owes[evLens], c.news)
 			}

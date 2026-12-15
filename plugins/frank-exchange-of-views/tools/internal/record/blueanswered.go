@@ -329,7 +329,8 @@ func blueAnswersOf(evs []*Event, win WindowIndex, open map[string]bool, motions 
 	}
 	// A REACHING REMOVAL, by a retire or a cut, IS READ OFF THE WHOLE STREAM, not a sitting's acts: it
 	// meets the gap's demand whichever sitting recorded it, the bench's included. The gap the act
-	// answers is not among those it reaches (Reaches): blue's act there is its answer, above.
+	// answers is not among those it reaches (Reaches): blue's act there is its answer, above, and the
+	// bench's comes with the ruling that closes that gap.
 	for _, e := range evs {
 		for _, r := range win.Reaches(e) {
 			if open[r.gap] && after(r.gap, e) {

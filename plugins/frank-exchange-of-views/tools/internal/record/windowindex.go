@@ -189,9 +189,11 @@ func scanRows(q recordsql.Querier, query string, scan func(*sql.Rows) error) err
 
 // Reaches is the gaps e reaches by the anchors it took out (reachingRemovalsOf) — a retire's anchors,
 // or a pure cut's removed_anchors — in gap order, each stamped with e's seat and the gap e answers: every
-// gap about those anchors but the one e answers, which is its answer and no change to what that gap is
-// about. nil for an act that took none. A narrowed index panics, as in LatestSittingOf: it was not read
-// beside the record's rows.
+// gap about those anchors but the one e answers. That one is no change of subject either way: blue's act
+// there is its answer, read as one (blueAnswersOf); the bench's is the raiser's text a ruling for the
+// raiser applies, written in the ruling's transaction, which closes that gap `repaired`, so the gap has
+// no turn left to take. nil for an act that took none. A narrowed index panics, as in LatestSittingOf:
+// it was not read beside the record's rows.
 func (x WindowIndex) Reaches(e *Event) []reaching {
 	var answers string
 	switch b := mustBody(e).(type) {
