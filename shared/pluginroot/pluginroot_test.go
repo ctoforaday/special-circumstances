@@ -50,7 +50,7 @@ func TestResolvePrecedenceAndFallback(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				exe := func() (string, error) { return filepath.Join(root, "bin", "hook"), nil }
+				exe := func() (string, error) { return filepath.Join(root, "libexec", "hook"), nil }
 				if got := pluginroot.Resolve("", "", exe); got != root {
 					t.Fatalf("Resolve for marker %s = %q, want %q", m, got, root)
 				}
@@ -60,7 +60,7 @@ func TestResolvePrecedenceAndFallback(t *testing.T) {
 
 	t.Run("grandparent without plugin marker returns empty", func(t *testing.T) {
 		dir := t.TempDir()
-		exe := func() (string, error) { return filepath.Join(dir, "bin", "plain"), nil }
+		exe := func() (string, error) { return filepath.Join(dir, "libexec", "plain"), nil }
 		if got := pluginroot.Resolve("", "", exe); got != "" {
 			t.Fatalf("Resolve for non-plugin grandparent = %q, want empty", got)
 		}

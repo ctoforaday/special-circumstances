@@ -150,6 +150,14 @@ func TestTheRefusalsSentenceEndsAtATerminatorOrABlankLine(t *testing.T) {
 const m32PrimeElement = "An element p of a commutative ring R is said to be prime if it is not the zero element or a unit, " +
 	"and for all a, b in R, whenever p divides ab, p divides a or p divides b (that is, p ∣ a b ⟹ p ∣ a ∨ p ∣ b).\n"
 
+// gaoListItems is GAO-24-106786 at paragraph 8.113 as its cached text holds it (lines 7473-7477,
+// trailing spaces included): a page header, then two lettered items, each a sentence.
+const gaoListItems = "Page 214 GAO-24-106786 Government Auditing Standards\n" +
+	"a. Evidence is sufficient and appropriate when it provides a \n" +
+	"reasonable basis for supporting the findings or conclusions within \n" +
+	"the context of the audit objectives.\n" +
+	"b. Evidence is not sufficient or appropriate when (1) using the \n"
+
 // EACH ROW IS A SPAN AND WHETHER THE BOUNDARY RULE ADMITS ITS END, found in its text by the rule's
 // own locator so the end is the byte after the span's last.
 func TestASpanEndsWhereTheSourceEndsASentenceOrAClause(t *testing.T) {
@@ -197,6 +205,13 @@ func TestASpanEndsWhereTheSourceEndsASentenceOrAClause(t *testing.T) {
 		{"before an abbreviation's lowercase", "Use a base, e.g. two or three.", "Use a base, e.g", false},
 		{"with an abbreviation's terminator", "Use a base, e.g. two or three.", "Use a base, e.g.", false},
 		{"before a single line break, lowercase", "it holds for every\nbase a coprime to n.", "it holds for every", false},
+		{"p12b: a lettered item to its terminator, before the next item's label", gaoListItems,
+			"Evidence is sufficient and appropriate when it provides a reasonable basis for supporting the findings or conclusions within the context of the audit objectives.", true},
+		{"p12b: a lettered item before its terminator", gaoListItems,
+			"Evidence is sufficient and appropriate when it provides a reasonable basis for supporting the findings or conclusions within the context of the audit objectives", true},
+		{"a lettered label closed by a bracket", "It holds for 7.\nb) It fails for 91.", "It holds for 7.", true},
+		{"a label-shaped word on the same line is no label", "It holds for 7. b. It fails for 91.", "It holds for 7.", false},
+		{"a label-shaped line after no terminator is a wrap", "It is the case of Roe\nv. Wade that settles it.", "It is the case of Roe", false},
 		{"before a greater-than sign", "It holds when a > b and fails else.", "It holds when a", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {

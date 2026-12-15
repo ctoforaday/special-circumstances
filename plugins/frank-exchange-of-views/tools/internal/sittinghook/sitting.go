@@ -38,7 +38,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/shared/hookcore"
 )
 
-// writerName is the binary that owns the write. It sits beside this hook in the plugin's bin
+// writerName is the binary that owns the write. It sits beside this hook in the plugin's libexec
 // directory, which is how it is found: a hook behaves the same before `setup` has run and after.
 const writerName = "feov-sitting-write"
 

@@ -28,7 +28,7 @@
 #
 # THE STAGED MARKETPLACE IS THE PLUGIN ROOT A SESSION LOADS. It is a `directory` marketplace
 # source, and Claude Code runs a directory source's plugins IN PLACE: ${CLAUDE_PLUGIN_ROOT}, the
-# skills' base directory, the agent definitions, hooks.json and bin/ all resolve under
+# skills' base directory, the agent definitions, hooks.json and libexec/ all resolve under
 # $WORKDIR.marketplace/plugins/<name>. `claude plugin install` still copies each plugin into the
 # versioned cache and names that copy in installed_plugins.json, but a session does not load it.
 #
@@ -509,8 +509,11 @@ PY
 
   for p in "${PLUGINS[@]}"; do
     [ -d "$REPO/plugins/$p" ] || continue
+    # A bin/ in the checkout is refused, never staged: nothing reads one, the harness puts it on PATH,
+    # and claude.ai and Cowork refuse a plugin that has one.
+    [ -e "$REPO/plugins/$p/bin" ] && die "plugins/$p/bin exists; nothing reads it (binaries live in libexec/) — remove it and build again"
     cp -r "$REPO/plugins/$p" "$mkt/plugins/$p" || die "could not stage plugin $p"
-    rm -rf "$mkt/plugins/$p/bin" "$mkt/plugins/$p/.fetch"
+    rm -rf "$mkt/plugins/$p/libexec" "$mkt/plugins/$p/.fetch"
   done
   python3 "$REPO/scripts/universe-manifest.py" \
     "$REPO/.claude-plugin/marketplace.json" "$mkt/.claude-plugin/marketplace.json" \
@@ -609,7 +612,9 @@ PY
           nd=(go -C "$tools" run ./devcmd/nativedigest)
         fi
         local digest=""
-        [ "${#nd[@]}" -gt 0 ] && digest="$("${nd[@]}" -print "$helper" 2>/dev/null)"
+        # -native names the tree build.sh compiles, so the key is that tree's digest whatever the
+        # working directory, and whichever checkout a nativedigest on PATH was built in.
+        [ "${#nd[@]}" -gt 0 ] && digest="$("${nd[@]}" -print "$helper" -native "$native_root" 2>/dev/null)"
         [ -n "$digest" ] || die "could not compute digest for $helper"
 
         local cache_dir="$HOST_XDG_CACHE_HOME/sc-universe/native/$helper/$digest"
@@ -618,18 +623,27 @@ PY
         # export for this arch, as nativedigest -assets resolves them (the one reader of ASSETS and
         # PINS.txt); it refuses a line naming no export for this arch, or an export with no pin.
         local wanted=("$helper_bin_name") pairs installed_name export_name
-        pairs="$("${nd[@]}" -assets "$helper" -arch "$host_arch")" \
+        pairs="$("${nd[@]}" -assets "$helper" -arch "$host_arch" -native "$native_root")" \
           || die "$helper: nativedigest -assets $helper -arch $host_arch failed"
         while read -r installed_name export_name; do
           [ -n "$installed_name" ] || continue
           wanted+=("$export_name")
         done <<<"$pairs"
 
-        local f complete=1
+        # An entry is reused only when its helper passes the handshake for the digest its key names:
+        # files that merely exist under a key can be another digest's build, copied there.
+        local f complete=1 verdict
         for f in "${wanted[@]}"; do [ -f "$cache_dir/$f" ] || complete=0; done
         if [ "$complete" = 1 ]; then
-          log "reusing cached helper $helper ($digest)"
-        else
+          if verdict="$("${nd[@]}" -verify "$helper" -dir "$cache_dir" -native "$native_root" 2>&1)"; then
+            log "reusing cached helper $helper ($digest)"
+          else
+            log "discarding cached helper $helper ($digest), it fails its handshake: $verdict"
+            rm -rf "$cache_dir"
+            complete=0
+          fi
+        fi
+        if [ "$complete" = 0 ]; then
           # native/build.sh fetches its own pinned zig and cmake; these are what it runs on the host.
           # On any host but linux-x86_64 it needs ZIG and CMAKE set, as it says itself.
           for tool in go curl tar xz sha256sum flock make python3; do
@@ -644,6 +658,9 @@ PY
           for f in "${wanted[@]}"; do
             [ -f "$tmp_cache/$f" ] || die "native/build.sh wrote no $f"
           done
+          # build.sh computes its own digest; a build for any other than the key's is never cached.
+          verdict="$("${nd[@]}" -verify "$helper" -dir "$tmp_cache" -native "$native_root" 2>&1)" \
+            || { rm -rf "$tmp_cache"; die "$helper: the helper native/build.sh built fails its handshake for $digest: $verdict"; }
           # Only a complete entry is renamed into place, so a killed or failed build leaves none.
           rm -rf "$cache_dir"
           mkdir -p "$(dirname "$cache_dir")"
@@ -668,7 +685,7 @@ PY
     [ -d "$staged_root" ] || continue
     [ -f "$staged_root/hooks/fetch-bin.sh" ] || continue
 
-    rm -rf "${staged_root:?}/bin" "${staged_root:?}/.fetch"
+    rm -rf "${staged_root:?}/libexec" "${staged_root:?}/.fetch"
     mkdir -p "$staged_root/.fetch"
     if ! CLAUDE_PLUGIN_ROOT="$staged_root" PLUGIN_ROOT="$staged_root" sh "$staged_root/hooks/fetch-bin.sh" fetch </dev/null >>"$staged_root/.fetch/log" 2>&1; then
       local failed_cause=""
@@ -684,8 +701,8 @@ PY
     ver=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['version'])" "$pj" 2>/dev/null)
     local tag_dir="$rel/${nm}--v${ver}"
 
-    if [ -d "$staged_root/bin" ]; then
-      for bf in "$staged_root/bin"/*; do
+    if [ -d "$staged_root/libexec" ]; then
+      for bf in "$staged_root/libexec"/*; do
         [ -f "$bf" ] || continue
         local bname; bname="$(basename "$bf")"
         local stripped="${bname%"$ext"}"
@@ -694,7 +711,7 @@ PY
           candidate="$tag_dir/$bname"
         fi
         if [ -f "$candidate" ]; then
-          cmp -s "$bf" "$candidate" || die "$p: bin/$bname does not match release asset $(basename "$candidate")"
+          cmp -s "$bf" "$candidate" || die "$p: libexec/$bname does not match release asset $(basename "$candidate")"
         fi
       done
     fi
@@ -757,10 +774,10 @@ cmd_doctor() {
   log "plugins ($HARNESS): $active_dir"
   for plugin_dir in "$active_dir"/*/; do
     [ -d "$plugin_dir" ] || continue
-    local n; n=$(find "$plugin_dir/bin" -maxdepth 1 -type f 2>/dev/null | wc -l)
+    local n; n=$(find "$plugin_dir/libexec" -maxdepth 1 -type f 2>/dev/null | wc -l)
     printf '  %-56s binaries=%s\n' "$(basename "$plugin_dir")" "$n"
   done
-  local rec=("$active_dir/frank-exchange-of-views/bin/feov-record"*)
+  local rec=("$active_dir/frank-exchange-of-views/libexec/feov-record"*)
   for r in "${rec[@]}"; do
     [ -x "$r" ] && log "feov-record: schema epoch $("$r" --schema 2>/dev/null), build $("$r" --version 2>/dev/null | awk '{print $NF}')"
   done
@@ -776,14 +793,29 @@ cmd_doctor() {
 # caller holds is at most a `tail` of the log. A group kill of the caller cannot reach it, and neither
 # can a closed pipe.
 #
+# A SESSION IS NOT A CGROUP. Under a systemd user manager the launcher usually lives in a service's
+# control group (a Remote Control server, for an agent), and stopping that service kills every process
+# in the group, setsid or not. Measured 2026-12-09: the nightly client update restarted
+# claude-rc@special-circumstances at 03:13 and its KillMode=control-group sent SIGTERM to a smoke
+# forty minutes in, which ended EXIT 143 with two sittings open. So where the launcher's control group
+# is under its user manager (user@UID.service), the run gets a transient scope of that manager's, and
+# a stop of the launcher's unit cannot reach it. Anywhere else no user unit holds the launcher, and a
+# user scope cannot take it either: a GitHub runner has a user manager, but its jobs run in
+# system.slice, where the scope leaves the run in the launcher's group. A scope that did not take
+# is said at launch, never assumed.
+#
 # THE SUPERVISOR WRITES ITS OWN PID. `setsid` forks when its caller leads a process group, so `$!` is
 # not always the session; the session leader is the one process that can say for certain.
 launch_detached() {
   local stamp="$1" mode="$2" session="${3:-}"
   command -v setsid >/dev/null || die "setsid not on PATH: a run cannot be detached from its launcher"
+  local scope=() unit="universe-$stamp-$$"
+  if command -v systemd-run >/dev/null && grep -q "/user@$(id -u)\.service/" /proc/self/cgroup 2>/dev/null; then
+    scope=(systemd-run --user --scope --quiet --collect --unit="$unit")
+  fi
   rm -f "$PID_FILE"
   ln -sfn "run-$stamp.log" "$CURRENT_LOG"
-  setsid "${BASH:-bash}" "${BASH_SOURCE[0]}" --dir "$WORKDIR" --harness "$HARNESS" _supervise "$stamp" "$mode" "$session" \
+  ${scope[@]+"${scope[@]}"} setsid "${BASH:-bash}" "${BASH_SOURCE[0]}" --dir "$WORKDIR" --harness "$HARNESS" _supervise "$stamp" "$mode" "$session" \
     </dev/null >>"$WORKDIR/run-$stamp.log" 2>&1 &
   local tries=0
   until [ -s "$PID_FILE" ]; do
@@ -791,6 +823,9 @@ launch_detached() {
     [ "$tries" -le 100 ] || die "the supervisor wrote no pid file in 10s: see $WORKDIR/run-$stamp.log"
     sleep 0.1
   done
+  if [ "${#scope[@]}" -gt 0 ] && ! grep -q "/$unit\.scope\$" "/proc/$(cat "$PID_FILE")/cgroup" 2>/dev/null; then
+    log "WARNING: the scope $unit did not take; the run is in its launcher's control group, and a stop of that unit kills it"
+  fi
 }
 
 # The stamp names this launch's log, stream and prompt. It has to be unused: two launches in one
@@ -810,6 +845,7 @@ report_launch() {
   local stamp="$1" pid out="$WORKDIR/run-$1.log"
   pid="$(cat "$PID_FILE")"
   log "detached: session $pid. Killing this command leaves the run running"
+  [ -r "/proc/$pid/cgroup" ] && log "cgroup: $(sed -n 's/^0:://p' "/proc/$pid/cgroup")"
   log "log:    $out"
   log "stream: $WORKDIR/stream-$stamp.jsonl"
   log "wait:   tail -n +1 -f --pid=$pid $out | grep -m1 '^EXIT '   (no line means it was killed)"

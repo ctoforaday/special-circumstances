@@ -58,7 +58,7 @@ func TestNoHookGuessesAProjectRootFromItsWorkingDirectory(t *testing.T) {
 			}
 			before := treeOf(t, bait)
 
-			bin := filepath.Join(root, "bin", buildid.ExeName(name))
+			bin := filepath.Join(root, "libexec", buildid.ExeName(name))
 			cmd := exec.Command(bin)
 			cmd.Dir = bait
 			cmd.Env = withoutProjectRoot(os.Environ())

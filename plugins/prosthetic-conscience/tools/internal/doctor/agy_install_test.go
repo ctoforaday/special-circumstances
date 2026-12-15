@@ -270,7 +270,7 @@ func setupMultiPluginMarketplaceRepo(t *testing.T, fetchBinScript string) (repoD
 
 	writePlugin := func(name, version string, withFetchBin bool) {
 		pdir := filepath.Join(repoDir, "plugins", name)
-		for _, sub := range []string{".antigravity-plugin", ".claude-plugin", "bin"} {
+		for _, sub := range []string{".antigravity-plugin", ".claude-plugin", "libexec"} {
 			if err := os.MkdirAll(filepath.Join(pdir, sub), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -412,9 +412,9 @@ func TestReinstallAgyPluginsInstallsMissingAndRunsFetchBin(t *testing.T) {
 	fetchScript := "#!/bin/sh\n" +
 		"set -e\n" +
 		"printf 'arg=%s claude=%s plugin=%s pwd=%s\\n' \"$1\" \"$CLAUDE_PLUGIN_ROOT\" \"$PLUGIN_ROOT\" \"$PWD\" >> " + fetchLog + "\n" +
-		"mkdir -p \"$PLUGIN_ROOT/bin\"\n" +
-		"printf '#!/bin/sh\\nexit 0\\n' > \"$PLUGIN_ROOT/bin/fetched-marker\"\n" +
-		"chmod +x \"$PLUGIN_ROOT/bin/fetched-marker\"\n"
+		"mkdir -p \"$PLUGIN_ROOT/libexec\"\n" +
+		"printf '#!/bin/sh\\nexit 0\\n' > \"$PLUGIN_ROOT/libexec/fetched-marker\"\n" +
+		"chmod +x \"$PLUGIN_ROOT/libexec/fetched-marker\"\n"
 
 	repoDir, pcTagCommit, gaTagCommit, headCommit := setupMultiPluginMarketplaceRepo(t, fetchScript)
 	t.Setenv("SC_MARKETPLACE_REPO", repoDir)
@@ -501,8 +501,8 @@ func TestReinstallAgyPluginsInstallsMissingAndRunsFetchBin(t *testing.T) {
 		if !strings.Contains(logStr, wantLine) {
 			t.Errorf("expected fetch-bin invocation %q in log:\n%s", wantLine, logStr)
 		}
-		if _, err := os.Stat(filepath.Join(pRoot, "bin", "fetched-marker")); err != nil {
-			t.Errorf("%s: expected fetched-marker in bin/: %v", name, err)
+		if _, err := os.Stat(filepath.Join(pRoot, "libexec", "fetched-marker")); err != nil {
+			t.Errorf("%s: expected fetched-marker in libexec/: %v", name, err)
 		}
 	}
 }

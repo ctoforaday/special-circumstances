@@ -18,7 +18,7 @@ const SpanBoundary = "a span starts and ends at a boundary; a clause mark is a c
 	"A span STARTS at the start of the text (or of an OCR page); with an opening bracket or quote; just after a clause mark, an opening bracket or quote, or a list marker (- * or • opening a line); " +
 	"or just after one of these when its first character is not a lowercase letter: a sentence end (. ! ? or …, closers and reference marks such as [12] allowed, then whitespace), a blank line, or a markup tag — a table rule between (a run of | _ = or box-drawing characters standing alone between spaces) is passed over. " +
 	"It ENDS at the end of the text (or of an OCR page), or before a blank line, a markup tag or a list marker; with a clause mark or a closing bracket or quote; just before a clause mark, a closing bracket or quote, or a spaced opening bracket ( or [; " +
-	"or on or just before a sentence end: . ! ? or … (closers and reference marks allowed), then whitespace and a character that is not a lowercase letter. " +
+	"or on or just before a sentence end: . ! ? or … (closers and reference marks allowed), then whitespace and a character that is not a lowercase letter, or a line break and a lettered list label (a lowercase letter then . or ) and a space, opening the line). " +
 	"In «" + spanExample + "» the spans «" + spanExampleWhole + "» and «" + spanExampleClause + "» are accepted; «" + spanExampleCutStart + "» is refused (it starts mid-clause), as is «" + spanExampleCutEnd + "» (it ends mid-clause). " +
 	"The tool never widens a span: quote more"
 
@@ -121,11 +121,26 @@ func spanEndsAtBoundary(text string, end int) bool {
 
 // endsSentence reports whether the terminator run that stops at z ends a sentence: after any
 // reference marks, whitespace and a character that is not a lowercase letter follow, or a blank
-// line, a markup tag or the text's end does. "e.g. two" is an abbreviation, not a sentence end.
+// line, a markup tag, a lettered list label opening the next line, or the text's end does.
+// "e.g. two" is an abbreviation, not a sentence end.
+//
+// A LETTERED LABEL IS LOWERCASE AND STILL OPENS A UNIT. A standard sets its items as "a. Evidence
+// is …" / "b. Evidence is not …", one per line, and an item quoted to its terminator stands before
+// the next item's label. It counts only after a terminator: "v. " or "p. " opening a wrapped line
+// mid-sentence has none before it.
 func endsSentence(text string, z int) bool {
 	z = pastReferences(text, z)
 	j, blank := nextNonSpace(text, z)
-	return j < 0 || blank || opensTag(text, j) || (j > z && notLower(text, j))
+	return j < 0 || blank || opensTag(text, j) || (j > z && (notLower(text, j) || letterLabelOpensLine(text, j)))
+}
+
+// letterLabelOpensLine reports whether a lettered list label — one lowercase ASCII letter, then
+// . or ), then a space or a tab — opens its line at k. endsSentence asks it only after a
+// terminator and whitespace, so the line it opens is never the text's first.
+func letterLabelOpensLine(text string, k int) bool {
+	return k+2 < len(text) && text[k] >= 'a' && text[k] <= 'z' &&
+		(text[k+1] == '.' || text[k+1] == ')') && (text[k+2] == ' ' || text[k+2] == '\t') &&
+		opensLine(text, k)
 }
 
 // refMarkMax is the longest reference mark read as one, brackets included: [127], [a], [n 3] is not.

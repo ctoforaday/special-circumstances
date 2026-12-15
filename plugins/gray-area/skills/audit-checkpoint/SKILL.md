@@ -8,7 +8,7 @@ Adjudicate a sealed checkpoint against the trajectory. Model [[terse-communicati
 The check logic lives in the tested binary, not in this prompt. Your job is to run it and report what it says.
 
 1. Locate the note — active `projects/<name>/` or `research/<slug>/`, else `.claude/checkpoints/CHECKPOINT.md`. If none exists, say so in one line and stop. Do NOT reconstruct one; an invented note is adjudicated exactly as seriously as a real one.
-2. Run `gray-area` (`B="${CLAUDE_PLUGIN_ROOT}/bin/gray-area"; [ -x "$B" ] || B="gray-area"; "$B" checkpoint <note>`, append `.exe` on Windows), passing `--json` straight through if the caller gave it. With no transcript argument the binary resolves this session's from gray-area's own manifest and prints which row it used; pass a transcript path only when auditing a different session.
+2. Run `gray-area` by its path (`R="${CLAUDE_PLUGIN_ROOT}"; [ -n "$R" ] || R="$HOME/.gemini/config/plugins/gray-area"; "$R/libexec/gray-area" checkpoint <note>`, append `.exe` on Windows), passing `--json` straight through if the caller gave it. With no transcript argument the binary resolves this session's from gray-area's own manifest and prints which row it used; pass a transcript path only when auditing a different session.
 3. Relay the rows verbatim. Exit is non-zero when anything is `STALE` or `NO-EVIDENCE`.
 
 **Read the verdicts as written, and do not upgrade them.**
@@ -24,6 +24,6 @@ The check logic lives in the tested binary, not in this prompt. Your job is to r
 
 **If the binary cannot resolve a transcript**, it says why and exits non-zero. The usual cause is that gray-area's `SessionStart` hook has not run in this project, so no session row exists. Report that; YOU MUST NOT search `~/.claude/projects/` for a likely-looking file — deterministic attribution is the property this plugin is built on, and a guessed transcript produces confident findings about the wrong session.
 
-**Bootstrap** (only when the `gray-area` binary itself is missing): if Go is on PATH, build it — `go build -C "${CLAUDE_PLUGIN_ROOT}/tools" -o "${CLAUDE_PLUGIN_ROOT}/bin/gray-area" ./cmd/gray-area` (append `.exe` on Windows) — then run it. Otherwise report the absence and stop: the hooks install it from the plugin's release in the background, and `/prosthetic-conscience:doctor --fix` installs it by hand.
+**Bootstrap** (only when the `gray-area` binary itself is missing): if Go is on PATH, build it — `R="${CLAUDE_PLUGIN_ROOT}"; [ -n "$R" ] || R="$HOME/.gemini/config/plugins/gray-area"; go build -C "$R/tools" -o "$R/libexec/gray-area" ./cmd/gray-area` (append `.exe` on Windows) — then run it. Otherwise report the absence and stop: the hooks install it from the plugin's release in the background, and `/prosthetic-conscience:doctor --fix` installs it by hand.
 
 This command reads a session transcript, which carries user text, paths, and whatever tool results contained. It is a declared, scoped inspection of this project's own session: nothing leaves the machine, and no snapshot is written. See the plugin README on the line this plugin will not cross.

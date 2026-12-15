@@ -24,7 +24,7 @@ var (
 
 // getHookBinary compiles the hook executable for the given plugin into a temp directory
 // and verifies that its -version stamp matches the tree under test.
-// It NEVER reads from or populates plugins/*/bin/.
+// It NEVER reads from or populates plugins/*/libexec/.
 func getHookBinary(t *testing.T, repoRoot, pluginName, binName, buildDir string) string {
 	t.Helper()
 	builtBinariesMu.Lock()
@@ -125,9 +125,9 @@ func stageMockPlugin(t *testing.T, repoRoot, pluginName, binName, binPath string
 			_ = copyDirOrFile(src, filepath.Join(mockRoot, item))
 		}
 	}
-	destBinDir := filepath.Join(mockRoot, "bin")
+	destBinDir := filepath.Join(mockRoot, shippedExecDir)
 	if err := os.MkdirAll(destBinDir, 0755); err != nil {
-		t.Fatalf("mkdir mockRoot/bin: %v", err)
+		t.Fatalf("mkdir mockRoot/%s: %v", shippedExecDir, err)
 	}
 	destBin := filepath.Join(destBinDir, filepath.Base(binPath))
 	binData, err := os.ReadFile(binPath)
@@ -161,23 +161,44 @@ func stageMockPlugin(t *testing.T, repoRoot, pluginName, binName, binPath string
 	return mockRoot
 }
 
-func assertCleanPluginsBin(t *testing.T, repoRoot, when string) {
+// shippedExecDir is the folder under a plugin root its hooks run binaries from.
+const shippedExecDir = "libexec"
+
+// assertCleanPluginBinaryDirs fails when the checkout's plugins hold any file in the folder their
+// hooks run binaries from, or in a top-level bin/: the tests stage binaries in temp roots and must
+// never write into the tree. A check of a folder nobody uses would pass on nothing, so the folder
+// is first checked against what the plugins' hooks.json actually run.
+func assertCleanPluginBinaryDirs(t *testing.T, repoRoot, when string) {
 	t.Helper()
-	cmd := exec.Command("git", "status", "--ignored", "--short", "plugins/*/bin")
-	cmd.Dir = repoRoot
-	out, err := cmd.CombinedOutput()
+	hooks, err := filepath.Glob(filepath.Join(repoRoot, "plugins", "*", ".claude-plugin", "hooks.json"))
 	if err != nil {
-		t.Fatalf("git status plugins/*/bin: %v", err)
+		t.Fatal(err)
 	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	for _, l := range lines {
-		l = strings.TrimSpace(l)
-		if l == "" {
-			continue
+	using := 0
+	for _, h := range hooks {
+		data, err := os.ReadFile(h)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if !strings.HasSuffix(l, ".gitkeep") {
-			t.Fatalf("%s test run: plugins/*/bin contains stray files (must be only .gitkeep):\n%s", when, string(out))
+		if strings.Contains(string(data), "${CLAUDE_PLUGIN_ROOT}/"+shippedExecDir+"/") {
+			using++
 		}
+	}
+	if using == 0 {
+		t.Fatalf("no plugins/*/.claude-plugin/hooks.json runs a binary from %s/ (%d read), so a check of that folder checks nothing", shippedExecDir, len(hooks))
+	}
+	// The filesystem, not git status: the folders are ignored, and git status lists an ignored
+	// directory whole, which a wildcard pathspec over its files does not match.
+	var stray []string
+	for _, dir := range []string{shippedExecDir, "bin"} {
+		got, err := filepath.Glob(filepath.Join(repoRoot, "plugins", "*", dir, "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		stray = append(stray, got...)
+	}
+	if len(stray) > 0 {
+		t.Fatalf("%s test run: plugins/*/%s or plugins/*/bin holds files, which no test may write into the tree:\n%s", when, shippedExecDir, strings.Join(stray, "\n"))
 	}
 }
 
@@ -265,8 +286,8 @@ func TestAllHooksDualTargetIntegration(t *testing.T) {
 		t.Fatalf("abs repo root: %v", err)
 	}
 
-	assertCleanPluginsBin(t, repoRoot, "before")
-	defer assertCleanPluginsBin(t, repoRoot, "after")
+	assertCleanPluginBinaryDirs(t, repoRoot, "before")
+	defer assertCleanPluginBinaryDirs(t, repoRoot, "after")
 
 	tempProj := t.TempDir()
 	// Initialize git repo in tempProj so tools recognize it

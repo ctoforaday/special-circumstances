@@ -3,7 +3,7 @@
 # one helper under its release asset name, <helper>_<os>_<arch>[.exe], and each of its ASSETS
 # exports for that arch under the export's release name, exactly as the release publishes them;
 # internal/nativehelper looks for <helper>[.exe] and each ASSETS line's installed file in
-# NATIVE_HELPER_DIR, as fetch-bin.sh installs them into bin/. Each file in `from` ending in
+# NATIVE_HELPER_DIR, as fetch-bin.sh installs them into libexec/. Each file in `from` ending in
 # `_<os>_<arch><ext>` is copied to `to` without that suffix and made executable; for each such
 # helper, every `<installed file> <export>` pair nativedigest -assets prints for the arch is copied
 # from `from`/<export> to `to`/<installed file>. Each copy is named in the log. A `from` with no

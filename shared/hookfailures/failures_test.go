@@ -679,12 +679,12 @@ func TestEnsureReturnsTheVersionChecksMessage(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".antigravity-plugin", "plugin.json"), []byte(`{"name":"test","version":"1.0.0"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fakeExe := func() (string, error) { return filepath.Join(root, "bin", "sc-sessionstart"), nil }
+	fakeExe := func() (string, error) { return filepath.Join(root, "libexec", "sc-sessionstart"), nil }
 	if got, err := ensureWith("SessionStart", fakeExe); err != nil || got != "agy installing v2" {
 		t.Errorf("binary grandparent fallback did not run fetch-bin.sh ensure: %q %v", got, err)
 	}
 
-	nonPluginExe := func() (string, error) { return filepath.Join(t.TempDir(), "bin", "plain"), nil }
+	nonPluginExe := func() (string, error) { return filepath.Join(t.TempDir(), "libexec", "plain"), nil }
 	if got, err := ensureWith("SessionStart", nonPluginExe); err != nil || got != "" {
 		t.Errorf("outside a plugin hook there is nothing to ensure: %q %v", got, err)
 	}
