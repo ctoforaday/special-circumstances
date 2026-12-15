@@ -62,7 +62,7 @@ func TestChangesListsEveryEditAndSaysWhichAnswerNoGap(t *testing.T) {
 	out := md(t, runDir, "changes")
 	for _, want := range []string{
 		"drop the independence claim", "name the shared definition", "punctuation repair",
-		"answers **G1**", "no gap", "3 recorded change(s)",
+		"# changes — RENDERED PROJECTION", "answers **G1**", "no gap", "3 recorded change(s)",
 		"## `blue-respond` #1", // grouped by the sitting that made them, not a round
 	} {
 		if !strings.Contains(out, want) {
@@ -123,8 +123,8 @@ func TestChangesScopedSaysNoneRatherThanRenderingEmpty(t *testing.T) {
 		t.Fatalf("scoped changes: %v", err)
 	}
 	out := string(b)
-	if !strings.Contains(out, "NONE") {
-		t.Errorf("a gap with no edits did not say so:\n%s", out)
+	if !strings.Contains(out, "## Changes recorded against it: NONE") || !strings.Contains(out, "_No seat recorded an edit") || strings.Contains(out, "blue changes") {
+		t.Errorf("a gap with no edits did not say so, naming no seat:\n%s", out)
 	}
 	if !strings.Contains(out, "--answers` is invisible here") {
 		t.Errorf("the view overclaims: an unattributed edit is invisible to it and it must say so:\n%s", out)

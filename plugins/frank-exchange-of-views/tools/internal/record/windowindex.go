@@ -90,9 +90,10 @@ type reaching struct {
 // A REACHING REMOVAL IS AN ACT ON EACH GAP IT REACHES (gblock, 2026-11-03; serving Closures are
 // history and L1): a removal — a retire or a pure cut, blue's or the bench's — whose anchors hold an
 // open gap's about_ref meets that gap's demand, and without counting it as an act the lens's turn on
-// the gap never comes. It is read here, off anchor_removal's rows: `--answers` is optional on both, so
-// the act names at most one of the gaps about its anchors, and that one it answers rather than reaches
-// (Reaches). A gap closed before the removal is not reached — a closure is history. The gap whose own
+// the gap never comes. It is read here, off anchor_removal's rows: `--answers` is optional on both.
+// The act names at most one of the gaps about its anchors, and that one it answers rather than reaches
+// (Reaches; plans/findings-fold.md T-B45, "the named act answers"). A gap closed before the removal is
+// not reached — a closure is history. The gap whose own
 // marker a cut took is not reached: a marker is no about_ref, and that cut is its raiser's turn
 // (lensTurnActsOf).
 //
