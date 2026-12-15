@@ -81,9 +81,12 @@ func (r *runner) handNext(seatID, agent string) {
 	// last event id, so a failure says whether anything landed between the oracle's reads.
 	lens := strings.HasPrefix(seatID, "red-lens-")
 	var reads queueReads
+	var writerTook time.Duration
 	sitting := ""
 	var sittingID int64
 	if lens {
+		before := time.Now()
+		defer func() { spent(spendQueueReads, time.Since(before)-writerTook) }()
 		reads.beforeID, reads.idErr = r.lastEventID()
 		// A LIST THAT DOES NOT READ IS SAID, never an oracle that silently holds nothing to account.
 		if w, err := record.WorkOfSeat(r.run(), "lens", seatID); err != nil {
@@ -98,7 +101,10 @@ func (r *runner) handNext(seatID, agent string) {
 		"-agent-id", agent, "-agent-type", agentTypeOf(seatID), "-engine", handedEngine)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	writing := time.Now()
 	err := cmd.Run()
+	writerTook = time.Since(writing)
+	spent(spendWriter, writerTook)
 	r.progress.Store(time.Now().UnixNano())
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		switch exit.ExitCode() {

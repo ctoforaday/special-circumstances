@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
@@ -58,6 +59,12 @@ var (
 	// apart would read full in-process coverage as proof of a surface main() has never reached.
 	// So the tally carries which, the report says so, and `drive` guarantees the binary half.
 	execInProc = map[string]int{}
+	// execSpend is where the sweep's time goes, by what spent it: each entry is how many times it ran
+	// and the wall time summed over them, across every run of the process at once (#1990). The
+	// command count alone (execRuns) is back at its pre-views level while the sweep is not, and the
+	// writer the drive spawns after each admitted call is no command of the binary's, so execRuns
+	// never counted it.
+	execSpend = map[string][2]int64{}
 )
 
 // noteExec records one invocation of the BINARY. Called from BOTH paths that shell it — the
@@ -130,6 +137,22 @@ func namedOtherThanOnce(p processTally) (walked int, wrong []string) {
 	}
 	sort.Strings(wrong)
 	return p.NamingWalked, wrong
+}
+
+// The spenders execSpend names.
+const (
+	spendRecord     = "feov-record, a process per call"
+	spendWriter     = "feov-sitting-write, a process per admitted seat call"
+	spendAnchor     = "anchor oracles, in the test process after each admitted call"
+	spendQueueReads = "lens queue oracle's reads around the writer, in the test process"
+)
+
+// spent adds one run of what, which took d, to execSpend.
+func spent(what string, d time.Duration) {
+	execMu.Lock()
+	defer execMu.Unlock()
+	row := execSpend[what]
+	execSpend[what] = [2]int64{row[0] + 1, row[1] + int64(d)}
 }
 
 func note(args []string, err error, out []byte, inProcess bool) {
@@ -495,4 +518,21 @@ func neverSucceeded(p processTally) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// spendReport is where the sweep's time went, by spender: runs, the wall time summed over them, and
+// the mean. The sums overlap — the sweep's runs go at once — so they compare with each other, not
+// with the sweep's own clock.
+func spendReport(p processTally) string {
+	var b strings.Builder
+	b.WriteString("spend, summed over the sweep's concurrent runs:")
+	for _, what := range []string{spendRecord, spendWriter, spendAnchor, spendQueueReads} {
+		row := p.Spend[what]
+		mean := time.Duration(0)
+		if row[0] > 0 {
+			mean = time.Duration(row[1] / row[0])
+		}
+		fmt.Fprintf(&b, "\n  %s: %d run(s), %s, %s each", what, row[0], time.Duration(row[1]).Round(time.Second), mean.Round(100*time.Microsecond))
+	}
+	return b.String()
 }
