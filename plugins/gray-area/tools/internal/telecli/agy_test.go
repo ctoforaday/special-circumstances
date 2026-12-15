@@ -2,6 +2,7 @@ package telecli
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -388,5 +389,32 @@ func TestAgyWakeBound(t *testing.T) {
 	}
 	if got := w.wokenSet(); len(got) != 0 {
 		t.Errorf("wakes sent past the bound: %v", got)
+	}
+}
+
+// AGY-WAKE STOPS WAKING A CONVERSATION WHOSE TURNS DO NOT READ THE MAILBOX. A turn reads its wake
+// with the mailbox, so wakes left unread are turns that failed before reading; below the limit the
+// conversation is woken (one unread wake may be a turn the daemon's stop cut), at the limit it is
+// named and not woken.
+func TestAgyWakeStopsAtUnreadWakes(t *testing.T) {
+	w := newWakeWorld(t)
+	once, dead := agyPeer, agySelf
+	queueMessage(t, w.brain, once, "m1", mailboxJSON("agent-x", "2026-09-09T09:00:00Z"))
+	queueMessage(t, w.brain, once, "w1", mailboxJSON(peer.WakeSender, "2026-09-09T09:01:00Z"))
+	queueMessage(t, w.brain, dead, "m1", mailboxJSON("agent-x", "2026-09-09T09:00:00Z"))
+	for i := 0; i < peer.MaxUnreadWakes; i++ {
+		queueMessage(t, w.brain, dead, fmt.Sprintf("w%d", i), mailboxJSON(peer.WakeSender, "2026-09-09T09:01:00Z"))
+	}
+	w.env.ConversationBusy = func(string, string, int) peer.Holder { return peer.Holder{} }
+	_, errOut, code := w.run(t, "agy-wake")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if got := w.wokenSet(); len(got) != 1 || !got[once] {
+		t.Errorf("woken %v, want only %s (one unread wake is below the limit)\n%s", got, once, errOut)
+	}
+	want := fmt.Sprintf("not woken %s: %d earlier wakes are still unread", dead, peer.MaxUnreadWakes)
+	if !strings.Contains(errOut, want) {
+		t.Errorf("stderr lacks %q:\n%s", want, errOut)
 	}
 }

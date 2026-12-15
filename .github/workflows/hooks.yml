@@ -34,12 +34,11 @@ permissions:
 env:
   GO_CACHE_MAX_MIB: "2048"
   # THE HELPERS CI BUILDS NONE OF, space-separated. native-scope drops their native-build legs and
-  # nativehelper.Require skips their tests, saying so, in every job. feov-embed is here because
-  # its pinned ONNX Runtime source sits in microsoft/onnxruntime, which Microsoft took private on
-  # Nov 17 2026, so its build cannot fetch it. A release tag still refuses while a helper is
-  # listed: dist demands every helper. Empty this, and return feov-embed's six tests to
-  # native-run's NATIVE_RUN_MUST_PASS, once the repository is public again.
-  NATIVE_HELPERS_PAUSED: feov-embed
+  # nativehelper.Require skips their tests, saying so, in every job. A helper goes here when CI
+  # cannot build it (its pinned source cannot be fetched), and its tests leave native-run's
+  # NATIVE_RUN_MUST_PASS while it is listed. A release tag still refuses while a helper is
+  # listed: dist demands every helper.
+  NATIVE_HELPERS_PAUSED: ""
 
 defaults:
   run:
@@ -410,6 +409,12 @@ jobs:
         TestTextCellTableKeepsItsRowsThroughTheEngine
         TestScannedFixtureSpanIsFoundOnPage1ByTheRealEngine
         TestReleaseLayoutFindsItsHelper
+        TestEmbedWithBuiltHelper
+        TestTokenizerParity400
+        TestEmbedLoadsTheExportForItsArch
+        TestEmbedFidelityMeetsS5
+        TestEmbedSpeedMeetsS6
+        TestEveryEmbedOpFitsTheDeadline
       # The target-scoped names: selftest-libc runs on the Linux legs only.
       NATIVE_RUN_MUST_PASS_LINUX: TestSelftestLibc
     steps:

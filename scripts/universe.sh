@@ -612,7 +612,9 @@ PY
           nd=(go -C "$tools" run ./devcmd/nativedigest)
         fi
         local digest=""
-        [ "${#nd[@]}" -gt 0 ] && digest="$("${nd[@]}" -print "$helper" 2>/dev/null)"
+        # -native names the tree build.sh compiles, so the key is that tree's digest whatever the
+        # working directory, and whichever checkout a nativedigest on PATH was built in.
+        [ "${#nd[@]}" -gt 0 ] && digest="$("${nd[@]}" -print "$helper" -native "$native_root" 2>/dev/null)"
         [ -n "$digest" ] || die "could not compute digest for $helper"
 
         local cache_dir="$HOST_XDG_CACHE_HOME/sc-universe/native/$helper/$digest"
@@ -621,18 +623,27 @@ PY
         # export for this arch, as nativedigest -assets resolves them (the one reader of ASSETS and
         # PINS.txt); it refuses a line naming no export for this arch, or an export with no pin.
         local wanted=("$helper_bin_name") pairs installed_name export_name
-        pairs="$("${nd[@]}" -assets "$helper" -arch "$host_arch")" \
+        pairs="$("${nd[@]}" -assets "$helper" -arch "$host_arch" -native "$native_root")" \
           || die "$helper: nativedigest -assets $helper -arch $host_arch failed"
         while read -r installed_name export_name; do
           [ -n "$installed_name" ] || continue
           wanted+=("$export_name")
         done <<<"$pairs"
 
-        local f complete=1
+        # An entry is reused only when its helper passes the handshake for the digest its key names:
+        # files that merely exist under a key can be another digest's build, copied there.
+        local f complete=1 verdict
         for f in "${wanted[@]}"; do [ -f "$cache_dir/$f" ] || complete=0; done
         if [ "$complete" = 1 ]; then
-          log "reusing cached helper $helper ($digest)"
-        else
+          if verdict="$("${nd[@]}" -verify "$helper" -dir "$cache_dir" -native "$native_root" 2>&1)"; then
+            log "reusing cached helper $helper ($digest)"
+          else
+            log "discarding cached helper $helper ($digest), it fails its handshake: $verdict"
+            rm -rf "$cache_dir"
+            complete=0
+          fi
+        fi
+        if [ "$complete" = 0 ]; then
           # native/build.sh fetches its own pinned zig and cmake; these are what it runs on the host.
           # On any host but linux-x86_64 it needs ZIG and CMAKE set, as it says itself.
           for tool in go curl tar xz sha256sum flock make python3; do
@@ -647,6 +658,9 @@ PY
           for f in "${wanted[@]}"; do
             [ -f "$tmp_cache/$f" ] || die "native/build.sh wrote no $f"
           done
+          # build.sh computes its own digest; a build for any other than the key's is never cached.
+          verdict="$("${nd[@]}" -verify "$helper" -dir "$tmp_cache" -native "$native_root" 2>&1)" \
+            || { rm -rf "$tmp_cache"; die "$helper: the helper native/build.sh built fails its handshake for $digest: $verdict"; }
           # Only a complete entry is renamed into place, so a killed or failed build leaves none.
           rm -rf "$cache_dir"
           mkdir -p "$(dirname "$cache_dir")"

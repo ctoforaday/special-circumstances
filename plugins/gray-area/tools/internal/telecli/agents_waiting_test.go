@@ -2,10 +2,13 @@ package telecli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
 )
 
 const (
@@ -14,6 +17,7 @@ const (
 	waitC = "cccc3333-0000-4000-8000-00000000000c" // agy's own notices only
 	waitD = "dddd4444-0000-4000-8000-00000000000d" // everything read
 	waitE = "eeee5555-0000-4000-8000-00000000000e" // telepathy's wake messages only
+	waitF = "ffff6666-0000-4000-8000-00000000000f" // a message and as many unread wakes as agy-wake allows
 )
 
 // queueMessage writes one mailbox message to conv as the client lays it out; a "" body leaves the
@@ -49,6 +53,10 @@ func waitingBrain(t *testing.T) string {
 	queueMessage(t, brain, waitA, "a3", mailboxJSON("system", "2026-09-01T00:00:00Z"))
 	queueMessage(t, brain, waitA, "a4", mailboxJSON("telepathy-wake", "2026-09-01T00:00:00Z"))
 	queueMessage(t, brain, waitE, "e1", mailboxJSON("telepathy-wake", "2026-09-09T10:00:00Z"))
+	queueMessage(t, brain, waitF, "f0", mailboxJSON("agent-x", "2026-09-09T12:00:00Z"))
+	for i := 0; i < peer.MaxUnreadWakes; i++ {
+		queueMessage(t, brain, waitF, fmt.Sprintf("fw%d", i), mailboxJSON("telepathy-wake", "2026-09-09T12:01:00Z"))
+	}
 	queueMessage(t, brain, waitB, "b1", mailboxJSON("e1e1e1e1-0000-4000-8000-000000000001", "2026-09-09T11:00:00Z"))
 	queueMessage(t, brain, waitB, "b2", "")
 	queueMessage(t, brain, waitB, "b3", "{torn")
@@ -82,7 +90,7 @@ func TestAgentsWaitingListsIdleConversations(t *testing.T) {
 	out, _, _ := h.run(t, "agents")
 	rows := map[string]string{}
 	for _, line := range strings.Split(out, "\n") {
-		for _, id := range []string{waitA, waitB, waitC, waitD, waitE} {
+		for _, id := range []string{waitA, waitB, waitC, waitD, waitE, waitF} {
 			if strings.HasPrefix(line, id[:8]+" ") {
 				rows[id] = line
 			}
@@ -93,6 +101,12 @@ func TestAgentsWaitingListsIdleConversations(t *testing.T) {
 	}
 	if !strings.Contains(rows[waitE], "      0  ") || !strings.Contains(rows[waitE], "+1 wake") {
 		t.Errorf("E's row = %q, want a row for a wake alone, counting no message", rows[waitE])
+	}
+	if want := fmt.Sprintf("+%d wakes, no more at daemon start", peer.MaxUnreadWakes); !strings.Contains(rows[waitF], want) {
+		t.Errorf("F's row = %q, want %q", rows[waitF], want)
+	}
+	if strings.Contains(rows[waitA], "no more") || strings.Contains(rows[waitE], "no more") {
+		t.Errorf("a row below the limit says it is no longer woken:\n%s\n%s", rows[waitA], rows[waitE])
 	}
 	if !strings.Contains(rows[waitC], "+2 agy notices") {
 		t.Errorf("C's row = %q, want a row for agy's notices alone", rows[waitC])
