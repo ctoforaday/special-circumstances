@@ -27,11 +27,7 @@ import (
 // WHAT IT COSTS IS WHOLE-RECORD READS, ten a run and one more for each work list, so the family is
 // read once for the cast and the spot-checks.
 //
-// THIS FILE IS HELD IN TWO TEST PACKAGES, internal/record (the seeded records) and
-// internal/record/migrate (the archived runs), the same bytes after the package clause. A test file
-// is importable by no other package and the fixtures' builders are package record's own, so neither
-// package can render for the other; TestTheSittingAndDeliveryRendererIsOneText fails a copy that
-// differs.
+// IT RENDERS THE SEEDED RECORDS ONLY (sittingdeliveryseeded_test.go).
 
 // The questions counted over what is rendered. A sweep that renders none of one is a sweep that
 // would pass with its fold answering nothing.
@@ -265,7 +261,7 @@ func sittingDeliveryAnswers(run record.Run, totals map[string]int, inFull bool) 
 		if d.NotOwedWhy != "" {
 			state += ", " + d.NotOwedWhy
 		}
-		line("closing duty: gap %s, motion %s (ruled %v), party %s: %s", d.GapID, d.Motion, d.Ruled, d.Party, state)
+		line("closing duty: gap %s, docketing %s, proposal %q (ruled %v), party %s: %s", d.GapID, d.Docketing, d.Proposal, d.Ruled, d.Party, state)
 		if d.State == record.ClosingMissing {
 			totals[qClosingMissing]++
 		}
@@ -337,7 +333,7 @@ func sittingDeliveryAnswers(run record.Run, totals map[string]int, inFull bool) 
 		refused("early dockets", err)
 	} else {
 		for _, d := range early {
-			line("early docket: at %d, motion %s on %s", d.At, d.Motion, d.GapID)
+			line("early docket: at %d, docketing %s on %s", d.At, d.Docketing, d.GapID)
 		}
 	}
 

@@ -15,14 +15,16 @@ import (
 // refused read the same set. The record refuses a seat's repeat of its standing failed check while
 // ANY gap the seat minted about the anchor from the check's sitting on is open
 // (record.requireNotARepeatFailedCheck ranges every carrier); a drive that asked the first carrier
-// alone read "none open" once that one was closed by a mint superseding it, and issued the repeat as an
-// act it expects admitted. CI run 46203002428, release-fuzz part 2, seed 35: red-lens-evidence's
+// alone read "none open" once that one was closed, and issued the repeat as an act it expects
+// admitted. CI run 46203002428, release-fuzz part 2, seed 35: red-lens-evidence's
 // `--as supports` reading of the citation whose copy is not the work, refused naming a gap of its own
 // about the citation.
 //
-// Both tests run outside the release gate, each on the state a lens's own drawn mints reach: its first
-// gap about the anchor carries the failed check, and a later mint of its own, about the same anchor,
-// supersedes it — closed first carrier, open second.
+// Both tests run outside the release gate, each on a state the record admits in one sitting: a gap of
+// the lens's own about the anchor, minted and closed before its failed check, and a later one about
+// the same anchor, minted after the check — closed first carrier, open second. A carrier's close is
+// refused while its check stands (record.requireFailedCheckAnswered), so the first closes before the
+// check lands.
 
 // carrierFixture is a staged run with the lanes' parts recorded and blue sitting.
 func carrierFixture(t *testing.T) *runner {
@@ -35,17 +37,13 @@ func carrierFixture(t *testing.T) *runner {
 	return r
 }
 
-// mintCarrier is seatID's gap of class about anchorID, superseding each gap of its own that supersedes
-// names, and its id.
-func (r *runner) mintCarrier(t *testing.T, seatID, anchorID, class string, supersedes ...string) string {
+// mintCarrier is seatID's gap of class about anchorID, and its id.
+func (r *runner) mintCarrier(t *testing.T, seatID, anchorID, class string) string {
 	t.Helper()
 	args := []string{"--json", "mint", "--seat-id", seatID, "--problem", "fuzz: the check of " + anchorID + " failed",
 		"--check-kind", "document", "--check", "the anchor is retired or its sentence holds",
 		"--severity", "medium", "--likelihood", "medium", "--impact", "medium", "--class", class,
 		"--about-kind", "anchor", "--about", anchorID, "--reason", "fuzz: carrying a failed check to blue"}
-	for _, g := range supersedes {
-		args = append(args, "--supersedes", g)
-	}
 	out, ok := r.admit(args...)
 	var env struct {
 		Result struct {
@@ -97,20 +95,29 @@ func (r *runner) checksOf(t *testing.T, seatID, anchorID string) int {
 	return n
 }
 
-// supersededCarrier leaves seatID's standing failed check of anchorID carried by two gaps of its own
-// about the anchor: the first closed by the second's mint superseding it, the second open.
-func (r *runner) supersededCarrier(t *testing.T, seatID, anchorID string) (first, second string) {
+// closedCarrier is seatID's gap about anchorID, minted and closed in the sitting seatID's failed check
+// of the anchor is about to land in: the check's first carrier, closed.
+func (r *runner) closedCarrier(t *testing.T, seatID, anchorID string) string {
 	t.Helper()
-	first = r.mintCarrier(t, seatID, anchorID, mintPoolClasses[0])
-	r.sit("lens", seatID)
-	second = r.mintCarrier(t, seatID, anchorID, mintPoolClasses[1], first)
+	first := r.mintCarrier(t, seatID, anchorID, mintPoolClasses[0])
+	if env, ok := r.lifecycleClose(seatID, first); !ok {
+		t.Fatalf("%s's close of %s before its check of %s: %s", seatID, first, anchorID, env.Error)
+	}
+	return first
+}
+
+// laterCarrier leaves seatID's standing failed check of anchorID, landed after closedCarrier's first,
+// carried by a second gap of its own about the anchor, minted now and open, and returns it.
+func (r *runner) laterCarrier(t *testing.T, seatID, anchorID, first string) string {
+	t.Helper()
+	second := r.mintCarrier(t, seatID, anchorID, mintPoolClasses[1])
 	if r.openOnRecord(first) || !r.openOnRecord(second) {
-		t.Fatalf("the fixture wants %s closed by %s's mint superseding it, and %s open", first, second, second)
+		t.Fatalf("the fixture wants %s closed and %s open", first, second)
 	}
 	if answered, all := r.carriersOf(t, seatID, anchorID); answered != first || !slices.Equal(all, []string{first, second}) {
 		t.Fatalf("the failed check of %s is answered by %q and carried by %v, want %s and both gaps", anchorID, answered, all, first)
 	}
-	return first, second
+	return second
 }
 
 func TestAReadingThatReadsNothingIsNotDrawnOverAnOpenLaterCarrier(t *testing.T) {
@@ -123,9 +130,10 @@ func TestAReadingThatReadsNothingIsNotDrawnOverAnOpenLaterCarrier(t *testing.T) 
 	}
 	// THE OWNER'S FIRST READING READS NOTHING: the copy is not the work, whatever the outcome.
 	r.sit("lens", lens)
+	first := r.closedCarrier(t, lens, cite)
 	r.do("verify", lens).set("--anchor", cite).set("--as", "weak").set("--confidence", "high").
 		set("--reason", "fuzz: the page the source answered with is its sign-in page").admit()
-	_, second := r.supersededCarrier(t, lens, cite)
+	second := r.laterCarrier(t, lens, cite, first)
 	if r.actErr != "" {
 		t.Fatalf("the fixture: %s", r.actErr)
 	}
@@ -188,14 +196,17 @@ func TestARepeatUnsoundJudgementIsDrivenRefusedOverAnOpenLaterCarrier(t *testing
 		comps = append(comps, k)
 	}
 	r.sit("lens", judge)
+	first, second := map[string]string{}, map[string]string{}
+	for _, k := range comps {
+		first[k] = r.closedCarrier(t, judge, k)
+	}
 	for _, k := range comps {
 		if !r.lifecycleJudge(judge, k, "unsound") {
 			t.Fatalf("%s's unsound judgement of %s: %s", judge, k, r.actErr)
 		}
 	}
-	second := map[string]string{}
 	for _, k := range comps {
-		_, second[k] = r.supersededCarrier(t, judge, k)
+		second[k] = r.laterCarrier(t, judge, k, first[k])
 	}
 	if r.actErr != "" {
 		t.Fatalf("the fixture: %s", r.actErr)

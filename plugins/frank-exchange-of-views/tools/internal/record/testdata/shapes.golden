@@ -7,7 +7,6 @@
 # holds one. The record suite's TestMain fails on a finding not listed here and on a line here that
 # no longer occurs. UPDATE_GOLDENS=1 writes only what the baseline already holds, less what the
 # fix removed; a new line takes PLANGUARD_ACCEPT_VIEW_COST=1 as well, and shows in the diff.
-stmt 0cd405f346b6 | constrained-scan | mint | x1 | via gap
 stmt 32bec13b78c0 | automatic-index | b(blue_edit|bound) (seat_id=?) | x1 | via area_change,change
 stmt 32bec13b78c0 | constrained-scan | cast_seat_ids | x1 | via area_change
 stmt 5292bd746d5b | constrained-scan | anchor | x2 | via report_op
@@ -24,14 +23,14 @@ stmt 6e4d3199fe77 | correlated-scan | anchor | x2 | via report_op
 stmt 6e4d3199fe77 | correlated-scan | blue_edit | x1 | via report_op
 stmt 6e4d3199fe77 | correlated-scan | report_op | x1 | via report_op
 stmt 6e4d3199fe77 | correlated-scan | report_part | x1 | via report_op
-stmt d8f359712b4d | constrained-scan | gap_state | x1 | via gap
+stmt 7829222011d0 | constrained-scan | gap_state | x1 | via gap
+stmt a8ff87623a63 | constrained-scan | mint | x1 | via gap
 view gap_refresh | automatic-index | answered (gap_id=?) | x1 | via gap_refresh
-view gap_refresh | automatic-index | bench (gap_id=?) | x3 | via gap_refresh
+view gap_refresh | automatic-index | bench (gap_id=?) | x2 | via gap_refresh
 view gap_refresh | automatic-index | d(d|enum_disposition) (gap_id=?) | x1 | via gap_refresh,remand
 view gap_refresh | automatic-index | h(checks|mint) (anchor=? | x2 | via gap_refresh
 view gap_refresh | automatic-index | latest_remand (gap_id=?) | x1 | via gap_refresh
 view gap_refresh | automatic-index | met (gap_id=?) | x1 | via gap_refresh
-view gap_refresh | automatic-index | r(reach|remand) (anchor=?) | x2 | via gap_refresh
 view gap_refresh | correlated-sort | FOR ORDER BY over h(checks|mint) | x2 | via gap_refresh
 view inquiry_state | correlated-scan | inquiry_check [min/max] | x1 | via inquiry_state
 view seat_metrics | automatic-index | seat_of_agent (agent_id=?) | x1 | via seat_metrics

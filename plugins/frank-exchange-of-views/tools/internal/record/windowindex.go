@@ -78,35 +78,36 @@ func eventsAt(q recordsql.Querier) ([]*Event, WindowIndex, error) {
 	return evs, x, nil
 }
 
-// reaching is one gap a removal reaches: the gap, the removed anchor it reaches it through, the gap
-// whose about it is (from): gap itself, or an ancestor it carries the demand from, and the act that
-// took the anchor out (by: anchor_removal's "by", RemovedByRetire or RemovedByEdit).
+// reaching is one gap a removal reaches: the gap, the removed anchor it reaches it through, the act
+// that took the anchor out (by: anchor_removal's "by", RemovedByRetire or RemovedByEdit), and, stamped
+// off the event by Reaches, the seat that recorded it — blue's, or the bench's applying a ruling for the
+// raiser (plans/findings-fold.md §III.B0), which is no party's act and still reaches every other gap on
+// the anchor — and the gap the act answers ("" for none), which it does not reach.
 type reaching struct {
-	gap, anchor, from, by string
+	gap, anchor, by, seat, answers string
 }
 
-// A REACHING REMOVAL IS BLUE'S ACT ON EACH GAP IT REACHES (gblock, 2026-11-03; serving Closures are
-// history and L1): a removal — a retire or a pure cut — whose anchors hold an open gap's about_ref
-// meets that gap's demand whatever gap the act named, and without counting it as an act the lens's
-// turn on the gap never comes. It is read here, off anchor_removal's rows, and never off the act's
-// own `answers`: `--answers` is optional on both. A gap closed before the removal is not reached — a
-// closure is history. The gap whose own marker a cut took is not reached: a marker is no about_ref,
-// and that cut is its raiser's turn (lensTurnActsOf).
+// A REACHING REMOVAL IS AN ACT ON EACH GAP IT REACHES (gblock, 2026-11-03; serving Closures are
+// history and L1): a removal — a retire or a pure cut, blue's or the bench's — whose anchors hold an
+// open gap's about_ref meets that gap's demand, and without counting it as an act the lens's turn on
+// the gap never comes. It is read here, off anchor_removal's rows: `--answers` is optional on both.
+// The act names at most one of the gaps about its anchors, and that one it answers rather than reaches
+// (Reaches; plans/findings-fold.md T-B45, "the named act answers"). A gap closed before the removal is
+// not reached — a closure is history. The gap whose own
+// marker a cut took is not reached: a marker is no about_ref, and that cut is its raiser's turn
+// (lensTurnActsOf).
 //
 // The gap-to-anchor reach is read through the demand_reach view, its one statement: the anchor a
-// gap is about, and that of every ancestor it carries the demand from, which a removal reaches from
-// the successor's mint. The three reads are joined here rather than in one statement, so a record
+// gap is about. The three reads are joined here rather than in one statement, so a record
 // with no removal reads the first, empty, and stops.
 const (
 	removedAnchorsSQL = `SELECT "event_id", "anchor_id", "by" FROM "anchor_removal" ORDER BY "event_id", "ord"`
-	reachedGapsSQL    = `SELECT "gap_id", "anchor", "reached", "from_gap" FROM "demand_reach" WHERE "anchor" IS NOT NULL
-  ORDER BY "from_gap" <> "gap_id"`
-	firstClosureSQL = `SELECT "gap_id", "closed_event" FROM "gap_state"`
+	reachedGapsSQL    = `SELECT "gap_id", "anchor", "reached" FROM "demand_reach" WHERE "anchor" IS NOT NULL`
+	firstClosureSQL   = `SELECT "gap_id", "closed_event" FROM "gap_state"`
 )
 
 // reachingRemovalsOf is every reaching removal on the record, by the act's events.id, each gap once
-// (the first anchor of the act that reaches it, through the gap's own about or reading before an
-// ancestor's), in gap order.
+// (the first anchor of the act that reaches it), in gap order.
 func reachingRemovalsOf(q recordsql.Querier) (map[int64][]reaching, error) {
 	type removed struct {
 		at         int64
@@ -122,14 +123,14 @@ func reachingRemovalsOf(q recordsql.Querier) (map[int64][]reaching, error) {
 		return map[int64][]reaching{}, err
 	}
 	type target struct {
-		gap, from string
-		since     int64
+		gap   string
+		since int64
 	}
 	targets := map[string][]target{} // anchor -> the gaps about it
 	if err := scanRows(q, reachedGapsSQL, func(rows *sql.Rows) error {
 		var t target
 		var a string
-		err := rows.Scan(&t.gap, &a, &t.since, &t.from)
+		err := rows.Scan(&t.gap, &a, &t.since)
 		targets[a] = append(targets[a], t)
 		return err
 	}); err != nil {
@@ -146,7 +147,7 @@ func reachingRemovalsOf(q recordsql.Querier) (map[int64][]reaching, error) {
 			if t.since >= r.at || (isClosed && c < r.at) || slices.ContainsFunc(out[r.at], func(o reaching) bool { return o.gap == t.gap }) {
 				continue
 			}
-			out[r.at] = append(out[r.at], reaching{gap: t.gap, anchor: r.anchor, from: t.from, by: r.by})
+			out[r.at] = append(out[r.at], reaching{gap: t.gap, anchor: r.anchor, by: r.by})
 		}
 	}
 	for at := range out {
@@ -186,21 +187,35 @@ func scanRows(q recordsql.Querier, query string, scan func(*sql.Rows) error) err
 	return rows.Err()
 }
 
-// Reaches is the gaps e reaches by the anchors it took out (reachingRemovalsOf), in gap order: a
-// retire's, or a pure cut's removed_anchors; nil for an act that took none. A narrowed index panics,
-// as in LatestSittingOf: it was not read beside the record's rows.
+// Reaches is the gaps e reaches by the anchors it took out (reachingRemovalsOf) — a retire's anchors,
+// or a pure cut's removed_anchors — in gap order, each stamped with e's seat and the gap e answers: every
+// gap about those anchors but the one e answers. That one is no change of subject either way: blue's act
+// there is its answer, read as one (blueAnswersOf); the bench's is the raiser's text a ruling for the
+// raiser applies, written in the ruling's transaction, which closes that gap `repaired`, so the gap has
+// no turn left to take. nil for an act that took none. A narrowed index panics, as in LatestSittingOf:
+// it was not read beside the record's rows.
 func (x WindowIndex) Reaches(e *Event) []reaching {
+	var answers string
 	switch b := mustBody(e).(type) {
 	case *recordpb.Retire:
+		answers = b.GetAnswers()
 	case *recordpb.BlueEdit:
 		if len(b.GetRemovedAnchors()) == 0 {
 			return nil
 		}
+		answers = b.GetAnswers()
 	default:
 		return nil
 	}
 	x.mustBeWhole("the gaps a removal reaches")
-	return x.reach[x.Of(e).ID]
+	var out []reaching
+	for _, r := range x.reach[x.Of(e).ID] {
+		if r.gap != answers {
+			r.seat, r.answers = e.GetSeatId(), answers
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // IDs is each event's row id, aligned with evs: the place sequence a fold compares, read off the

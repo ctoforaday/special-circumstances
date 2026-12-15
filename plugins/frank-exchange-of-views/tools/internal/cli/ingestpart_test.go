@@ -282,3 +282,21 @@ func TestTheSynthesizerWorksOnTheLanesPartsThroughItsActs(t *testing.T) {
 		t.Error("a lane recorded a second part after the synthesis")
 	}
 }
+
+// A LANE ANSWERS NO GAP: only a gap's subject's author answers it, and a lane authors none, so its
+// `inquiry record` takes no --answers, where blue's does.
+func TestALanesInquiryRecordTakesNoAnswers(t *testing.T) {
+	runDir := laneRun(t, 1)
+	args := func(seat string) []string {
+		return []string{"inquiry", "record", "--run", runDir, "--seat-id", seat, "--id", "Q-00000000", "--as", "confirmed", "--reason", "r", "--answers", "G-00000000"}
+	}
+	if out, err := run(t, args("blue-lane-1")...); err == nil || !strings.Contains(err.Error()+out, "--answers") {
+		t.Errorf("a lane's inquiry record --answers is not refused as a flag it does not take: %v\n%s", err, out)
+	}
+	if help, err := run(t, "inquiry", "record", "--help", "--seat-id", "blue-lane-1", "--run", runDir); err != nil || strings.Contains(help, "--answers") {
+		t.Errorf("a lane's inquiry record page offers --answers: %v\n%s", err, help)
+	}
+	if help, err := run(t, "inquiry", "record", "--help", "--seat-id", "blue-respond", "--run", runDir); err != nil || !strings.Contains(help, "--answers") {
+		t.Errorf("blue's inquiry record page does not offer --answers: %v\n%s", err, help)
+	}
+}

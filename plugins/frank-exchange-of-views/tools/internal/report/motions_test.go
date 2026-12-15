@@ -23,7 +23,7 @@ func TestAnUnruledMotionIsReported(t *testing.T) {
 		}),
 	})
 	out := motions(b)
-	if !strings.Contains(out, "NOT RULED") || !strings.Contains(out, "1 motion(s) received no ruling") {
+	if !strings.Contains(out, "NOT RULED") || !strings.Contains(out, "1 question(s) received no ruling") {
 		t.Errorf("an unanswered motion must be named, both on its row and in the tally:\n%s", out)
 	}
 }
@@ -94,5 +94,67 @@ func TestAFilerWithNoSittingIsNamedWithoutANumber(t *testing.T) {
 	}
 	if !strings.Contains(row, "by judge #2") {
 		t.Errorf("the bench's ruling lost its sitting:\n%s", row)
+	}
+}
+
+// A DOCKETING AN ACT ENDED UNRULED NAMES THAT ACT, read off the record at its end: the close of its
+// gap, the author's accept of the raiser's statement,
+// an amend of its gap, the bench's for-raiser application on a gap about its gap (its amend, or its
+// ruling where it writes none), or the author's accept on one (its amend, or its regrade). The raiser's
+// accept of a proposal ends the docketing holding it, which is answered on the proposal's row.
+func TestADocketingEndedUnruledNamesTheActThatEndedIt(t *testing.T) {
+	p := proto.String
+	const g, g2, d, d2 = "G-00000001", "G-00000002", "D-00000001", "D-00000002"
+	docket := func(id, gap string) *record.Event {
+		return recordtest.Event(t, "red-chair", &recordpb.Docketing{DocketingId: p(id), GapId: p(gap),
+			Cause: recordpb.DocketingCause_DOCKETING_CAUSE_IMPASSE.Enum(), Basis: p("before the bench")})
+	}
+	about := recordtest.Event(t, "red-lens-voice", &recordpb.Mint{AboutKind: recordpb.AboutKind_ABOUT_KIND_GAP.Enum(), AboutRef: p(g), GapId: p(g2),
+		Class: recordpb.GapClass_GAP_CLASS_SPEC_UNDERSPECIFICATION.Enum(), Problem: p("p"), AcceptanceCheck: p("c"), CheckKind: recordtest.P(recordpb.CheckKind_CHECK_KIND_DOCUMENT),
+		Severity: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Likelihood: recordtest.P(recordpb.Grade_GRADE_MEDIUM), Impact: recordtest.P(recordpb.Grade_GRADE_MEDIUM)})
+	low := recordpb.Grade_GRADE_LOW.Enum()
+	forRaiser := recordtest.Event(t, "judge", &recordpb.MotionRule{Opinion: p("the raiser's text stands"),
+		Ruling: &recordpb.MotionRule_Docket{Docket: &recordpb.DocketRuling{DocketingId: p(d2), SidedWith: recordpb.SidedWith_SIDED_WITH_RAISER.Enum(),
+			Disposition: recordtest.P(recordpb.Disposition_DISPOSITION_REPAIRED), Final: proto.Bool(true), Principle: p("correctness"), Tension: p("cost"),
+			ReviewFlag: p("false"), Settled: p("settled")}}})
+	for _, c := range []struct {
+		name string
+		evs  []*record.Event
+		want string
+	}{
+		{"the close", []*record.Event{docket(d, g), closeT(t, "red-lens-logic", g)}, "the close of gap " + g},
+		{"the author's accept of the raiser's statement", []*record.Event{docket(d, g),
+			recordtest.Event(t, "blue-respond", &recordpb.Retire{Claim: p("C-00000001"), Reason: p("taken"), Answers: p(g), Accepted: proto.Bool(true)})},
+			"the author's accept of the raiser's statement on gap " + g},
+		{"an amend", []*record.Event{docket(d, g),
+			recordtest.Event(t, "red-lens-logic", &recordpb.Amend{GapId: p(g), Problem: p("restated"), Basis: p("narrower")})},
+			"an amend of gap " + g},
+		{"the bench's application, by its amend", []*record.Event{about, docket(d, g), docket(d2, g2),
+			recordtest.Event(t, "judge", &recordpb.Amend{GapId: p(g), Problem: p("restated"), Basis: p("the raiser's text stands"), Answers: p(g2)}), forRaiser},
+			"the bench's for-raiser application of the statement on " + g2 + ", a gap about " + g},
+		{"the bench's application, by its ruling", []*record.Event{about, docket(d, g), docket(d2, g2), forRaiser},
+			"the bench's for-raiser application of the statement on " + g2 + ", a gap about " + g},
+		{"the author's accept on a gap about it, by its amend", []*record.Event{about, docket(d, g),
+			recordtest.Event(t, "red-lens-logic", &recordpb.Amend{GapId: p(g), Problem: p("restated"), Basis: p("taken"), Answers: p(g2), Accepted: proto.Bool(true)})},
+			"the author's accept of the statement on " + g2 + ", a gap about " + g},
+		{"the author's accept on a gap about it, by its regrade", []*record.Event{about, docket(d, g),
+			recordtest.Event(t, "red-lens-logic", &recordpb.Regrade{GapId: p(g), Severity: low, Basis: p("taken"), Answers: p(g2), Accepted: proto.Bool(true)})},
+			"the author's accept of the statement on " + g2 + ", a gap about " + g},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := motions(famOf(t, append([]*record.Event{mintT(t, "red-lens-logic", g)}, c.evs...)))
+			want := "**" + d + "** · docketing " + g + " · cause "
+			i := strings.Index(out, want)
+			if i < 0 {
+				t.Fatalf("no row for %s:\n%s", d, out)
+			}
+			row := out[i:]
+			if k := strings.Index(row[1:], "\n- "); k >= 0 {
+				row = row[:k+1]
+			}
+			if line := "ended unruled: " + c.want + ", written after it and before the bench ruled, ended it."; !strings.Contains(row, line) || strings.Contains(row, "NOT RULED") {
+				t.Errorf("the row lacks %q:\n%s", line, row)
+			}
+		})
 	}
 }

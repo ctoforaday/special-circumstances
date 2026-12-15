@@ -154,7 +154,7 @@ func TestAnUnverifiedEndNamesTheReadingDebtStanding(t *testing.T) {
 
 // T22/T23's mint halves: a found-source reading whose sentence blue reworded stands behind no mint
 // until the lens reads the new sentence; a found source refuting text blue applied from a red fix is
-// estopped, and mints with --supersedes.
+// estopped.
 func TestAMintOnALostReadingWaitsForTheReRead(t *testing.T) {
 	cc := "claim_contradicts_source"
 	const newText = "Volume recovered much later in the year."
@@ -188,7 +188,7 @@ func TestAFoundSourceRetryIsKeyedOnTheSentence(t *testing.T) {
 	editAt := countType(t, b.runDir, recordpb.EventType_EVENT_TYPE_BLUE_EDIT)
 	_ = editAt
 	_, err = b.verify(lensL, urlReading(rdU3, reworded, "supports")...)
-	mustRefuse(t, err, "", fmt.Sprintf("at event %d", first), "reworded by blue's edit at event")
+	mustRefuse(t, err, "", fmt.Sprintf("at event %d", first), "reworded by the edit at event")
 	if c := b.counts(); c != [3]int{1, 0, 0} {
 		t.Errorf("the refused retry wrote verify/mint/anchor %v", c)
 	}
@@ -242,7 +242,7 @@ func TestASubFloorEditLeavesADebtTheCurrentSentenceClears(t *testing.T) {
 		if len(ds) != 1 || ds[0].Subject != rdFree1 || ds[0].Lost() != 0 || ds[0].Reworded() != strings.TrimSuffix(current, ".") || !ds[0].Unlocated() {
 			t.Fatalf("after the sub-floor edit the debts = %+v, want one on %q naming no edit and the sentence %q", ds, rdFree1, current)
 		}
-		if item := ds[0].WorkItem(); !strings.Contains(item, fmt.Sprintf("changed that sentence to %q", strings.TrimSuffix(current, "."))) || !strings.Contains(item, "against the sentence as it now stands") {
+		if item := ds[0].WorkItem(); !strings.Contains(item, fmt.Sprintf("changed that sentence to %q", strings.TrimSuffix(current, "."))) || !strings.Contains(item, "against the sentence as it now stands") || !strings.Contains(item, ", and an edit of a phrase inside it changed") {
 			t.Errorf("the item: %s", item)
 		}
 		_, out, err := b.mintSource(lensL, cc, "--quote", current)
