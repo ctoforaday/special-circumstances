@@ -568,13 +568,29 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 	}
 	capture(in, req.Raw, *event, projectDir, now, stat, r)
 	// This hook emits no document of its own on any event it fires on, so the message is the
-	// whole response. A hook that DOES emit one merges the text into it instead.
-	msg := hookfailures.JoinMessages(healed, r.Settle())
+	// whole response. Silent events persist without stamping Notified so the next SessionStart still
+	// surfaces any failure to the human.
+	var msg string
+	if displaysFailures(*event) {
+		msg = hookfailures.JoinMessages(healed, r.Settle())
+	} else {
+		r.Persist()
+		msg = healed
+	}
 	return hookcore.Respond(req, hookcore.Response{Say: msg}, stdout, stderr, nil)
 }
 
+// displaysFailures reports whether gray-area-capture displays a top-level systemMessage to the
+// user on event. Stop runs asynchronously on Claude Code (where systemMessage is delivered only to
+// the model on the next turn and never shown to the user) and Antigravity's Stop contract carries
+// no systemMessage field at all, so Stop persists failures without stamping Notified and leaves
+// display to SessionStart.
+func displaysFailures(event string) bool {
+	return event != "Stop" && hookfailures.Displays(event)
+}
+
 // capture does the event's work. Every outcome it cannot act on goes to r; run settles r once, at
-// the end, into the failure record and — on a displaying event — the one systemMessage.
+// the end, into the failure record and — on SessionStart — the one systemMessage.
 func capture(in hookInput, raw []byte, event, projectDir string, now time.Time, stat statFunc, r *report) {
 
 	// THE PAYLOAD ALSO SAYS WHERE THE PROJECT IS, and this used the environment alone.

@@ -672,3 +672,40 @@ func TestAntigravitySessionStartRunsRealEnsureWithPluginRootOnly(t *testing.T) {
 		t.Fatalf("expected Antigravity gray-area-capture PreInvocation(0) to emit ensure message, got: %s", stdout.String())
 	}
 }
+
+func TestClaudeHooksAsyncContract(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", ".claude-plugin", "hooks.json"))
+	if err != nil {
+		t.Fatalf("cannot read .claude-plugin/hooks.json: %v", err)
+	}
+	var doc struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Type  string `json:"type"`
+				Async bool   `json:"async"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf(".claude-plugin/hooks.json invalid JSON: %v", err)
+	}
+	wantAsync := map[string]bool{
+		"Stop":         true,
+		"SessionStart": false,
+		"SubagentStop": false,
+		"SessionEnd":   false,
+	}
+	for ev, want := range wantAsync {
+		groups := doc.Hooks[ev]
+		if len(groups) == 0 || len(groups[0].Hooks) == 0 {
+			t.Fatalf(".claude-plugin/hooks.json missing hook entry for %s", ev)
+		}
+		for _, g := range groups {
+			for _, h := range g.Hooks {
+				if h.Async != want {
+					t.Errorf("%s hook async = %v, want %v", ev, h.Async, want)
+				}
+			}
+		}
+	}
+}
