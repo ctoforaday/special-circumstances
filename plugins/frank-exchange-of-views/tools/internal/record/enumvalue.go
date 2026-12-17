@@ -19,10 +19,9 @@ import (
 // The sets were declared once and enforced once — that part was right, and enums.go argues it at
 // length. What no surface carried was what each value MEANS. A seat read:
 //
-//	--as repaired | repaired_with_regression | amends_prior | not_a_defect | defect_accepted |
-//	     defect_owed_elsewhere — the closure class
+//	--as repaired | not_a_defect | defect_accepted | defect_owed_elsewhere — the closure class
 //
-// six words and one shared sentence, and then had to decide which situation warranted which. The
+// four words and one shared sentence, and then had to decide which situation warranted which. The
 // meanings existed the whole time, as SOURCE COMMENTS beside the values in enums.go: "repaired,
 // but something regressed", "the fix's complexity exceeds its likelihood x impact and the risk is
 // taken knowingly". Written for a Go reader and delivered to no seat — the same shape as the view

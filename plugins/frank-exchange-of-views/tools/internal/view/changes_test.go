@@ -62,7 +62,7 @@ func TestChangesListsEveryEditAndSaysWhichAnswerNoGap(t *testing.T) {
 	out := md(t, runDir, "changes")
 	for _, want := range []string{
 		"drop the independence claim", "name the shared definition", "punctuation repair",
-		"answers **G1**", "no gap", "3 recorded change(s)",
+		"# changes — RENDERED PROJECTION", "answers **G1**", "no gap", "3 recorded change(s)",
 		"## `blue-respond` #1", // grouped by the sitting that made them, not a round
 	} {
 		if !strings.Contains(out, want) {
@@ -123,8 +123,8 @@ func TestChangesScopedSaysNoneRatherThanRenderingEmpty(t *testing.T) {
 		t.Fatalf("scoped changes: %v", err)
 	}
 	out := string(b)
-	if !strings.Contains(out, "NONE") {
-		t.Errorf("a gap with no edits did not say so:\n%s", out)
+	if !strings.Contains(out, "## Changes recorded against it: NONE") || !strings.Contains(out, "_No seat recorded an edit") || strings.Contains(out, "blue changes") {
+		t.Errorf("a gap with no edits did not say so, naming no seat:\n%s", out)
 	}
 	if !strings.Contains(out, "--answers` is invisible here") {
 		t.Errorf("the view overclaims: an unattributed edit is invisible to it and it must say so:\n%s", out)
@@ -147,7 +147,7 @@ func TestChangesScopedRefusesAnUnknownGap(t *testing.T) {
 // An empty stack is a FINDING on a run past epoch 0, not blank formatting.
 func TestChangesSaysWhyItIsEmpty(t *testing.T) {
 	out := md(t, t.TempDir(), "changes")
-	if !strings.Contains(out, "itself a finding") {
+	if !strings.Contains(out, "itself a defect") {
 		t.Errorf("an empty change stack rendered as if there were simply nothing to show:\n%s", out)
 	}
 }
@@ -165,27 +165,36 @@ func TestDeltaCountsRunesNotBytes(t *testing.T) {
 	}
 }
 
-// A RETIRED FINDING ANCHOR IS NAMED WITH ITS AREA. A retire takes an anchor of any kind off its kept
-// sentence, a finding's included, and the changes view names the finding as every text view does:
-// its id and its lens's area.
-func TestChangesNamesARetiredFindingWithItsArea(t *testing.T) {
+// A CHANGE IS NAMED BY THE SEAT THAT RECORDED IT (record.SeatName): the bench's for-raiser ruling writes
+// the raiser's edit or retire under its own seat (plans/findings-fold.md §III.B0), so the scoped form's
+// heading names every seat its rows hold and each row's reason is its seat's, never "Blue's" for the bench.
+func TestChangesScopedNamesEachChangeBySeat(t *testing.T) {
 	runDir := t.TempDir()
+	seedChanges(t, runDir)
 	writeShard(t, runDir, []*record.Event{
-		recordtest.At(t, "red-lens-logic", "red-lens-logic:finding:f1", &recordpb.Finding{
-			Id:   proto.String("F-0000aaa1"),
-			Text: proto.String("the claim outruns its evidence"),
+		recordtest.At(t, "judge", "judge:blue_edit:e4", &recordpb.BlueEdit{
+			Answers: proto.String("G1"),
+			Old:     proto.String("five approaches"),
+			New:     proto.String("five approaches sharing one definition"),
+			Text:    proto.String("the raiser's text, applied by the ruling"),
 		}),
 	})
-	writeShard(t, runDir, []*record.Event{
-		recordtest.At(t, "blue-respond", "blue-respond:register:1", &recordpb.Register{}),
-		recordtest.At(t, "blue-respond", "blue-respond:retire:r1", &recordpb.Retire{
-			Claim:   proto.String("Seven is prime."),
-			Anchors: []string{"F-0000aaa1"},
-			Reason:  proto.String("the finding is answered elsewhere"),
-		}),
-	})
-	out := md(t, runDir, "changes")
-	if !strings.Contains(out, "F-0000aaa1 (logic), its sentence kept") {
-		t.Errorf("the changes view does not name the retired finding with its area:\n%s", out)
+	b, err := Markdown(runtest.Open(t, runDir), "changes", "G1")
+	if err != nil {
+		t.Fatalf("scoped changes: %v", err)
+	}
+	out := string(b)
+	for _, want := range []string{
+		"# changes answering G1",
+		"## Changes blue and the bench recorded against it (3)",
+		"**Blue's reason**: drop the independence claim",
+		"**The bench's reason**: the raiser's text, applied by the ruling",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("scoped changes is missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "**Blue's reason**: the raiser's text") {
+		t.Errorf("the bench's change carries blue's reason label:\n%s", out)
 	}
 }

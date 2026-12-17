@@ -109,6 +109,29 @@ func (s *anchorStanding) standing() []anchorCheck {
 	return out
 }
 
+// standingOf is seat's standing check of this anchor, and whether one stands: a seat has at most one.
+func (s *anchorStanding) standingOf(seat string) (anchorCheck, bool) {
+	for _, c := range s.standing() {
+		if c.seat == seat {
+			return c, true
+		}
+	}
+	return anchorCheck{}, false
+}
+
+// latestOf is seat's latest check of this anchor, whether or not it read, and whether it made one: of
+// the sentence the report carries where one is, else of one blue has since edited.
+func (s *anchorStanding) latestOf(seat string) (anchorCheck, bool) {
+	var out anchorCheck
+	has := false
+	for _, c := range s.checks {
+		if c.seat == seat && (s.sinceEdit(c) || !has || !s.sinceEdit(out)) {
+			out, has = c, true
+		}
+	}
+	return out, has
+}
+
 // holds reports whether the record says this anchor's sentence stands up: a check of it stands, and
 // every one that stands holds. It is a computation's `sound` and a citation's backing — one reading
 // (the demand's "check again that holds", the evidence view's `holds`); a citation's ledger STATE

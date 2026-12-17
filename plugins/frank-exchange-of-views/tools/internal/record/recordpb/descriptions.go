@@ -42,7 +42,7 @@ import (
 // kinds' `(means)` render it through `{{.DemandClause}}`. It lives here because the `(means)` that
 // render it are read here, and recordpb imports no record package, while record and the command
 // packages import recordpb.
-const DemandClause = "a gap whose check kind is `source` or `computation` owes a live answer while its subject stands in the report — the anchor it is about, or the claim its marker marks (or, for a demand carried from an ancestor, the ancestor's anchor or marker), which leaves the report only with that marker. While its subject stands, the gap closes, under every disposition, only on a live answer (a live citation or computation of that kind placed as its answer), or once its lens mints a gap of the same check kind superseding it, which takes the demand on, or once the seat whose check it carries checks the anchor it is about again after the gap was minted and the check holds (under `source` a reading that backs the sentence, under `computation` a `sound` judgement); once its subject has left the report, nothing more is owed. A demand its lens no longer holds goes before the bench, whose closing ruling is not held to it"
+const DemandClause = "a gap whose check kind is `source` or `computation` owes a live answer while its subject stands in the report — the anchor it is about, or the claim its marker marks, which leaves the report only with that marker. While its subject stands, the gap closes, under every disposition, only on a live answer (a live citation or computation of that kind placed as its answer), or once the seat whose check it carries checks the anchor it is about again after the gap was minted and the check holds (under `source` a reading that backs the sentence, under `computation` a `sound` judgement); once its subject has left the report, nothing more is owed. A demand its lens no longer holds goes before the bench, whose closing ruling is not held to it"
 
 // EnumValueDoc returns the prose for one enum value: its `(means)`, or the terms registry's
 // definition of the entry its `(defined_term)` names.
@@ -136,8 +136,8 @@ func wordsOf(e protoreflect.EnumDescriptor) *enumWords {
 }
 
 // SameWord reports whether two spellings differ only in case or separators — the typo class, and
-// nothing wider. `closed-with-regression` and `Closed_With_Regression` are the same word;
-// `closed` and `repaired_with_regression` are not. Two readers: the enum refusal names a near miss
+// nothing wider. `defect-accepted` and `Defect_Accepted` are the same word;
+// `accepted` and `defect_accepted` are not. Two readers: the enum refusal names a near miss
 // with it (record/enumvalue.go), and migrate resolves an era's respelling with it
 // (migrate/registry.go). A near miss nobody names is a refusal that hides that the word was right.
 func SameWord(a, b string) bool {

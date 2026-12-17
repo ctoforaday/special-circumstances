@@ -24,10 +24,10 @@ func Verbs() []*cobra.Command {
 		newCite(),
 		newCompute(),
 		newRetire(),
-		newInquiry(),
+		newInquiry(true),
 		newQuestion(),
 		newEngage(),
-		seat.Closing("closing-blue"),
+		closingBlue(),
 		seat.Log(),
 	)
 }
@@ -41,7 +41,7 @@ func LaneVerbs() []*cobra.Command {
 	return seat.RoleVerbs(seatclass.Lane.Role,
 		seat.Register(),
 		newIngest(),
-		newInquiry(),
+		newInquiry(false),
 		seat.Log(),
 	)
 }

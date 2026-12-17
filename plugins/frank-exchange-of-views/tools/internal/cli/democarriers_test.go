@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli/seat"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/repotree"
 )
@@ -234,15 +235,15 @@ func TestTheAnchorLifecyclePagesSayIt(t *testing.T) {
 			"A cut that would take a citation a computation still in the report applies is refused, naming the computation",
 		}},
 		{"reproduce --help", page(lensSeat, "reproduce"), []string{
-			"A COMPUTATION THE REPORT HOLDS NO SENTENCE FOR IS REFUSED, and nothing is recorded",
+			seat.UnplacedEvidenceRule,
 		}},
 		{"close --help", page(lensSeat, "close"), []string{
-			"under every disposition — `moot`, `not_a_defect` and `repaired_with_regression` included",
+			"under every disposition — `moot` and `not_a_defect` included",
 			"a `source` gap's fix that rewords the sentence leaves it unanswered until blue cites on the reworded sentence as that gap's answer",
-			"A demand you no longer hold is not closed: `motion docket file` on the gap puts it before the bench, whose closing ruling is not held to it.",
+			"A demand you no longer hold is not yours to end: the gap's author proposes ending the gap, or the dispatch puts it before the bench at impasse, and the bench's closing ruling is not held to the demand.",
 		}},
 		{"mint --help", page(lensSeat, "mint"), []string{
-			"if the defect it closed is still in the report, that is a new gap — mint it naming that gap as the one it supersedes",
+			"if the defect it closed is still in the report, that is a new gap — mint it.",
 			"A gap about a citation or computation out of the report is refused, naming the act that took it out",
 		}},
 		{"cite --help", page(blueSeat, "cite"), []string{
@@ -254,7 +255,7 @@ func TestTheAnchorLifecyclePagesSayIt(t *testing.T) {
 			"A computation leaves by a `retire` naming it alone, its sentence kept",
 		}},
 		{"show changes --help", page(blueSeat, "show", "changes"), []string{
-			"each edit, and each anchor blue retired from a sentence the report keeps, named by its kind",
+			"each edit, and each anchor retired from a sentence the report keeps, named by its kind — each under the seat that recorded it",
 		}},
 		{"show evidence --help", page(lensSeat, "show", "evidence"), []string{
 			"An anchor out of the report is in no document, and in none of these lists or counts",

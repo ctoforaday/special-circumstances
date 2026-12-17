@@ -446,6 +446,191 @@ func TestRespondAntigravityPreToolUse(t *testing.T) {
 	}
 }
 
+func TestRespondAntigravityPreToolUseTable(t *testing.T) {
+	validDecisions := map[string]bool{
+		string(DecisionAllow): true,
+		string(DecisionDeny):  true,
+		string(DecisionAsk):   true,
+	}
+
+	cases := []struct {
+		name           string
+		resp           Response
+		wantEmpty      bool
+		wantDecision   string
+		wantReason     string
+		wantDenyReason string
+		wantOverwrite  map[string]any
+		wantQueuedSay  string
+	}{
+		{
+			name:      "empty response prints nothing",
+			resp:      Response{},
+			wantEmpty: true,
+		},
+		{
+			name:          "Say only prints nothing and queues Say",
+			resp:          Response{Say: "advisory notice"},
+			wantEmpty:     true,
+			wantQueuedSay: "advisory notice",
+		},
+		{
+			name:         "DecisionAllow only",
+			resp:         Response{Decision: DecisionAllow, Reason: "safe"},
+			wantDecision: "allow",
+			wantReason:   "safe",
+		},
+		{
+			name:           "DecisionDeny with Reason and Say",
+			resp:           Response{Decision: DecisionDeny, Reason: "blocked", Say: "see policy"},
+			wantDecision:   "deny",
+			wantReason:     "blocked",
+			wantDenyReason: "blocked",
+			wantQueuedSay:  "see policy",
+		},
+		{
+			name:         "DecisionAsk only",
+			resp:         Response{Decision: DecisionAsk, Reason: "confirm?"},
+			wantDecision: "ask",
+			wantReason:   "confirm?",
+		},
+		{
+			name:          "UpdatedCommand without Decision defaults to allow",
+			resp:          Response{UpdatedCommand: "echo safe", Reason: "injected"},
+			wantDecision:  "allow",
+			wantReason:    "injected",
+			wantOverwrite: map[string]any{"CommandLine": "echo safe"},
+		},
+		{
+			name:          "UpdatedCommand with explicit DecisionAllow",
+			resp:          Response{Decision: DecisionAllow, Reason: "rewritten", UpdatedCommand: "echo ok"},
+			wantDecision:  "allow",
+			wantReason:    "rewritten",
+			wantOverwrite: map[string]any{"CommandLine": "echo ok"},
+		},
+		{
+			name:          "UpdatedCommand with explicit DecisionAsk",
+			resp:          Response{Decision: DecisionAsk, Reason: "check rewritten", UpdatedCommand: "echo ask"},
+			wantDecision:  "ask",
+			wantReason:    "check rewritten",
+			wantOverwrite: map[string]any{"CommandLine": "echo ask"},
+		},
+		{
+			name:           "UpdatedCommand with explicit DecisionDeny",
+			resp:           Response{Decision: DecisionDeny, Reason: "nope", UpdatedCommand: "echo deny"},
+			wantDecision:   "deny",
+			wantReason:     "nope",
+			wantDenyReason: "nope",
+			wantOverwrite:  map[string]any{"CommandLine": "echo deny"},
+		},
+		{
+			name:          "UpdatedInput without Decision defaults to allow and is not dropped",
+			resp:          Response{UpdatedInput: map[string]any{"CommandLine": "echo in", "Cwd": "/tmp"}, Reason: "merged", Say: "note"},
+			wantDecision:  "allow",
+			wantReason:    "merged",
+			wantOverwrite: map[string]any{"CommandLine": "echo in", "Cwd": "/tmp"},
+			wantQueuedSay: "note",
+		},
+		{
+			name:          "UpdatedInput with explicit DecisionAllow",
+			resp:          Response{Decision: DecisionAllow, UpdatedInput: map[string]any{"Path": "/a/b"}},
+			wantDecision:  "allow",
+			wantOverwrite: map[string]any{"Path": "/a/b"},
+		},
+		{
+			name:          "UpdatedInput with explicit DecisionAsk",
+			resp:          Response{Decision: DecisionAsk, Reason: "verify path", UpdatedInput: map[string]any{"Path": "/a/b"}},
+			wantDecision:  "ask",
+			wantReason:    "verify path",
+			wantOverwrite: map[string]any{"Path": "/a/b"},
+		},
+		{
+			name:           "UpdatedInput with explicit DecisionDeny",
+			resp:           Response{Decision: DecisionDeny, Reason: "forbidden", UpdatedInput: map[string]any{"Path": "/a/b"}},
+			wantDecision:   "deny",
+			wantReason:     "forbidden",
+			wantDenyReason: "forbidden",
+			wantOverwrite:  map[string]any{"Path": "/a/b"},
+		},
+		{
+			name:          "UpdatedInput takes precedence over UpdatedCommand",
+			resp:          Response{UpdatedCommand: "ignored", UpdatedInput: map[string]any{"CommandLine": "winner"}},
+			wantDecision:  "allow",
+			wantOverwrite: map[string]any{"CommandLine": "winner"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			req := Request{
+				Engine:        EngineAntigravity,
+				Event:         "PreToolUse",
+				SessionID:     "conv-table",
+				PluginDataDir: tmpDir,
+			}
+			var stdout, stderr bytes.Buffer
+			code := Respond(req, tc.resp, &stdout, &stderr, nil)
+			if code != 0 {
+				t.Fatalf("exit code = %d, want 0", code)
+			}
+
+			raw := strings.TrimSpace(stdout.String())
+			if tc.wantEmpty {
+				if raw != "" {
+					t.Fatalf("expected empty stdout, got %q", raw)
+				}
+			} else {
+				if raw == "" {
+					t.Fatalf("expected JSON reply, got empty stdout")
+				}
+				var m map[string]any
+				if err := json.Unmarshal([]byte(raw), &m); err != nil {
+					t.Fatalf("invalid JSON %q: %v", raw, err)
+				}
+				if _, hasSysMsg := m["systemMessage"]; hasSysMsg {
+					t.Errorf("Antigravity PreToolUse reply must not carry systemMessage: %s", raw)
+				}
+				dec, _ := m["decision"].(string)
+				if !validDecisions[dec] {
+					t.Errorf("reply missing valid decision: %s", raw)
+				}
+				if dec != tc.wantDecision {
+					t.Errorf("decision = %q, want %q (raw: %s)", dec, tc.wantDecision, raw)
+				}
+				gotReason, _ := m["reason"].(string)
+				if gotReason != tc.wantReason {
+					t.Errorf("reason = %q, want %q (raw: %s)", gotReason, tc.wantReason, raw)
+				}
+				gotDenyReason, _ := m["deny_reason"].(string)
+				if gotDenyReason != tc.wantDenyReason {
+					t.Errorf("deny_reason = %q, want %q (raw: %s)", gotDenyReason, tc.wantDenyReason, raw)
+				}
+				gotOverwrite, _ := m["overwrite"].(map[string]any)
+				if len(gotOverwrite) != len(tc.wantOverwrite) {
+					t.Errorf("overwrite = %v, want %v (raw: %s)", gotOverwrite, tc.wantOverwrite, raw)
+				}
+				for k, wantV := range tc.wantOverwrite {
+					if gotOverwrite[k] != wantV {
+						t.Errorf("overwrite[%q] = %v, want %v (raw: %s)", k, gotOverwrite[k], wantV, raw)
+					}
+				}
+			}
+
+			items := flushPending(tmpDir, "conv-table")
+			if tc.wantQueuedSay == "" {
+				if len(items) != 0 {
+					t.Errorf("unexpected queued pending items: %+v", items)
+				}
+			} else {
+				if len(items) != 1 || items[0].Say != tc.wantQueuedSay {
+					t.Errorf("queued pending items = %+v, want 1 item with Say=%q", items, tc.wantQueuedSay)
+				}
+			}
+		})
+	}
+}
+
 func TestRespondAntigravityPostToolUseAndPreInvocation(t *testing.T) {
 	tmpDir := t.TempDir()
 	reqPost := Request{

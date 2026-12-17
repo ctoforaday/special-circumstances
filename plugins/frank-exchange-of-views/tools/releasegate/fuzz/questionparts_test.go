@@ -3,6 +3,7 @@ package fuzz
 import (
 	"strings"
 	"sync/atomic"
+	"testing"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
@@ -66,6 +67,26 @@ func (r *runner) splitQuestion(seatID string) {
 	for _, text := range texts {
 		r.do("question split", seatID).set("--text", text).admit()
 	}
+}
+
+// splitAnswering is blue's split of a part out of the question answering gap id, then its coverage of
+// every part left with none. A part with no coverage is a blocking item on blue's own work list, and the
+// sitting's coverage (coverQuestionParts) runs before the acts that answer a gap, so a part split after
+// it stood owed at the envelope and refused it (seed 13 of CI run 47484099917). ok is whether the
+// split was admitted.
+func (r *runner) splitAnswering(seatID, text, id string) bool {
+	if _, ok := r.do("question split", seatID).set("--text", text).set("--answers", id).admit(); !ok {
+		return false
+	}
+	if parts, ok := r.questionParts(); ok {
+		for _, p := range parts {
+			if p.State == record.PartOpen {
+				r.do("question cover", seatID).set("--id", p.ID).set("--as", r.nextPartCoverage()).
+					set("--reason", "fuzz: what in the report answers the part split out").admit()
+			}
+		}
+	}
+	return true
 }
 
 // coverQuestionParts is blue's coverage of every part with none, one record each this sitting: each is
@@ -224,4 +245,32 @@ func deriveFailure(err error) string {
 		return err.Error()
 	}
 	return "the record derives no outcome"
+}
+
+// A PART BLUE SPLITS ANSWERING A GAP IS COVERED BEFORE ITS ENVELOPE (splitAnswering): the gap is
+// about the whole question, blue answers it by its act (answerByItsAct) after the sitting's coverage
+// has run, and the new part would stand owed at the envelope (seed 13 of CI run 47484099917).
+func TestAPartSplitAnsweringAGapIsCoveredBeforeTheEnvelope(t *testing.T) {
+	r, _, lens := placeRun(t)
+	r.blueSits()
+	r.blueReturns()
+	r.chairPlans(t)
+	r.dispatchSits("lens", lens)
+	r.mustExec(t, "--json", "--seat-id", lens, "show", "report")
+	gap := mintOn(t, r, lens, []string{"--about-kind", "question"}, coverageMisstatedClass, "document", "acc")
+	r.dispatchReturns(lens, false)
+	r.chairPlans(t)
+	r.blueSits()
+	r.splitQuestion("blue-respond")
+	r.coverQuestionParts("blue-respond")
+	if !r.answerByItsAct("blue-respond", gap, "") {
+		t.Fatalf("blue's split answering %s was refused: %s", gap, r.actErr)
+	}
+	parts, ok := r.questionParts()
+	if !ok || len(parts) < 2 {
+		t.Fatalf("the question holds %d parts after blue's split answering %s", len(parts), gap)
+	}
+	if !r.envelopeEnds("blue-respond") || r.actErr != "" {
+		t.Fatalf("blue's envelope after its split answering %s: %s %v", gap, r.actErr, r.owedRecheck)
+	}
 }

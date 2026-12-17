@@ -40,8 +40,8 @@ func TestARepairsReceiptLeavesAnArchivedRun(t *testing.T) {
 			if n := countOf(t, ddb, `SELECT count(*) FROM "blue_edit"`); n != edits {
 				t.Errorf("%d archived edit(s) arrived as %d", edits, n)
 			}
-			if n := countOf(t, ddb, `SELECT count(*) FROM "blue_edit" WHERE "answers" IS NOT NULL AND "answers" != ''`); n != answering {
-				t.Errorf("%d archived edit(s) answering a gap arrived as %d", answering, n)
+			if n := countOf(t, ddb, `SELECT count(*) FROM "blue_edit" WHERE "answers" IS NOT NULL AND "answers" != ''`); n != answering-len(res.UnchangedAnswers) {
+				t.Errorf("%d archived edit(s) answering a gap, %d changing nothing it is about, arrived as %d", answering, len(res.UnchangedAnswers), n)
 			}
 		})
 	}

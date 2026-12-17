@@ -1,9 +1,10 @@
 package view
 
 import (
-	"cmp"
 	"fmt"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
@@ -29,7 +30,8 @@ import (
 //     navigation hint: what moved, who
 //     moved it, and which gap each edit claims to answer.
 //   - SCOPED to a gap (--id) — the comparison. Red's required_fix and acceptance check
-//     above the edits blue recorded against them, with the exact old→new spans.
+//     above the changes recorded against them — blue's, and the bench's where a ruling for the
+//     raiser applied the raiser's text — with the exact old→new spans.
 
 // changesMD renders the blue_edit stack. gapID "" is the unscoped form.
 //
@@ -40,13 +42,12 @@ func changesMD(in Input, gapID string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	refs := findingRefs(in.Events)
 	if sel.Gap != nil {
-		return changesForGap(sel, refs), nil
+		return changesForGap(sel), nil
 	}
 
 	out := []string{
-		"# blue changes — RENDERED PROJECTION (source of truth: the record, records/record.db)",
+		"# changes — RENDERED PROJECTION (source of truth: the record, records/record.db)",
 		"",
 		"Every recorded change to the report — each edit, and each anchor retired from a",
 		"sentence the report keeps — in record order, grouped by the sitting that made it (`seat #N` is that",
@@ -75,13 +76,13 @@ func changesMD(in Input, gapID string) ([]byte, error) {
 			answers = "answers **" + id + "**"
 		}
 		out = append(out, fmt.Sprintf("- **#%d** (event %d) `%s` %s · %s — %s",
-			n, ed.EventID, ed.Seat, answers, what(ed, refs), ed.Reason))
+			n, ed.EventID, ed.Seat, answers, what(ed), ed.Reason))
 	}
 	if total == 0 {
 		// SAID, NOT IMPLIED. An empty section reads as "nothing to show"; on a run past
 		// epoch 0 it means blue changed the report through no recorded path, or did not
-		// respond at all. Both are findings, and neither should look like formatting.
-		out = append(out, "_No recorded edits. On a run past epoch 0 that is itself a finding:",
+		// respond at all. Both are defects, and neither should look like formatting.
+		out = append(out, "_No recorded edits. On a run past epoch 0 that is itself a defect:",
 			"either blue answered nothing, or the report moved outside blue's `edit`._", "")
 	} else {
 		out = append(out, "", fmt.Sprintf("_%d recorded change(s)._", total), "")
@@ -104,7 +105,7 @@ func changesMD(in Input, gapID string) ([]byte, error) {
 	out = append(out, "## Measurements", "",
 		fmt.Sprintf("- **Concrete proposals**: %d offered · %d applied verbatim · %d declined (blue counter-edited or disputed) · %d unanswered",
 			offered, applied, declined, offered-applied-declined),
-		fmt.Sprintf("- **Estoppel rejections**: %d — mints refused because their location was text red prescribed and blue applied verbatim", estoppel),
+		fmt.Sprintf("- **Estoppel rejections**: %d — mints refused because their location was text the minting lens prescribed and blue applied verbatim", estoppel),
 		"")
 	if offered > 0 && declined == 0 {
 		out = append(out, "> Blue declined NONE of red's concrete proposals this run. Applying is the cheapest path,",
@@ -114,11 +115,11 @@ func changesMD(in Input, gapID string) ([]byte, error) {
 	return []byte(strings.Join(out, "\n")), nil
 }
 
-// changesForGap is the comparison form: what red required, then what blue did about it.
-func changesForGap(sel record.ChangesJSON, refs map[string]string) []byte {
+// changesForGap is the comparison form: what red required, then the changes recorded against it.
+func changesForGap(sel record.ChangesJSON) []byte {
 	g := sel.Gap
 	out := []string{
-		fmt.Sprintf("# blue changes answering %s — RENDERED PROJECTION", g.ID),
+		fmt.Sprintf("# changes answering %s — RENDERED PROJECTION", g.ID),
 		"",
 		"## What red required",
 		"",
@@ -154,24 +155,46 @@ func changesForGap(sel record.ChangesJSON, refs map[string]string) []byte {
 		out = append(out, "**The defect**: "+problem, "")
 	}
 
+	// A FATE OR A PART NAMING THE GAP is blue's answer to a gap about an inquiry or the question: no
+	// report text changes, so it is listed beside the edits rather than among them.
+	if len(sel.FatesAndParts) > 0 {
+		out = append(out, fmt.Sprintf("## Fates and parts blue recorded naming it (%d)", len(sel.FatesAndParts)), "")
+		for _, f := range sel.FatesAndParts {
+			noun := "inquiry " + f.ID + " recorded " + f.Word
+			if f.Kind == "part" {
+				noun = "question part " + f.ID + " recorded " + f.Word
+			}
+			out = append(out, fmt.Sprintf("- (event %d) `%s` #%d · %s — %s", f.EventID, f.Seat, f.Sitting, noun, f.Reason))
+		}
+		out = append(out, "")
+	}
 	if len(sel.Edits) == 0 {
 		out = append(out,
-			"## Changes blue recorded against it: NONE",
+			"## Changes recorded against it: NONE",
 			"",
-			"_Blue recorded no edit and no anchor's retire answering this gap. That is not proof",
+			"_No seat recorded an edit or an anchor's retire answering this gap. That is not proof",
 			"nothing changed — an edit or a retire that omitted `--answers` is invisible here — but it is",
 			"the honest state of the join, and the unscoped `show changes` lists every change including",
 			"the unattributed ones._", "")
 		return []byte(strings.Join(out, "\n"))
 	}
 
-	out = append(out, fmt.Sprintf("## Changes blue recorded against it (%d)", len(sel.Edits)), "")
+	// A CHANGE IS NAMED BY THE SEAT THAT RECORDED IT (record.SeatName): the bench's ruling for the
+	// raiser writes the raiser's edit or retire under the bench's seat (plans/findings-fold.md §III.B0).
+	var by []string
+	for _, e := range sel.Edits {
+		if n := record.SeatName(e.Seat); !slices.Contains(by, n) {
+			by = append(by, n)
+		}
+	}
+	out = append(out, fmt.Sprintf("## Changes %s recorded against it (%d)", strings.Join(by, " and "), len(sel.Edits)), "")
 	for i, e := range sel.Edits {
+		reason := "**" + capitalized(record.SeatName(e.Seat)) + "'s reason**: " + e.Reason
 		if e.Retired != "" {
 			out = append(out,
-				fmt.Sprintf("### %d. `%s` #%d · %s", i+1, e.Seat, e.Sitting, what(e, refs)),
+				fmt.Sprintf("### %d. `%s` #%d · %s", i+1, e.Seat, e.Sitting, what(e)),
 				"",
-				"**Blue's reason**: "+e.Reason,
+				reason,
 				"",
 				"The sentence it stood on stays word for word: "+oneLine(e.Old),
 				"")
@@ -180,7 +203,7 @@ func changesForGap(sel record.ChangesJSON, refs map[string]string) []byte {
 		out = append(out,
 			fmt.Sprintf("### %d. `%s` #%d · %s", i+1, e.Seat, e.Sitting, delta(e.Old, e.New)),
 			"",
-			"**Blue's reason**: "+e.Reason,
+			reason,
 			"",
 			"```diff",
 			"- "+oneLine(e.Old),
@@ -191,11 +214,17 @@ func changesForGap(sel record.ChangesJSON, refs map[string]string) []byte {
 	return []byte(strings.Join(out, "\n"))
 }
 
+// capitalized is s with its first letter upper-cased, as a label opening a line names a seat.
+func capitalized(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
+}
+
 // what names a change: a retire by the anchor it took off a kept sentence, named by its
-// kind's noun (a finding by its id and its lens's area, refs), an edit by its size change.
-func what(e record.EditJSON, refs map[string]string) string {
+// kind's noun, an edit by its size change.
+func what(e record.EditJSON) string {
 	if e.Retired != "" {
-		return "retired " + record.EvidenceNoun(e.Retired) + " " + cmp.Or(refs[e.Retired], e.Retired) + ", its sentence kept"
+		return "retired " + record.EvidenceNoun(e.Retired) + " " + e.Retired + ", its sentence kept"
 	}
 	return delta(e.Old, e.New)
 }

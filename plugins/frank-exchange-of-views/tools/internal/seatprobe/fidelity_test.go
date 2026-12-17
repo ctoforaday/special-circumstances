@@ -176,7 +176,7 @@ func TestEveryBenchBoardCarriesTheClosingsItsPromptPromises(t *testing.T) {
 			t.Errorf("board %q seats the bench with no gap — there is nothing to rule on", name)
 		}
 		for _, g := range b.Gaps {
-			if strings.TrimSpace(g.RedClosing) == "" || strings.TrimSpace(g.BlueClosing) == "" {
+			if strings.TrimSpace(g.RaiserClosing) == "" || strings.TrimSpace(g.AuthorClosing) == "" {
 				t.Errorf("board %q gap %q reaches the bench without both closings — the judge is told to rule on them and would find null",
 					name, g.Key)
 			}
@@ -220,7 +220,7 @@ func TestEveryBoardSentToTheTranscriptStagesOne(t *testing.T) {
 			continue
 		}
 		// What does Build actually file? `position` renders "### RED"/"### BLUE"; `closing`
-		// renders "### RED CLOSING"/"### BLUE CLOSING". Anything else leaves the header alone.
+		// renders "### RAISER CLOSING"/"### AUTHOR CLOSING". Anything else leaves the header alone.
 		var filed []string
 		q := 0
 		exec := func(args ...string) (string, error) {

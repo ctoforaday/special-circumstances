@@ -127,8 +127,8 @@ const pinBeforeSQL = pinSQL + ` AND "event_id" < ?2`
 // its current sitting, before and after its delivery completes, and the view answers as of the read:
 // a complete delivery in this sitting is the kind served, never unchanged, which would tell a lens
 // halfway through the audit just delivered to it that it has nothing to audit. D is the latest
-// dispatch naming the seat (the one it sits for, or owes); this sitting is the one it opened for D
-// (sittingFor), and the pin before it is its pin over the deliveries that precede that opening
+// dispatch naming the seat (the one it sits for, or owes); this sitting is the latest it opened
+// since D (lastAfter), and the pin before it is its pin over the deliveries that precede that opening
 // (pinBeforeSQL): a delivery in a sitting that never closed moves none. evs and win are the stream
 // on q's snapshot.
 //
@@ -148,7 +148,12 @@ func lastReadAt(q recordsql.Querier, evs []*Event, win WindowIndex, seatID strin
 	if cur == nil {
 		return LastReadJSON{Kind: "undispatched"}, nil
 	}
-	now, sitting := sittingFor(openings[seatID], *cur)
+	// THIS SITTING IS THE ONE THE LENS IS IN: the latest it opened since D, not the first (sittingFor,
+	// which the readiness fold, the bench and the exchange count ask). A lens whose first sitting for
+	// D ended without a close and is seated again is delivered the report in the sitting it is in, as
+	// its report-text item and the delivery say; placed by the first, it read that delivery as no
+	// read at all (#1985, ruled 2026-12-15).
+	now, sitting := lastAfter(openings[seatID], cur.at)
 	before := int64(math.MaxInt64)
 	if sitting {
 		before = now

@@ -114,22 +114,43 @@ func stageShippedPlugin(t *testing.T, fakeHome, repoRoot, pluginName string) {
 }
 
 // assertNoAgyPanics walks fakeHome/.gemini/antigravity-cli looking for CLI log files,
-// asserting that no hook panics occurred during the session.
+// asserting that at least one log was inspected and that no hook panics or hook output
+// parse errors occurred during the session.
 func assertNoAgyPanics(t *testing.T, fakeHome string) {
 	t.Helper()
 	logDir := filepath.Join(fakeHome, ".gemini", "antigravity-cli")
+	checked := 0
 	_ = filepath.Walk(logDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return nil
 		}
 		if (strings.HasPrefix(info.Name(), "cli") && strings.HasSuffix(info.Name(), ".log")) || info.Name() == "cli.log" {
 			data, err := os.ReadFile(path)
-			if err == nil && strings.Contains(string(data), "panicked") {
-				t.Errorf("Antigravity hook panicked in %s:\n%s", path, string(data))
+			if err != nil {
+				return nil
+			}
+			checked++
+			text := string(data)
+			if strings.Contains(text, "panicked") {
+				t.Errorf("Antigravity hook panicked in %s:\n%s", path, text)
+			}
+			lower := strings.ToLower(text)
+			for _, bad := range []string{
+				"failed to parse hook",
+				"protojson",
+				"unmarshal hook",
+				"unknown field",
+			} {
+				if strings.Contains(lower, bad) {
+					t.Errorf("Antigravity hook output parse error (%q) in %s:\n%s", bad, path, text)
+				}
 			}
 		}
 		return nil
 	})
+	if checked == 0 {
+		t.Errorf("assertNoAgyPanics inspected 0 cli*.log files under %s", logDir)
+	}
 }
 
 // TestLiveShippedAntigravityPlugins verifies that real shipped hook binaries execute
