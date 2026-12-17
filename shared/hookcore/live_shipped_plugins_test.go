@@ -675,3 +675,72 @@ func TestLiveAntigravityDoctorFixReinstallsHalfUpdatedPlugin(t *testing.T) {
 		return nil
 	})
 }
+
+// TestLiveResearchSkillEnginePathOutsideRepo verifies #2001: when frank-exchange-of-views is
+// installed under an isolated Antigravity HOME and the working directory is outside the repo,
+// research/SKILL.md carries no repo-relative `${PLUGIN_ROOT:-...}` fallback and a live `agy -p`
+// turn resolves the debate.py engine path inside the installed plugin directory.
+func TestLiveResearchSkillEnginePathOutsideRepo(t *testing.T) {
+	if os.Getenv("HOOKCORE_LIVE") != "1" {
+		t.Skip("skipping live test without HOOKCORE_LIVE=1")
+	}
+	agyBin, err := exec.LookPath("agy")
+	if err != nil {
+		t.Fatalf("agy CLI not found on PATH under HOOKCORE_LIVE=1: %v", err)
+	}
+	repoRoot, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatalf("abs repo root: %v", err)
+	}
+
+	// 1. Static guard: research/SKILL.md must not fall back to a repo-relative plugin path.
+	skillSrc := filepath.Join(repoRoot, "plugins", "frank-exchange-of-views", "skills", "research", "SKILL.md")
+	skillBytes, err := os.ReadFile(skillSrc)
+	if err != nil {
+		t.Fatalf("read %s: %v", skillSrc, err)
+	}
+	if strings.Contains(string(skillBytes), "${PLUGIN_ROOT:-") || strings.Contains(string(skillBytes), "${CLAUDE_PLUGIN_ROOT:-") {
+		t.Fatalf("research/SKILL.md still contains a repo-relative fallback token:\n%s", string(skillBytes))
+	}
+
+	// 2. Stage frank-exchange-of-views (including skills/) into an isolated Antigravity HOME.
+	fakeHome := testhome.NewLiveHome(t)
+	copyAgyCredentials(t, fakeHome)
+	stageShippedPlugin(t, fakeHome, repoRoot, "frank-exchange-of-views")
+	srcSkills := filepath.Join(repoRoot, "plugins", "frank-exchange-of-views", "skills")
+	destSkills := filepath.Join(fakeHome, ".gemini", "config", "plugins", "frank-exchange-of-views", "skills")
+	if err := copyDirOrFile(srcSkills, destSkills); err != nil {
+		t.Fatalf("copy feov skills: %v", err)
+	}
+	wantEngine := filepath.Join(destSkills, "research-protocol", "scripts", "debate.py")
+	if _, err := os.Stat(wantEngine); err != nil {
+		t.Fatalf("staged debate.py missing at %s: %v", wantEngine, err)
+	}
+
+	// 3. Run agy -p from a working directory completely outside the repo.
+	workDir := t.TempDir()
+	prompt := `Using the shell root-resolution pattern from the frank-exchange-of-views research skill (` +
+		`R="${CLAUDE_PLUGIN_ROOT}"; [ -n "$R" ] || R="$HOME/.gemini/config/plugins/frank-exchange-of-views"` +
+		`), run a single shell command that checks "$R/skills/research-protocol/scripts/debate.py" exists and prints "ENGINE_PATH=$R/skills/research-protocol/scripts/debate.py" if and only if test -f succeeds. Reply with that exact ENGINE_PATH line.`
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, agyBin,
+		"-p", prompt,
+		"--model", testhome.AgyCheapModel,
+	)
+	cmd.Dir = workDir
+	cmd.Env = liveTestEnv(t, fakeHome)
+
+	out, runErr := cmd.CombinedOutput()
+	output := string(out)
+	if runErr != nil {
+		t.Logf("Antigravity output:\n%s", output)
+		t.Fatalf("Antigravity execution failed: %v", runErr)
+	}
+	wantLine := "ENGINE_PATH=" + wantEngine
+	if !strings.Contains(output, wantLine) {
+		t.Errorf("expected output to contain %q, got:\n%s", wantLine, output)
+	}
+	assertNoAgyPanics(t, fakeHome)
+}

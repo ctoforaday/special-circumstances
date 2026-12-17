@@ -440,6 +440,14 @@ func Run(cfg Config, stdout, stderr io.Writer) int {
 		}
 	}
 	fmt.Fprintf(stdout, "  workflow: %s\n", workflowKind)
+	scriptName := "debate.js"
+	if workflowKind == "python" {
+		scriptName = "debate.py"
+	}
+	scriptPath := filepath.Join(filepath.Dir(binDir), "skills", "research-protocol", "scripts", scriptName)
+	if _, err := os.Stat(scriptPath); err == nil {
+		fmt.Fprintf(stdout, "  scriptPath: %s\n", scriptPath)
+	}
 	return 0
 }
 
