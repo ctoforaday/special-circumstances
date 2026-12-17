@@ -394,7 +394,7 @@ Each unit links to the risks it mitigates (§IV).
   - Frontmatter `description:` lines (`restart-recovery:3`, `telepathy:3`) name the act, not a command.
 - **B6. gray-area agy (rest).** [MODIFY] `telecli/root.go:103` → `…/gray-area/libexec/telepathy`; help `agyprovision.go:41`; regenerate `help-agy-provision.golden`.
 - **B7. Dev tooling.**
-  - `scripts/universe.sh:513,671,687,688,697,760,763`. `hermetic_path :424-458` is kept: host caches at pre-move versions still put a plugin `bin/` on PATH until L3 and L4 reach them, and it keeps a third-party host plugin's `bin/` off the universe's PATH as well. L4 holds the re-decision.
+  - `scripts/universe.sh:513,671,687,688,697,760,763`. `hermetic_path :424-458` stays through L2 and L3, while host caches at pre-move versions still put a plugin `bin/` on PATH; L4 removes it.
   - `scripts/bootstrap-plugins.sh:91,94,100`.
   - `scripts/installshape` (`stage_test.go:38` and the contract's (i) and (iv) wording).
   - [MODIFY] `scripts/installshape/clients.json`: `claude.version` → a client ≥ 2.1.336. It lands here, not earlier: before `bin/` is empty, the pinned client fails `pluginparity` on every pull request.
@@ -422,7 +422,7 @@ Each unit links to the risks it mitigates (§IV).
 - agy: run the new `sc-doctor -fix` (or `/plugin update` first, then `-fix`) so the reinstall lands `libexec/`. Remove a stray `bin/` an old `-fix` left (R6).
 - agy: re-run `telepathy agy-provision` by its new path, so the systemd drop-in names `libexec/telepathy` (R5).
 - Claude: nothing. The new version's cache directory has no `libexec/` until its first hook runs `fetch-bin.sh` (R7).
-- After L4 reaches every install, decide whether `hermetic_path` (`scripts/universe.sh`) is still needed. L2 kept it because host caches at pre-move versions keep a plugin `bin/` on PATH until then; whether it should stay for third-party host plugins' `bin/` alone is the decision.
+- `hermetic_path` (`scripts/universe.sh`) is removed (gblock, 2026-12-17). The suite's current releases put no binary on PATH; a host plugin that still has a `bin/` does, and a universe inherits it.
 
 Contracts changed, with their consumer census:
 
