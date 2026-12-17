@@ -246,3 +246,25 @@ func TestSkillVisibilityParityAndOperatorGuard(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillBackgroundMustBeBoolean(t *testing.T) {
+	const op = "plugins/prosthetic-conscience/skills/doctor/SKILL.md"
+	for _, valid := range []string{
+		"---\nname: doctor\ndescription: d\n---\n",
+		"---\nname: doctor\ndescription: d\nbackground: false\n---\n",
+		"---\nname: doctor\ndescription: d\nbackground: true\n---\n",
+	} {
+		if p, _ := check(op, valid); len(p) > 0 {
+			t.Errorf("valid background block must pass (%q): %v", valid, p)
+		}
+	}
+	for _, invalid := range []string{
+		"---\nname: doctor\ndescription: d\nbackground: \"false\"\n---\n",
+		"---\nname: doctor\ndescription: d\nbackground: 0\n---\n",
+	} {
+		p, _ := check(op, invalid)
+		if got := fmt.Sprint(p); !strings.Contains(got, "`background` must be a YAML boolean") {
+			t.Errorf("non-boolean background must fail (%q), got %v", invalid, p)
+		}
+	}
+}

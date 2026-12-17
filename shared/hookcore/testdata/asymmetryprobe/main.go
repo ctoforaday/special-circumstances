@@ -42,6 +42,8 @@ type probeEvent struct {
 	ClaudeSessionFiles     []string          `json:"claude_session_files,omitempty"`
 	ClaudeSessionPayloads  map[string]string `json:"claude_session_payloads,omitempty"`
 	CWD                    string            `json:"cwd,omitempty"`
+	Model                  string            `json:"model,omitempty"`
+	ContextWindowSize      int               `json:"context_window_size,omitempty"`
 	Raw                    string            `json:"raw"`
 }
 
@@ -168,6 +170,8 @@ func main() {
 		ClaudeSessionFiles:     sessFiles,
 		ClaudeSessionPayloads:  sessPayloads,
 		CWD:                    wd,
+		Model:                  req.Model,
+		ContextWindowSize:      req.ContextWindowSize,
 		Raw:                    string(req.Raw),
 	}
 	if logPath := os.Getenv("ASYMMETRY_LOG"); logPath != "" {
