@@ -153,12 +153,12 @@ func TestAnEnsureCopyThatDriftedIsReported(t *testing.T) {
 	}
 }
 
-// ONE HOOK PER EVENT PER PLUGIN: a second hook on an event is two processes answering it.
+// AT MOST ONE SYNCHRONOUS HOOK PER EVENT PER PLUGIN: a second synchronous hook is refused.
 func TestTwoHooksOnOneEventFail(t *testing.T) {
 	doc := hooksDoc(t, "SessionStart", guardCmd("x", "SessionStart")) // a SessionStart binary AND the ensure entry
 	got := guardProblems("p", doc)
-	if len(got) != 1 || !strings.Contains(got[0], "SessionStart has 2 hooks") {
-		t.Fatalf("want the one-hook problem naming SessionStart, got %v", got)
+	if len(got) != 1 || !strings.Contains(got[0], "SessionStart has 2 synchronous hooks") {
+		t.Fatalf("want the one-sync-hook problem naming SessionStart, got %v", got)
 	}
 }
 
@@ -168,6 +168,56 @@ func TestASessionStartBinaryCarriesTheVersionCheck(t *testing.T) {
 	if got := guardProblems("p", doc); len(got) != 0 {
 		t.Fatalf("a plugin whose one SessionStart hook is its own binary was refused: %v", got)
 	}
+}
+
+func TestSyncPlusAsyncHookSplit(t *testing.T) {
+	t.Run("one sync plus one async binary on SessionStart passes", func(t *testing.T) {
+		doc := `{"hooks":{"SessionStart":[{"hooks":[` +
+			`{"type":"command","command":` + jsonQuote(guardCmd("x", "SessionStart")) + `},` +
+			`{"type":"command","command":` + jsonQuote(guardCmd("x", "SessionStart")) + `,"async":true}` +
+			`]}]}}`
+		if got := guardProblems("p", []byte(doc)); len(got) != 0 {
+			t.Fatalf("sync + async SessionStart split failed: %v", got)
+		}
+	})
+	t.Run("two async hooks on one event fails", func(t *testing.T) {
+		doc := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":` + jsonQuote(guardCmd("x", "SessionStart")) + `}]}],"Stop":[{"hooks":[` +
+			`{"type":"command","command":` + jsonQuote(guardCmd("x", "Stop")) + `,"async":true},` +
+			`{"type":"command","command":` + jsonQuote(guardCmd("y", "Stop")) + `,"async":true}` +
+			`]}]}}`
+		got := guardProblems("p", []byte(doc))
+		if len(got) != 1 || !strings.Contains(got[0], "Stop has 2 async hooks") {
+			t.Fatalf("want 2 async hooks error, got %v", got)
+		}
+	})
+	t.Run("sync ensure plus async SessionStart binary fails", func(t *testing.T) {
+		doc := `{"hooks":{"SessionStart":[{"hooks":[` +
+			`{"type":"command","command":` + jsonQuote(ensureEntry) + `},` +
+			`{"type":"command","command":` + jsonQuote(guardCmd("x", "SessionStart")) + `,"async":true}` +
+			`]}]}}`
+		got := guardProblems("p", []byte(doc))
+		if len(got) != 1 || !strings.Contains(got[0], "both the ensure entry and a SessionStart binary") {
+			t.Fatalf("want both ensure and SessionStart binary error, got %v", got)
+		}
+	})
+	t.Run("async ensure entry fails", func(t *testing.T) {
+		doc := `{"hooks":{"SessionStart":[{"hooks":[` +
+			`{"type":"command","command":` + jsonQuote(ensureEntry) + `,"async":true}` +
+			`]}],"Stop":[{"hooks":[{"type":"command","command":` + jsonQuote(guardCmd("x", "Stop")) + `}]}]}}`
+		got := strings.Join(guardProblems("p", []byte(doc)), "\n")
+		if !strings.Contains(got, "ensure entry must be synchronous") || !strings.Contains(got, "no SessionStart hook runs the version check") {
+			t.Fatalf("want async ensure + missing sync version check errors, got %s", got)
+		}
+	})
+	t.Run("async-only SessionStart binary fails", func(t *testing.T) {
+		doc := `{"hooks":{"SessionStart":[{"hooks":[` +
+			`{"type":"command","command":` + jsonQuote(guardCmd("x", "SessionStart")) + `,"async":true}` +
+			`]}]}}`
+		got := guardProblems("p", []byte(doc))
+		if len(got) != 1 || !strings.Contains(got[0], "no SessionStart hook runs the version check") {
+			t.Fatalf("want missing sync version check error, got %v", got)
+		}
+	})
 }
 
 func agyGuardCmd(bin, ev string) string {
