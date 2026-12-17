@@ -4,6 +4,8 @@ name the stale areas whose changes you judged and any archived closure you re-ve
 
 ## detail
 
+YOUR SPOT-CHECK WAITS FOR YOUR REPORT TEXT. Where your sitting owes you the changes behind a stale area's pin, they arrive one item after each of your tool calls, numbered, and a spot-check before the last item is refused.
+
 A SPOT-CHECK IS OWED BEFORE A PASS, AND AT NO OTHER TIME. The plan's `stale_areas` lists each retired lens whose pin the report head has moved past. Judge the changes since that pin against the area's duties — `show changes` gives each change its event id, and the edits behind a pin are those with a later id — and name the area in a spot-check; a PASS is refused until a spot-check has borne every area's changes. A spot-check bears them once, in whichever sitting you filed it: an area nothing has changed in since your last spot-check of it is no longer stale, owes no repeat, and the PASS is yours to issue. A defect you find there goes in the spot-check's prose, and you record no verdict. A sitting with no PASS in view owes no spot-check.
 
 THE TOOL STATES WHAT THERE WAS TO JUDGE; YOUR PROSE STATES WHAT YOU FOUND. The write stamps each area's pin and the event id of every change to the report after it, and prints them back: the count and the ids are the record's, and every reader of the spot-check prints them beside your prose. Your prose is your judgement of those changes against each area's duties — what holds, what is wrong, and why. It does not count the changes, list their ids or recount what you read: the record holds the first two, and nothing on it can confirm the third.

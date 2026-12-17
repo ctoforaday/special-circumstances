@@ -596,11 +596,11 @@ feov-record: position: red-chair has already recorded a position this sitting, a
 
 ── repeat target: the chair's spot-check
 exit 2
-feov-record: spot-check: a spot-check stands only on report text delivered to you, and this sitting holds no complete delivery: the text arrives on your work list, one item after each of your tool calls — finish it, then record this
+feov-record: spot-check: a spot-check stands only on report text delivered to you, and this sitting holds no complete delivery: the text arrives one item after each of your tool calls, numbered, and this stands only after the last one — do your other work until it reaches you, then record this
 
 ── a second spot-check in one sitting
 exit 2
-feov-record: spot-check: a spot-check stands only on report text delivered to you, and this sitting holds no complete delivery: the text arrives on your work list, one item after each of your tool calls — finish it, then record this
+feov-record: spot-check: a spot-check stands only on report text delivered to you, and this sitting holds no complete delivery: the text arrives one item after each of your tool calls, numbered, and this stands only after the last one — do your other work until it reaches you, then record this
 
 ── a closing on a gap nothing is before the bench on
 exit 2

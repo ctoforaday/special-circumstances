@@ -283,6 +283,8 @@ Flags:
 $ feov-record close --help
 close a gap with the verification you did THIS sitting, naming what you checked it against
 
+YOUR CLOSE WAITS FOR YOUR REPORT TEXT. Where your sitting owes you report text, it arrives one item after each of your tool calls, numbered, and a close before the last item is refused: the gap's own passage in an early item does not admit it. Verify, regrade and mint meanwhile, and close after the last item. A gap whose text changed after your delivery was cut closes at your next sitting, which delivers the change.
+
 THE VERIFICATION TRIPLE IS THE POINT: this verb asserts the repair was checked THIS SITTING, by you — who verified it, with what, and against which exact file or ref.
 
 THE AUTHOR'S PROPOSED CLOSE IS YOURS TO TAKE, BY THIS VERB: you name the proposal, and the tool supplies the gap and the close it states — its word and its verification — so you pass none of them; your argument is still yours. While the author's proposal stands undocketed, your own close is refused: you answer it by taking it, or leave it to be docketed when your sitting ends.
