@@ -10,6 +10,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/hookgate"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
 // REPORT TEXT IS HANDED ONE ITEM PER TOOL CALL, AND ONLY HERE.
@@ -57,11 +58,11 @@ func IsDeliveryStuck(err error) (string, bool) {
 // reportItemPreamble is the fixed line before every item of report text.
 const reportItemPreamble = "REPORT TEXT, item %d of %d of this sitting's delivery — %s. It is handed to you whole, " +
 	"one item after each of your tool calls, and the tool records the delivery when the last item " +
-	"reaches you; your envelope waits until then. Read any other text through the selector reads."
+	"reaches you; %s wait until then. Read any other text through the selector reads."
 
 // reportItemDelivery renders one item of report text: its preamble and its text, nothing else.
-func reportItemDelivery(p record.DeliveryPiece, i, n int) string {
-	return fmt.Sprintf(reportItemPreamble, i, n, p.Label) + "\n\n" + p.Text + "\n"
+func reportItemDelivery(role string, p record.DeliveryPiece, i, n int) string {
+	return fmt.Sprintf(reportItemPreamble, i, n, p.Label, record.DeliveryHolds(role)) + "\n\n" + p.Text + "\n"
 }
 
 // renderedSize is the bytes a delivery's text takes in the hook's JSON document.
@@ -70,17 +71,21 @@ func renderedSize(text string) int {
 	return len(b)
 }
 
-// itemFits is whether a piece rendered as an item is within the item budget, at the widest numbering.
-func itemFits(label, text string) bool {
-	return renderedSize(reportItemDelivery(record.DeliveryPiece{Label: label, Text: text}, 999, 999)) <= DeliveryBudget
+// itemFits is whether a piece rendered as an item for a seat of role is within the item budget, at the
+// widest numbering.
+func itemFits(role string) func(label, text string) bool {
+	return func(label, text string) bool {
+		return renderedSize(reportItemDelivery(role, record.DeliveryPiece{Label: label, Text: text}, 999, 999)) <= DeliveryBudget
+	}
 }
 
 // handReportText hands the seat's next item of report text, cutting the delivery at the first, and
 // writes the report_read when it hands the last. now is what the sitting's file holds after.
 func handReportText(run record.Run, seat string, subjects []string, prev delivered) (string, delivered, error) {
+	role := seatclass.RoleOfSeat(seat)
 	now := prev
 	if now.Report == nil {
-		cut, err := record.CutDelivery(run, seat, subjects, itemFits)
+		cut, err := record.CutDelivery(run, seat, subjects, itemFits(role))
 		if err != nil {
 			return "", prev, stuck("the record could not be read to cut %s's delivery: %v", seat, err)
 		}
@@ -94,7 +99,7 @@ func handReportText(run record.Run, seat string, subjects []string, prev deliver
 		return "", now, nil
 	}
 	i := r.Handed
-	text := reportItemDelivery(r.Pieces[i], i+1, len(r.Pieces))
+	text := reportItemDelivery(role, r.Pieces[i], i+1, len(r.Pieces))
 	if renderedSize(text) > DeliveryBudget {
 		return "", prev, stuck("item %d of %s's delivery renders to %d bytes, over the item budget of %d", i+1, seat, renderedSize(text), DeliveryBudget)
 	}

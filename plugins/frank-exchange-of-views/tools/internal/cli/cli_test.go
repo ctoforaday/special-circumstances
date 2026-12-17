@@ -1845,6 +1845,28 @@ func staleAreaRun(t *testing.T) string {
 	return dir
 }
 
+// THE CHAIR'S WORK LIST AND ITS STANDING SAY ITS SPOT-CHECK WAITS for a stale area's changes, as a
+// lens's say its close does (#2006).
+func TestTheChairIsToldItsSpotCheckWaitsForItsDelivery(t *testing.T) {
+	const want = "your envelope and every spot-check of yours wait until"
+	w, err := record.WorkOfSeat(runtest.Open(t, staleAreaRun(t)), "chair", "red-chair")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var owed []string
+	for _, it := range w.Sitting.Open {
+		if it.Kind == record.ItemReportText {
+			owed = append(owed, it.What)
+		}
+	}
+	if len(owed) == 0 || !strings.Contains(owed[0], want) {
+		t.Errorf("the chair's report-text items %q do not say %q", owed, want)
+	}
+	if got := (seat.StandingJSON{HoldsTurn: owed}).Human(); !strings.Contains(strings.SplitN(got, "\n", 2)[0], want) {
+		t.Errorf("the chair's standing does not open with %q: %q", want, got)
+	}
+}
+
 // chairOwesAStaleArea brings a cast run to the state a chair's spot-check stands on: lens's area is
 // stale and the chair's open sitting owes its changes. The chair is delivered report text only for a
 // stale area's changes it has not borne, and a spot-check stands only on a sitting that holds that

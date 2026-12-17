@@ -46,12 +46,19 @@ func TestTheOpeningEndRendersTheSeatsWorkList(t *testing.T) {
 	// A LENS'S FIRST SITTING OPENS WITH THE WHOLE REPORT, so the opening end hands the one line that
 	// says report text arrives on its calls, and the list arrives after the report text has: the
 	// first item past it carries the standing the opening line held back.
-	if got := forSeat.String(); got != reportTextArrives+"\n" {
+	if got := forSeat.String(); got != reportTextArrives("lens")+"\n" {
 		t.Fatalf("the opening end handed %q, want the one line that report text arrives on the seat's calls", got)
 	}
 	var report, listed bytes.Buffer
 	if err := WriteNextItem(dir, "agent_01", "frank-exchange-of-views:red-lens-evidence", "claude", &report); err != nil {
 		t.Fatal(err)
+	}
+	// A CLOSE WAITS FOR THE LAST ITEM AS THE ENVELOPE DOES, and each line that says report text is
+	// arriving says both: a line naming the envelope alone was read as the whole list (#2006).
+	for where, text := range map[string]string{"the opening line": forSeat.String(), "the item": report.String()} {
+		if !strings.Contains(text, "your envelope and every close of yours wait until") {
+			t.Errorf("%s does not say a close waits for the delivery: %q", where, text)
+		}
 	}
 	if !strings.Contains(report.String(), "One paragraph.") {
 		t.Fatalf("the first call did not hand the report text:\n%s", report.String())
