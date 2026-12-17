@@ -976,6 +976,9 @@ type runner struct {
 	partRefused   map[string]int
 	partsRecorded int
 	withheld      map[string]bool
+	// sharedInquiry is the inquiry the frontier proposes for every lane to settle, "" on a run that
+	// proposes none (lanesdisagree_test.go).
+	sharedInquiry string
 	// proposalGates counts the proposed-act and docketing drives the sweep gates by key (countGate):
 	// the sides that stated nothing refused, the acts a closings-only sitting refuses and the closings
 	// it files, the proposals a ruling's tombstone bars. The counts read off the stream at the
@@ -3249,7 +3252,7 @@ func (r *runner) drawsReading(seatID string) bool {
 	}
 	// OWEDCOMPUTATIONSEED'S COMPUTATION OWNER DRAWS NONE: each would be a productive sitting before it can sit
 	// barren to its limit, and the run has twelve epochs to hold it kept by an unjudged computation.
-	if r.lensReadings[seatID] >= fuzzLensReadings || r.forceOwedComputation && seatID == computationOwner {
+	if r.lensReadings[seatID] >= fuzzLensReadings || r.heldBarren(seatID) {
 		return false
 	}
 	r.lensReadings[seatID]++
@@ -3289,6 +3292,15 @@ func (r *runner) findsFresh() bool {
 	return r.chairRegisters <= 1
 }
 
+// heldBarren is whether this run keeps seatID's sittings barren: owedComputationSeed's computation owner,
+// which must sit three times running with no productive act before an unchecked computation can keep it
+// from retiring. EVERY DRAWN DRIVE THAT READS OR MINTS AS A LENS ASKS IT, because one that does not resets
+// the count: the cross-arm and one-url drives did, on a coin, and a run whose owner drew both retired it
+// only at the last plan, with no blue sitting left to prove the computation.
+func (r *runner) heldBarren(seatID string) bool {
+	return r.forceOwedComputation && seatID == computationOwner
+}
+
 // mintsFresh is whether seatID mints a fresh gap at this sitting: findsFresh, except that
 // owedComputationSeed's run keeps its computation owner barren. A gap the owner mints fresh — a find, the gap
 // carrying an unsound judgement, the gap a reading that finds against mints — resets its count of barren
@@ -3296,7 +3308,7 @@ func (r *runner) findsFresh() bool {
 // computation each blue sitting leaves it: in the sweep where the owner minted as any lens does, the forced
 // run kept it that way zero times, and the one fold the sweep counted was another run's draw.
 func (r *runner) mintsFresh(seatID string) bool {
-	return r.findsFresh() && (!r.forceOwedComputation || seatID != computationOwner) &&
+	return r.findsFresh() && !r.heldBarren(seatID) &&
 		(!r.forceReadingDebt || seatID != citationOwner || r.debtChainMintedYet())
 }
 
@@ -6807,6 +6819,9 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		// nothing of the question's to ready blue-respond on.
 		r.splitQuestion(seatID)
 		r.coverQuestionParts(seatID)
+		// EVERY INQUIRY THE LANES LEFT OPEN gets a fate: each is a blocking item on the synthesizer's
+		// work list.
+		r.synthesizerSettlesLeftOpen(seatID)
 		r.extras("blue", seatID, nil)
 		// A FORCED CHAIN THAT WANTS BLUE ABSENT HAS ITS FIRST PLAN WITHOUT BLUE: an inquiry the
 		// synthesis leaves open readies blue-respond on the first plan, and later plans ready it on the
@@ -6814,6 +6829,9 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		if r.chainWantsBlueAbsent() {
 			r.settleOpenInquiries(seatID)
 		}
+		// THE BASE PHASE ENDS with the inquiry every lane settled open or settled by the synthesizer,
+		// and no lane's fate on it after the lanes disagreed.
+		r.sharedInquiryEndsBase(seatID)
 		// A forced run's seats file no petition: a petition readies the bench (see chairEnvelope).
 		if !r.forcedVerdict() {
 			r.maybePetition(seatID)
@@ -7371,6 +7389,8 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 				r.frontierReadsNoPart(seatID)
 				// THE FRONTIER SPLITS THE QUESTION: the split is a blocking item on its work list.
 				r.splitQuestion(seatID)
+				// AND PROPOSES THE INQUIRY EVERY LANE SETTLES at a fate of its own (lanesdisagree_test.go).
+				r.frontierProposesShared(seatID)
 			}
 			// The non-prose lens channel is the RECORD: every red lens records its readings and
 			// mints its gaps there (ids TOOL-assigned). This is the ONLY harness that drives that

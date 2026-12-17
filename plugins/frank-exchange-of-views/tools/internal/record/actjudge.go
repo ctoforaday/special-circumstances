@@ -103,6 +103,10 @@ func judgeAct(w writeView, seatID string, body proto.Message) error {
 	switch b := body.(type) {
 	case *recordpb.Mint:
 		return judgeMint(w, seatID, b)
+	case *recordpb.Inquiry:
+		// A LANE SETTLES NO INQUIRY THE LANES DISAGREE ON (requireLanesAgree): archived records hold
+		// such contradictions, and an archived fate is what a lane did.
+		return requireLanesAgree(w, seatID, b)
 	case *recordpb.Computation:
 		// --cites NAMES A LIVE CITATION, asked in the write's transaction so a `retire --anchor` of it,
 		// or a cut of its sentence, racing the compute cannot both land; universe records that cite a citation retired later
