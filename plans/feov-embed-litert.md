@@ -272,7 +272,7 @@ option wording is the agent's.
        --network=none` on a base image pinned by digest, with the downloaded wheels and Hugging Face files mounted
        read-only and an output directory mounted writable. Inside, pip installs from the local directory only
        (`--no-index --find-links <dir> --require-hashes`): first pip 26.3, by the image's own pip against its
-       `requirements.lock` line, so that wheel is hash-checked before it runs, then both locks by pip 26.3; the
+       `requirements.lock` line, so that wheel is hash-checked before it runs, then both locks in one command by pip 26.3; the
        conversion writes the model to the output directory. A malicious `.pth` or import hook then runs with no
        network, behind gVisor's syscall boundary.
   - **What stays from the quarantine.** The recipe workflow's `permissions:` are `contents: read` and nothing else; it
@@ -309,11 +309,18 @@ option wording is the agent's.
 
       It looks every entry up before it exits, so one run names every refused file. `requirements.lock` holds
       `models.sh:22`'s ten litert packages, their PyPI dependencies and pip 26.3 (uploaded 2026-11-02T20:34:25Z).
-    - **It refuses, before any request, a lock whose entries are not where they belong:** an entry of
-      `requirements-torch.lock` that is not one of the ten, any of the ten missing from it, any of the ten found in
-      `requirements.lock`, and an entry with no sha256, each named. So only the ten can ever be reported as unfenced.
-      It prints the fenced entries with PyPI's upload time, the unfenced entries, and the count of files matched on
-      PyPI; a count of zero is a refusal. §V.1 drives each outcome.
+    - **The lock grammar is closed, and anything else refuses before any request, naming the line.** Backslash
+      continuations are joined; blank lines and lines that start with `#` are skipped; every other line must be
+      exactly `<name>==<version> --hash=sha256:<64 hex>`, one hash to an entry. So a second `--hash`, `name @ url`,
+      `-r`, `-c`, `-e`, an index or find-links option, an environment marker, an extra and a trailing comment each
+      refuse, though pip accepts them. Names are compared normalised (PEP 503: `Jinja2` is `jinja2`,
+      `typing_extensions` is `typing-extensions`), and a name that appears twice across the two locks refuses. The one
+      hash is that of the wheel the container's interpreter and platform select.
+    - **It also refuses, before any request, an entry in the wrong lock:** an entry of `requirements-torch.lock` that
+      is not one of the ten, any of the ten missing from it, and any of the ten found in `requirements.lock`, each
+      named. So only the ten can ever be reported as unfenced.
+    - **It ends with its counts:** entries in each lock, fenced, unfenced. It exits 0 only when fenced plus unfenced
+      equals the entries in the two locks and fenced is not zero. §V.1 drives each outcome.
     - **What it finds today (read 2026-12-17, by the same lookup).** PyPI serves the identical bytes of all nine
       dependencies, uploaded between 2023-03-07 (mpmath) and 2026-10-19 (filelock), all before the cutoff. It serves no
       file with the sha256 of torch's `2.14.1+cpu` wheel, so torch is the one `UNFENCED` line. The
@@ -336,8 +343,8 @@ option wording is the agent's.
       (GHSA-xmj3-9gf7-h52w, fixed in 84.1.0). The PyTorch index serves no setuptools above 78.1.0, so a bump would
       move the entry to `requirements.lock` and make the ten nine; torch asks only for `setuptools>=77.0.3`.
     - `filelock==4.2.4`: 30 advisories published 2026-12-04, about lock files shared with another user or process on
-      one host. The container holds one job and no other user. All but one are fixed only in 4.3.0, uploaded
-      2026-11-22, after the cutoff.
+      one host. The container holds one job and no other user. No fix lies inside the cutoff: 29 are fixed in
+      4.3.0 (uploaded 2026-11-22) and one in 4.2.12 (2026-11-18).
     - CI does not report these: qlty's `osv-scanner` plugin matches `requirements.txt`, `Pipfile.lock`, `poetry.lock`
       and `pdm.lock` for Python (its definition in `qltysh/qlty`, read 2026-12-17), not `requirements*.lock`, so the
       two locks turn no check red and get no scan. The names stay: a lock the plugin did read would be red on
@@ -379,16 +386,19 @@ option wording is the agent's.
 
       | Check | Covers | Does not cover |
       |---|---|---|
-      | The verifying load (`VerifyAndBuildFromBuffer`, `tflite/converter/core/model_builder_base.h:198`) | the flatbuffer's structure: offsets, tables and vectors inside the file | any value's meaning |
-      | The interpreter's build, constant buffers (`tflite/core/interpreter_builder.cc:745-775`, `tflite/core/subgraph.cc:1949-1967`) | a tensor's buffer index and range; each ordinary constant at least as large as its declared type and shape | string, resource, variant, sparse and external-buffer tensors, which the size check skips |
-      | The interpreter's build, quantization (`ParseQuantization`, `interpreter_builder.cc:407-607`) | per-tensor and per-axis parameters: as many scales as zero points, the axis in range, as many scales as that axis is long | the values; a tensor with no declared shape; blockwise parameters, copied as written |
-      | The interpreter's build, nodes (`ParseNodes`, and the tensor-index checks at `subgraph.cc:1116-1127`) | the op code is registered; node inputs and outputs name existing tensors | op options, which reach the kernel as written |
+      | The verifying load (`VerifyAndBuildFromBuffer`, `tflite/converter/core/model_builder_base.h:198`) | the flatbuffer's structure: tables and vectors inside the file | any value's meaning; data a field places outside the flatbuffer |
+      | The interpreter's build, constant buffers (`tflite/core/interpreter_builder.cc:745-775`, `tflite/core/subgraph.cc:1949-1967`) | a tensor's buffer index exists; each ordinary constant is at least as large as its declared type and shape | string, resource, variant, sparse and external-buffer tensors, which the size check skips. No claim is made for data stored outside the flatbuffer |
+      | The interpreter's build, quantization (`ParseQuantization`, `interpreter_builder.cc:407-607`) | per-tensor and per-axis parameters: as many scales as zero points, the axis in range, as many scales as that axis is long; multi-axis parameters: tensor indexes and axes in range, a block size that is not negative | the values; the axis checks on a tensor with no declared shape; blockwise parameters, copied as written |
+      | The interpreter's build, nodes (`ParseNodes`, `interpreter_builder.cc:334-404`; `subgraph.cc:1116-1128`) | the op code is registered; node inputs and outputs name existing tensors, and a builtin's do not overlap | op options and a node's intermediate tensors, taken as written; no claim is made for custom options stored outside the flatbuffer |
       | The helper's structural checks and F-a's plan check (B.2.3) | the signatures' names, types and shapes; which ops run outside XNNPACK | anything else in the graph. They run after the build, whose op initialisers have already seen the file, and the plan check after every kernel's prepare step |
 
       Past these, each kernel's own checks are what stands between a crafted value and memory, and this plan does not
-      audit them. `tflite::Verify` as `extra_verifier` is not passed: it would add checks on strings and sparse
-      tensors and require each buffer's size to equal its tensor's, which the merge breaks (B.2.1), and it checks no
-      op options.
+      audit them.
+    - **What passing `tflite::Verify` as `extra_verifier` would add, and this plan forgoes.** It requires each numeric
+      constant's size to equal its tensor's, which the merge breaks (B.2.1), so the whole call is unavailable as the
+      model is built. With that check go its others (`tflite/core/tools/verifier.cc`): string and sparse tensor
+      contents, shape overflow, the bounds of data stored outside the flatbuffer, each operator's required fields, and
+      the graph's consistency (each tensor read is produced, constant, variable or an input). It checks no op options.
     - **The surface is the full builtin op set.** The helper keeps `BuiltinOpResolver`, which registers every builtin
       kernel and five custom ones, so a crafted file can name any of them, not only the ops the model uses. ONNX
       Runtime's build on main is cut to the model's ops (`ops.config`), so on this point the swap widens what a
@@ -405,8 +415,14 @@ option wording is the agent's.
         `native-run` and `feov-record` legs, the servercore container, and any machine that runs `vecembed`'s tests with
         `NATIVE_HELPER_DIR` set (B.8). No install loads them; they ship in the plugin as inert test data.
       - `logs-a` is read by a person and parsed by nothing.
-      - Those CI jobs hold a `contents: read` token and no secret. The tag's `release` job copies and hashes the model
-        and never loads it.
+      - Those CI jobs hold a `contents: read` token and no secret. One of them makes a write that outlives it: on
+        main's scheduled or dispatched run, `feov-record` saves the Go build and module caches after its tests ran the
+        helper (`hooks.yml:960-962`, `.github/actions/go-cache/action.yml:114-121`), and later runs that are not
+        pushes restore them, pull requests included. A crafted model could write into that cache. A tag build restores
+        no cache, so a release is not reached this way, and its `release` job copies and hashes the model and never
+        loads it.
+      - #2007's persistent helper would keep a process that parsed the model alive between commands; its plan restates
+        this residue for that shape.
     - **What an exploit needs:** a compromised pinned input and a memory-safety defect in the pinned LiteRT that a
       file can reach. Nothing here would detect it. R16 grades it.
     - **Why it costs more to change later:** a different resolver or fixture source after `-v1` is published costs a
@@ -542,10 +558,10 @@ option wording is the agent's.
   release ships, tracked in #2011.**
   - Until Part B merges, main's build reads both exports from it (`native/feov-embed/PINS.txt:13-14`); after, nothing
     does. Every published FEOV release on ONNX Runtime carries its own copies of both exports as release assets
-    (1.75.0 and 1.76.0 both do; 1.76.0 was published on 2026-12-15, and #2011 re-checks every ONNX Runtime release
-    before the deletion), so no published release depends on it. A stale model release next to the new one
-    invites a wrong pin. The deletion is irreversible and outward-facing; it waits on a later event, so #2011 holds
-    it.
+    (1.75.0 and 1.76.0 both do; 1.76.0 was published on 2026-12-15), so no published release depends on it. A stale model release next to the new one
+    invites a wrong pin. Before the deletion, `gh release view <tag> --json assets` on every published FEOV release
+    that runs ONNX Runtime must list both exports; a release that lacks one stops it. The deletion is irreversible and
+    outward-facing; it waits on a later event, so #2011 holds it.
   - What it breaks: `feov-embed`'s native build on every commit before Part B (a bisect, a rebuild of an old tag, a
     universe build of an old checkout) fails its download. Recoverable: the exports are sha-identical to the copies
     in the FEOV releases, so the release can be re-created from them.
@@ -1009,7 +1025,8 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
         `requirements.lock` from PyPI, and `requirements-torch.lock` from the PyTorch CPU index. Each call names the container's interpreter and platform (`--python-version`,
         `--implementation`, `--abi`, `--platform`, read from the base image), so the wheels selected are the ones the
         container installs; the container's `--no-index` install is the check. The locks are written from the bench
-        run's `freeze-venv-litert.txt` with every file's sha256. Then the nine Hugging Face files at revision
+        run's `freeze-venv-litert.txt` with the sha256 of the one wheel each call selects, in K2's
+        closed grammar. Then the nine Hugging Face files at revision
         `17e1f347…` with `curl`, each checked against its sha256 in `hf.sha256`; today `models.sh:31` prints the
         safetensors sha and checks nothing. No downloaded file is executed or imported in this job.
      4. Output: one artifact, `inputs`, holding the wheels and the Hugging Face files.
@@ -1027,7 +1044,8 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
         conversion, the step asserts from the host that `docker inspect` reads `runsc` and, from inside, that a
         resolve and a connect fail (§V.1). Inside: pip 26.3 installed by the image's pip with `--no-index
         --find-links <inputs> --require-hashes` against its `requirements.lock` line, so its wheel is hash-checked
-        before it runs; then both locks by pip 26.3 the same way; `shrink.py sigs` and `merge`; and the refused-model
+        before it runs; then both locks in one `pip install` by pip 26.3 the same way, because torch's dependencies
+        and the PyPI group require each other's hashes; `shrink.py sigs` and `merge`; and the refused-model
         fixtures B.8 names, built by `fixtures.py` on the same tooling. Everything is written to the output directory
         and nowhere else.
      4. Outputs. The output directory is written by untrusted code, so the host reads only fixed names and refuses a
@@ -1133,6 +1151,7 @@ scripts/installshape/release_test.go [MODIFY] the comment at :6-9 (B.8)
 scripts/universe.sh            [MODIFY] `git` and `c++` join the tool check (B.1)
 .github/workflows/hooks.yml    [MODIFY] NATIVE_RUN_MUST_PASS: one rename, two new tests (B.7)
 docs/c-stack.md                [MODIFY] swept whole (B.8)
+.gitattributes                 [MODIFY] `*.tflite binary`, for the refused-model fixtures (B.8)
 docs/local-development.md      [MODIFY] :110, the helper and the tools (B.8)
 plans/README.md                [MODIFY] rows (B.8)
 plans/native-helpers.md        [MODIFY] a status line (B.8)
@@ -1218,7 +1237,8 @@ changes:
      verifier refuses a structurally malformed file before the interpreter reads it. It checks no tensor sizes and no
      op semantics; the interpreter's build adds the checks K2's table lists. `tflite::Verify` is not passed as
      `extra_verifier`: its `bytes_required` equality check would
-     refuse the merge's step 2, whose 14 shorter constants point into the 512 signature's larger buffer.
+     refuse the merge's step 2, whose 14 shorter constants point into the 512 signature's larger buffer. Its other
+     checks go with it; K2 lists them.
    - Then `InterpreterBuilder(model, BuiltinOpResolver)`, the full builtin op set (X1), `SetNumThreads(1)`. When the environment variable
      `NATIVE_HELPER_TEST_NO_DELEGATE=1` is set (B.8's `TestTheDelegateKnobIsRefused` sets it; no name in the tree
      holds it today), the resolver is `BuiltinOpResolverWithoutDefaultDelegates`
@@ -1444,7 +1464,7 @@ Lines are at `e092bb4b0`.
     | `truncated.tflite` | a valid toy fixture cut short: the verifying load refuses it (B.2.1) |
 
     - Where they live: `tools/internal/vecembed/testdata/refused/`, outside `native/`, so they are not in the
-      helper's digest.
+      helper's digest. `.gitattributes` gains `*.tflite binary`, so no checkout rewrites their bytes.
     - Each is a toy two-layer module of a few KB, produced by `convert/fixtures.py` in the convert job inside its
       gVisor container (A.1, K2) and uploaded as `refused-fixtures-a`; Part B commits A.3's run's `convert-a` set,
       the run that also made the released model; `truncated.tflite` is cut from one of them. A `README.md` beside
@@ -1737,7 +1757,7 @@ mitigates a risk names its row.
 | R13 | The startup refusal's reason is lost in `setup`'s preflight line, so a refused model reads as an unexplained crash | H × L × L | Part 0's `helperPreflightDetail` change and its test, which fails on main (0.1) |
 | R14 | **A warm report search is slower**: about 507 ms projected against 424.8 ms measured, because every search spawns the helper and pays the model's hash, load and allocation of 8 signatures, and the 32-token query pads to L64 (30.2 ms against 12.7) | H × L × H | Accepted by gblock on 2026-12-10 (ruling 1). §V.9 measures it against 1.75.0 in the same rounds and reports it; F-b's lazy allocation could narrow it; #2007's persistent helper removes it |
 | R15 | After Part B, an edit to `native/build.sh`, `native/PINS.txt`, `native/feov-embed/build.sh` or `native/feov-embed/PINS.txt` breaks only the probe's `--probe` link, and no job sees it until the next conversion | L × L × L | `native-build` builds the same toolchain and LiteRT library for the helper; the next conversion's probe legs fail loudly. Accepted by gblock (X2, 2026-12-17) |
-| R16 | **A crafted model or fixture runs code where it is parsed.** A compromised conversion input writes a well-formed file that passes the runtime's checks and reaches a defect in a pinned LiteRT kernel: on every install, as the user, through the model; on the probe legs, the `native-run` and `feov-record` legs, the servercore container and developer machines, through the model or the fixtures (K2) | L × H × H | **Accepted by gblock (X1, 2026-12-17); not mitigated here.** What bounds it is R3's pins, date fence and sandbox on the inputs, the checks in K2's table, and read-only tokens on the CI jobs that parse the files. The helper keeps the full builtin op set, so any builtin kernel is reachable. Removing it takes a resolver cut to the model's ops and fixtures built outside the container, and still leaves the model's own kernels exposed |
+| R16 | **A crafted model or fixture runs code where it is parsed.** A compromised conversion input writes a well-formed file that passes the runtime's checks and reaches a defect in a pinned LiteRT kernel: on every install, as the user, through the model; on the probe legs, the `native-run` and `feov-record` legs, the servercore container and developer machines, through the model or the fixtures (K2) | L × H × H | **Accepted by gblock (X1, 2026-12-17); not mitigated here.** What bounds it is R3's pins, date fence and sandbox on the inputs, the checks in K2's table, and read-only tokens on the CI jobs that parse the files, whose one lasting write is `feov-record`'s Go cache on main's scheduled runs, which no tag build restores (K2). The helper keeps the full builtin op set, so any builtin kernel is reachable. Removing it takes a resolver cut to the model's ops and fixtures built outside the container, and still leaves the model's own kernels exposed |
 
 ## V. Verification Plan (the checklist)
 
@@ -1771,14 +1791,14 @@ Each check names what re-arms it.
    - **The fence (K2, X3).** Commands, from the PR's checkout; every altered file is a scratch copy under
      `~/.claude/scratch/`. `F` stands for `python3 -I -B <fence.py> <requirements.lock> <requirements-torch.lock>`:
      - **Served and fenced; not served and named.** `F` on the committed files exits 0. It prints each entry PyPI
-       serves with its upload time, torch's nine dependencies among them, a non-zero count, and exactly one unfenced
-       line, `UNFENCED torch==2.14.1+cpu 5a636357…`. Any other unfenced name stops the PR and goes to gblock.
+       serves with its upload time, torch's nine dependencies among them, counts that add up to the entries of the two
+       locks, and exactly one unfenced line, `UNFENCED torch==2.14.1+cpu 5a636357…`. Any other unfenced name stops the PR and goes to gblock.
      - **Not served, by a changed hash:** `F` with one digit of networkx's sha256 changed in the torch lock names
        networkx beside torch as `UNFENCED` and exits 0; the same change to an entry of `requirements.lock` exits
        non-zero naming it.
      - **Served and too late:** `F` with the cutoff constant in a copy of `fence.py` set to 2026-10-01T00:00:00Z exits
-       non-zero, naming filelock (uploaded 2026-10-19) from the torch lock and pip 26.3 (2026-11-02) from
-       `requirements.lock`, and still reports networkx (2026-09-21) as fenced.
+       non-zero, naming among the refused files filelock (uploaded 2026-10-19) from the torch lock and pip 26.3
+       (2026-11-02) from `requirements.lock`, and still reports networkx (2026-09-21) as fenced.
      - **A failed lookup refuses.** Network: `https_proxy=http://127.0.0.1:1 F` exits non-zero naming an entry of each
        lock, and prints no `UNFENCED` line (`python3 -I` honours that variable: observed 2026-12-17). HTTP: `F` with an
        entry added to `requirements.lock` for a project PyPI answers 404 for exits non-zero, naming the entry and
@@ -1786,6 +1806,12 @@ Each check names what re-arms it.
        with `{"files": []}`, and then with HTML, exits non-zero both times and prints no `UNFENCED` line.
      - **An entry in the wrong lock:** `F` with `requests` at a pinned version and hash added to the torch lock exits
        non-zero naming it, and reports no file matched on PyPI, because it refuses before any request.
+     - **A line outside the grammar:** `F` with a second `--hash` (64 zeros) added to one of the ten's entries, and
+       then to an entry of `requirements.lock`, exits non-zero naming the entry each time; so does each of these lines
+       added to either lock: `idna @ https://example.com/idna.whl`, `-r other.txt`, `--extra-index-url
+       https://example.com/simple`, an entry with `; python_version > "3"`, and a repeated entry. None makes a request.
+     - These runs are by hand, and no committed test drives them: an edit that weakens a refusal is caught by
+       re-running this list, which any change under `convert/` re-arms.
    - **Known advisories (K2), reported, not a gate.** When the locks are written, every `name==version` in both is
      queried on OSV (`POST https://api.osv.dev/v1/querybatch`, as `~/.claude/scratch/litert-plan/r9/osvq.py` does for
      the bench's freeze). Expected: hits on setuptools and filelock only, as K2 records. The PR body states the count
