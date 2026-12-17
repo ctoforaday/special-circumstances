@@ -45,7 +45,7 @@ Run the interview as a headless fork of the agent's own session:
 cd <the session's project directory>      # sessions resolve per project directory
 env -u CLAUDE_PROJECT_DIR <-u any variable that names a live run or seat identity> \
   claude -p "<questions>" \
-    --resume <session-id> --fork-session \
+    --resume <session-id> --fork-session --allow-account-switch \
     --output-format json --model <the model the session ran on> \
     --append-system-prompt "<the system prompt it ran with, e.g. a seat's constitution body at that commit>" \
     --disallowedTools Bash Read Write Edit Glob Grep WebSearch WebFetch Task ToolSearch NotebookEdit TodoWrite

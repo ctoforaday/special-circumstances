@@ -41,6 +41,8 @@ type asymmetryEvent struct {
 	ClaudeSessionFiles     []string          `json:"claude_session_files"`
 	ClaudeSessionPayloads  map[string]string `json:"claude_session_payloads"`
 	CWD                    string            `json:"cwd"`
+	Model                  string            `json:"model"`
+	ContextWindowSize      int               `json:"context_window_size"`
 	Raw                    string            `json:"raw"`
 }
 
@@ -175,7 +177,7 @@ func (w *claudeWorld) run(t *testing.T, pluginDir, logPath, resumeSession, promp
 		args = append(args, "--plugin-dir", pluginDir)
 	}
 	if resumeSession != "" {
-		args = append(args, "--resume", resumeSession)
+		args = append(args, "--resume", resumeSession, "--allow-account-switch")
 	}
 	args = append(args, extraArgs...)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -698,13 +700,16 @@ func asymWorkflowChildAttributionAgy(t *testing.T) {
   "SubagentStop":[{"command":"./bin/asymmetryprobe -event SubagentStop"}]}}`)
 
 	wfPath := filepath.Join(w.work, "wf_attr.py")
-	wfSrc := `await agent(
-    prompt="Run the shell command 'echo ASYM_WF_CHILD' via run_command, then finish with done=True.",
-    schema={"type": "object", "properties": {"done": {"type": "boolean"}}, "required": ["done"]},
+	wfSrc := `child = agent(
     role="Asymmetry Child",
     type_name="self",
     model="flash_lite",
 )
+await child(
+    "Run the shell command 'echo ASYM_WF_CHILD' via run_command, then finish with done=True.",
+    schema={"type": "object", "properties": {"done": {"type": "boolean"}}, "required": ["done"]},
+)
+print("WF_CHILD_CONV:" + str(child.conversation_id))
 print("WF_ATTR_DONE")
 `
 	if err := os.WriteFile(wfPath, []byte(wfSrc), 0o644); err != nil {
@@ -726,6 +731,7 @@ print("WF_ATTR_DONE")
 	if parentConvID == "" {
 		t.Fatalf("positive control failed: missing parent SessionStart conversationId; events=%+v", events)
 	}
+	var childConvID string
 	var sawChildCmd bool
 	for _, ev := range events {
 		if ev.Event == "SubagentStart" || ev.Event == "SubagentStop" {
@@ -735,6 +741,7 @@ print("WF_ATTR_DONE")
 			if ev.SessionID == "" || ev.SessionID == parentConvID {
 				t.Fatalf("positive control failed: PostToolUse for ASYM_WF_CHILD ran in parent conversation %q rather than child conversation (got %q)", parentConvID, ev.SessionID)
 			}
+			childConvID = ev.SessionID
 			sawChildCmd = true
 			if ev.AgentID != "" || ev.AgentType != "" || strings.Contains(ev.Raw, "parentConversationId") || strings.Contains(ev.Raw, "agentName") {
 				t.Errorf("ASSUMPTION CHANGED: run_workflow child hook now carries parent/agent attribution (agent_id=%q agent_type=%q raw=%s); .agy-sittings / --seat-id binding can be retired",
@@ -744,6 +751,18 @@ print("WF_ATTR_DONE")
 	}
 	if !sawChildCmd {
 		t.Fatalf("never observed run_workflow child running ASYM_WF_CHILD; events=%+v\nout:\n%s", events, out)
+	}
+	parentFullTr, err := os.ReadFile(filepath.Join(w.home, ".gemini", "antigravity-cli", "brain", parentConvID, ".system_generated", "logs", "transcript_full.jsonl"))
+	if err != nil {
+		t.Fatalf("read parent transcript_full.jsonl for %s: %v", parentConvID, err)
+	}
+	wantConvMarker := "WF_CHILD_CONV:" + childConvID
+	if !strings.Contains(string(parentFullTr), wantConvMarker) {
+		t.Fatalf("parent transcript did not record child.conversation_id marker %q (childConvID=%q)", wantConvMarker, childConvID)
+	}
+	childFullTrPath := filepath.Join(w.home, ".gemini", "antigravity-cli", "brain", childConvID, ".system_generated", "logs", "transcript_full.jsonl")
+	if fi, err := os.Stat(childFullTrPath); err != nil || fi.Size() == 0 {
+		t.Fatalf("expected non-empty child transcript at %s: fi=%v err=%v", childFullTrPath, fi, err)
 	}
 }
 
@@ -893,7 +912,7 @@ func asymSystemMessageMetadataPanicAgy(t *testing.T) {
 		t.Fatalf("positive control failed: systemMessage without metadata was not delivered into transcript.jsonl")
 	}
 
-	// 2. Bug assertion: adding metadata.user_markdown panics hookcaller and drops the message.
+	// 2. Agy 1.5.29+ delivers systemMessage carrying metadata.user_markdown into transcript.jsonl cleanly with no hookcaller panic.
 	w := requireAgyWorld(t)
 	buildAsymmetryProbe(t, filepath.Join(w.home, ".gemini", "config", "plugins", "asymmetryprobe", "bin", "asymmetryprobe"))
 	w.installPlugin(t, "asymmetryprobe", `{"asymmetryprobe-hooks":{
@@ -903,7 +922,7 @@ func asymSystemMessageMetadataPanicAgy(t *testing.T) {
 	w.run(t, "", "Reply with the single word OK.",
 		"ASYMMETRY_LOG="+logPath,
 		"ASYMMETRY_EMIT_EVENT=SessionStart",
-		`ASYMMETRY_EMIT_RAW={"injectSteps":[{"systemMessage":{"systemMessage":"META_PROBE_AGY_DROPPED","metadata":{"user_markdown":"META_PROBE_AGY_DROPPED"}}}]}`)
+		`ASYMMETRY_EMIT_RAW={"injectSteps":[{"systemMessage":{"systemMessage":"META_PROBE_AGY_DELIVERED","metadata":{"user_markdown":"META_PROBE_AGY_DELIVERED"}}}]}`)
 
 	events := readAsymmetryEvents(t, logPath)
 	if len(events) == 0 || events[0].Event != "SessionStart" {
@@ -915,9 +934,11 @@ func asymSystemMessageMetadataPanicAgy(t *testing.T) {
 	}
 	tr := w.transcript(t, convs[0])
 	logs := readAgyCLILogs(w.home)
-	if strings.Contains(tr, "META_PROBE_AGY_DROPPED") || !strings.Contains(logs, "type mismatch: cannot convert string to message") {
-		t.Fatalf("ASSUMPTION CHANGED: Antigravity no longer panics on systemMessage with metadata (#1774 fixed); in_transcript=%v logs_snippet=%q",
-			strings.Contains(tr, "META_PROBE_AGY_DROPPED"), logs)
+	if strings.Contains(logs, "type mismatch: cannot convert string to message") {
+		t.Fatalf("Antigravity hookcaller panicked on systemMessage with metadata.user_markdown:\n%s", logs)
+	}
+	if !strings.Contains(tr, "META_PROBE_AGY_DELIVERED") {
+		t.Fatalf("Antigravity dropped systemMessage with metadata.user_markdown from transcript:\n%s", tr)
 	}
 }
 
@@ -1727,5 +1748,76 @@ func asymPluginRootInheritancePrecedenceAgy(t *testing.T) {
 	}
 	if string(got) != foreignRoot {
 		t.Fatalf("ASSUMPTION CHANGED: Antigravity run_command shell no longer inherits PLUGIN_ROOT (got %q, want %q)", string(got), foreignRoot)
+	}
+}
+
+// --- Row 31: hook-model-and-context-window ---
+
+func asymHookModelAndContextWindowClaude(t *testing.T) {
+	cw := newClaudeWorld(t)
+	hooksJSON := `{
+  "hooks": {
+    "PreToolUse": [{"matcher":"Bash","hooks":[{"type":"command","command":"exec \"${CLAUDE_PLUGIN_ROOT}/bin/asymmetryprobe\" -event PreToolUse"}]}],
+    "PostToolUse": [{"matcher":"Bash","hooks":[{"type":"command","command":"exec \"${CLAUDE_PLUGIN_ROOT}/bin/asymmetryprobe\" -event PostToolUse"}]}],
+    "Stop": [{"hooks":[{"type":"command","command":"exec \"${CLAUDE_PLUGIN_ROOT}/bin/asymmetryprobe\" -event Stop"}]}]
+  }
+}`
+	pluginDir := claudeAsymmetryPlugin(t, hooksJSON, nil)
+	logPath := filepath.Join(t.TempDir(), "claude-model-ctx.jsonl")
+
+	cw.run(t, pluginDir, logPath, "", "Run the exact Bash command `echo ASYM_MODEL_CTX_PROBE`, then reply DONE.", nil)
+	events := readAsymmetryEvents(t, logPath)
+	seen := map[string]bool{}
+	for _, ev := range events {
+		if (ev.Event == "PreToolUse" || ev.Event == "PostToolUse") && !strings.Contains(ev.Command, "ASYM_MODEL_CTX_PROBE") {
+			continue
+		}
+		if ev.Event != "PreToolUse" && ev.Event != "PostToolUse" && ev.Event != "Stop" {
+			continue
+		}
+		seen[ev.Event] = true
+		if ev.Model == "" || ev.ContextWindowSize <= 0 {
+			t.Fatalf("Claude %s hook missing model or context_window_size (model=%q window=%d raw=%s)",
+				ev.Event, ev.Model, ev.ContextWindowSize, ev.Raw)
+		}
+	}
+	for _, want := range []string{"PreToolUse", "PostToolUse", "Stop"} {
+		if !seen[want] {
+			t.Fatalf("Claude %s hook did not fire for ASYM_MODEL_CTX_PROBE; events=%+v", want, events)
+		}
+	}
+}
+
+func asymHookModelAndContextWindowAgy(t *testing.T) {
+	w := requireAgyWorld(t)
+	probeBin := filepath.Join(w.home, ".gemini", "config", "plugins", "asymmetryprobe", "bin", "asymmetryprobe")
+	buildAsymmetryProbe(t, probeBin)
+	w.installPlugin(t, "asymmetryprobe", `{"asymmetryprobe-hooks":{
+  "PreToolUse":[{"matcher":"run_command","hooks":[{"command":"./bin/asymmetryprobe -event PreToolUse"}]}],
+  "PostToolUse":[{"matcher":"run_command","hooks":[{"command":"./bin/asymmetryprobe -event PostToolUse"}]}],
+  "Stop":[{"command":"./bin/asymmetryprobe -event Stop"}]}}`)
+	logPath := filepath.Join(t.TempDir(), "agy-model-ctx.jsonl")
+
+	w.run(t, "", "Run the exact shell command `echo ASYM_MODEL_CTX_PROBE` via run_command, then reply DONE.",
+		"ASYMMETRY_LOG="+logPath)
+	events := readAsymmetryEvents(t, logPath)
+	seen := map[string]bool{}
+	for _, ev := range events {
+		if (ev.Event == "PreToolUse" || ev.Event == "PostToolUse") && !strings.Contains(ev.Command, "ASYM_MODEL_CTX_PROBE") {
+			continue
+		}
+		if ev.Event != "PreToolUse" && ev.Event != "PostToolUse" && ev.Event != "Stop" {
+			continue
+		}
+		seen[ev.Event] = true
+		if ev.Model != "" || ev.ContextWindowSize > 0 {
+			t.Fatalf("ASSUMPTION CHANGED: Antigravity %s hook now carries model=%q context_window_size=%d (raw=%s)",
+				ev.Event, ev.Model, ev.ContextWindowSize, ev.Raw)
+		}
+	}
+	for _, want := range []string{"PreToolUse", "PostToolUse", "Stop"} {
+		if !seen[want] {
+			t.Fatalf("positive control failed: Antigravity %s hook did not fire for ASYM_MODEL_CTX_PROBE; events=%+v", want, events)
+		}
 	}
 }

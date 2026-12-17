@@ -573,7 +573,8 @@ func TestAntigravityHooksResolveAndHonourStrictProtojsonContract(t *testing.T) {
 						InjectSteps []struct {
 							EphemeralMessage string `json:"ephemeralMessage"`
 							SystemMessage    *struct {
-								SystemMessage string `json:"systemMessage"`
+								SystemMessage string         `json:"systemMessage"`
+								Metadata      map[string]any `json:"metadata"`
 							} `json:"systemMessage"`
 							ErrorMessage *struct {
 								ModelMessage string `json:"modelMessage"`

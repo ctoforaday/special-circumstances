@@ -1161,10 +1161,11 @@ func (r *runner) outcomeReason() (string, bool) {
 var crossArmTurn atomic.Int64
 
 // crossArmMints is the one-gap rule's anchor arm and cross-arm, driven as lens seatID on a coin, at
-// most twice a run, never in a run forced to a verdict or through a chain of its own: one of three
-// arms by turn (crossArmChain), on a citation the record holds.
+// most twice a run, never in a run forced to a verdict or through a chain of its own, nor as a lens the
+// run holds barren (heldBarren), whose mint it would be: one of three arms by turn (crossArmChain), on a
+// citation the record holds.
 func (r *runner) crossArmMints(seatID string) {
-	if r.forcedVerdict() || r.forceEstoppel || r.forceReadingDebt || r.forceReadingRemoval || !r.coin(25) {
+	if r.forcedVerdict() || r.forceEstoppel || r.forceReadingDebt || r.forceReadingRemoval || r.heldBarren(seatID) || !r.coin(25) {
 		return
 	}
 	r.mu.Lock()
@@ -1301,9 +1302,10 @@ func (r *runner) openGapOfClassAbout(class, anchorID string) string {
 // oneURLTwoSentences drives, as lens seatID on a coin, once a run, one url read `refutes` against two
 // sentences in one sitting: both readings admitted (the retry key refuses only the same sentence),
 // two debts, the first's quote mint landing with the second's debt still standing, and the second's
-// landing after it (oneURLChain). Never in a run forced to a verdict or through a chain of its own.
+// landing after it (oneURLChain). Never in a run forced to a verdict or through a chain of its own,
+// nor as a lens the run holds barren (heldBarren).
 func (r *runner) oneURLTwoSentences(seatID string) {
-	if r.forcedVerdict() || r.forceEstoppel || r.forceReadingDebt || r.forceReadingRemoval || !r.coin(15) {
+	if r.forcedVerdict() || r.forceEstoppel || r.forceReadingDebt || r.forceReadingRemoval || r.heldBarren(seatID) || !r.coin(15) {
 		return
 	}
 	r.mu.Lock()
