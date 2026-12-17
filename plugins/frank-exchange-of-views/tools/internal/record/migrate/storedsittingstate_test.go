@@ -26,16 +26,16 @@ func TestTheStoredSittingStateIsTheRulesOnEveryArchivedRun(t *testing.T) {
 		question, sql string
 		want          int
 	}{
-		{"agent sittings", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL`, 1633},
+		{"agent sittings", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL`, 1676},
 		{"sittings still open (not closed, no next opening)", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND "next_opening" IS NULL`, 130},
 		{"sittings over and never closed", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND "next_opening" IS NOT NULL`, 135},
-		{"sittings closed and not admitted", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "admitted"`, 68},
+		{"sittings closed and not admitted", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "admitted"`, 72},
 		{"sittings closed after the seat's next opening", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "sat_through"`, 0},
 		{"sittings not sat through", `SELECT count(*) FROM "sitting_state" WHERE NOT "sat_through"`, 265},
 		{"openings with no agent", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NULL`, 86},
-		{"deliveries", `SELECT count(*) FROM "seat_delivery"`, 423},
-		{"whole deliveries", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 1`, 154},
-		{"deliveries of the changes", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 0`, 269},
+		{"deliveries", `SELECT count(*) FROM "seat_delivery"`, 451},
+		{"whole deliveries", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 1`, 168},
+		{"deliveries of the changes", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 0`, 283},
 		{"deliveries to a seat that is no lens", `SELECT count(*) FROM "seat_delivery" WHERE "whole" IS NULL`, 0},
 		{"deliveries in a sitting not sat through", `SELECT count(*) FROM "seat_delivery" d JOIN "sitting_state" s ON s."sitting_id" = d."sitting_id" WHERE NOT s."sat_through"`, 3},
 		{"deliveries in no sitting", `SELECT count(*) FROM "seat_delivery" WHERE "sitting_id" IS NULL`, 0},
