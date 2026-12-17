@@ -313,7 +313,8 @@ option wording is the agent's.
       pip decodes a requirements file, splits it into lines, joins continuations, strips comments and expands variables
       before it parses an entry, and a second reader that copies those steps can disagree with it. So the locks hold
       nothing those steps act on: every line is `<name>==<version> --hash=sha256:<64 lowercase hex>` and one LF, with
-      one space, the name in `[A-Za-z0-9._-]`, the version in `[A-Za-z0-9.+!]`, and no comment, blank line,
+      one space, the name in `[A-Za-z0-9._-]` with a letter or digit at each end (pip reads a line that starts with `-`
+      as an option), the version in `[A-Za-z0-9.+!]`, and no comment, blank line,
       backslash, carriage return, byte-order mark or other byte anywhere. `fence.py` reads the file as bytes, splits on
       LF alone, parses each line, writes the entries back in that form, and refuses unless the result is the file, byte
       for byte. A second hash, a URL, an option, a marker, an extra and a `coding:` line all fail that comparison. What
@@ -400,8 +401,9 @@ option wording is the agent's.
       | The verifying load (`VerifyAndBuildFromBuffer`, `tflite/converter/core/model_builder_base.h:198`) | the flatbuffer's structure: tables and vectors inside the file | any value's meaning; data a field places outside the flatbuffer |
       | The interpreter's build, constant buffers (`tflite/core/interpreter_builder.cc:745-775`, `tflite/core/subgraph.cc:1949-1967`) | a tensor's buffer index exists; each ordinary constant is at least as large as its declared type and shape | string, resource, variant, sparse and external-buffer tensors, which the size check skips. No claim is made for data stored outside the flatbuffer |
       | The interpreter's build, quantization (`ParseQuantization`, `interpreter_builder.cc:407-607`) | per-tensor and per-axis parameters: as many scales as zero points, the axis in range, as many scales as that axis is long; multi-axis parameters: tensor indexes in range, or -1 for absent zero points, axes in range, a block size that is not negative | the values; the axis checks on a tensor with no declared shape; blockwise parameters, copied as written |
-      | The interpreter's build, nodes (`ParseNodes`, `interpreter_builder.cc:334-404`; `subgraph.cc:916-940`, `:1116-1130`) | the op code is registered; each node input and output names an existing tensor or is -1, the mark for an absent optional one; inputs and outputs do not overlap, for a builtin op that carries options | the overlap check on builtins without options and on custom ops; -1 where the op needs a tensor; op options and a node's intermediate tensors, taken as written; no claim is made for custom options stored outside the flatbuffer |
-      | The helper's structural checks and F-a's plan check (B.2.3) | the signatures' names, types and shapes; which ops run outside XNNPACK | anything else in the graph. They run after the build, whose op initialisers have already seen the file, and the plan check after every kernel's prepare step |
+      | The interpreter's build, nodes (`ParseNodes`, `interpreter_builder.cc:334-404`; `subgraph.cc:916-940`, `:1116-1130`) | a builtin op code is registered; each node input and output names an existing tensor or is -1, the mark for an absent optional one; inputs and outputs do not overlap, for a builtin op that carries options. A custom op that is not registered, a bad index and an overlap pass the build and are refused at allocation | the overlap check on builtins without options and on custom ops; -1 where the op needs a tensor; op options and a node's intermediate tensors, taken as written; no claim is made for custom options stored outside the flatbuffer |
+      | The interpreter's build, signatures (`ParseSignatureDefs`, `interpreter_builder.cc:677-709`) | each signature has a name | its subgraph and tensor indexes, copied as written; the helper checks them before it uses them (B.2.3) |
+      | The helper's structural checks and F-a's plan check (B.2.3) | the signatures' subgraph and tensor indexes, names, types and shapes; which ops run outside XNNPACK | anything else in the graph. They run after the build, whose op initialisers have already seen the file, and the plan check after every kernel's prepare step |
 
       Past these, each kernel's own checks are what stands between a crafted value and memory, and this plan does not
       audit them.
@@ -1057,7 +1059,7 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
         the checkout's `convert/` mounted read-only, one empty output directory mounted writable. Before the
         conversion, the step asserts from the host that `docker inspect` reads `runsc` and, from inside, that a
         resolve and a connect fail (§V.1). Inside: pip 26.3 installed by the image's pip with `--no-index
-        --find-links <inputs> --require-hashes` against its `requirements.lock` line, so its wheel is hash-checked
+        --find-links <the wheels directory> --require-hashes` against its `requirements.lock` line, so its wheel is hash-checked
         before it runs; then both locks in one `pip install` by pip 26.3 the same way, because torch's dependencies
         and the PyPI group require each other's hashes; `shrink.py sigs` and `merge`; and the refused-model
         fixtures B.8 names, built by `fixtures.py` on the same tooling. Everything is written to the output directory
@@ -1261,7 +1263,8 @@ changes:
      who sets it gets only that refusal, never a slower helper.
 2. **Allocate every signature, once** (R2, R12: measured in §V.3), after item 3's structural checks and before its plan check.
    `Interpreter::AllocateTensors()` runs first: it applies the default XNNPACK delegate to every subgraph
-   (`SignatureRunner::AllocateTensors` alone does not, `probe.cpp:89-91`), and allocates only the primary subgraph.
+   and allocates only the primary subgraph. (`GetSignatureRunner` applies the default delegates too,
+   `tflite/core/interpreter.cc:574-579`, so no runner is taken before item 3's structural checks.)
    Then the helper takes one `SignatureRunner` per signature and calls `AllocateTensors()` on each, so all 8 are
    allocated, the shape the bench measured.
    - Eager allocation is what was measured: 185.0 ms, RSS 257–303 MB, paid by every command (§I.2).
@@ -1272,12 +1275,16 @@ changes:
 3. **At startup, refuse a model that is not the measured one: exit non-zero before answering the handshake, with the
    reason as the last line written to stderr** (E5; mitigates R7, R7a). Nothing is written after it, so the client and `setup` take the
    last non-empty line as the reason; TFLite's delegate INFO line comes earlier, at allocation. The structural
-   checks (the first three bullets) need only the signature metadata and the tensors' declared types and dims, which
+   checks (the bullets before the plan check) need only the signature metadata and the tensors' declared types and dims, which
    the interpreter holds once built, so they run **before** item 2's allocation: a refused model pays no
    allocation (about 185 ms and up to about 300 MB), and a fixture such as `rank3-input` is refused for its property
    by name, not by a TFLite message from inside allocation. The plan check needs the applied delegate, so it runs
-   after allocation. A model that breaks a structural property is therefore refused for that property even when its
+   after allocation. The structural checks read the interpreter's `signature_keys()`, `signature_inputs()`,
+   `signature_outputs()`, `GetSubgraphIndexFromSignature()` and `subgraph(i)->tensor(j)`, never a `SignatureRunner`.
+   A model that breaks a structural property is therefore refused for that property even when its
    plan also differs. For each signature:
+   - its subgraph index and each of its input and output tensor indexes are in range, checked before any of them is
+     used, and refused naming the signature and the index;
    - exactly two inputs, named `input_ids` and `attention_mask`, rank 2, shape `[1, L]`, type int32 or int64;
    - one output, `last_hidden_state`, float32 `[1, L, 384]`;
    - the signature lengths L, read from the input tensors' dims, never parsed from the key string, form a strictly
@@ -1476,6 +1483,7 @@ Lines are at `e092bb4b0`.
     | `rank3-input.tflite` | `input_ids` shaped `[1, 1, L]` |
     | `wrong-output-name.tflite` | output named `hidden` |
     | `wrong-output-type.tflite` | output float16 |
+    | `bad-signature-index.tflite` | a signature's `input_ids` tensor index past the subgraph's tensors |
     | `truncated.tflite` | a valid toy fixture cut short: the verifying load refuses it (B.2.1) |
 
     - Where they live: `tools/internal/vecembed/testdata/refused/`, outside `native/`, so they are not in the
@@ -1823,12 +1831,12 @@ Each check names what re-arms it.
        non-zero naming it, and reports no file matched on PyPI, because it refuses before any request.
      - **A lock outside the byte form:** each of these, made to a copy of either lock, makes `F` exit non-zero naming
        the line, with no request: a second `--hash` (64 zeros) on an entry; `idna @ https://example.com/idna.whl`;
-       `-r other.txt`; `--extra-index-url https://example.com/simple`; an entry with `; python_version > "3"`; a
+       `-r other.txt`; `--extra-index-url https://example.com/simple`; `--index-url==x` followed by a hash; an entry with `; python_version > "3"`; a
        repeated entry; a comment ending in a backslash with an entry on the next line; a comment holding a form feed
        and then an entry; a first line `# coding: utf-7`; a byte-order mark; CRLF line ends; a missing last LF.
      - **The wheels are the entries (`F --wheels <dir>`).** On the download job's own directory it exits 0 (read from the
-       job's log). On a copy with one wheel added, one removed, or one byte of one changed, it exits non-zero naming
-       the file or the entry.
+       job's log). On a copy with one wheel added, one removed, one byte of one changed, a wheel replaced by a symlink to
+       it, or a subdirectory added, it exits non-zero naming the file or the entry.
      - These runs are by hand, and no committed test drives them: an edit that weakens a refusal is caught by
        re-running this list, which any change under `convert/` re-arms.
    - **Known advisories (K2), reported, not a gate.** When the locks are written, every `name==version` in both is
