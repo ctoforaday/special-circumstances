@@ -26,7 +26,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "B=\"${CLAUDE_PLUGIN_ROOT}/libexec/gray-area-capture\"; if [ -x \"$B\" ] || [ -x \"$B.exe\" ]; then exec \"$B\" -event Stop; fi; F=\"${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh\"; if [ -f \"$F\" ]; then exec sh \"$F\" hook Stop; fi; echo 'gray-area: hook binaries missing — run /prosthetic-conscience:doctor --fix' >&2"
+            "command": "B=\"${CLAUDE_PLUGIN_ROOT}/libexec/gray-area-capture\"; if [ -x \"$B\" ] || [ -x \"$B.exe\" ]; then exec \"$B\" -event Stop; fi; F=\"${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh\"; if [ -f \"$F\" ]; then exec sh \"$F\" hook Stop; fi; echo 'gray-area: hook binaries missing — run /prosthetic-conscience:doctor --fix' >&2",
+            "async": true
           }
         ]
       }
