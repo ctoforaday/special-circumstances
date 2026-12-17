@@ -114,3 +114,22 @@ func TestOwedComputationSeedRefusesEveryOtherComputation(t *testing.T) {
 		t.Error("isCompute reads a computation's own argument after `--` as the verb")
 	}
 }
+
+// OWEDCOMPUTATIONSEED'S OWNER TAKES NO DRAWN DRIVE THAT MINTS: the cross-arm and one-url drives each read and
+// mint as the lens they are handed, and either as the owner resets the barren count the run waits on.
+func TestTheOwnerHeldBarrenTakesNoMintingDrive(t *testing.T) {
+	r := &runner{rng: newLockedRand(1), forceOwedComputation: true}
+	for range 200 {
+		r.crossArmMints(computationOwner)
+		r.oneURLTwoSentences(computationOwner)
+		if r.crossArmRuns != 0 || r.oneURLDone {
+			t.Fatalf("the owner drew a minting drive: cross-arm %d, one-url %v", r.crossArmRuns, r.oneURLDone)
+		}
+	}
+	if r.drawsReading(computationOwner) || r.mintsFresh(computationOwner) {
+		t.Error("the owner draws a reading or a fresh mint")
+	}
+	if r.heldBarren(citationOwner) || (&runner{}).heldBarren(computationOwner) {
+		t.Error("a lens the run does not hold barren reads as held")
+	}
+}

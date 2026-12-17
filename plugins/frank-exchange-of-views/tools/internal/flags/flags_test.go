@@ -9,8 +9,8 @@ import (
 
 // The two flag types are the CLI's validation boundary: a grade that gets past
 // GradeValue.Set lands in the event and is only caught three layers down, and a
-// CSV that returns nil instead of an empty slice writes "lineage unknown" into a
-// record whose truth is "lineage none". Both are stated as invariants in the
+// CSV that returns nil instead of an empty slice writes "unknown" into a
+// record whose truth is "none". Both are stated as invariants in the
 // source comments, so both are tested as contracts rather than as line coverage.
 
 // The flag accepts exactly the record's grade scale: every word the Grade enum declares, and
@@ -177,7 +177,7 @@ func TestCSVSet(t *testing.T) {
 			got := c.Value()
 			// The invariant that motivated the type: never nil, always a real slice.
 			if got == nil {
-				t.Fatal("Value() returned nil — the event would omit the key and read as \"lineage unknown\"")
+				t.Fatal("Value() returned nil — the event would omit the key and read as \"unknown\"")
 			}
 			if len(got) != len(tc.want) {
 				t.Fatalf("Value() = %q, want %q", got, tc.want)
@@ -194,8 +194,8 @@ func TestCSVSet(t *testing.T) {
 	}
 }
 
-// Given answers a DIFFERENT question from Value: "--supersedes ”" is a seat
-// asserting no ancestors, and it must be distinguishable from never passing the
+// Given answers a DIFFERENT question from Value: "--ids ”" is a seat
+// asserting none, and it must be distinguishable from never passing the
 // flag, even though both render as an empty array.
 func TestCSVGivenIsSeparateFromEmptiness(t *testing.T) {
 	var unset CSV
@@ -214,7 +214,7 @@ func TestCSVGivenIsSeparateFromEmptiness(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !explicitlyEmpty.Given() {
-		t.Error("Given() = false after an explicit --supersedes '' — the assertion is lost")
+		t.Error("Given() = false after an explicit --ids '' — the assertion is lost")
 	}
 	if v := explicitlyEmpty.Value(); v == nil || len(v) != 0 {
 		t.Errorf("explicitly-empty Value() = %v, want a non-nil empty slice", v)

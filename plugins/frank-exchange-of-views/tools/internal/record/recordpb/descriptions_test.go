@@ -146,14 +146,14 @@ func TestSpellingStripsTheGeneratedPrefix(t *testing.T) {
 // case and separator differences and NOTHING wider — a wider match would name or resolve a word
 // somebody did not mean.
 func TestSameWordCatchesTyposAndNothingWider(t *testing.T) {
-	same := []string{"repaired-with-regression", "Repaired_With_Regression", "REPAIREDWITHREGRESSION", "repaired with regression"}
+	same := []string{"defect-owed-elsewhere", "Defect_Owed_Elsewhere", "DEFECTOWEDELSEWHERE", "defect owed elsewhere"}
 	for _, s := range same {
-		if !SameWord(s, "repaired_with_regression") {
+		if !SameWord(s, "defect_owed_elsewhere") {
 			t.Errorf("SameWord(%q) missed a typo", s)
 		}
 	}
-	for _, s := range []string{"repaired", "repaired_with_regressions", "evidence-rebutted", "", "regression"} {
-		if SameWord(s, "repaired_with_regression") {
+	for _, s := range []string{"defect", "defect_owed_elsewheres", "evidence-rebutted", "", "elsewhere"} {
+		if SameWord(s, "defect_owed_elsewhere") {
 			t.Errorf("SameWord(%q) matched something that is a different word", s)
 		}
 	}

@@ -25,8 +25,8 @@ import (
 type Code string
 
 const (
-	// NotFound: an id names nothing on the record — a gap, finding or observation that was
-	// never minted (or was guessed rather than looked up).
+	// NotFound: an id names nothing on the record — a gap, citation or inquiry that was never
+	// minted (or was guessed rather than looked up).
 	NotFound Code = "not_found"
 	// MissingField: a required flag or payload field was omitted.
 	MissingField Code = "missing_field"
@@ -35,7 +35,7 @@ const (
 	RoleViolation Code = "role_violation"
 	// Validation: a value was present but ill-formed — an unknown grade, a malformed anchor.
 	Validation Code = "validation"
-	// Conflict: the act contradicts the record's state — a lineage that does not hold, a
+	// Conflict: the act contradicts the record's state — a reference that does not hold, a
 	// closure of something already closed.
 	Conflict Code = "conflict"
 	// Internal: the tool failed, not the caller — a defect in the tool, or a failure with no cause

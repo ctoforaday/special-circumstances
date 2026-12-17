@@ -293,7 +293,7 @@ plan why: "A-0000000a: the bench upheld the chair's position, naming red-lens-ev
 plan key: "7a4cfdc6b73ddf7c"
 last_read red-lens-evidence: unchanged, pin 2, head 2; complete false
   item report_text, about report 2, blocks true: the whole report arrives on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
-  item upheld_position, about motion A-0000000a, blocks true: the bench upheld the chair's position A-0000000a on the PASS it withheld and named your area: audit it on the ruling's direction — "find a second, independent source for the core claim, or state that none exists". The whole report arrives on your work list this sitting, one item at a time; a defect you find there is a finding and a gap. The PASS is refused until all of it has been delivered to you
+  item upheld_position, about motion A-0000000a, blocks true: the bench upheld the chair's position A-0000000a on the PASS it withheld and named your area: audit it on the ruling's direction — "find a second, independent source for the core claim, or state that none exists". The whole report arrives on your work list this sitting, one item at a time; a defect you find there is a gap. The PASS is refused until all of it has been delivered to you
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 
@@ -341,7 +341,7 @@ plan why: "A-0000000a: the bench upheld the chair's position, naming red-lens-ev
 plan key: "7a4cfdc6b73ddf7c"
 last_read red-lens-evidence: served, pin 2, head 2; complete true
   item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
-  item upheld_position, about motion A-0000000a, blocks false: the bench upheld the chair's position A-0000000a on the PASS it withheld and named your area: audit it on the ruling's direction — "find a second, independent source for the core claim, or state that none exists". This sitting has delivered you the whole report; a defect you find there is a finding and a gap. The PASS is refused until you sit through this sitting
+  item upheld_position, about motion A-0000000a, blocks false: the bench upheld the chair's position A-0000000a on the PASS it withheld and named your area: audit it on the ruling's direction — "find a second, independent source for the core claim, or state that none exists". This sitting has delivered you the whole report; a defect you find there is a gap. The PASS is refused until you sit through this sitting
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 3, red-lens-evidence at head 2, whole true
@@ -534,7 +534,7 @@ act 14: report_read by red-lens-evidence, in sitting 12; head 2
 act 15: report_read by red-lens-logic, in sitting 13; head 2
 act 16: mint by red-lens-evidence, in sitting 12; G1
 act 17: register by red-chair, in sitting 17
-act 18: motion by blue-respond, in no sitting; M1
+act 18: docketing by red-chair, in sitting 17; M1 dockets G1 on impasse
 act 19: dispatch by red-chair, in sitting 17; red-lens-evidence at pin 2 on []
 act 20: sitting_open by harness, in sitting 20; agent a1 opens red-lens-evidence's
 act 21: dispatch by red-chair, in sitting 17; red-lens-evidence at pin 2 on []
@@ -550,9 +550,9 @@ act 29: question_part_check by harness, in no sitting
 sittings red-lens-evidence: 3:--O 4:---
 sittings blue-respond: 1:CA-
 blocker material_gap: subject "G1", owner "red-lens-evidence", detail "", about "", since 0
-blocker closing_owed: subject "G1", owner "red-lens-evidence", detail "M1", about "G1", since 18
-blocker closing_owed: subject "G1", owner "blue-respond", detail "M1", about "G1", since 18
-blocker unruled_motion: subject "M1", owner "judge", detail "docket, ruled by the bench seat", about "G1", since 18
+blocker closing_owed: subject "G1", owner "red-lens-evidence", detail "docketing M1", about "G1", since 18
+blocker closing_owed: subject "G1", owner "blue-respond", detail "docketing M1", about "G1", since 18
+blocker docketed: subject "G1", owner "judge", detail "M1", about "G1", since 18
 plan head: 2
 plan parties: {"seat_id":"red-lens-evidence","gap_ids":[]}
 plan docket: []
@@ -569,14 +569,14 @@ plan blockers: the gate's 4, each as its kind, subject and owner
 plan why: "red-lens-evidence: its delivery is at the head (pin 2) — ready when the head moves"
 plan why: "red-lens-logic: its delivery is at the head (pin 2) — ready when the head moves"
 plan why: "G1: docketed — the closing of red-lens-evidence is owed on it, and each is readied to file it; the bench sits on the gap once no party's closing is awaited"
-plan key: "e2251567db37532f"
+plan key: "8842c4ad8f3da031"
 last_read red-lens-evidence: unchanged, pin 2, head 2; complete false
   item report_text, about report 2, blocks true: the changes to the report since your pin — each edit as the whole paragraphs it touched, before and after — and the passages of your own gaps arrive on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. Read anything else through the selector reads
-  item closing_owed, about gap G1, blocks true: gap G1 is docketed for the bench (motion M1) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules
+  item closing_owed, about gap G1, blocks true: gap G1 is before the bench (docketing M1) and the closing argument of red-lens-evidence on it is not on the record — the bench rules the gap once each party has filed its closing, and waits for this one; PASS is refused until the bench rules it or a party concedes it
 last_read red-lens-logic: served, pin 2, head 2; complete true
   item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
-closing duty: gap G1, motion M1 (ruled false), party red-lens-evidence: awaited
-closing duty: gap G1, motion M1 (ruled false), party blue-respond: missing
+closing duty: gap G1, docketing M1, proposal "" (ruled false), party red-lens-evidence: awaited
+closing duty: gap G1, docketing M1, proposal "" (ruled false), party blue-respond: missing
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-logic at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
@@ -601,7 +601,7 @@ act 14: report_read by red-lens-evidence, in sitting 12; head 2
 act 15: report_read by red-lens-logic, in sitting 13; head 2
 act 16: mint by red-lens-evidence, in sitting 12; G1
 act 17: register by red-chair, in sitting 17
-act 18: motion by blue-respond, in no sitting; M1
+act 18: docketing by red-chair, in sitting 17; M1 dockets G1 on impasse
 act 19: dispatch by red-chair, in sitting 17; red-lens-evidence at pin 2 on []
 act 20: sitting_open by harness, in sitting 20; agent a1 opens red-lens-evidence's
 act 21: dispatch by red-chair, in sitting 17; red-lens-evidence at pin 2 on []
@@ -611,7 +611,7 @@ act 24: envelope_admitted by harness, in no sitting; agent blue-respond-agent-23
 act 25: sitting_close by harness, in no sitting; agent blue-respond-agent-23
 act 26: register by red-chair, in sitting 26
 act 27: register by judge, in sitting 27
-act 28: motion_rule by judge, in sitting 27; M1
+act 28: motion_rule by judge, in sitting 27; docketing M1
 act 29: register by red-chair, in sitting 29
 act 30: dispatch by red-chair, in sitting 29; red-lens-evidence at pin 2 on []
 act 31: register by red-lens-evidence, in sitting 31; agent red-lens-evidence-agent-31
@@ -647,8 +647,8 @@ last_read red-lens-evidence: served, pin 2, head 2; complete true
   item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
 last_read red-lens-logic: served, pin 2, head 2; complete true
   item audit, about report 2, blocks false: this sitting delivered you its report text, cut at head 2, and the report is at head 2: the text delivered to you is this sitting's audit.
-closing duty: gap G1, motion M1 (ruled true), party red-lens-evidence: awaited
-closing duty: gap G1, motion M1 (ruled true), party blue-respond: missing
+closing duty: gap G1, docketing M1, proposal "" (ruled true), party red-lens-evidence: awaited
+closing duty: gap G1, docketing M1, proposal "" (ruled true), party blue-respond: missing
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-logic at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true

@@ -15,8 +15,7 @@ import (
 // # The anchor a seat could not resolve
 //
 // The report carries a tool-inserted anchor of every kind in the anchor kinds table. A seat
-// reading a sentence sees the token. Only a finding's could ever be resolved — `show findings`
-// is keyed by the f-label — and a source's and a computation's were opaque.
+// reading a sentence sees the token, and a source's or a computation's resolves nowhere but here.
 //
 // Measured, in a seat's own words when asked what it could do next: "blocked by missing
 // information (what does `c-29a72fe2` point to?)". The tool holds that citation's url, title,
@@ -245,7 +244,7 @@ type EvidenceVerificationJSON struct {
 	// Anchor is the citation adjudicated, empty on an independent check.
 	Anchor string `json:"anchor"`
 	// Outcome is what the source DID for the claim, and it has a negative half: `refutes` and
-	// `absent` are the values that used to have nowhere to go, so the strongest finding on this
+	// `absent` are the values that used to have nowhere to go, so the strongest defect on this
 	// axis left as prose and the assembly screen looked for a verdict no field could carry.
 	Outcome string `json:"outcome"`
 	// Bridge is what a supports_with_bridge reading bridged — summary, secondary_citation or
@@ -331,7 +330,7 @@ type EvidenceJSON struct {
 	// check removes the row. It holds a PASS (passBlockersOf).
 	Unchecked []EvidenceUncheckedJSON `json:"unchecked"`
 	// Retires is every retire on the record, in record order: an anchor taken off a sentence that
-	// stays. NOT omitempty: `[]` is "blue retired nothing".
+	// stays. NOT omitempty: `[]` is "no seat retired anything".
 	Retires []EvidenceRetireJSON `json:"retires"`
 	Counts  struct {
 		Sources      int `json:"sources"`
@@ -359,12 +358,15 @@ type EvidenceRetireJSON struct {
 }
 
 // EvidenceRetiredJSON is the act that took an anchor out of the report, a retire or a cut: its
-// events.id, the act (By), and its recorded reason.
+// events.id, the act (By), the seat that recorded it, and its recorded reason.
 type EvidenceRetiredJSON struct {
 	Event int64 `json:"event"`
 	// By is the act that took the anchor out: "retire", which keeps its sentence, or "edit", a pure
 	// cut that took the sentence with it (anchor_removal's by).
-	By     string `json:"by"`
+	By string `json:"by"`
+	// Seat is the seat that recorded the act: a blue seat's, or the bench's where its ruling for the
+	// raiser applied the raiser's retire or cut (plans/findings-fold.md §III.B0).
+	Seat   string `json:"seat"`
 	Reason string `json:"reason"`
 }
 
@@ -486,9 +488,9 @@ func EvidenceJSONOf(evs []*Event, win WindowIndex, report string, renderErr erro
 		var by EvidenceRetiredJSON
 		switch b := mustBody(e).(type) {
 		case *recordpb.Retire:
-			took, by = b.GetAnchors(), EvidenceRetiredJSON{Event: win.Of(e).ID, By: RemovedByRetire, Reason: b.GetReason()}
+			took, by = b.GetAnchors(), EvidenceRetiredJSON{Event: win.Of(e).ID, By: RemovedByRetire, Seat: e.GetSeatId(), Reason: b.GetReason()}
 		case *recordpb.BlueEdit:
-			took, by = b.GetRemovedAnchors(), EvidenceRetiredJSON{Event: win.Of(e).ID, By: RemovedByEdit, Reason: b.GetText()}
+			took, by = b.GetRemovedAnchors(), EvidenceRetiredJSON{Event: win.Of(e).ID, By: RemovedByEdit, Seat: e.GetSeatId(), Reason: b.GetText()}
 		}
 		for _, a := range took {
 			if _, first := retiredBy[a]; !first {
@@ -725,7 +727,7 @@ func EvidenceAt(run Run, id string) (EvidenceAtJSON, error) {
 			return at, nil
 		}
 	}
-	// A WELL-FORMED ID NOTHING HERE IS AT — a finding's, a gap's, or a citation or computation this
+	// A WELL-FORMED ID NOTHING HERE IS AT — a gap's, or a citation or computation this
 	// record does not hold. An id of the wrong shape, a computation's sha256 among them, never reaches this: the
 	// flag that takes the anchor refuses it (flags.AnchorID).
 	return EvidenceAtJSON{}, fmt.Errorf("no source or computation is at anchor %q on this record (%d source(s), %d computation(s)). "+

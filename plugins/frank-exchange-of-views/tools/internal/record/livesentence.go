@@ -11,7 +11,7 @@ import (
 
 // A CHECK NEEDS A LIVE SENTENCE. A check of an evidence anchor — `verify` of a citation, `reproduce`
 // of a computation — is a judgement of the sentence the anchor backs, so an anchor with no such
-// sentence has nothing to judge: its token is not in the report — blue retired it, a cut took it with
+// sentence has nothing to judge: its token is not in the report — a retire took it, a cut took it with
 // its sentence, or it never placed. One predicate answers it for every kind, and the work list asks the same one for why no check can reach an anchor (unverifiableIn).
 
 // sentenceGone is why an evidence anchor has no live sentence in a rendered report, or sentenceLive.

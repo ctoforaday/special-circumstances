@@ -251,3 +251,54 @@ func TestASiblingsDrawnDriveLeavesTheSourceDemandsCitationAlone(t *testing.T) {
 		t.Errorf("the arm is driven and its citation %s is still held from the drawn drives", cite)
 	}
 }
+
+// THE ARM'S CITATION IS NO DRAWN DRIVE'S WHILE THE ARM IS DRIVEN (CI run 46652615376, seed 18): the lenses
+// sit concurrently, and one whose cross-arm drive took it raised the one gap of its class there first.
+// While the arm drives, the drawn pool holds no such citation (heldForTheSourceDemand); once the arm is
+// driven the citation is drawn like any other. A lens that mints about it anyway leaves the owner's
+// refuting reading owing nothing: the gap standing on the citation holds it.
+func TestTheSourceDemandCitationIsNoDrawnDrives(t *testing.T) {
+	r := stagedRunner(t)
+	if err := r.stagePart(lanePartText("blue-lane-1") + "\n" + lanePartText("blue-lane-2") + "\n" + lanePartText("blue-lane-3")); err != nil {
+		t.Fatal(err)
+	}
+	r.synthesize("blue-synthesize")
+	const blue, other = "blue-respond", "red-lens-logic"
+	r.register("blue", blue)
+	r.register("lens", citationOwner)
+	r.register("lens", other)
+	r.do("edit", blue).set("--quote", sourceDemandOpen).set("--new", sourceDemandOpen+". "+sourceDemandClaim).set("--reason", "fuzz: the claim").admit()
+	cite := r.lifecycleCite(blue, sourceDemandClaim, "/blue-shared", "")
+	if cite == "" || r.actErr != "" {
+		t.Fatalf("the arm's citation: %s", r.actErr)
+	}
+	drawn := func() bool {
+		b, ok := r.board()
+		if !ok {
+			t.Fatal("the board could not be read")
+		}
+		return slices.Contains(r.liveCitations(b), cite)
+	}
+	r.forceSourceDemand = true
+	for _, c := range []struct {
+		stage string
+		want  bool
+	}{{"", true}, {sourceDemandBegun, false}, {sourceDemandDriven, true}} {
+		if r.sourceDemandStage = c.stage; drawn() != c.want || r.forcedChainCitation(cite) == c.want {
+			t.Errorf("at stage %q the citation is drawn %t, want %t", c.stage, !c.want, c.want)
+		}
+	}
+	// WITH IT NOT RESERVED, THE RED'S SHAPE: the other lens's gap lands first, the owner's mint is refused
+	// naming it, and the owner's refuting reading owes nothing.
+	if why := r.crossArmChain(other, cite, 0); why != "" || r.actErr != "" {
+		t.Fatalf("the other lens's gap about the citation: %s (%s)", why, r.actErr)
+	}
+	r.firstThisSitting(citationOwner, cite)
+	r.mustExec(t, "--json", "--seat-id", citationOwner, "verify", "--anchor", cite, "--as", "refutes", "--confidence", "high", "--reason", "fuzz: read")
+	if out, err := r.exec(append(readingMintArgs(citationOwner, classContradicts), aboutArgs(cite)...)...); err == nil || !strings.Contains(out, oneGapWords) {
+		t.Errorf("the owner's mint over the other lens's gap is not refused by the one-gap rule: %s", firstLine(out))
+	}
+	if debts, stands := r.debtOf(citationOwner, cite); stands {
+		t.Errorf("the owner's refuting reading owes %q, want nothing: a gap of its class stands on the citation", debts.WorkItem())
+	}
+}

@@ -156,6 +156,9 @@ func (r *runner) lanePart(seatID string) {
 		return
 	}
 	part := lanePartText(seatID)
+	if seatID == seatclass.LaneSeatPrefix+"1" {
+		part += r.partyText()
+	}
 	r.laneResearches(seatID)
 	r.laneSettlesShared(seatID)
 	if r.partsArm() {
@@ -227,7 +230,7 @@ func (r *runner) laneReadsTheReport(seatID string) {
 	if !r.partsArm() {
 		return
 	}
-	for _, v := range []string{"report", "board", "changes", "evidence", "findings"} {
+	for _, v := range []string{"report", "board", "changes", "evidence"} {
 		r.admit("show", v, "--seat-id", seatID)
 	}
 }

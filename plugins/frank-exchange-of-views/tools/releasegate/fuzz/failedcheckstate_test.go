@@ -161,8 +161,116 @@ func TestASatisfiedGapHeldOpenByAStandingCheckIsNotDoneButOpen(t *testing.T) {
 		t.Errorf("%s, its close refused over the check standing on it, reads as work done and never finished", g)
 	}
 	// RED'S NEXT ATTEMPT IS ITS OWN: an attempt not refused over a check leaves the gap judged again.
-	r.heldByCheck.remove(g)
+	r.heldOpen.remove(g)
 	if !r.doneButOpen(g, dirApply, true) {
 		t.Errorf("%s, open with no refusal over a check, does not read as done-but-open", g)
 	}
+}
+
+// A GAP THE RECORD HELD OPEN WHEN RED LAST SAT TO CLOSE IT IS NOT WORK RED LEFT UNFINISHED: the terminal-fate
+// oracle judges a gap by red's last sitting on it that could close it. Docketed, the gap is the bench's, and
+// a ruling that leaves it open may come after the last epoch a lens audits in; with a live-answer demand
+// nothing meets, the record refuses the close, and in the epoch that holds blue to its closings blue can
+// place no answer. Red's next sitting on it that can close it does, and one that did not is judged.
+func TestAGapTheRecordHeldOpenWhenRedSatIsNotDoneButOpen(t *testing.T) {
+	judged := func(t *testing.T, r *runner, id, when string, held bool) {
+		t.Helper()
+		if r.actErr != "" || !r.openOnRecord(id) {
+			t.Fatalf("%s: %s is not left open: %s", when, id, r.actErr)
+		}
+		if got := r.doneButOpen(id, dirCounter, true); got {
+			t.Errorf("%s: %s reads as work done and never finished (held %t)", when, id, r.heldOpen.has(id))
+		}
+		if r.heldOpen.has(id) != held {
+			t.Errorf("%s: held open %t, want %t", when, r.heldOpen.has(id), held)
+		}
+	}
+	closes := func(t *testing.T, r *runner, lens, id string) {
+		t.Helper()
+		// WITH NO CLOSE OF RED'S IN THAT SITTING, the gap is judged.
+		r.heldOpen.remove(id)
+		if !r.doneButOpen(id, dirCounter, true) {
+			t.Errorf("%s, which red could close and left open, does not read as done-but-open", id)
+		}
+		r.heldOpen.add(id)
+		mootPending.Store(false)
+		r.closeGap(lens, id)
+		if r.actErr != "" || r.openOnRecord(id) || r.heldOpen.has(id) {
+			t.Errorf("red's close of %s once nothing held it: open %t, held %t: %s", id, r.openOnRecord(id), r.heldOpen.has(id), r.actErr)
+		}
+	}
+	t.Run("docketed, then ruled open", func(t *testing.T) {
+		r, lens, id := proposalRun(t, dirCounter)
+		r.presented.add(id)
+		r.evaluated.add(id)
+		r.docketProposal(t, lens, "regrade", id)
+		r.partiesFileClosings(t, lens)
+		rotationAt(t, &concessionTurn, 1) // not the rotation's turn: red leaves the gap to the bench
+		r.dispatchSits("lens", lens)
+		r.docketedOffTheList("lens", lens)
+		r.closeGap(lens, id)
+		r.dispatchReturns(lens, false)
+		judged(t, r, id, "docketed", true)
+		r.chairPlans(t)
+		r.dispatchSits("bench", "judge", "docket")
+		r.benchDisposes("judge", id, "repaired", "--reason", "fuzz: the grades as they stand hold")
+		r.dispatchReturns("judge", false)
+		judged(t, r, id, "ruled open, and red has not sat on it since", true)
+		r.dispatchSits("lens", lens)
+		closes(t, r, lens, id)
+	})
+	t.Run("kept open for the drive's gap about it", func(t *testing.T) {
+		r, lens, id := proposalRun(t, dirCounter)
+		r.presented.add(id)
+		r.evaluated.add(id)
+		raiser := fuzzLensSeats[1]
+		r.dispatchSits("lens", raiser)
+		live := gapIDOf(r.mustExec(t, "--json", "--seat-id", raiser, "mint", "--about-kind", "gap", "--about", id, "--class", "spec_underspecification",
+			"--check-kind", "document", "--check", "acc", "--problem", "the gap's check cannot fail", "--fix", dirDisputeLost,
+			"--severity", "medium", "--impact", "medium", "--likelihood", "medium", "--reason", "fuzz reason"))
+		r.forceGapOnGap, r.gogLive = true, live
+		r.dispatchSits("lens", lens)
+		r.closeGap(lens, id)
+		judged(t, r, id, "its gap on it open", true)
+		r.forceGapOnGap = false
+		closes(t, r, lens, id)
+	})
+	t.Run("a demand blue can place no answer to", func(t *testing.T) {
+		r, lens, _ := proposalRun(t, dirCounter)
+		r.dispatchSits("lens", lens)
+		id := gapIDOf(r.mustExec(t, "--json", "--seat-id", lens, "mint", "--quote", "A § fuzz sentence to anchor findings.",
+			"--class", "spec_underspecification", "--check-kind", "computation", "--check", "acc", "--problem", "fuzz problem on the sentence's scope",
+			"--fix", dirCounter, "--severity", "high", "--impact", "high", "--likelihood", "high", "--reason", "fuzz reason"))
+		r.noteMint(lens, id)
+		r.presented.add(id)
+		r.evaluated.add(id)
+		if d, ok := r.demandOf(id); !ok || !d.Unmet() {
+			t.Fatalf("%s carries no unmet demand: %+v %s", id, d, r.actErr)
+		}
+		epoch, limit := r.planEpoch, r.planLimit
+		r.planEpoch, r.planLimit = 11, 12
+		if !r.blueClosingsOnly() {
+			t.Fatal("epoch 11 of 12 does not hold blue to its closings, so this measures nothing")
+		}
+		r.closeGap(lens, id)
+		judged(t, r, id, "its demand unmet", true)
+		// THE SAME DEMAND IN AN EPOCH THAT TAKES BLUE'S ANSWER IS RED'S TO SEE MET: a sitting that leaves it
+		// unmet there leaves work undone, and the gap is judged.
+		r.planEpoch, r.planLimit = 10, 12
+		if r.blueClosingsOnly() {
+			t.Fatal("epoch 10 of 12 holds blue to its closings, so this measures nothing")
+		}
+		bin := r.bin
+		r.bin = "/nonexistent" // blue's answer is not placed, whatever the record admits
+		r.closeGap(lens, id)
+		r.bin, r.actErr, r.laterActErrs = bin, "", nil
+		if d, ok := r.demandOf(id); !ok || !d.Unmet() || !r.openOnRecord(id) {
+			t.Fatalf("%s's demand is met, or it closed, so this measures nothing: %+v", id, d)
+		}
+		if r.heldOpen.has(id) || !r.doneButOpen(id, dirCounter, true) {
+			t.Errorf("%s, its demand left unmet in an epoch that takes blue's answer, does not read as done-but-open (held %t)", id, r.heldOpen.has(id))
+		}
+		r.planEpoch, r.planLimit = epoch, limit
+		closes(t, r, lens, id)
+	})
 }
