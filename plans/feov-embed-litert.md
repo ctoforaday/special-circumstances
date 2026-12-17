@@ -309,13 +309,24 @@ option wording is the agent's.
 
       It looks every entry up before it exits, so one run names every refused file. `requirements.lock` holds
       `models.sh:22`'s ten litert packages, their PyPI dependencies and pip 26.3 (uploaded 2026-11-02T20:34:25Z).
-    - **The lock grammar is closed, and anything else refuses before any request, naming the line.** Backslash
-      continuations are joined; blank lines and lines that start with `#` are skipped; every other line must be
-      exactly `<name>==<version> --hash=sha256:<64 hex>`, one hash to an entry. So a second `--hash`, `name @ url`,
-      `-r`, `-c`, `-e`, an index or find-links option, an environment marker, an extra and a trailing comment each
-      refuse, though pip accepts them. Names are compared normalised (PEP 503: `Jinja2` is `jinja2`,
-      `typing_extensions` is `typing-extensions`), and a name that appears twice across the two locks refuses. The one
-      hash is that of the wheel the container's interpreter and platform select.
+    - **A lock has one byte form, and anything else refuses before any request, naming the first line that differs.**
+      pip decodes a requirements file, splits it into lines, joins continuations, strips comments and expands variables
+      before it parses an entry, and a second reader that copies those steps can disagree with it. So the locks hold
+      nothing those steps act on: every line is `<name>==<version> --hash=sha256:<64 lowercase hex>` and one LF, with
+      one space, the name in `[A-Za-z0-9._-]`, the version in `[A-Za-z0-9.+!]`, and no comment, blank line,
+      backslash, carriage return, byte-order mark or other byte anywhere. `fence.py` reads the file as bytes, splits on
+      LF alone, parses each line, writes the entries back in that form, and refuses unless the result is the file, byte
+      for byte. A second hash, a URL, an option, a marker, an extra and a `coding:` line all fail that comparison. What
+      a lock is for is written in the recipe, not in the lock. (Observed 2026-12-17 on two entries: pip 24.0 and 26.3
+      both download from this form, and both also fetch an entry on the line after a comment that ends in a backslash.)
+    - **What pip then fetched is checked, so no reading of the lock has to be trusted.** After `pip download`,
+      `fence.py --wheels <dir>` hashes every file in the download directory and refuses unless their sha256 values are
+      exactly the locks' entries: an extra file, a missing one, a changed one or anything not a regular file is named.
+      An entry that only pip saw is an extra file here. The container installs with `--no-index` from that directory
+      alone, so it can install nothing else.
+    - Names are compared normalised (PEP 503: `Jinja2` is `jinja2`, `typing_extensions` is `typing-extensions`), and a
+      name that appears twice across the two locks refuses. The one hash is that of the wheel the container's
+      interpreter and platform select.
     - **It also refuses, before any request, an entry in the wrong lock:** an entry of `requirements-torch.lock` that
       is not one of the ten, any of the ten missing from it, and any of the ten found in `requirements.lock`, each
       named. So only the ten can ever be reported as unfenced.
@@ -388,17 +399,17 @@ option wording is the agent's.
       |---|---|---|
       | The verifying load (`VerifyAndBuildFromBuffer`, `tflite/converter/core/model_builder_base.h:198`) | the flatbuffer's structure: tables and vectors inside the file | any value's meaning; data a field places outside the flatbuffer |
       | The interpreter's build, constant buffers (`tflite/core/interpreter_builder.cc:745-775`, `tflite/core/subgraph.cc:1949-1967`) | a tensor's buffer index exists; each ordinary constant is at least as large as its declared type and shape | string, resource, variant, sparse and external-buffer tensors, which the size check skips. No claim is made for data stored outside the flatbuffer |
-      | The interpreter's build, quantization (`ParseQuantization`, `interpreter_builder.cc:407-607`) | per-tensor and per-axis parameters: as many scales as zero points, the axis in range, as many scales as that axis is long; multi-axis parameters: tensor indexes and axes in range, a block size that is not negative | the values; the axis checks on a tensor with no declared shape; blockwise parameters, copied as written |
-      | The interpreter's build, nodes (`ParseNodes`, `interpreter_builder.cc:334-404`; `subgraph.cc:1116-1128`) | the op code is registered; node inputs and outputs name existing tensors, and a builtin's do not overlap | op options and a node's intermediate tensors, taken as written; no claim is made for custom options stored outside the flatbuffer |
+      | The interpreter's build, quantization (`ParseQuantization`, `interpreter_builder.cc:407-607`) | per-tensor and per-axis parameters: as many scales as zero points, the axis in range, as many scales as that axis is long; multi-axis parameters: tensor indexes in range, or -1 for absent zero points, axes in range, a block size that is not negative | the values; the axis checks on a tensor with no declared shape; blockwise parameters, copied as written |
+      | The interpreter's build, nodes (`ParseNodes`, `interpreter_builder.cc:334-404`; `subgraph.cc:916-940`, `:1116-1130`) | the op code is registered; each node input and output names an existing tensor or is -1, the mark for an absent optional one; inputs and outputs do not overlap, for a builtin op that carries options | the overlap check on builtins without options and on custom ops; -1 where the op needs a tensor; op options and a node's intermediate tensors, taken as written; no claim is made for custom options stored outside the flatbuffer |
       | The helper's structural checks and F-a's plan check (B.2.3) | the signatures' names, types and shapes; which ops run outside XNNPACK | anything else in the graph. They run after the build, whose op initialisers have already seen the file, and the plan check after every kernel's prepare step |
 
       Past these, each kernel's own checks are what stands between a crafted value and memory, and this plan does not
       audit them.
     - **What passing `tflite::Verify` as `extra_verifier` would add, and this plan forgoes.** It requires each numeric
       constant's size to equal its tensor's, which the merge breaks (B.2.1), so the whole call is unavailable as the
-      model is built. With that check go its others (`tflite/core/tools/verifier.cc`): string and sparse tensor
-      contents, shape overflow, the bounds of data stored outside the flatbuffer, each operator's required fields, and
-      the graph's consistency (each tensor read is produced, constant, variable or an input). It checks no op options.
+      model is built. With that check go its others (`tflite/core/tools/verifier.cc`): the
+      schema version and required sections, tensor contents, shapes and bounds, each operator's required fields, and the
+      graph's consistency. It checks no op options.
     - **The surface is the full builtin op set.** The helper keeps `BuiltinOpResolver`, which registers every builtin
       kernel and five custom ones, so a crafted file can name any of them, not only the ops the model uses. ONNX
       Runtime's build on main is cut to the model's ops (`ops.config`), so on this point the swap widens what a
@@ -415,12 +426,14 @@ option wording is the agent's.
         `native-run` and `feov-record` legs, the servercore container, and any machine that runs `vecembed`'s tests with
         `NATIVE_HELPER_DIR` set (B.8). No install loads them; they ship in the plugin as inert test data.
       - `logs-a` is read by a person and parsed by nothing.
-      - Those CI jobs hold a `contents: read` token and no secret. One of them makes a write that outlives it: on
-        main's scheduled or dispatched run, `feov-record` saves the Go build and module caches after its tests ran the
-        helper (`hooks.yml:960-962`, `.github/actions/go-cache/action.yml:114-121`), and later runs that are not
-        pushes restore them, pull requests included. A crafted model could write into that cache. A tag build restores
-        no cache, so a release is not reached this way, and its `release` job copies and hashes the model and never
-        loads it.
+      - **What a crafted file could change from those CI jobs.** They hold a `contents: read` token and no secret. Their
+        own steps write after the helper has run: `native-run` uploads `corpus-readings-<target>`, from which K9 commits
+        goldens; the probe legs upload `probe-sha-<target>`, which the release job compares; and on main's scheduled or
+        dispatched runs `feov-record` saves the Go build and module caches, which later runs that are not pushes
+        restore. That list is of the workflow's steps. Nothing is claimed about what code running in such a job could
+        write beyond them, to the Actions cache or to the run's artifacts. That includes a tag's run, whose `release`
+        job waits for `native-run` and `feov-record` and then downloads the helpers: it holds the model to its pin, and
+        the helper executables to their names and a staticness check (`releaseassets/dist.go`), as it does today.
       - #2007's persistent helper would keep a process that parsed the model alive between commands; its plan restates
         this residue for that shape.
     - **What an exploit needs:** a compromised pinned input and a memory-safety defect in the pinned LiteRT that a
@@ -1026,10 +1039,11 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
         `--implementation`, `--abi`, `--platform`, read from the base image), so the wheels selected are the ones the
         container installs; the container's `--no-index` install is the check. The locks are written from the bench
         run's `freeze-venv-litert.txt` with the sha256 of the one wheel each call selects, in K2's
-        closed grammar. Then the nine Hugging Face files at revision
+        byte form. Both calls download into one empty directory, and `python3 -I -B convert/fence.py --wheels <dir>` with
+        the two locks then refuses unless it holds exactly their files (K2). Then the nine Hugging Face files at revision
         `17e1f347…` with `curl`, each checked against its sha256 in `hf.sha256`; today `models.sh:31` prints the
         safetensors sha and checks nothing. No downloaded file is executed or imported in this job.
-     4. Output: one artifact, `inputs`, holding the wheels and the Hugging Face files.
+     4. Output: one artifact, `inputs`, holding the wheels and the Hugging Face files in two separate directories.
    - **The convert job (K2's ruling, step 2; F-g), on `ubuntu-24.04`, run twice as `convert-a` and `convert-b` (A.2).**
      1. Harden-Runner, first step, `egress-policy: block`, with A.0's allowlist for this job: gVisor's bucket host,
         the base image's registry hosts and GitHub's checkout and artifact hosts. No Python index and no Hugging Face
@@ -1326,7 +1340,8 @@ changes:
   - `docs/c-stack.md:7`, "Pinned sources and toolchain (zig, cmake), each by sha256": names sources pinned by commit
     (`git` records) beside those pinned by sha256 (B.8).
   - UNCHANGED, because they describe their own records, not the grammar: `native/feov-ocr/PINS.txt:2-3` (a file of
-    sha256 records only) and `dist_test.go:193` (a fixture's comment line).
+    sha256 records only), `dist_test.go:193` (a fixture's comment line) and
+    `plugins/frank-exchange-of-views/docs/citations-and-bibliography.md:114` (cached sources).
 - `TestNoPinNamesMicrosoft` (E1) reads both kinds through `nativesrc`, and asserts it read exactly 12 `git` records
   from `native/feov-embed/PINS.txt` (the 12 source commits above), so a reader that returns nothing fails it rather
   than passing it.
@@ -1757,7 +1772,7 @@ mitigates a risk names its row.
 | R13 | The startup refusal's reason is lost in `setup`'s preflight line, so a refused model reads as an unexplained crash | H × L × L | Part 0's `helperPreflightDetail` change and its test, which fails on main (0.1) |
 | R14 | **A warm report search is slower**: about 507 ms projected against 424.8 ms measured, because every search spawns the helper and pays the model's hash, load and allocation of 8 signatures, and the 32-token query pads to L64 (30.2 ms against 12.7) | H × L × H | Accepted by gblock on 2026-12-10 (ruling 1). §V.9 measures it against 1.75.0 in the same rounds and reports it; F-b's lazy allocation could narrow it; #2007's persistent helper removes it |
 | R15 | After Part B, an edit to `native/build.sh`, `native/PINS.txt`, `native/feov-embed/build.sh` or `native/feov-embed/PINS.txt` breaks only the probe's `--probe` link, and no job sees it until the next conversion | L × L × L | `native-build` builds the same toolchain and LiteRT library for the helper; the next conversion's probe legs fail loudly. Accepted by gblock (X2, 2026-12-17) |
-| R16 | **A crafted model or fixture runs code where it is parsed.** A compromised conversion input writes a well-formed file that passes the runtime's checks and reaches a defect in a pinned LiteRT kernel: on every install, as the user, through the model; on the probe legs, the `native-run` and `feov-record` legs, the servercore container and developer machines, through the model or the fixtures (K2) | L × H × H | **Accepted by gblock (X1, 2026-12-17); not mitigated here.** What bounds it is R3's pins, date fence and sandbox on the inputs, the checks in K2's table, and read-only tokens on the CI jobs that parse the files, whose one lasting write is `feov-record`'s Go cache on main's scheduled runs, which no tag build restores (K2). The helper keeps the full builtin op set, so any builtin kernel is reachable. Removing it takes a resolver cut to the model's ops and fixtures built outside the container, and still leaves the model's own kernels exposed |
+| R16 | **A crafted model or fixture runs code where it is parsed.** A compromised conversion input writes a well-formed file that passes the runtime's checks and reaches a defect in a pinned LiteRT kernel: on every install, as the user, through the model; on the probe legs, the `native-run` and `feov-record` legs, the servercore container and developer machines, through the model or the fixtures (K2) | L × H × H | **Accepted by gblock (X1, 2026-12-17); not mitigated here.** What bounds it is R3's pins, date fence and sandbox on the inputs, the checks in K2's table, and a `contents: read` token without secrets on the CI jobs that parse the files; what code in those jobs could write to caches and artifacts, a tag run's included, is not bounded (K2). The helper keeps the full builtin op set, so any builtin kernel is reachable. Removing it takes a resolver cut to the model's ops and fixtures built outside the container, and still leaves the model's own kernels exposed |
 
 ## V. Verification Plan (the checklist)
 
@@ -1806,10 +1821,14 @@ Each check names what re-arms it.
        with `{"files": []}`, and then with HTML, exits non-zero both times and prints no `UNFENCED` line.
      - **An entry in the wrong lock:** `F` with `requests` at a pinned version and hash added to the torch lock exits
        non-zero naming it, and reports no file matched on PyPI, because it refuses before any request.
-     - **A line outside the grammar:** `F` with a second `--hash` (64 zeros) added to one of the ten's entries, and
-       then to an entry of `requirements.lock`, exits non-zero naming the entry each time; so does each of these lines
-       added to either lock: `idna @ https://example.com/idna.whl`, `-r other.txt`, `--extra-index-url
-       https://example.com/simple`, an entry with `; python_version > "3"`, and a repeated entry. None makes a request.
+     - **A lock outside the byte form:** each of these, made to a copy of either lock, makes `F` exit non-zero naming
+       the line, with no request: a second `--hash` (64 zeros) on an entry; `idna @ https://example.com/idna.whl`;
+       `-r other.txt`; `--extra-index-url https://example.com/simple`; an entry with `; python_version > "3"`; a
+       repeated entry; a comment ending in a backslash with an entry on the next line; a comment holding a form feed
+       and then an entry; a first line `# coding: utf-7`; a byte-order mark; CRLF line ends; a missing last LF.
+     - **The wheels are the entries (`F --wheels <dir>`).** On the download job's own directory it exits 0 (read from the
+       job's log). On a copy with one wheel added, one removed, or one byte of one changed, it exits non-zero naming
+       the file or the entry.
      - These runs are by hand, and no committed test drives them: an edit that weakens a refusal is caught by
        re-running this list, which any change under `convert/` re-arms.
    - **Known advisories (K2), reported, not a gate.** When the locks are written, every `name==version` in both is
