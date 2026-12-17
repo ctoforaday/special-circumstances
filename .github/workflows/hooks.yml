@@ -496,6 +496,39 @@ jobs:
           name: corpus-readings-${{ matrix.target }}
           path: ${{ runner.temp }}/corpus-readings/
           if-no-files-found: error
+      # ON SOME RUNNERS THE DOCKER SERVICE HAS DIED AT BOOT: the daemon starts before the host's
+      # container networking can answer it, fails with "Error initializing network controller", and the
+      # service manager leaves it stopped, so waiting never brings it back and starting it does. The
+      # service's state and its events are printed first: the runner is gone afterwards, and they are
+      # the only account of why it was down.
+      - name: Start the Docker daemon where it is down
+        if: ${{ !cancelled() && steps.check-full.outputs.skip != 'true' && matrix.target == 'windows-amd64' }}
+        shell: pwsh
+        run: |
+          # A native command's non-zero exit is an answer here, not an error to stop on.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $down = $false
+          $deadline = (Get-Date).AddMinutes(3)
+          while ($true) {
+            docker info *> $null
+            if ($LASTEXITCODE -eq 0) { break }
+            $svc = Get-Service docker -ErrorAction SilentlyContinue
+            if (-not $down) {
+              $down = $true
+              echo "the Docker daemon does not answer; service: $(if ($svc) { "$($svc.Status), start type $($svc.StartType)" } else { 'absent' })"
+              Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager' } -MaxEvents 200 -ErrorAction SilentlyContinue |
+                Where-Object Message -Match 'docker' | Select-Object -First 10 | Format-List TimeCreated, Id, Message
+              Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'docker' } -MaxEvents 20 -ErrorAction SilentlyContinue |
+                Format-List TimeCreated, LevelDisplayName, Message
+            }
+            if (-not $svc) { echo "::error::this runner has no Docker service"; exit 1 }
+            if ($svc.Status -eq 'Stopped') { Start-Service docker -ErrorAction Continue }
+            if ((Get-Date) -gt $deadline) { echo "::error::the Docker daemon did not answer within 3 minutes of being started"; exit 1 }
+            Start-Sleep -Seconds 3
+          }
+          if ($down) { echo "::notice::the Docker daemon was down on this runner and was started" }
+          docker version --format 'server {{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}'
+          exit $LASTEXITCODE
       # THE SAME BINARIES ON A CLEAN WINDOWS IMAGE: servercore holds neither Go nor Visual Studio,
       # so a helper that leans on a DLL the runner image happens to carry fails here. The host builds
       # each Require package's test binary and the module's commands; the container runs every test
