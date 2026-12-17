@@ -558,3 +558,61 @@ func TestSetupFailsWhenTheMarkerCannotBeWritten(t *testing.T) {
 		t.Errorf("the failure must name the marker:\n%s", errb.String())
 	}
 }
+
+// TestSetupPrintsScriptPathFromInstalledPluginOutsideRepo pins #2001: when feov-record runs
+// from an installed plugin's libexec/ while cwd is outside the repository, setup prints the
+// exact absolute scriptPath (debate.py for workflow: python, debate.js for workflow: claude).
+func TestSetupPrintsScriptPathFromInstalledPluginOutsideRepo(t *testing.T) {
+	cases := []struct {
+		name         string
+		overrides    []string
+		wantWorkflow string
+		wantScript   string
+	}{
+		{
+			name:         "claude workflow prints debate.js",
+			wantWorkflow: "claude",
+			wantScript:   "debate.js",
+		},
+		{
+			name:         "python workflow prints debate.py",
+			overrides:    []string{"red-lens-dark-side=antigravity:flash_lite"},
+			wantWorkflow: "python",
+			wantScript:   "debate.py",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, _ := runCfg(t, func(name string, args []string) ExecResult {
+				if name == "agy" && len(args) > 0 && args[0] == "agents" {
+					return ExecResult{Status: 0, Stdout: "Available agents:\nred-lens-dark-side\n"}
+				}
+				return reports(strconv.Itoa(record.EventSchema))(name, args)
+			})
+			pluginRoot := filepath.Dir(cfg.BinDir)
+			scriptsDir := filepath.Join(pluginRoot, "skills", "research-protocol", "scripts")
+			if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range []string{"debate.js", "debate.py"} {
+				if err := os.WriteFile(filepath.Join(scriptsDir, f), []byte("// stub\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg.SeatOverrides = tc.overrides
+
+			var out, errb bytes.Buffer
+			if code := Run(cfg, &out, &errb); code != 0 {
+				t.Fatalf("exit %d, want 0:\n%s", code, errb.String())
+			}
+			wantPath := filepath.Join(scriptsDir, tc.wantScript)
+			if !strings.Contains(out.String(), "workflow: "+tc.wantWorkflow) {
+				t.Errorf("missing workflow: %s in:\n%s", tc.wantWorkflow, out.String())
+			}
+			if !strings.Contains(out.String(), "scriptPath: "+wantPath) {
+				t.Errorf("missing scriptPath: %s in:\n%s", wantPath, out.String())
+			}
+		})
+	}
+}
