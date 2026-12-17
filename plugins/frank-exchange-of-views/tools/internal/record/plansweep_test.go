@@ -88,7 +88,7 @@ func TestPlanSweepReachesTheStatementsNoOtherTestIssues(t *testing.T) {
 		_, _, _ = DeliveryThisSitting(db, evLens)
 		_, _ = NextDeliveryWhole(db, evLens)
 		_, _ = PinAt(db, evLens)
-		_ = requireDeliveredText(db, evLens, "a close", []string{"G1"})
+		_ = requireDeliveredText(db, evLens, "a close", undeliveredClose, []string{"G1"})
 		_ = requireReportRead(db, evLens, &recordpb.ReportRead{Head: proto.Int64(1)})
 	}
 	// The release fuzz's gap-state oracle (releasegate/fuzz/anchororacle_test.go), whose rows recordsql's

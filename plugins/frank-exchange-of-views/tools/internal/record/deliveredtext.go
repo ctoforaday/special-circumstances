@@ -104,9 +104,9 @@ func DeliveredTextRefusal(q recordsql.Querier, seatID string, body proto.Message
 		if b.CarriedFrom != nil {
 			return nil
 		}
-		return requireDeliveredText(q, seatID, "a close of "+b.GetGapId(), []string{b.GetGapId()})
+		return requireDeliveredText(q, seatID, "a close of "+b.GetGapId(), undeliveredClose, []string{b.GetGapId()})
 	case *recordpb.SpotCheck:
-		return requireDeliveredText(q, seatID, "a spot-check", nil)
+		return requireDeliveredText(q, seatID, "a spot-check", undeliveredSpotCheck, nil)
 	}
 	return nil
 }
@@ -124,6 +124,17 @@ func undelivered(msg string) error {
 	return feov.Wrap(feov.Conflict, &UndeliveredError{msg}, "%s", msg)
 }
 
+// undeliveredClose and undeliveredSpotCheck are what each act's seat does while its sitting holds no
+// complete delivery. A lens is always owed report text, so its last item is coming; the chair is owed
+// it only for a stale area's changes, and with none owed no item comes and the sitting has no
+// spot-check to record. A failed call hands no item, so a refused act sent again advances nothing.
+const (
+	undeliveredClose = "each call that succeeds hands you the next numbered item, a refused one none, and this stands " +
+		"only after the last — read on until it reaches you, then record this"
+	undeliveredSpotCheck = "each call that succeeds hands you the next numbered item of the stale areas' changes, and this " +
+		"stands only after the last; where your work list owes you none, this sitting has no spot-check to record"
+)
+
 // DeliveryHolds names what a seat of role cannot do until its sitting's delivery of report text is
 // complete: end its turn, and the act DeliveredTextRefusal refuses it. Every line that tells a seat
 // its report text is arriving says it in these words. A line naming the envelope alone is read as
@@ -138,14 +149,15 @@ func DeliveryHolds(role string) string {
 
 // requireDeliveredText refuses an act of seatID that depends on the text around anchors unless the
 // seat's current sitting holds its delivery and no head move after that delivery's head
-// changed any of those anchors' sentences. what names the act and where its text arrives.
-func requireDeliveredText(q recordsql.Querier, seatID, what string, anchors []string) error {
+// changed any of those anchors' sentences. what names the act, and undone what
+// its seat does while the sitting holds no complete delivery.
+func requireDeliveredText(q recordsql.Querier, seatID, what, undone string, anchors []string) error {
 	head, held, err := DeliveryThisSitting(q, seatID)
 	if err != nil {
 		return err
 	}
 	if !held {
-		return undelivered(fmt.Sprintf("%s stands only on report text delivered to you, and this sitting holds no complete delivery: the text arrives one item after each of your tool calls, numbered, and this stands only after the last one — do your other work until it reaches you, then record this", what))
+		return undelivered(fmt.Sprintf("%s stands only on report text delivered to you, and this sitting holds no complete delivery: %s", what, undone))
 	}
 	for _, id := range anchors {
 		var at sql.NullInt64

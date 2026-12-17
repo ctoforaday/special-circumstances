@@ -4,7 +4,7 @@ close a gap with the verification you did THIS sitting, naming what you checked 
 
 ## detail
 
-YOUR CLOSE WAITS FOR YOUR REPORT TEXT. Where your sitting owes you report text, it arrives one item after each of your tool calls, numbered, and a close before the last item is refused: the gap's own passage in an early item does not admit it. Verify, regrade and mint meanwhile, and close after the last item. A gap whose text changed after your delivery was cut closes at your next sitting, which delivers the change.
+YOUR CLOSE WAITS FOR YOUR REPORT TEXT. Where your sitting owes you report text, each tool call that succeeds hands you its next numbered item, and a close before the last item is refused: the gap's own passage in an early item does not admit it, and the refused call hands you nothing. Go on reading and checking sources until the last item reaches you, then close. A gap whose text changed after your delivery was cut closes at your next sitting, which delivers the change.
 
 THE VERIFICATION TRIPLE IS THE POINT: this verb asserts the repair was checked THIS SITTING, by you — who verified it, with what, and against which exact file or ref.
 
