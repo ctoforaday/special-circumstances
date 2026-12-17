@@ -199,8 +199,8 @@ func TestUnowedEngagementsAreCounted(t *testing.T) {
 			got[name], n = k, n+k
 		}
 	}
-	if !maps.Equal(got, wantUnowedEngagements) || n != 13 {
-		t.Errorf("%d unowed engagements, by run %v, want 13, %v", n, got, wantUnowedEngagements)
+	if !maps.Equal(got, wantUnowedEngagements) || n != 14 {
+		t.Errorf("%d unowed engagements, by run %v, want 14, %v", n, got, wantUnowedEngagements)
 	}
 }
 
@@ -379,7 +379,7 @@ func prefixOf(t *testing.T, dir string, at int64) record.Run {
 // gap is or is not at impasse: the exchanges and stall its prefix holds against the run's two limits. 15
 // of the 31 are under both limits (m38's G-ca807516 at none: no lens re-audits it before the row).
 var (
-	wantSupersedeOutcomes = map[string]int{"amended": 17, "closed_ancestor": 8, "cross_seat": 16, "moved_field": 41, "regraded": 3}
+	wantSupersedeOutcomes = map[string]int{"amended": 17, "closed_ancestor": 9, "cross_seat": 16, "moved_field": 41, "regraded": 3}
 	wantAmendedLinks      = map[string]string{
 		"2026-10-17_is-91-prime-m27":              "1 amended, 0 regraded",
 		"2026-10-19_is-91-prime-m30":              "1 amended, 1 regraded",
@@ -396,7 +396,8 @@ var (
 	wantUnowedEngagements = map[string]int{
 		"2026-10-24_is-91-prime-1565.tar.gz": 2, "2026-10-24_is-91-prime-m32.tar.gz": 1,
 		"2026-11-04_eiffel-tower-height.tar.gz": 1, "2026-11-11_eiffel-tower-height.tar.gz": 4,
-		"2026-11-14_is-91-prime-1883.tar.gz": 2, "bundle-store/2026-10-31_is-91-prime-m37.tar.gz": 3,
+		"2026-11-14_is-91-prime-1883.tar.gz": 2, "2026-12-15_report-doctree-doclang.tar.gz": 1,
+		"bundle-store/2026-10-31_is-91-prime-m37.tar.gz": 3,
 	}
 	wantSectionMissing = map[string][]string{"2026-10-09_is-91-prime-wave-a.tar.gz": {"G-22d16d99"}}
 	wantOffFirst       = map[string][]string{"2026-10-27_is-91-prime-m35.tar.gz": {"D-a1159954"}, "2026-11-04_eiffel-tower-height.tar.gz": {"D-d5206bfb"}}
