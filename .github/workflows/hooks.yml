@@ -496,9 +496,11 @@ jobs:
           name: corpus-readings-${{ matrix.target }}
           path: ${{ runner.temp }}/corpus-readings/
           if-no-files-found: error
-      # SOME RUNNERS COME UP WITH THE DOCKER SERVICE NOT RUNNING, and it is still down a quarter of an
-      # hour later, so this starts it rather than waiting for it. The service's state and its events
-      # are printed first: the runner is gone afterwards, and they are the only account of why.
+      # ON SOME RUNNERS THE DOCKER SERVICE HAS DIED AT BOOT: the daemon starts before the host's
+      # container networking can answer it, fails with "Error initializing network controller", and the
+      # service manager leaves it stopped, so waiting never brings it back and starting it does. The
+      # service's state and its events are printed first: the runner is gone afterwards, and they are
+      # the only account of why it was down.
       - name: Start the Docker daemon where it is down
         if: ${{ !cancelled() && steps.check-full.outputs.skip != 'true' && matrix.target == 'windows-amd64' }}
         shell: pwsh
