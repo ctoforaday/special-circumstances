@@ -499,11 +499,16 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 	// event it registered for, and inferring it from which fields happen to be
 	// present is a guess that goes wrong silently when the payload shape moves.
 	event := fs.String("event", "SubagentStop", "SubagentStop | SessionStart | PreInvocation | Stop | SessionEnd — which hook registered this call")
+	phase := fs.String("phase", "", "SessionStart phase: fast (ensure, manifest, settle) | sweep (catalogue register, closure, daily retention); empty runs both")
 	if err := fs.Parse(args); err != nil {
 		return 0 // a bad flag is never worth costing a subagent its turn
 	}
 	if *showVersion {
 		fmt.Fprintln(stdout, buildid.Line("gray-area-capture"))
+		return 0
+	}
+	if *phase != "" && (*event != "SessionStart" || (*phase != "fast" && *phase != "sweep")) {
+		fmt.Fprintf(stderr, "gray-area-capture: invalid -phase %q for -event %q\n", *phase, *event)
 		return 0
 	}
 
@@ -557,7 +562,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 	r := newReport(*event, now, stderr)
 	// THE VERSION CHECK IS THIS HOOK'S TOO on SessionStart, so the event has one hook in this plugin.
 	healed := ""
-	if *event == "SessionStart" {
+	if *event == "SessionStart" && *phase != "sweep" {
 		msg, err := ensure("SessionStart")
 		if err != nil {
 			r.fail(hookfailures.StageEnsure, err.Error())
@@ -566,12 +571,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 		}
 		healed = msg
 	}
-	capture(in, req.Raw, *event, projectDir, now, stat, r)
+	capture(in, req.Raw, *event, *phase, projectDir, now, stat, r)
 	// This hook emits no document of its own on any event it fires on, so the message is the
 	// whole response. Silent events persist without stamping Notified so the next SessionStart still
 	// surfaces any failure to the human.
 	var msg string
-	if displaysFailures(*event) {
+	if displaysFailures(*event, *phase) {
 		msg = hookfailures.JoinMessages(healed, r.Settle())
 	} else {
 		r.Persist()
@@ -581,17 +586,20 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 }
 
 // displaysFailures reports whether gray-area-capture displays a top-level systemMessage to the
-// user on event. Stop runs asynchronously on Claude Code (where systemMessage is delivered only to
-// the model on the next turn and never shown to the user) and Antigravity's Stop contract carries
-// no systemMessage field at all, so Stop persists failures without stamping Notified and leaves
-// display to SessionStart.
-func displaysFailures(event string) bool {
-	return event != "Stop" && hookfailures.Displays(event)
+// user on (event, phase). Stop and SessionStart -phase sweep run asynchronously on Claude Code
+// (where systemMessage is delivered only to the model on the next turn and never shown to the user)
+// and Antigravity's Stop contract carries no systemMessage field at all, so they persist failures
+// without stamping Notified and leave display to synchronous SessionStart.
+func displaysFailures(event, phase string) bool {
+	if event == "Stop" || (event == "SessionStart" && phase == "sweep") {
+		return false
+	}
+	return hookfailures.Displays(event)
 }
 
 // capture does the event's work. Every outcome it cannot act on goes to r; run settles r once, at
-// the end, into the failure record and — on SessionStart — the one systemMessage.
-func capture(in hookInput, raw []byte, event, projectDir string, now time.Time, stat statFunc, r *report) {
+// the end, into the failure record and — on synchronous SessionStart — the one systemMessage.
+func capture(in hookInput, raw []byte, event, phase, projectDir string, now time.Time, stat statFunc, r *report) {
 
 	// THE PAYLOAD ALSO SAYS WHERE THE PROJECT IS, and this used the environment alone.
 	// The refusal below is right — better than the silent no-op the same class produced
@@ -630,10 +638,16 @@ func capture(in hookInput, raw []byte, event, projectDir string, now time.Time, 
 	}
 
 	if event == "SessionStart" {
-		// The sweep is about OTHER sessions' tails and about age, so it runs before the alarm
-		// below — a missing transcript_path is a reason not to write this session's row, not a
-		// reason to stop maintaining the store. It registers this session before closing others.
-		sweep(in, r)
+		if phase != "fast" {
+			// The sweep is about OTHER sessions' tails and about age, so it runs before the alarm
+			// below when combined — a missing transcript_path is a reason not to write this
+			// session's row, not a reason to stop maintaining the store. It registers this session
+			// before closing others.
+			sweep(in, r)
+		}
+		if phase == "sweep" {
+			return
+		}
 
 		// THE ALARM (plan §11.3). hook-surface-spike.md §3 states every event carries
 		// transcript_path, but that was not re-measured for SessionStart, and a

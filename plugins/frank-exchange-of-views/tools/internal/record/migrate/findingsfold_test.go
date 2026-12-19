@@ -126,7 +126,7 @@ func TestALensFindingLeavesAnArchivedRun(t *testing.T) {
 		t.Errorf("the acts a finding's absence settled, by archive:\n%v\nwant:\n%v", stated, want)
 	}
 	got := [8]int{runs, findings, anchors, foundBy, tokens, repairedBare, reopenedBare, retireBare}
-	if want := [8]int{40, 1205, 804, 545, 712, 40, 145, 2}; got != want {
+	if want := [8]int{41, 1206, 805, 545, 712, 40, 145, 2}; got != want {
 		t.Errorf("the residue over the archives: runs, findings, finding Anchors, found_by links, tokens in report text, "+
 			"repaired closes left bare, edits left with an empty reopened, claim retires left bare = %v, want %v", got, want)
 	}
@@ -165,8 +165,9 @@ func TestNoMigratedArchiveHoldsAFindingIDOrToken(t *testing.T) {
 	// successor's reason as its basis as well as the amend's). 442 since P12b's merge (main #1952): m37's
 	// 40 and m38's 18 joined the census, and b9's anchorless claim retires 165 and 166, whose reasons
 	// held three, are lost acts (a retire takes anchors and nothing else).
-	if prose != 442 {
-		t.Errorf("%d finding ids stand in the migrated records' prose fields, want 442", prose)
+	// 2026-12-15_report-doctree-doclang names one.
+	if prose != 443 {
+		t.Errorf("%d finding ids stand in the migrated records' prose fields, want 443", prose)
 	}
 }
 

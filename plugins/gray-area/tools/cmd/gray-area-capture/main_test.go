@@ -681,30 +681,46 @@ func TestClaudeHooksAsyncContract(t *testing.T) {
 	var doc struct {
 		Hooks map[string][]struct {
 			Hooks []struct {
-				Type  string `json:"type"`
-				Async bool   `json:"async"`
+				Type    string `json:"type"`
+				Command string `json:"command"`
+				Async   bool   `json:"async"`
 			} `json:"hooks"`
 		} `json:"hooks"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatalf(".claude-plugin/hooks.json invalid JSON: %v", err)
 	}
-	wantAsync := map[string]bool{
-		"Stop":         true,
-		"SessionStart": false,
-		"SubagentStop": false,
-		"SessionEnd":   false,
+	type wantEntry struct {
+		async   bool
+		cmdPart string
 	}
-	for ev, want := range wantAsync {
+	want := map[string][]wantEntry{
+		"SessionStart": {
+			{async: false, cmdPart: "-event SessionStart -phase fast"},
+			{async: true, cmdPart: "-event SessionStart -phase sweep"},
+		},
+		"Stop": {
+			{async: true, cmdPart: "-event Stop"},
+		},
+		"SubagentStop": {
+			{async: false, cmdPart: "-event SubagentStop"},
+		},
+		"SessionEnd": {
+			{async: false, cmdPart: "-event SessionEnd"},
+		},
+	}
+	for ev, entries := range want {
 		groups := doc.Hooks[ev]
-		if len(groups) == 0 || len(groups[0].Hooks) == 0 {
-			t.Fatalf(".claude-plugin/hooks.json missing hook entry for %s", ev)
+		if len(groups) != 1 || len(groups[0].Hooks) != len(entries) {
+			t.Fatalf(".claude-plugin/hooks.json %s hook entries = %d groups, want 1 group with %d entries", ev, len(groups), len(entries))
 		}
-		for _, g := range groups {
-			for _, h := range g.Hooks {
-				if h.Async != want {
-					t.Errorf("%s hook async = %v, want %v", ev, h.Async, want)
-				}
+		for i, exp := range entries {
+			h := groups[0].Hooks[i]
+			if h.Async != exp.async {
+				t.Errorf("%s[%d] async = %v, want %v", ev, i, h.Async, exp.async)
+			}
+			if !strings.Contains(h.Command, exp.cmdPart) {
+				t.Errorf("%s[%d] command %q does not contain %q", ev, i, h.Command, exp.cmdPart)
 			}
 		}
 	}

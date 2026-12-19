@@ -27,6 +27,13 @@ and is gone by SessionEnd, and transcripts do not reliably carry the id, so this
 can be captured — and it is what telepathy's `agents --lost` offers as the reattach after a restart.
 The session counts itself live for that closure pass, so it is never closed by its own start.
 
+On Claude Code, `SessionStart` runs as two entries: a synchronous `-phase fast` hook (`ensure`,
+the `kindSession` manifest row, and `Settle` for human-visible failure banners, touching neither
+SQLite nor the transcript tree) and an `"async": true` `-phase sweep` hook (catalogue registration
+including `bridge_session_id` from the parent client's session file, full transcript-tree closure
+sweep, daily retention, and `Persist`). Antigravity runs one synchronous `SessionStart` hook
+(empty `-phase`) combining both halves.
+
 ## PreInvocation (Antigravity)
 
 Antigravity's `SessionStart` runs the SessionStart work above once, when a conversation is created.
@@ -64,9 +71,10 @@ straight afterwards had not seen it). So each failure is also a field on a recor
 the project it failed in, written by `internal/hookfailures` (generated from
 `scripts/internal/hookfailures`, shared with the other plugins).
 
-`SessionStart` shows what is due as one top-level `systemMessage`, each stage at most once every
-10 minutes. `Stop`, `SubagentStop`, and `SessionEnd` record via `Persist` and stay silent without
-stamping notification: Claude Code hides async `systemMessage` output from the user interface,
-Antigravity's `Stop` contract carries no `systemMessage` field, and a subagent hook that speaks can
-re-invoke its seat. An entry clears when its stage next works, so NO FILE means every stage last
-worked — the one reading that an absent record must never have is "nothing looked".
+Synchronous `SessionStart` (`-phase fast` on Claude Code, combined `SessionStart` on Antigravity)
+shows what is due as one top-level `systemMessage`, each stage at most once every 10 minutes.
+`SessionStart -phase sweep`, `Stop`, `SubagentStop`, and `SessionEnd` record via `Persist` and stay
+silent without stamping notification: Claude Code hides async `systemMessage` output from the user
+interface, Antigravity's `Stop` contract carries no `systemMessage` field, and a subagent hook that
+speaks can re-invoke its seat. An entry clears when its stage next works, so NO FILE means every
+stage last worked — the one reading that an absent record must never have is "nothing looked".
