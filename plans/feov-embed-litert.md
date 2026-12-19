@@ -20,14 +20,14 @@
 > same swap) passed plan-audit with notes; this revision applies those notes and the swap's findings from the audit
 > of `eb64207ba`.
 > Line numbers are against `origin/main` at `0837cd89f` unless a line says otherwise. `.github/workflows/hooks.yml`,
-> `scripts/universe.sh` and `internal/setup/run.go` are read at `origin/main` `b61c8f1f0`, which is merged into this
+> `scripts/universe.sh` and `internal/setup/run.go` are read at `origin/main` `878ccf883`, which is merged into this
 > branch (2026-12-19); every other file this plan cites is the same there as at `e092bb4b0`, except one comment line
 > of `fetchcache.go` that moves nothing. `docs/local-development.md:110` and `nativedigest` (whose `-verify` verb,
 > `devcmd/nativedigest/main.go:17-19`, `:52-53`, `:92-103`, `:153-205`, B.4 lists) are read at `e092bb4b0`.
 > `fetch-bin.sh`, `doctor/main.go`, `native_fix_test.go`, `install-helpers/action.yml` and `scripts/check/gates.go`
 > moved under #1994 (§II.5) and are re-read on Part B's base. The bench branches are read at `bench/litert-shrink`
 > `e477c87e4` (which carries `bench/embed-static` `26eadd54f`) and `bench/embed-engines-2`.
-> The event-schema epoch is 86 at `b61c8f1f0` and in FEOV 1.77.0; this plan does not change it.
+> The event-schema epoch is 86 at `878ccf883` and in FEOV 1.77.0; this plan does not change it.
 > This plan amends `plans/native-helpers.md` (approved 2026-11-06): it replaces that plan's Part 3 engine, F10's
 > per-arch exports, L2, and `feov-embed`'s share of F3. Everything else there (the frame protocol, provisioning,
 > identity, the per-call child lifecycle, the native jobs, F1–F20 otherwise) stands and is reused unchanged.
@@ -872,7 +872,7 @@ option wording is the agent's.
 - **#1994** (`plans/plugin-bin-folder.md`, merged as a plan in `0837cd89f`, option B ruled) moves every shipped binary
   from `bin/` to `libexec/` and runs each by path; its L1 merged as #1999 and its L2 (`bin/` to `libexec/`) as #2000,
   after this plan's base; the lines this plan cites in `fetch-bin.sh`, `doctor/main.go`, `native_fix_test.go`,
-  `install-helpers/action.yml`, `hooks.yml` and `universe.sh` moved (at `b61c8f1f0`, `universe.sh`'s
+  `install-helpers/action.yml`, `hooks.yml` and `universe.sh` moved (at `878ccf883`, `universe.sh`'s
   native-helper block is `:564-635` and its tool check `:612`), and Part B and #2010 re-read them on their own base. Its census
   lists the native helpers among FEOV's carriers (its K8 row, `plugin-bin-folder.md:288`) and does not move their
   lookup: `Locate` looks beside the running executable (`client.go:181-210`), and the helper looks for its model
@@ -925,7 +925,7 @@ scripts/releaseassets/scope_test.go                 [MODIFY] the extra argument 
    on Windows (`plans/native-helpers.md` Part 0), so it suits both engines, and a wedged build cannot spend six hours.
 3. **The pause mechanism goes (K1).** #2012 emptied `NATIVE_HELPERS_PAUSED` and left #1903's code in place. Every
    line #1903 added goes (`gh pr diff 1903`, 7 files; lines against `0837cd89f` except `hooks.yml`, read at
-   `b61c8f1f0`):
+   `878ccf883`):
 
    | File | What goes |
    |---|---|
@@ -938,7 +938,7 @@ scripts/releaseassets/scope_test.go                 [MODIFY] the extra argument 
    | `releaseassets/scope_test.go:87`, `:112`, `:117` | the extra argument |
 
    No document names the mechanism outside `plans/` (`git grep -n -E 'NATIVE_HELPERS_PAUSED|EnvPaused|Unpaused|pausedList'
-   -- docs README.md AGENTS.md 'plugins/*/README.md'` finds nothing at `b61c8f1f0`); the plans that do are records.
+   -- docs README.md AGENTS.md 'plugins/*/README.md'` finds nothing at `878ccf883`); the plans that do are records.
    The release's `dist` check refusing a tag without every helper predates #1903 and stays.
 
 Part 0 changes `hooks.yml` and FEOV's `tools/`, so it re-arms the release fuzz and CI's `actionlint` (§V.11).
@@ -1495,7 +1495,7 @@ None in Part B: Part 0 deleted the mechanism (K1, 0.3).
 
 #### B.7 Workflow (`.github/workflows/hooks.yml`)
 
-Lines are at `b61c8f1f0`.
+Lines are at `878ccf883`.
 
 - **`NATIVE_RUN_MUST_PASS`** (`:397-417`) holds, since #2012 (`:412-417`), the six names #1903 removed:
   - `TestEmbedWithBuiltHelper`
@@ -1646,8 +1646,8 @@ Lines are at `b61c8f1f0`.
 ### Consumer census
 
 Each command was re-run on 2026-12-19 from the repository root on this branch, which has `origin/main` at
-`b61c8f1f0` merged in, so every non-plan line is main's. The script is `~/.claude/scratch/litert-plan/census.sh`; its
-output is `~/.claude/scratch/litert-plan/r10/census-b61.txt`, identical to the earlier runs' at `e092bb4b0` and `189ba8da9`, and it
+`878ccf883` merged in, so every non-plan line is main's. The script is `~/.claude/scratch/litert-plan/census.sh`; its
+output is `~/.claude/scratch/litert-plan/r10/census-878.txt`, identical to the earlier runs' at `e092bb4b0` and `189ba8da9`, and it
 follows verbatim **except the lines that name this plan file**, which are dropped because they move with every edit of
 the plan. Against the 2026-12-10 run
 at `0837cd89f` (`census-out-1210.txt`), three lines differ: #2012 removed the `hooks.yml` hit from the `onnx` count,
@@ -2033,7 +2033,7 @@ Each check names what re-arms it.
 9. **Warm search against the baseline (E8, R14, U13).** The accepted regression, measured.
    - Fixture: `run-archive/2026-11-12_is-91-prime-1838.tar.gz` (epoch 72), migrated twice in scratch: with FEOV
      1.75.0's `feov-migrate` for the baseline arm (as `feov-call-cost` did), and with Part B's own `feov-migrate` for
-     Part B's arm, because Part B's binary refuses a record at another epoch (`requireThisEpoch`; main's is 86 at `b61c8f1f0`). Each copy is
+     Part B's arm, because Part B's binary refuses a record at another epoch (`requireThisEpoch`; main's is 86 at `878ccf883`). Each copy is
      read-only during the bench (events count and max id checked before and after).
    - Command: after `unset $(env | grep -o '^FEOV_[A-Z_]*')`, `~/.claude/scratch/feov-call-cost/harness/bench.py`'s
      `search_warm` arm on linux-amd64 for both binaries, interleaved in the same rounds: FEOV 1.75.0's
