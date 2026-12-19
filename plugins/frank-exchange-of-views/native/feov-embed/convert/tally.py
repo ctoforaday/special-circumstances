@@ -36,7 +36,7 @@ def read(path):
 def quote(value):
     """A value of the record as one line of printable ASCII: its JSON, with no `#`. The record repeats strings the
     untrusted model holds, and the runner acts on a log line that starts with `::` or holds `##[` anywhere."""
-    return json.dumps(value).replace('#', '\\u0023').replace('\x7f', '\\u007f')
+    return json.dumps(value).replace('#', '\\u0023')
 
 
 def floats(data):

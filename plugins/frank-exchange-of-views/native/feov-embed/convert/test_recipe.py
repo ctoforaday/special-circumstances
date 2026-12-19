@@ -51,7 +51,7 @@ def run(program, *argv):
 
 
 # A string that runs as a workflow command wherever the runner looks for one, and forges a line of the log.
-HOSTILE = 'L64\n::error::forged\r::warning::forged ##[error]forged \x1b\u2028\x85'
+HOSTILE = 'L64\n::error::forged\r::warning::forged ##[error]forged \x1b\x7f\u2028\x85'
 
 
 class Case(unittest.TestCase):

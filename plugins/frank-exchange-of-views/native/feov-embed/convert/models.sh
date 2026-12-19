@@ -159,7 +159,7 @@ start() { # start <inputs> <out>
   host=$(cat /proc/version)
   witness=$(docker run --rm --runtime=runsc --network=none --cap-add=SYSLOG "$IMAGE" sh -c 'dmesg && cat /proc/version')
   kernel=$(docker exec "$CONTAINER" cat /proc/version)
-  printf 'witness:\n%s\nthe container runs on: %s\nthe host runs on: %s\n' "$witness" "$kernel" "$host"
+  printf 'witness:\n%s\nthe container runs on: %s\nthe host runs on: %s\n' "$witness" "$kernel" "$host" | relay
   grep -q 'Starting gVisor' <<< "$witness" || die "a container under runsc does not print gVisor's kernel log"
   if [ "$kernel" != "$(tail -1 <<< "$witness")" ] || [ "$kernel" = "$host" ]; then die "the container is not on gVisor's kernel"; fi
   docker exec "$CONTAINER" python -I -B -c '
@@ -180,7 +180,7 @@ for d in ("/inputs", "/convert"):
         print("writing", d, "from inside fails:", repr(e))
     else:
         print("writing", d, "from inside SUCCEEDS"); open_ = 1
-sys.exit(open_)' || die "the container is not isolated"
+sys.exit(open_)' 2>&1 | relay || die "the container is not isolated"
 }
 
 convert() { # convert <inputs> <out>

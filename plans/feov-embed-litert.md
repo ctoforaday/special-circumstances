@@ -956,7 +956,7 @@ plugins/frank-exchange-of-views/native/feov-embed/convert/
   shrink.py            [NEW] bench `shrink.py`, `sigs` and `merge`; named signature inputs (A.1)
   idsio.py             [NEW] bench `bench/embed/py/idsio.py`
   fence.py             [NEW] the date fence (K2, X3, X5)
-  test_recipe.py       [NEW] drives every fence.py and tally.py refusal, standard library only (X6)
+  test_recipe.py       [NEW] drives every fence.py and tally.py refusal, standard library and the runner's C++ compiler only (X6)
   fixtures.py          [NEW] B.8's refused-model fixtures, built with the conversion's own tooling
   requirements.lock    [NEW] the PyPI inputs by sha256, pip 26.3 among them; every entry dated on PyPI (K2)
   requirements-torch.lock [NEW] exactly the ten inputs from the PyTorch CPU index, by sha256; torch dated there, the nine on PyPI (K2)
@@ -1050,13 +1050,13 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
      - writes `result.json`: the outcome of the verifying load and of the outside-data check, and per signature its L, the delegate's node count and the
        op of every node outside it; then the vectors file, 300 × 384 float32.
      - `tally.py` reads `result.json` with `json` and refuses, naming what is missing, unless it holds exactly 8
-       signatures each with a plan, the verifying load's and the outside-data check's success, and a vectors file of
+       signatures, named `L64` to `L512` in order and each with a plan, the verifying load's and the outside-data check's success, and a vectors file of
        exactly 300 × 384 × 4 bytes;
        only then does it compute fidelity, and it exits 0 only when the mean and the min are both finite and at or
        above K4's bars. A missing or short result is a
        refusal, never a zero. The bench's regex parsing does not come to main (`convert/` ships, K7).
    - **The recipe's test (X6), job `recipe-test`, on `ubuntu-24.04`.** `python3 -I -B convert/test_recipe.py`, with the
-     standard library's `unittest` and the runner image's `python3`; it installs nothing, references no secret and
+     standard library's `unittest` and the runner image's `python3`, `bash` and `c++`; it installs nothing, references no secret and
      makes no request beyond its own loopback server. The download job `needs:` it, so nothing is downloaded,
      converted or released past a red one, and the workflow's `paths:` (`convert/**`) run it on every recipe change.
      - `-I` leaves the script's directory off `sys.path`, so the test loads `fence.py` and `tally.py` by path

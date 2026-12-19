@@ -5,7 +5,7 @@ package nativehelper
 // helpers is each helper's source digest and per-arch asset sha256, recomputed by
 // TestNativeDigestMatchesSources.
 var helpers = map[string]Pins{
-	"feov-embed": {Digest: "8128b564a4ec43c369645a41c6b2ccb2d116ca4e8bc5d7afff93608f398248d3", Assets: []AssetPin{{File: "gte-small.int8.ort", SHA256: map[string]string{"amd64": "f9919347c708c08fbdd93df377717bbf282a09ef21423d1a25f9c979bd335320", "arm64": "560718670ef2497d047d210a4e08c3bffce7c471a23714526db6b8571154edf7"}}}},
+	"feov-embed": {Digest: "5674e3868c0c1469a6f650798df8d54e3413880b94844fc28a2d7e305a59613a", Assets: []AssetPin{{File: "gte-small.int8.ort", SHA256: map[string]string{"amd64": "f9919347c708c08fbdd93df377717bbf282a09ef21423d1a25f9c979bd335320", "arm64": "560718670ef2497d047d210a4e08c3bffce7c471a23714526db6b8571154edf7"}}}},
 	"feov-ocr":   {Digest: "d8c1e9145d47fc5a7d42193334e6dd6ba2282cf86d253780c49d5642f6aa8acf"},
 }
 
