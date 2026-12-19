@@ -693,9 +693,11 @@ SELECT "id" AS "event_id" FROM "events" WHERE "type" IN (` + headMovesSQL() + `)
 
 -- THE CHANGES BEHIND A LENS'S PIN THE CHAIR HAS NOT BORNE: per lens, each head move with an id after
 -- both the lens's pin — the head of its latest sat-through delivery — and the last change the chair
--- has borne for it, the highest change stamped on the latest spot-check naming it. Which lenses are
+-- has borne for it, the highest change stamped on any spot-check naming it. Which lenses are
 -- stale areas (retired, behind the head) is the plan's to say; this is every lens's list, read for
--- the stale ones.
+-- the stale ones. A change in the lens's own area (record.areaDebtsOf) needs no term here: it makes
+-- the lens owe until a delivery moves its pin past it, a lens that owes is not retired, and so a
+-- stale area's list never holds one.
 CREATE VIEW "area_change" AS
 WITH "lens" AS (
   SELECT DISTINCT v."value" AS "seat_id" FROM "cast_seat_ids" v WHERE v."value" IN (` + lensSeatsSQL() + `)
@@ -705,7 +707,7 @@ WITH "lens" AS (
                         WHERE p."seat_id" = l."seat_id"
                           AND ` + deliverySatThroughSQL(`p."sitting_id"`) + `), 0),
              COALESCE((SELECT MAX(c."value") FROM "spot_check_changes" c
-                        WHERE c."event_id" = (SELECT MAX(a."event_id") FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after"
+                        WHERE c."event_id" IN (SELECT a."event_id" FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after"
   FROM "lens" l
 )
 SELECT b."seat_id" AS "seat_id", h."event_id" AS "change"

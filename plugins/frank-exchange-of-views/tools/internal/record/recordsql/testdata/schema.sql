@@ -323,6 +323,13 @@ INSERT INTO "enum_check_kind" ("value", "means") VALUES ('computation', 'RUNNING
 INSERT INTO "enum_check_kind" ("value", "means") VALUES ('document', 'reading a shipped artifact settles it — the check is answered by prose that quotes what is there');
 INSERT INTO "enum_check_kind" ("value", "means") VALUES ('source', 'verifying an external source settles it: the claim stands or falls on what the cited material says. The demand on its close: a gap whose check kind is `source` or `computation` owes a live answer while its subject stands in the report — the anchor it is about, or the claim its marker marks, which leaves the report only with that marker. While its subject stands, the gap closes, under every disposition, only on a live answer (a live citation or computation of that kind placed as its answer), or once the seat whose check it carries checks the anchor it is about again after the gap was minted and the check holds (under `source` a reading that backs the sentence, under `computation` a `sound` judgement); once its subject has left the report, nothing more is owed. A demand its lens no longer holds goes before the bench, whose closing ruling is not held to it');
 
+CREATE TABLE "enum_change_bearing" (
+  "value" TEXT PRIMARY KEY,
+  "means" TEXT NOT NULL
+) STRICT;
+INSERT INTO "enum_change_bearing" ("value", "means") VALUES ('none', 'the change bears on nothing the area''s lens audits');
+INSERT INTO "enum_change_bearing" ("value", "means") VALUES ('re_ready', 'the area''s lens audits what the change did: the lens is readied, and the PASS waits for its delivery');
+
 CREATE TABLE "enum_source_text_origin" (
   "value" TEXT PRIMARY KEY,
   "means" TEXT NOT NULL
@@ -802,6 +809,13 @@ CREATE TABLE "spot_check_changes" (
   PRIMARY KEY ("event_id", "ord")
 ) STRICT;
 
+CREATE TABLE "spot_check_bearings" (
+  "event_id" INTEGER NOT NULL REFERENCES "spot_check"("event_id"),
+  "ord"      INTEGER NOT NULL,
+  "value"    TEXT    NOT NULL,
+  PRIMARY KEY ("event_id", "ord")
+) STRICT;
+
 CREATE TABLE "anchor" (
   "event_id" INTEGER PRIMARY KEY REFERENCES "events"("id"),
   "id" TEXT UNIQUE,
@@ -1163,6 +1177,8 @@ CREATE INDEX "cite_answers" ON "cite" ("answers");
 -- The retires naming an anchor: anchor_removal's retire arm, read per anchor (the evidence_anchor
 -- view's removal, record.AnchorRemovedAt).
 CREATE INDEX "retire_anchors_value" ON "retire_anchors" ("value", "event_id");
+-- The spot-checks naming a stale area: the changes already borne for it, read per lens (area_change).
+CREATE INDEX "spot_check_areas_value" ON "spot_check_areas" ("value", "event_id");
 -- The cuts naming an anchor: anchor_removal's edit arm, read per anchor as its retire arm is.
 CREATE INDEX "blue_edit_removed_anchors_value" ON "blue_edit_removed_anchors" ("value", "event_id");
 -- The computations applying a citation as their method (Computation.cites): what a retire, or a
@@ -2152,9 +2168,11 @@ SELECT "id" AS "event_id" FROM "events" WHERE "type" IN ('report_part','blue_edi
 
 -- THE CHANGES BEHIND A LENS'S PIN THE CHAIR HAS NOT BORNE: per lens, each head move with an id after
 -- both the lens's pin — the head of its latest sat-through delivery — and the last change the chair
--- has borne for it, the highest change stamped on the latest spot-check naming it. Which lenses are
+-- has borne for it, the highest change stamped on any spot-check naming it. Which lenses are
 -- stale areas (retired, behind the head) is the plan's to say; this is every lens's list, read for
--- the stale ones.
+-- the stale ones. A change in the lens's own area (record.areaDebtsOf) needs no term here: it makes
+-- the lens owe until a delivery moves its pin past it, a lens that owes is not retired, and so a
+-- stale area's list never holds one.
 CREATE VIEW "area_change" AS
 WITH "lens" AS (
   SELECT DISTINCT v."value" AS "seat_id" FROM "cast_seat_ids" v WHERE v."value" IN ('red-lens-adversary','red-lens-architecture','red-lens-computation','red-lens-dark-side','red-lens-evidence','red-lens-logic','red-lens-voice')
@@ -2164,7 +2182,7 @@ WITH "lens" AS (
                         WHERE p."seat_id" = l."seat_id"
                           AND COALESCE((SELECT a."sat_through" FROM "sitting_state" a WHERE a."sitting_id" = p."sitting_id"), 1)), 0),
              COALESCE((SELECT MAX(c."value") FROM "spot_check_changes" c
-                        WHERE c."event_id" = (SELECT MAX(a."event_id") FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after"
+                        WHERE c."event_id" IN (SELECT a."event_id" FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after"
   FROM "lens" l
 )
 SELECT b."seat_id" AS "seat_id", h."event_id" AS "change"

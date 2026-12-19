@@ -123,7 +123,7 @@ func (d drive) endsWithRow(refusal, row string) {
 
 const (
 	rowPosition     = "a new position at your next sitting (a sitting holds one, and this sitting's stands)"
-	rowSpotCheck    = "a new spot-check at your next sitting (a sitting holds one, and this sitting's stands)"
+	rowSpotCheck    = "a new spot-check at your next sitting (a sitting holds one for each stale area and one that names none, and this sitting's stand)"
 	rowVerdict      = "a log entry: a PASS ends the debate, so no chair sitting follows it and no act answers it"
 	rowClosing      = "a log entry: a party states its position once per docketing, so no later closing answers it — the bench rules on the one you filed; a party that no longer holds it concedes instead, by the act that ends the docketing with no ruling (the closing verb's help names it for your side)"
 	rowRegrade      = "a new regrade at your next sitting, while the gap is open (a sitting holds one per --id, and this sitting's stands)"

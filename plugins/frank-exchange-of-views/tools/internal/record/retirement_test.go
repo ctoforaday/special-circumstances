@@ -433,15 +433,14 @@ func TestSpotCheckAreasValidatedAgainstCast(t *testing.T) {
 	run := b.register("red-chair").seed()
 	deliver(t, run, "red-chair")
 	chair := Identity{Run: run, SeatID: "red-chair"}
-	// The refused areas come first and are refused FOR THE AREA: a spot-check is once per sitting,
-	// so one that lands makes every later one a refusal whatever it names.
+	// The refused areas are refused FOR THE AREA, and a cast lens's stale area is admitted.
 	for _, area := range []string{"red-lens-architecture", "red-chair", "blue-respond", "red-lens-banana"} {
 		_, err := Append(chair, &recordpb.SpotCheck{Areas: []string{area}, Reason: proto.String("r")})
 		if err == nil || !strings.Contains(err.Error(), "not a lens seat in this run's cast") {
 			t.Errorf("spot-check --areas %s is not refused as no lens seat of the cast: %v", area, err)
 		}
 	}
-	if _, err := Append(chair, &recordpb.SpotCheck{Areas: []string{evLens}, Reason: proto.String("r")}); err != nil {
+	if _, err := Append(chair, &recordpb.SpotCheck{Areas: []string{evLens}, Bearings: []recordpb.ChangeBearing{bearsNone}, Reason: proto.String("r")}); err != nil {
 		t.Errorf("spot-check --areas %s, a cast lens, is refused: %v", evLens, err)
 	}
 }
@@ -474,7 +473,7 @@ func TestASpotCheckStampsTheChangesBehindEachPin(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatalf("the fixture holds no change after pin %d, so the stamp is asserted over nothing", pin)
 	}
-	body := &recordpb.SpotCheck{Areas: []string{evLens}, Reason: proto.String("the edits keep the argument whole")}
+	body := &recordpb.SpotCheck{Areas: []string{evLens}, Bearings: slices.Repeat([]recordpb.ChangeBearing{bearsNone}, len(want)), Reason: proto.String("the edits keep the argument whole")}
 	if _, err := Append(Identity{Run: run, SeatID: "red-chair"}, body); err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +489,7 @@ func TestASpotCheckStampsTheChangesBehindEachPin(t *testing.T) {
 	if len(checks) != 1 || len(checks[0].Areas) != 1 || !slices.Equal(checks[0].Areas[0].Changes, want) {
 		t.Fatalf("the stored spot-check does not carry the stamped changes %v: %+v", want, checks)
 	}
-	if d := checks[0].Describe(); !strings.Contains(d, fmt.Sprintf("pin %d: %d change(s) to the report since", pin, len(want))) {
+	if d := checks[0].Describe(); !strings.Contains(d, fmt.Sprintf("pin %d: %d change(s) behind it", pin, len(want))) {
 		t.Errorf("Describe() does not state the record's count: %q", d)
 	}
 }

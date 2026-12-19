@@ -478,7 +478,7 @@ var blockerKinds = []blockerKind{
 			for _, b := range bs {
 				why = append(why, b.foldWhy)
 			}
-			return fmt.Sprintf("%d cast lens(es) are ready: %s. A lens is ready when it has never sat or its pin — the head of the latest report text the tool delivered to it, in a sitting it sat through; a delivery outside any sitting counts as sat through — is behind the head, until three sittings in a row with no fresh material mint, close, reading, computation check or inquiry check retire it — and it is not retired while it owes: something new on a gap it minted since it last sat, a check it owns, the gap about a check of its that read nothing or judged a computation unsound. A sitting that never closed is not a sitting it sat: a delivery in it moves no pin, and it counts toward no retirement; `dispatch next` readies them",
+			return fmt.Sprintf("%d cast lens(es) are ready: %s. A lens is ready when it has never sat or its pin — the head of the latest report text the tool delivered to it, in a sitting it sat through; a delivery outside any sitting counts as sat through — is behind the head, until three sittings in a row with no fresh material mint, close, reading, computation check or inquiry check retire it — and it is not retired while it owes: something new on a gap it minted since it last sat, a check it owns, the gap about a check of its that read nothing or judged a computation unsound, a change in its own area since its pin, a change since its pin your spot-check bore re_ready. A sitting that never closed is not a sitting it sat: a delivery in it moves no pin, and it counts toward no retirement; `dispatch next` readies them",
 				len(bs), strings.Join(why, "; "))
 		},
 	},
@@ -487,14 +487,14 @@ var blockerKinds = []blockerKind{
 		subject: SubjectArea,
 		gloss:   "a stale area: a retired lens's area holding changes no spot-check has borne",
 		item: func(b Blocker) string {
-			return fmt.Sprintf("area %s holds changes behind its pin %s that no spot-check has borne — PASS is refused until a spot-check names it", b.Subject, b.Detail)
+			return fmt.Sprintf("area %s holds changes behind its pin %s that no spot-check has borne — PASS is refused until a spot-check names it, with one bearing for each change", b.Subject, b.Detail)
 		},
 		refusal: func(bs []Blocker) string {
 			var named []string
 			for _, b := range bs {
 				named = append(named, fmt.Sprintf("%s (pin %s)", b.Subject, b.Detail))
 			}
-			return fmt.Sprintf("the report changed behind %d retired lens(es): %s. Read the changes no spot-check has borne against that area's duties, and name the areas in a spot-check (--areas) before a PASS; a defect you find there goes in that spot-check. An area nothing has changed in since a spot-check of it is not stale and owes none",
+			return fmt.Sprintf("the report changed behind %d retired lens(es): %s. Read the changes no spot-check has borne against that area's duties, and before a PASS record one spot-check for each area, naming it (--areas) and giving each change one bearing (--bearing): none, or re_ready to ready the area's lens. An area nothing has changed in since a spot-check of it is not stale and owes none",
 				len(bs), strings.Join(named, ", "))
 		},
 	},

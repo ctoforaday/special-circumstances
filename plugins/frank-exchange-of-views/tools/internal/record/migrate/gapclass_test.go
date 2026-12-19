@@ -76,7 +76,7 @@ func thisBinaryRun(t *testing.T) string {
 	t.Helper()
 	dir := recordtest.TmpRun(t)
 	run := runtest.Open(t, dir)
-	lens, stale, chair := "red-lens-evidence", "red-lens-logic", "red-chair"
+	lens, stale, chair := "red-lens-evidence", "red-lens-dark-side", "red-chair"
 	app := func(seat string, body proto.Message) {
 		t.Helper()
 		if _, err := record.Append(record.Identity{Run: run, SeatID: seat}, body); err != nil {
@@ -113,12 +113,12 @@ func thisBinaryRun(t *testing.T) string {
 	app(record.HarnessSeat, &recordpb.ReportPart{Text: proto.String("\n## Method\n\nA later part.\n")})
 	register(chair)
 	deliverytest.Deliver(t, run, chair)
-	app(chair, &recordpb.SpotCheck{Areas: []string{stale}, Reason: proto.String("read the changes since the pin")})
+	app(chair, &recordpb.SpotCheck{Areas: []string{stale}, Bearings: []recordpb.ChangeBearing{recordpb.ChangeBearing_CHANGE_BEARING_NONE}, Reason: proto.String("read the changes since the pin")})
 	return dir
 }
 
 // MIGRATING A RUN WRITTEN BY THIS BINARY REFUSES NOTHING AND CHANGES NONE OF THE FIELDS THIS PLAN
-// ADDED: class_material on each mint and a spot-check's areas arrive as the source holds them, and
+// ADDED: class_material on each mint and a spot-check's areas and bearings arrive as the source holds them, and
 // no class registry is written beside the record.
 func TestMigrateRunWrittenByThisBinaryKeepsNewFields(t *testing.T) {
 	src := thisBinaryRun(t)
@@ -146,6 +146,7 @@ func TestMigrateRunWrittenByThisBinaryKeepsNewFields(t *testing.T) {
 	for _, q := range []string{
 		`SELECT "gap_id", "class_material" FROM "mint" ORDER BY "gap_id"`,
 		`SELECT "ord", "value" FROM "spot_check_areas" ORDER BY "ord"`,
+		`SELECT "ord", "value" FROM "spot_check_bearings" ORDER BY "ord"`,
 	} {
 		if s, d := query(src, q), query(to, q); s != d || s == "" {
 			t.Errorf("%s\n  source: %s\n  migrated: %s", q, s, d)

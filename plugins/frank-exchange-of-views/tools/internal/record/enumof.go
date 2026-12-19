@@ -43,6 +43,11 @@ func BridgeKindOf(word string) (recordpb.BridgeKind, bool) {
 	return enumOf[recordpb.BridgeKind](recordpb.BridgeKind(0).Descriptor(), word)
 }
 
+// ChangeBearingOf resolves what the chair judged a change behind a stale area's pin to bear on.
+func ChangeBearingOf(word string) (recordpb.ChangeBearing, bool) {
+	return enumOf[recordpb.ChangeBearing](recordpb.ChangeBearing(0).Descriptor(), word)
+}
+
 // SourceOutcomeOf resolves a citation verdict. Its negative half is load-bearing: `refutes` means
 // the source contradicts the claim and `absent` means it is simply not there, and collapsing either
 // into a weaker word is what the axis was widened to prevent.
