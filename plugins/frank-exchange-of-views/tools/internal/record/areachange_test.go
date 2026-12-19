@@ -453,13 +453,12 @@ func TestASittingSpotChecksEachStaleArea(t *testing.T) {
 		retires(2, evLens).retires(2, dark).touching(nil, nil).register("red-chair")
 	run := b.seed()
 	deliver(t, run, chairSeat)
-	for _, area := range []string{evLens, dark} {
-		if err := appendChair(run, spotCheck(area, bearsNone)); err != nil {
-			t.Fatalf("the spot-check of %s: %v", area, err)
+	// The one naming no area sits between the two that name one: it neither blocks an area's nor is
+	// blocked by one.
+	for _, sc := range []*recordpb.SpotCheck{spotCheck(evLens, bearsNone), spotCheck(""), spotCheck(dark, bearsNone)} {
+		if err := appendChair(run, sc); err != nil {
+			t.Fatalf("the spot-check naming %v: %v", sc.GetAreas(), err)
 		}
-	}
-	if err := appendChair(run, spotCheck("")); err != nil {
-		t.Errorf("the sitting's spot-check naming no area, after one for each area: %v", err)
 	}
 	if err := appendChair(run, spotCheck("")); err == nil || !strings.Contains(err.Error(), "once-per-sitting") {
 		t.Errorf("a second spot-check naming no area: %v, want it refused as once per sitting", err)
