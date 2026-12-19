@@ -5,7 +5,8 @@ runs:
   using: composite
   steps:
     - name: Restore/save Qlty tools and runtimes
-      uses: actions/cache@v4  # zizmor: ignore[cache-poisoning]
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      # zizmor: ignore[cache-poisoning]
       with:
         path: |
           ~/.qlty/cache
