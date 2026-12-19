@@ -136,3 +136,47 @@ func TestSetupLooksBesideTheSeatsBinary(t *testing.T) {
 		}
 	}
 }
+
+// TestSetupNamesWhyAHelperRefusedToStart: a helper that writes its reason to stderr and exits before
+// its handshake has that reason on its preflight line, and the run still opens.
+func TestSetupNamesWhyAHelperRefusedToStart(t *testing.T) {
+	unsetNativeHelperDir(t)
+	cfg, runDir := runCfg(t, reports(strconv.Itoa(record.EventSchema)))
+
+	for _, h := range nativehelper.Helpers() {
+		nativehelpertest.Install(t, cfg.BinDir, h, nativehelpertest.Spec{
+			Digest: nativehelper.HelperDigest(h), Assets: nativehelper.HelperAssets(h), Mode: "refuse-at-start"})
+	}
+
+	var out, errb bytes.Buffer
+	code := Run(cfg, &out, &errb)
+	if code != 0 {
+		t.Fatalf("Run exited with %d; want 0\nstdout:\n%s\nstderr:\n%s", code, out.String(), errb.String())
+	}
+	if _, err := os.Stat(runDir); err != nil {
+		t.Fatalf("runDir was not created: %v", err)
+	}
+
+	stdout := out.String()
+	for _, h := range nativehelper.Helpers() {
+		prefix := fmt.Sprintf("  %s: helper-crashed, %s at %s: exit status 1 during handshake", h, h, filepath.Join(cfg.BinDir, exeName(h)))
+		const reason = "fakehelper: refusing to start, as built to"
+		found := false
+		for line := range strings.Lines(stdout) {
+			found = found || strings.HasPrefix(line, prefix) && strings.HasSuffix(line, " — "+reason+"\n")
+		}
+		if !found {
+			t.Errorf("no line starts %q and ends with the reason %q:\n%s", prefix, reason, stdout)
+		}
+	}
+}
+
+// TestThePreflightReasonIsStderrsLastLine: what the helper wrote before its reason, and blank lines
+// after it, stay off the one line the preflight prints.
+func TestThePreflightReasonIsStderrsLastLine(t *testing.T) {
+	got := helperPreflightDetail(&nativehelper.Error{Kind: nativehelper.ErrCrashed, Helper: "h", Path: "/p/h",
+		Op: nativehelper.OpHandshake, Exit: "exit status 1", Detail: "d", Stderr: []byte("a warning\r\nthe reason\r\n\r\n")})
+	if want := "helper-crashed, h at /p/h: exit status 1 during handshake — d — the reason"; got != want {
+		t.Errorf("helperPreflightDetail = %q, want %q", got, want)
+	}
+}

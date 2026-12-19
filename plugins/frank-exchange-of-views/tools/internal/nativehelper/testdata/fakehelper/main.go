@@ -36,6 +36,9 @@
 //	"handshake-refused"      status op-error, with the digest as its result
 //	"handshake-empty-asset"  the digest, then one empty asset sha256
 //
+// "refuse-at-start" answers no handshake: it writes its reason to the stderr pipe and exits 1 before
+// reading a frame, as a helper that cannot load its model does.
+//
 // It answers vecembed's embed op as feov-embed's contract states it — one Dim-float32 L2-normalised
 // vector per (ids, mask) field pair — with a bag of the text's token ids hashed into the vector, so
 // texts sharing words lie close and a ranked search over them has an order to test.
@@ -85,6 +88,10 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fakehelper: bad protocol version", protocol)
 		os.Exit(2)
+	}
+	if mode == "refuse-at-start" {
+		fmt.Fprintln(os.Stderr, "fakehelper: refusing to start, as built to")
+		os.Exit(1)
 	}
 	capture, err := openCapture()
 	if err != nil {
