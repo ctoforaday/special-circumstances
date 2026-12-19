@@ -67,8 +67,9 @@ func availableOf(evs []*Event, win WindowIndex, gaps []WorkGapState, role, seatI
 		//
 		// THE PREDICATE IS StaleInquiries, NOT A SECOND COPY OF IT. A followed inquiry (underway)
 		// rests there, and the `How` never tells a seat to abandon or defer it. Blue-respond's list
-		// carries each open inquiry as owed instead (blueInquiryItemsOf), so it is not offered here too.
-		if seatID != blueRespondSeat {
+		// carries each open inquiry as owed instead (blueInquiryItemsOf), and the synthesizer's
+		// (synthesizerInquiryItemsOf), so neither is offered it here too.
+		if seatID != blueRespondSeat && seatID != synthesizerSeat {
 			for _, a := range StaleInquiriesOf(evs, win) {
 				add(Item{Kind: ItemStaleInquiry, Subject: about(SubjectInquiry, a.ID), What: fmt.Sprintf("inquiry %s is at %q and no fate has been recorded on it since epoch %d — an inquiry declared once and never revisited records an intention rather than a choice", a.ID, a.Status, a.Epoch)})
 			}

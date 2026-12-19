@@ -1,4 +1,4 @@
-prompt sha256: f71fc8a2b80dc6a3adfc90941583e37ac36a6acd0c11a574835066e21ae78426
+prompt sha256: e5134060d8c6f852200b4a802cf999476b24455f15fd707bc97be12c711c48e7
 
 Blue lane 1 of 3 for topic: "the seat prompt contract".
 Read the frontier hypotheses from the RECORD — the `inquiries` projection — where each carries an id and its hypothesis, and the question parts the frontier split the question into, each of which the report owes an answer or a stated reason it gives none.
@@ -22,6 +22,7 @@ You write none of those three headings in the report, and no list of the approac
 The question you propose, its hypothesis, and the method and reason you give with its fate ARE PRINTED IN THE REPORT word for word, each under its own label, so write them as research prose for a reader of the SUBJECT — the question the inquiry asks and what was found about it, never the steps you took.
 THE QUESTION HOLDS NO PREDICTED RESULT: what you expect to find is the hypothesis, and a question that states a result is printed as the question whatever the research then finds.
 Recording each approach with the fate it had is what makes "explore the alternatives" checkable instead of self-attested.
+A LANE DOES NOT SETTLE AN INQUIRY ANOTHER LANE SETTLED OTHERWISE: where your result contradicts another lane's settled fate on it, or the lanes already disagree on it, a settled fate is refused — record it underway, with your own result as the reason, and the synthesizer, which reads every lane's part, settles it.
 SPEED: ONE MESSAGE IS ONE ROUND-TRIP, whatever it carries.
 Five independent tool calls in ONE message cost one round-trip; the same five in five messages cost five, and a round-trip is seconds.
 So batch every call that does not need a prior call's OUTPUT as its input: all your projections together, independent fetches together, several file reads together.

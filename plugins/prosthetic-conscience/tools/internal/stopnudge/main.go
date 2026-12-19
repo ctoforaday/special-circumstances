@@ -16,19 +16,6 @@ import (
 	"github.com/ctoforaday/special-circumstances/shared/hookfailures"
 )
 
-// hookInput is the Stop payload. Every field here was MEASURED on client 2.1.240
-// (hook-surface-spike.md §9c, §13) rather than taken from documentation.
-//
-// Note what is absent: no agent_id and no agent_type. Stop carries none of the agent_*
-// fields, which is why the debounce is keyed on session_id alone — a composite key would
-// have kept half of itself permanently empty.
-type hookInput struct {
-	SessionID      string `json:"session_id"`
-	TranscriptPath string `json:"transcript_path"`
-	CWD            string `json:"cwd"`
-	StopHookActive bool   `json:"stop_hook_active"`
-}
-
 type hookOutput struct {
 	HookSpecificOutput struct {
 		HookEventName     string `json:"hookEventName"`
@@ -146,7 +133,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir, c
 		// read to a backward scan for the newest usage figure — measured p95 1.2 ms on a 36 MB
 		// transcript, against 6.6 ms for the with-note gauge every noted session already pays.
 		u, _ := ctxusage.Read(req.TranscriptPath, time.Time{})
-		d = DecideContext(rec, projectDir, req.SessionID, req.StopHookActive, u, th)
+		d = DecideContext(rec, projectDir, req.SessionID, req.StopHookActive, u, req.ContextWindowSize, req.Model, th)
 	} else {
 		body, err := os.ReadFile(notePath)
 		if err != nil {

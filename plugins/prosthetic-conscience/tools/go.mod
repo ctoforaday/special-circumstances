@@ -3,8 +3,8 @@ module github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience
 go 1.27.1
 
 require (
-	github.com/ctoforaday/special-circumstances/shared v0.0.0
-	github.com/gofrs/flock v0.13.1
+	github.com/ctoforaday/special-circumstances/shared v0.1.0
+	github.com/gofrs/flock v0.13.2
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/viper v1.21.0
 	github.com/zricethezav/gitleaks/v8 v8.30.1
@@ -70,5 +70,3 @@ require (
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.37.0 // indirect
 )
-
-replace github.com/ctoforaday/special-circumstances/shared => ../../../shared

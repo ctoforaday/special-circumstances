@@ -61,7 +61,7 @@ var laneRefusedActs = []struct{ kind, verb string }{
 
 // partRefusals is every kind above, in the order the sweep reports them.
 var partRefusals = []string{partNotALane, partSecond, partAfter, partNoFile, partSurface, partNoneToRead,
-	partLaneEdit, partLaneCite, partLaneComp, partLaneRetire}
+	partLaneEdit, partLaneCite, partLaneComp, partLaneRetire, partLanesDisagree}
 
 // The report every run's synthesis makes of its parts: the title, the parts, the open questions —
 // seedReport, whatever order the lanes record in.
@@ -160,6 +160,7 @@ func (r *runner) lanePart(seatID string) {
 		part += r.partyText()
 	}
 	r.laneResearches(seatID)
+	r.laneSettlesShared(seatID)
 	if r.partsArm() {
 		r.refusePart(partNoFile, feov.NotFound, "there is no part at "+r.partFile(seatID), "ingest", "--seat-id", seatID)
 	}

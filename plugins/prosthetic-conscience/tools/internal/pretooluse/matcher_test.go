@@ -58,3 +58,45 @@ func TestMatcherRoutesWhatTheUnitsWatch(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityMatcherRoutesWhatTheUnitsWatch(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "hooks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest map[string]struct {
+		PreToolUse []struct {
+			Matcher string `json:"matcher"`
+		} `json:"PreToolUse"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	groups := manifest["prosthetic-conscience-hooks"].PreToolUse
+	if len(groups) != 1 {
+		t.Fatalf("Antigravity PreToolUse has %d matcher groups; expected 1", len(groups))
+	}
+	routes := regexp.MustCompile(`^(?:` + groups[0].Matcher + `)$`)
+
+	for _, tool := range []string{
+		"run_command", "search_web", "read_url_content", "read_browser_page",
+		"read_file", "write_file", "edit_file", "grep_search", "find_by_name", "list_dir",
+	} {
+		payload, _ := json.Marshal(map[string]any{
+			"conversationId": "c",
+			"toolCall":       map[string]any{"name": tool, "args": map[string]any{}},
+		})
+		ctx := hookunit.NewCtx("PreToolUse", payload, "", time.Time{},
+			hookfailures.New("prosthetic-conscience", "test", "PreToolUse", time.Time{}, io.Discard))
+		watched := false
+		for _, u := range Units() {
+			if u.Applies(ctx) {
+				watched = true
+			}
+		}
+		if routed := routes.MatchString(tool); routed != watched {
+			t.Errorf("%s: hooks.json routes it = %v, a unit watches it = %v — the matcher %q and the units' Applies disagree",
+				tool, routed, watched, groups[0].Matcher)
+		}
+	}
+}

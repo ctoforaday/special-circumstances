@@ -72,6 +72,7 @@ var argumentResidue = map[string]struct {
 	"2026-11-12_is-91-prime-1838":                 {0, 0, "", "not_owed=10"},
 	"2026-11-14_is-91-prime-1883":                 {2, 0, "", "not_owed=9"},
 	"2026-11-10_auditing-constitutions-gap-audit": {0, 0, "", "not_owed=12"},
+	"2026-12-15_report-doctree-doclang":           {0, 0, "", "not_owed=5"},
 	// m37's and m38's duties are stated as the migrated fold reads them, which this binary can read and
 	// their native records it cannot. m37's six closings written as no event, and its duties, are the
 	// findings fold's Translations 3, 4 and 7 on its docketings (its rulings 744, 745, 971, 1196 and

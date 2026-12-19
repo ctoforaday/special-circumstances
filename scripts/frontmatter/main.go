@@ -99,6 +99,7 @@ func check(file, text string) (problems []problem, scanned bool) {
 
 	problems = append(problems, skillNameProblems(file, doc)...)
 	problems = append(problems, skillVisibilityProblems(file, doc)...)
+	problems = append(problems, skillBackgroundProblems(file, doc)...)
 	problems = append(problems, agentToolsProblems(file, doc)...)
 
 	// Then the thing no parser can see: valid YAML that does not mean what it says.
@@ -207,6 +208,24 @@ func skillVisibilityProblems(file string, doc map[string]any) []problem {
 				"%s: slash-command hiding requires both `disable-slash-command: true` and `user-invocable: false` together so Claude Code and Antigravity agree.",
 				file))}
 		}
+	}
+	return nil
+}
+
+// skillBackgroundProblems refuses a skill whose optional `background` field is not a YAML boolean
+// (`true` or `false`), matching Claude Code's skill frontmatter schema.
+func skillBackgroundProblems(file string, doc map[string]any) []problem {
+	if !skillFile.MatchString(filepath.ToSlash(file)) {
+		return nil
+	}
+	raw, exists := doc["background"]
+	if !exists {
+		return nil
+	}
+	if _, ok := raw.(bool); !ok {
+		return []problem{problem(fmt.Sprintf(
+			"%s: `background` must be a YAML boolean (`true` or `false`), got %T — quoting it breaks skill frontmatter loading.",
+			file, raw))}
 	}
 	return nil
 }

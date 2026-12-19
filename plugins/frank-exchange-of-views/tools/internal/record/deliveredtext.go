@@ -104,9 +104,9 @@ func DeliveredTextRefusal(q recordsql.Querier, seatID string, body proto.Message
 		if b.CarriedFrom != nil {
 			return nil
 		}
-		return requireDeliveredText(q, seatID, "a close of "+b.GetGapId(), []string{b.GetGapId()})
+		return requireDeliveredText(q, seatID, "a close of "+b.GetGapId(), undeliveredClose, []string{b.GetGapId()})
 	case *recordpb.SpotCheck:
-		return requireDeliveredText(q, seatID, "a spot-check", nil)
+		return requireDeliveredText(q, seatID, "a spot-check", undeliveredSpotCheck, nil)
 	}
 	return nil
 }
@@ -124,16 +124,40 @@ func undelivered(msg string) error {
 	return feov.Wrap(feov.Conflict, &UndeliveredError{msg}, "%s", msg)
 }
 
+// undeliveredClose and undeliveredSpotCheck are what each act's seat does while its sitting holds no
+// complete delivery. A lens is always owed report text, so its last item is coming; the chair is owed
+// it only for a stale area's changes, and with none owed no item comes and the sitting has no
+// spot-check to record. A failed call hands no item, so a refused act sent again advances nothing.
+const (
+	undeliveredClose = "each call that succeeds hands you the next numbered item, a refused one none, and this stands " +
+		"only after the last — read on until it reaches you, then record this"
+	undeliveredSpotCheck = "each call that succeeds hands you the next numbered item of the stale areas' changes, and this " +
+		"stands only after the last; where your work list owes you none, this sitting has no spot-check to record"
+)
+
+// DeliveryHolds names what a seat of role cannot do until its sitting's delivery of report text is
+// complete: end its turn, and the act DeliveredTextRefusal refuses it. Every line that tells a seat
+// its report text is arriving says it in these words. A line naming the envelope alone is read as
+// the whole list: half the closing lens sittings of two runs sent their closes mid-delivery, with the
+// close's own condition standing in their constitution (#2006).
+func DeliveryHolds(role string) string {
+	if role == "chair" {
+		return "your envelope and every spot-check of yours"
+	}
+	return "your envelope and every close of yours"
+}
+
 // requireDeliveredText refuses an act of seatID that depends on the text around anchors unless the
 // seat's current sitting holds its delivery and no head move after that delivery's head
-// changed any of those anchors' sentences. what names the act and where its text arrives.
-func requireDeliveredText(q recordsql.Querier, seatID, what string, anchors []string) error {
+// changed any of those anchors' sentences. what names the act, and undone what
+// its seat does while the sitting holds no complete delivery.
+func requireDeliveredText(q recordsql.Querier, seatID, what, undone string, anchors []string) error {
 	head, held, err := DeliveryThisSitting(q, seatID)
 	if err != nil {
 		return err
 	}
 	if !held {
-		return undelivered(fmt.Sprintf("%s stands only on report text delivered to you, and this sitting holds no complete delivery: the text arrives on your work list, one item after each of your tool calls — finish it, then record this", what))
+		return undelivered(fmt.Sprintf("%s stands only on report text delivered to you, and this sitting holds no complete delivery: %s", what, undone))
 	}
 	for _, id := range anchors {
 		var at sql.NullInt64
@@ -214,9 +238,9 @@ func reportTextItems(run Run, role, seatID string, open []Item) ([]Item, error) 
 				return err
 			}
 			if whole {
-				item(about(SubjectReport, strconv.FormatInt(head, 10)), "the whole report arrives on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. "+wholeDeliveryNote)
+				item(about(SubjectReport, strconv.FormatInt(head, 10)), "the whole report arrives on your work list this sitting, one item after each of your tool calls, and "+DeliveryHolds(role)+" wait until all of it has been delivered to you. "+wholeDeliveryNote)
 			} else {
-				item(about(SubjectReport, strconv.FormatInt(head, 10)), "the changes to the report since your pin — each edit as the whole paragraphs it touched, before and after — and the passages of your own gaps arrive on your work list this sitting, one item after each of your tool calls, and your envelope waits until all of it has been delivered to you. Read anything else through the selector reads")
+				item(about(SubjectReport, strconv.FormatInt(head, 10)), "the changes to the report since your pin — each edit as the whole paragraphs it touched, before and after — and the passages of your own gaps arrive on your work list this sitting, one item after each of your tool calls, and "+DeliveryHolds(role)+" wait until all of it has been delivered to you. Read anything else through the selector reads")
 			}
 		case "chair":
 			for _, it := range open {
@@ -228,7 +252,7 @@ func reportTextItems(run Run, role, seatID string, open []Item) ([]Item, error) 
 					return err
 				}
 				if n > 0 {
-					item(about(SubjectArea, it.Subject.ID), fmt.Sprintf("the %d change(s) behind %s's pin that you have not borne arrive on your work list this sitting, each as the paragraphs it touched before and after, one item after each of your tool calls; a spot-check of the area stands only once all of them have been delivered, and your envelope waits until they have", n, it.Subject.ID))
+					item(about(SubjectArea, it.Subject.ID), fmt.Sprintf("the %d change(s) behind %s's pin that you have not borne arrive on your work list this sitting, each as the paragraphs it touched before and after, one item after each of your tool calls; %s wait until all of them have been delivered", n, it.Subject.ID, DeliveryHolds(role)))
 				}
 			}
 		}

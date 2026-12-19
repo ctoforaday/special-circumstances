@@ -78,7 +78,7 @@ func injectSeatWork(run record.Run, agentID, seat string, out io.Writer) {
 	}
 	q := record.QueueOf(w)
 	if len(q) > 0 && q[0].Kind == record.ItemReportText {
-		io.WriteString(out, reportTextArrives+"\n")
+		io.WriteString(out, reportTextArrives(role)+"\n")
 		return
 	}
 	if !record.WorkArrivesAsItems(role, seat) && len(q) == 0 {
@@ -91,4 +91,7 @@ func injectSeatWork(run record.Run, agentID, seat string, out io.Writer) {
 }
 
 // reportTextArrives is a seat's line at dispatch when its work opens with report text.
-const reportTextArrives = "YOUR WORK THIS SITTING OPENS WITH REPORT TEXT, and it arrives one item after each of your tool calls — the first after your first call. Make that call (register, or read your work list), then work each item as it arrives; your envelope waits until all of the report text owed to you has been delivered, and the rest of your work follows it on the same chain. Your whole work list is on your own surface when you want it."
+func reportTextArrives(role string) string {
+	return "YOUR WORK THIS SITTING OPENS WITH REPORT TEXT, and it arrives one item after each of your tool calls — the first after your first call. Make that call (register, or read your work list), then work each item as it arrives; " + record.DeliveryHolds(role) +
+		" wait until all of the report text owed to you has been delivered, and the rest of your work follows it on the same chain. Your whole work list is on your own surface when you want it."
+}

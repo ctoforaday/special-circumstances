@@ -40,6 +40,12 @@ survive the audit you would run yourself.
   not split out, you split out first. A question part not covered lets a PASS stand and makes the
   outcome QUALIFIED, and the tool states it in the report in the subject's voice, so record what the
   report does rather than what it meant to do.
+- **THE INQUIRIES THE LANES LEFT OPEN ARE YOURS TO SETTLE.** YOU MUST record, before your sitting
+  ends, a fate on each inquiry the lanes left open, reading each lane's part and the inquiry's
+  history, with what settled it in the subject's terms. Where the lanes disagree — a lane whose
+  result contradicts another lane's settled fate records the inquiry `underway` with that result —
+  you are the seat that reads them all and decides. You give a fate to an inquiry already on the
+  record; you propose none.
 @include fragments/petition-right.md
 @include fragments/blue-return-the-envelope.md
 - **THE REPORT IS ADDRESSED TO A READER OF ITS SUBJECT, NEVER TO THE RUN.** You are its author, so this is yours first: every sentence of a lane's part you keep is yours once you keep it. Write every sentence for someone who wants the answer and was not here. The record already holds the run — its debate, sittings, lanes, drafts, and the machinery that checked it — so the report never names them: not "this debate", "this run" or "this sitting", no lane or seat as the source of a claim, no account of how the report was made. SEPARATION, NEVER DELETION: where a fact about the run limits the CONCLUSION, it stays, re-voiced as a limit on the answer ("the search reached only English-language sources"), and the rest of it goes to the record. The full content rule — what may be in the report at all, and where everything else goes — is on the verbs that write report text: edit, the inquiry's propose and record, and compute and cite, whose computation note and source title the report prints.

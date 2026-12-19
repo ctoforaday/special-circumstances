@@ -179,6 +179,7 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 		"2026-11-11_eiffel-tower-height.tar.gz":          3,
 		"2026-11-12_is-91-prime-1838.tar.gz":             6,
 		"2026-11-14_is-91-prime-1883.tar.gz":             3,
+		"2026-12-15_report-doctree-doclang.tar.gz":       6,
 		"bundle-store/2026-10-31_is-91-prime-m37.tar.gz": 2,
 		"bundle-store/2026-11-04_is-91-prime-m38.tar.gz": 2,
 	}
@@ -278,8 +279,8 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 	if !maps.EqualFunc(gotRuledEnded, wantRuledEnded, slices.Equal) {
 		t.Errorf("ruling ends %v, want %v", gotRuledEnded, wantRuledEnded)
 	}
-	if total != 48 {
-		t.Errorf("%d tombstone rows over the archives, want 48: 31 estoppel placements, 5 ends, 10 rulings, 2 ruling ends", total)
+	if total != 54 {
+		t.Errorf("%d tombstone rows over the archives, want 54: 37 estoppel placements, 5 ends, 10 rulings, 2 ruling ends", total)
 	}
 }
 

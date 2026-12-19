@@ -440,11 +440,20 @@ func Run(cfg Config, stdout, stderr io.Writer) int {
 		}
 	}
 	fmt.Fprintf(stdout, "  workflow: %s\n", workflowKind)
+	scriptName := "debate.js"
+	if workflowKind == "python" {
+		scriptName = "debate.py"
+	}
+	scriptPath := filepath.Join(filepath.Dir(binDir), "skills", "research-protocol", "scripts", scriptName)
+	if _, err := os.Stat(scriptPath); err == nil {
+		fmt.Fprintf(stdout, "  scriptPath: %s\n", scriptPath)
+	}
 	return 0
 }
 
 // helperPreflightDetail is setup's line for a helper that did not come up: the error's name, then
-// what an operator acts on — the path looked in, both digests, the exit — and the error's detail.
+// what an operator acts on — the path looked in, both digests, the exit — the error's detail, and the
+// last line of the helper's stderr, where a helper that refuses to start says why.
 // The path is part of every case: a helper-absent line that names no path cannot be acted on.
 func helperPreflightDetail(ne *nativehelper.Error) string {
 	var what string
@@ -463,7 +472,7 @@ func helperPreflightDetail(ne *nativehelper.Error) string {
 		what = fmt.Sprintf("%s at %s: %s", ne.Helper, ne.Path, ne.Op)
 	}
 	parts := []string{}
-	for _, p := range []string{what, ne.Detail} {
+	for _, p := range []string{what, ne.Detail, lastLine(ne.Stderr)} {
 		if p != "" {
 			parts = append(parts, p)
 		}
@@ -472,6 +481,12 @@ func helperPreflightDetail(ne *nativehelper.Error) string {
 		return ne.Kind.Error()
 	}
 	return ne.Kind.Error() + ", " + strings.Join(parts, " — ")
+}
+
+// lastLine is b's last non-blank line, trimmed, or "".
+func lastLine(b []byte) string {
+	s := strings.TrimSpace(string(b))
+	return strings.TrimSpace(s[strings.LastIndexByte(s, '\n')+1:])
 }
 
 func ptrOrNil(s string) *string {
