@@ -80,7 +80,10 @@ sandbox() {
   sudo tar --zstd -xf "$tmp/gvisor.tar.zstd" -C /usr/local/bin
   rm -rf "$tmp"
   sudo /usr/local/bin/runsc install
-  sudo systemctl restart docker
+  # Harden-Runner's agent restarts Docker as its job starts, and systemd refuses a unit restarted too often: the count
+  # starts over here.
+  sudo systemctl reset-failed docker.service docker.socket
+  sudo systemctl restart docker || { sudo journalctl --no-pager -n 40 -u docker.service; die "Docker did not restart"; }
   docker info --format '{{range $name, $_ := .Runtimes}}{{println $name}}{{end}}' | tee /dev/stderr | grep -qxF runsc ||
     die "docker info lists no runsc runtime"
   docker pull --quiet "$IMAGE"
