@@ -956,7 +956,7 @@ plugins/frank-exchange-of-views/native/feov-embed/convert/
   shrink.py            [NEW] bench `shrink.py`, `sigs` and `merge`; named signature inputs (A.1)
   idsio.py             [NEW] bench `bench/embed/py/idsio.py`
   fence.py             [NEW] the date fence (K2, X3, X5)
-  test_recipe.py       [NEW] drives every fence.py and tally.py refusal, standard library only (X6)
+  test_recipe.py       [NEW] drives every fence.py and tally.py refusal, standard library and the runner's C++ compiler only (X6)
   fixtures.py          [NEW] B.8's refused-model fixtures, built with the conversion's own tooling
   requirements.lock    [NEW] the PyPI inputs by sha256, pip 26.3 among them; every entry dated on PyPI (K2)
   requirements-torch.lock [NEW] exactly the ten inputs from the PyTorch CPU index, by sha256; torch dated there, the nine on PyPI (K2)
@@ -1050,13 +1050,13 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
      - writes `result.json`: the outcome of the verifying load and of the outside-data check, and per signature its L, the delegate's node count and the
        op of every node outside it; then the vectors file, 300 × 384 float32.
      - `tally.py` reads `result.json` with `json` and refuses, naming what is missing, unless it holds exactly 8
-       signatures each with a plan, the verifying load's and the outside-data check's success, and a vectors file of
+       signatures, named `L64` to `L512` in order and each with a plan, the verifying load's and the outside-data check's success, and a vectors file of
        exactly 300 × 384 × 4 bytes;
        only then does it compute fidelity, and it exits 0 only when the mean and the min are both finite and at or
        above K4's bars. A missing or short result is a
        refusal, never a zero. The bench's regex parsing does not come to main (`convert/` ships, K7).
    - **The recipe's test (X6), job `recipe-test`, on `ubuntu-24.04`.** `python3 -I -B convert/test_recipe.py`, with the
-     standard library's `unittest` and the runner image's `python3`; it installs nothing, references no secret and
+     standard library's `unittest` and the runner image's `python3`, `bash` and `c++`; it installs nothing, references no secret and
      makes no request beyond its own loopback server. The download job `needs:` it, so nothing is downloaded,
      converted or released past a red one, and the workflow's `paths:` (`convert/**`) run it on every recipe change.
      - `-I` leaves the script's directory off `sys.path`, so the test loads `fence.py` and `tally.py` by path
@@ -1079,12 +1079,16 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
        - `--wheels`: a file added, one removed, one byte changed, a wheel replaced by a symlink to it, a subdirectory.
      - The byte-form and wrong-lock cases also assert that the server saw no request.
      - **Every refusal of `tally.py`:** no `result.json`; one that is not JSON; seven signatures and nine; a signature
-       without a plan; the verifying load's success and the outside-data check's success each false and each absent;
+       without a plan, and one not named as its place requires (`L64` to `L512`); the verifying load's success and the outside-data check's success each false and each absent;
        no vectors file; one a float short and one a float long; a mean under 0.999; a min under 0.995 with the
        mean above its bar; a NaN and an infinity in the vectors; and an interpreter below 3.10. Its reference is the committed `ref_gte.npy`.
      - **The accepting cases:** two valid locks exit 0 with a date for every entry and equal counts; their wheel
        directory exits 0; vectors equal to the reference exit 0.
-     - `fixtures.py`, `shrink.py` and `models.sh` are not driven by it: the convert jobs run them whole.
+     - **The untrusted strings:** `tally.py`, `fence.py` and `probe.cpp`, compiled over a stand-in for the engine, each
+       print a string holding a newline and a workflow command as one inert line.
+     - **`models.sh`:** `collect` over a stand-in `docker` removes the container first and refuses while it exists or
+       Docker cannot say; a hash that fails or is not 64 hex digits, and two values that are not, are refused.
+     - `fixtures.py`, `shrink.py` and the rest of `models.sh` are not driven by it: the convert jobs run them whole.
    - **Triggers.** `pull_request`, with `paths:` naming `convert/**` and the workflow file: the recipe's test, the download, the two
      conversions and the five probe legs. `workflow_dispatch`: the same jobs and the `release` job, whose `if:`
      admits only `workflow_dispatch` on `refs/heads/main`. A dispatch needs the file on the default branch, which
