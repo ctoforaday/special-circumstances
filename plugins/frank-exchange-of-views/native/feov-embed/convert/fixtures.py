@@ -206,7 +206,8 @@ FIXTURES = {
     'two-outputs': (lambda: build(extra_output=True), 'output count', None),
     'batch-2': (lambda: build(ids_shape=lambda L: [2, L]), 'batch', None),
     'mask-length': (lambda: build(mask_shape=lambda L: [1, L // 2]), 'input length', None),
-    'bad-signature-subgraph': (lambda: changed(lambda m: set_field(m.signatureDefs[1], 'subgraphIndex', 7)),
+    # L64's, so that the largest length still reads 512
+    'bad-signature-subgraph': (lambda: changed(lambda m: set_field(m.signatureDefs[0], 'subgraphIndex', 7)),
                                'subgraph index', None),
     'bad-signature-input': (lambda: changed(lambda m: set_field(m.signatureDefs[1].inputs[0], 'tensorIndex', 999)),
                             'input index', None),
