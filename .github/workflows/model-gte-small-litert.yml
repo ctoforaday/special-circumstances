@@ -97,6 +97,7 @@ jobs:
       # The hosts an audited run of these steps reached, with no Python index and no Hugging Face host among them:
       #   storage.googleapis.com             gVisor's bucket
       #   registry-1.docker.io, auth.docker.io, production.cloudfront.docker.com   the base image
+      #   docker-images-prod.s3.dualstack.us-east-1.amazonaws.com   the base image, when Docker Hub redirects there
       #   the rest                           the checkout, the artifacts and Harden-Runner's report, as above
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
         with:
@@ -106,6 +107,7 @@ jobs:
             registry-1.docker.io:443
             auth.docker.io:443
             production.cloudfront.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
             github.com:443
             results-receiver.actions.githubusercontent.com:443
             productionresultssa*.blob.core.windows.net:443
@@ -171,6 +173,7 @@ jobs:
             registry-1.docker.io:443
             auth.docker.io:443
             production.cloudfront.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
             github.com:443
             results-receiver.actions.githubusercontent.com:443
             productionresultssa*.blob.core.windows.net:443
