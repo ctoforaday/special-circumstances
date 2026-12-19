@@ -142,15 +142,14 @@ var harnessAsymmetries = []asymmetryRow{
 	},
 	{
 		ID:              "remote-control-serve-help",
-		Claim:           "`claude remote-control --help` prints usage text and exits 0 immediately; `agy remote-control serve --help` ignores --help and enters the serve sign-in/startup path (while `agy remote-control --help` prints usage).",
+		Claim:           "Both `claude remote-control --help` and `agy remote-control serve --help` (alongside `agy remote-control --help`) print usage text and exit 0 immediately.",
 		ClaudeBehaviour: "`claude remote-control --help` prints help text and exits 0.",
-		AgyBehaviour:    "`agy remote-control --help` prints usage and exits 0, whereas `agy remote-control serve --help` ignores --help and fails sign-in (\"not signed in\") instead of printing usage.",
+		AgyBehaviour:    "Both `agy remote-control --help` and `agy remote-control serve --help` print usage text and exit 0 immediately without entering sign-in.",
 		RelyingOn: []string{
 			"plugins/gray-area/tools/internal/peer/agy_proc_linux.go",
 		},
-		Upstream: []string{"google-antigravity/antigravity-cli#1742"},
-		Claude:   asymRemoteControlServeHelpClaude,
-		Agy:      asymRemoteControlServeHelpAgy,
+		Claude: asymRemoteControlServeHelpClaude,
+		Agy:    asymRemoteControlServeHelpAgy,
 	},
 	{
 		ID:              "system-message-metadata-panic",
@@ -518,9 +517,9 @@ var harnessAsymmetries = []asymmetryRow{
 	},
 	{
 		ID:              "background-run-command-no-exit-code",
-		Claim:           "Claude Code routes a backgrounded `Bash` launch to `PostToolUse` (distinct from `PostToolUseFailure` on non-zero foreground exits); Antigravity records `Tool is running as a background task` in `transcript_full.jsonl` with no exit code and fires no `PostToolUse` for the backgrounded launch, while foreground `run_command` exits fire `PostToolUse` (exit 0 leaves `ToolError` empty; non-zero promotes `Exit code N`).",
+		Claim:           "Claude Code routes a backgrounded `Bash` launch to `PostToolUse` (distinct from `PostToolUseFailure` on non-zero foreground exits); Antigravity records `Tool is running as a background task` in `transcript_full.jsonl` with no exit code, fires no `PostToolUse` at background launch (canceling a surviving daemon task at `-p` exit via `PostToolUse` with `error: \"context canceled\"` and no exit code), and fires `PostToolUse` on foreground `run_command` exits (exit 0 leaves `ToolError` empty; non-zero promotes `Exit code N`).",
 		ClaudeBehaviour: "Backgrounded `Bash` (`run_in_background: true`) fires `PostToolUse` with result metadata, while foreground `exit 7` fires `PostToolUseFailure` with `Exit code 7`.",
-		AgyBehaviour:    "Backgrounded `run_command` records `Tool is running as a background task` in `transcript_full.jsonl` and fires no `PostToolUse`, whereas synchronous `echo BG_DONE_CTRL` fires `PostToolUse` with empty `ToolError` and foreground `exit 7` fires `PostToolUse` whose `ToolError` contains `Exit code 7`.",
+		AgyBehaviour:    "Backgrounded `run_command` records `Tool is running as a background task` in `transcript_full.jsonl` and fires no `PostToolUse` before synchronous `echo BG_DONE_CTRL` (`PostToolUse` with empty `ToolError`); `-p` teardown cancels the surviving daemon task via `PostToolUse` with `error: \"context canceled\"` and no exit code, while foreground `exit 7` fires `PostToolUse` whose `ToolError` contains `Exit code 7`.",
 		RelyingOn: []string{
 			"shared/hookcore/hookcore.go",
 			"plugins/frank-exchange-of-views/tools/internal/hookcmd/post.go",

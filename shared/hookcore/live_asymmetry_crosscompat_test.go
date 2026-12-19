@@ -504,7 +504,8 @@ func asymBackgroundRunCommandNoExitCodeAgy(t *testing.T) {
   }
 }`
 	// Leg 1: background run_command records "Tool is running as a background task" in transcript_full.jsonl
-	// and fires no PostToolUse, while synchronous echo BG_DONE_CTRL fires PostToolUse with empty ToolError.
+	// and fires no PostToolUse before synchronous echo BG_DONE_CTRL (empty ToolError); -p teardown cancels
+	// the surviving daemon task via PostToolUse with error "context canceled" and no exit code.
 	wBG := requireAgyWorld(t)
 	buildAsymmetryProbe(t, filepath.Join(wBG.home, ".gemini", "config", "plugins", "bgprobe", "bin", "asymmetryprobe"))
 	wBG.installPlugin(t, "bgprobe", hooksJSON)
@@ -514,22 +515,33 @@ func asymBackgroundRunCommandNoExitCodeAgy(t *testing.T) {
 		"ASYMMETRY_LOG="+logBG,
 	)
 	bgEvents := readAsymmetryEvents(t, logBG)
-	var sawCtrlPost bool
-	for _, ev := range bgEvents {
+	ctrlPostIdx := -1
+	sleepCancelIdx := -1
+	for i, ev := range bgEvents {
 		if ev.Event == "PostToolUse" {
 			if strings.Contains(ev.Command, "sleep 10") {
-				t.Fatalf("ASSUMPTION CHANGED: Antigravity fires PostToolUse for backgrounded run_command (raw=%s)", ev.Raw)
+				if ctrlPostIdx == -1 {
+					t.Fatalf("ASSUMPTION CHANGED: backgrounded sleep 10 fired PostToolUse before synchronous BG_DONE_CTRL (idx=%d, raw=%s, events=%+v)", i, ev.Raw, bgEvents)
+				}
+				if ev.Error != "context canceled" || ev.ToolError != "context canceled" || strings.Contains(ev.Raw, "Exit code") {
+					t.Fatalf("ASSUMPTION CHANGED: backgrounded sleep 10 teardown PostToolUse did not report context canceled without exit code (raw=%s, events=%+v)", ev.Raw, bgEvents)
+				}
+				sleepCancelIdx = i
+				continue
 			}
 			if ev.ToolError != "" {
 				t.Fatalf("background/control PostToolUse falsely populated ToolError=%q: %+v", ev.ToolError, ev)
 			}
 			if strings.Contains(ev.Command, "BG_DONE_CTRL") {
-				sawCtrlPost = true
+				ctrlPostIdx = i
 			}
 		}
 	}
-	if !sawCtrlPost {
+	if ctrlPostIdx < 0 {
 		t.Fatalf("positive control failed: PostToolUse never fired for synchronous echo BG_DONE_CTRL; events=%+v", bgEvents)
+	}
+	if sleepCancelIdx <= ctrlPostIdx {
+		t.Fatalf("ASSUMPTION CHANGED: -p teardown did not cancel surviving daemon sleep 10 via PostToolUse after BG_DONE_CTRL (ctrlPostIdx=%d, sleepCancelIdx=%d, events=%+v)", ctrlPostIdx, sleepCancelIdx, bgEvents)
 	}
 	convsBG := wBG.conversations(t)
 	if len(convsBG) == 0 {
