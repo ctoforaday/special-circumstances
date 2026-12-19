@@ -27,10 +27,16 @@ import (
 //     before and after it, a part's text as the new side — then the passage of each gap it minted,
 //     open or closed. With neither, one piece says the report has not changed since its pin.
 //   - The chair is cut each stale area's changes it has not borne (area_change), as change pieces.
+//
+// The changes and passages are packed as the whole report's sections are: consecutive ones share an
+// item while the item fits (pieces), a lens's across its changes and passages, the chair's within one
+// area. The item budget is on bytes and a seat is handed one item per tool call, so a delivery's call
+// count is its bytes over the budget, never its count of edits.
 
 // DeliveryPiece is one item of report text: a label saying what it is, and its text. Text is never
 // trimmed; a piece too large for one item is split across consecutive pieces, each labelled as
-// continuing.
+// continuing, and changes and passages that fit one item together are joined into it, each under a
+// header holding its own label (joinPieces).
 type DeliveryPiece struct {
 	Label string `json:"label"`
 	Text  string `json:"text"`
@@ -88,15 +94,13 @@ func CutDelivery(run Run, seatID string, subjects []string, fits func(label, tex
 				cut.Pieces = []DeliveryPiece{{Label: "THE REPORT SINCE YOUR PIN", Text: "The report has not changed since your pin, and you hold no gap of your own: nothing of it is new to you this sitting."}}
 			}
 		case "chair":
-			var changes []DeliveryPiece
 			for _, area := range subjects {
 				cs, err := changeItemsAfter(q, report, -1, head, area)
 				if err != nil {
 					return err
 				}
-				changes = append(changes, cs...)
+				cut.Pieces = append(cut.Pieces, pieces(cs, nil, fits)...)
 			}
-			cut.Pieces = pieces(changes, nil, fits)
 		}
 		return nil
 	})
@@ -373,24 +377,76 @@ func gapPassages(q recordsql.Querier, report, stmt, arg string) ([]DeliveryPiece
 	return out, nil
 }
 
-// pieces is the changes, then each passage no other piece carries whole, each split to fit.
+// pieces is the changes, then each passage no other piece carries whole, packed into items that fit.
+// Consecutive ones share an item while the item as it is joined (joinPieces) fits. One too large for
+// an item of its own is split across consecutive items that hold nothing else, each after the first
+// labelled as continuing.
 func pieces(changes, passages []DeliveryPiece, fits func(label, text string) bool) []DeliveryPiece {
-	var out []DeliveryPiece
+	var out, held []DeliveryPiece
+	heldChanges := 0
+	flush := func() {
+		if len(held) > 0 {
+			out = append(out, joinPieces(held, heldChanges))
+			held, heldChanges = nil, 0
+		}
+	}
 	all := append(append([]DeliveryPiece{}, changes...), passages...)
 	for i, p := range all {
-		if i >= len(changes) && carriedElsewhere(p.Text, all, i) {
+		passage := i >= len(changes)
+		if passage && carriedElsewhere(p.Text, all, i) {
 			continue
 		}
 		parts := splitFit(p.Text, func(s string) bool { return fits(p.Label+" (continued)", s) })
-		for k, t := range parts {
-			label := p.Label
-			if k > 0 {
-				label += " (continued)"
+		if len(parts) != 1 {
+			flush()
+			for k, t := range parts {
+				label := p.Label
+				if k > 0 {
+					label += " (continued)"
+				}
+				out = append(out, DeliveryPiece{Label: label, Text: t})
 			}
-			out = append(out, DeliveryPiece{Label: label, Text: t})
+			continue
+		}
+		change := 0
+		if !passage {
+			change = 1
+		}
+		if j := joinPieces(append(held[:len(held):len(held)], p), heldChanges+change); len(held) > 0 && !fits(j.Label, j.Text) {
+			flush()
+		}
+		held, heldChanges = append(held, p), heldChanges+change
+	}
+	flush()
+	return out
+}
+
+// joinPieces is the item that holds ps, of which the first changes are changes and the rest passages.
+// One piece is the item, as cut. Several take a label counting them, and their text is each piece's
+// own label as a header, a line of its own above the piece's text, in order: the item's label is all
+// a seat is told of what the item is, so a piece keeps its own where the item's can no longer say it.
+// A header is the word a seat's surface already has for the line that names what stands under it.
+func joinPieces(ps []DeliveryPiece, changes int) DeliveryPiece {
+	if len(ps) == 1 {
+		return ps[0]
+	}
+	var counts []string
+	for _, k := range []struct {
+		n    int
+		noun string
+	}{{changes, "CHANGE"}, {len(ps) - changes, "PASSAGE"}} {
+		switch {
+		case k.n == 1:
+			counts = append(counts, "1 "+k.noun)
+		case k.n > 1:
+			counts = append(counts, fmt.Sprintf("%d %sS", k.n, k.noun))
 		}
 	}
-	return out
+	texts := make([]string, len(ps))
+	for i, p := range ps {
+		texts[i] = "=== " + p.Label + " ===\n\n" + p.Text
+	}
+	return DeliveryPiece{Label: strings.Join(counts, " AND ") + ", EACH UNDER A HEADER NAMING IT", Text: strings.Join(texts, "\n\n")}
 }
 
 // carriedElsewhere is whether another piece of the delivery holds every character of text.
