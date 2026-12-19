@@ -70,7 +70,7 @@ sha256() { # macOS ships shasum, and Git for Windows sha256sum
 }
 
 same() {
-  is_sha256 "$1" && is_sha256 "$2" || die "not two sha256: '$1' and '$2'"
+  if ! is_sha256 "$1" || ! is_sha256 "$2"; then die "not two sha256: '$1' and '$2'"; fi
   if [ "$1" = "$2" ]; then echo "the two conversions are byte-identical: $1"
   else echo "the two conversions are DIFFERENT: convert-a $1, convert-b $2"; fi
 }
