@@ -1037,7 +1037,8 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
      its plan as text and `tally.py` recovers it by regex (`bench/embedstatic/tally.py:61`, `PLAN = re.compile(…)`),
      and its `fid()` returns an error dictionary rather than failing, so a leg that logged nothing would read as
      clean. The recipe's probe instead:
-     - refuses data outside the flatbuffer after the verifying load and before it builds the interpreter (B.2.1, X4);
+     - refuses data outside the flatbuffer, and a file with no subgraph, after the verifying load and before it builds
+       the interpreter, and refuses a build that fails (B.2.1, X4);
      - runs B.2.3's structural checks before it takes a runner or reads a tensor, its index checks first. Every
        pointer an accessor can return as null (a signature runner, a subgraph, an input or output tensor, its dims) is
        checked before use: the pinned accessors return null for an unknown name or an index out of range;
@@ -1051,7 +1052,8 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
      - `tally.py` reads `result.json` with `json` and refuses, naming what is missing, unless it holds exactly 8
        signatures each with a plan, the verifying load's and the outside-data check's success, and a vectors file of
        exactly 300 × 384 × 4 bytes;
-       only then does it compute fidelity, and it exits non-zero under K4's bar. A missing or short result is a
+       only then does it compute fidelity, and it exits 0 only when the mean and the min are both finite and at or
+       above K4's bars. A missing or short result is a
        refusal, never a zero. The bench's regex parsing does not come to main (`convert/` ships, K7).
    - **The recipe's test (X6), job `recipe-test`, on `ubuntu-24.04`.** `python3 -I -B convert/test_recipe.py`, with the
      standard library's `unittest` and the runner image's `python3`; it installs nothing, references no secret and
@@ -1063,9 +1065,11 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
        writes locks, wheel directories and results into a temporary directory, nothing under `native/`.
      - **Every refusal K2 states for `fence.py`,** each in its own case that asserts the non-zero exit, the named
        entry, line or file, and the refusal's own reason, so a crash does not read as a refusal:
-       - on PyPI and, where it applies, on the PyTorch page: 404; a closed port; a body of the other format; an empty
+       - on PyPI and, where it applies, on the PyTorch page: 404; a closed port; a server that accepts and never answers (the timeout, a
+         constant the test shortens); a body of the other format; an empty
          file list; a PyPI file without a sha256; the locked sha256 absent; the PyTorch page naming it twice; a
-         matched file with no upload time; an upload time that does not parse; an upload at the cutoff and one after it;
+         matched file with no upload time; an upload time that does not parse; one that parses and has no zone; an
+         upload at the cutoff and one after it;
        - the wrong lock: an eleventh entry in the torch lock, one of the ten missing from it, and one of the ten in
          `requirements.lock`; a name repeated across the locks, spelled two ways (PEP 503);
        - the byte form: a second `--hash`; a `name @ url` entry; `-r other.txt`; `--extra-index-url`;
@@ -1076,8 +1080,8 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
      - The byte-form and wrong-lock cases also assert that the server saw no request.
      - **Every refusal of `tally.py`:** no `result.json`; one that is not JSON; seven signatures and nine; a signature
        without a plan; the verifying load's success and the outside-data check's success each false and each absent;
-       no vectors file; one a float short and one a float long; a mean under 0.999; and a min under 0.995 with the
-       mean above its bar. Its reference is the committed `ref_gte.npy`.
+       no vectors file; one a float short and one a float long; a mean under 0.999; a min under 0.995 with the
+       mean above its bar; a NaN and an infinity in the vectors; and an interpreter below 3.10. Its reference is the committed `ref_gte.npy`.
      - **The accepting cases:** two valid locks exit 0 with a date for every entry and equal counts; their wheel
        directory exits 0; vectors equal to the reference exit 0.
      - `fixtures.py`, `shrink.py` and `models.sh` are not driven by it: the convert jobs run them whole.
@@ -1143,7 +1147,7 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
      (`embed-static.yml`'s `build` and `run` jobs); each leg downloads its probe and `model-a`, and runs the probe on
      the ids `tally.py ids` wrote. The `release` job's `needs:` names the build jobs and the run legs. Fidelity is computed by `tally.py`, standard library only
      (its header: "Standard library only, so it runs anywhere without an install"), run with `-I -B` by the Python
-     the runner image ships, named per OS (`python3` on Linux and macOS, `python` on Windows) and refused below 3.10;
+     the runner image ships, named per OS (`python3` on Linux and macOS, `python` on Windows); `tally.py` itself refuses an interpreter below 3.10, read from `sys.version_info`;
      A.0 runs that interpreter check on all five target runners. Nothing is installed, so no leg imports a
      third-party input. Each leg uploads one artifact, `probe-sha-<target>`,
      holding the sha256 of the file it loaded and ran, one line, and fails its job on the checks A.2 lists (F-e).
@@ -1332,13 +1336,16 @@ changes:
      - any tensor of any subgraph has a non-zero `external_buffer`.
 
      The reason names the property, the index and, for an operator or a tensor, its subgraph. The pinned model has no
-     need of that form (X4).
+     need of that form (X4). The walk refuses a file with no subgraph, saying so; any other optional vector that is
+     absent (the buffers, a subgraph's tensors or operators) counts as empty and goes on to the build.
    - Then `InterpreterBuilder(model, BuiltinOpResolver)`, the full builtin op set (X1), `SetNumThreads(1)`. When the environment variable
      `NATIVE_HELPER_TEST_NO_DELEGATE=1` is set (B.8's `TestTheDelegateKnobIsRefused` sets it; no name in the tree
      holds it today), the resolver is `BuiltinOpResolverWithoutDefaultDelegates`
      instead (`tflite/kernels/register.h:26-27` at the pinned LiteRT `4352e261`, an alias of the class in
      `tflite/core/kernels/register.h`), so no XNNPACK delegate is applied and item 3's plan check must refuse. The shipped binary honours it too; a user
      who sets it gets only that refusal, never a slower helper.
+   - A build that returns anything but success, or leaves no interpreter, is refused like item 3's checks, with
+     `interpreter build failed: <TFLite's message>` as the last stderr line.
 2. **Allocate every signature, once** (R2, R12: measured in §V.3), after item 3's structural checks and before its plan check.
    `Interpreter::AllocateTensors()` runs first: it applies the default XNNPACK delegate to every subgraph
    and allocates only the primary subgraph. (`GetSignatureRunner` applies the default delegates too,
@@ -1349,7 +1356,9 @@ changes:
    - Its share of E4's 1.5 s cold query is unmeasured (U2). F-b ruled eager; §V.3 measures it, and lazy allocation
      returns to gblock only if §V.3 fails.
    - An allocation failure is refused like item 3's checks: exit non-zero before the handshake, with
-     `allocation failed: <TFLite's status and message>` as the last stderr line.
+     `allocation failed: <TFLite's status and message>` as the last stderr line. So is a signature whose runner comes
+     back null, named in the reason. No test drives the null runner: item 3's structural checks have already found every
+     signature, and no fixture reaches it.
 3. **At startup, refuse a model that is not the measured one: exit non-zero before answering the handshake, with the
    reason as the last line written to stderr** (E5; mitigates R7, R7a). Nothing is written after it, so the client and `setup` take the
    last non-empty line as the reason; TFLite's delegate INFO line comes earlier, at allocation. The structural
@@ -1370,7 +1379,9 @@ changes:
      increasing set whose largest is 512 = `MaxIDs`;
    - after allocation and before the plan check: each input and output tensor has data, and at least the bytes the
      helper writes or reads there (L ids of the input's type; L × 384 float32). A kernel can resize its output when it
-     prepares, so the declared shape the checks above read is not proof of the allocated size;
+     prepares, so the declared shape the checks above read is not proof of the allocated size. B.8 drives the output's
+     size. No test drives the other three refusals here, an input's size and missing data on either side: no fixture
+     is known that allocates and then breaks one of them;
    - F-a's property-level plan check: every `FULLY_CONNECTED`, `BATCH_MATMUL`, quantize and dequantize op is inside
      the XNNPACK delegate node, and the refusal names the first such op left outside it. Every bench run logged one
      XNNPACK node and 6 builtin nodes for all 8 lengths: on all five targets for the 8-file form
@@ -1554,7 +1565,7 @@ Lines are at `878ccf883`.
 - **New tests:**
   - `TestNoPinNamesMicrosoft` (E1).
   - `TestEveryRefusedModelNamesItsReason` (E5, in `internal/vecembed`, run by `native-run`). One fixture per property
-    B.2.1 and B.2.3 state, each breaking exactly that property. The helper must exit without answering a handshake, its last
+    B.2.1 to B.2.3 state, save the ones they name as undriven, each breaking exactly that property. The helper must exit without answering a handshake, its last
     stderr line must name the property, and the client's `ErrCrashed` must carry that line:
 
     | Fixture | Property broken |
@@ -1577,6 +1588,9 @@ Lines are at `878ccf883`.
     | `buffer-outside.tflite` | one buffer's `offset` set (B.2.1, X4) |
     | `custom-options-outside.tflite` | one operator's `large_custom_options_offset` set (B.2.1, X4) |
     | `external-buffer.tflite` | one tensor's `external_buffer` set (B.2.1, X4) |
+    | `no-subgraph.tflite` | the model has no subgraph (B.2.1) |
+    | `wrong-version.tflite` | the model's schema version is not the pinned runtime's: the interpreter's build fails (B.2.1) |
+    | `unknown-custom-op.tflite` | one operator names a custom op nothing registers: allocation fails (B.2.2) |
     | `short-output.tflite` | output declared `[1, L, 384]`, allocated smaller by its kernel |
     | `truncated.tflite` | a valid toy fixture cut short: the verifying load refuses it (B.2.1) |
 
@@ -1595,7 +1609,7 @@ Lines are at `878ccf883`.
     - The structural fixtures are refused before allocation (B.2.3), so each stderr line names its property, never a
       TFLite allocation message. `short-output.tflite` is refused after allocation and before the plan check: its last
       layer is 128 wide under a declared width of 384. That the pinned runtime allocates it, and that `fixtures.py`'s
-      bindings can write each of these fields, is unmeasured until the convert job runs (U16).
+      bindings can write each fixture here, is unmeasured until the convert job runs (U16).
     - The test copies the built helper and one fixture, as `gte-small.int8.tflite`, into a temp directory and sets
       `t.Setenv("NATIVE_HELPER_DIR", tempdir)`: `Locate` looks only there when it is set (`client.go:186-198`), the
       child inherits `os.Environ()` (`client.go:476`), and `main.cpp:160-164` tries `$NATIVE_HELPER_DIR/<model>`
@@ -2092,6 +2106,6 @@ Each check names what re-arms it.
 - **U15.** K2's mechanism on this repository's runners: `runsc` installing and running under Docker on
   `ubuntu-24.04`, `--network=none` holding under it, and Harden-Runner's block holding on the download step with the
   Hugging Face CDN hosts unknown until audited. Covered by A.0 and §V.1.
-- **U16.** Whether `fixtures.py`'s schema bindings write every field B.8's fixtures set, and whether the pinned runtime
+- **U16.** Whether `fixtures.py`'s schema bindings can write every fixture of B.8's, and whether the pinned runtime
   allocates `short-output.tflite`. Covered by §V.1 (the convert job builds the set) and §V.4 (the helper refuses each by
   its property).
