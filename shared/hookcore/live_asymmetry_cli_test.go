@@ -141,17 +141,16 @@ func asymRemoteControlServeHelpAgy(t *testing.T) {
 		t.Fatalf("positive control failed: `agy remote-control --help` did not print usage and exit 0 (err=%v):\n%s", ctrlErr, ctrlOut)
 	}
 
-	// Negative assertion: `agy remote-control serve --help` ignores --help and enters serve's
-	// sign-in/startup path (exiting non-zero with "not signed in" in an empty HOME rather than
-	// printing usage and exiting 0; upstream #1742).
+	// Positive assertion: `agy remote-control serve --help` prints usage and exits 0 immediately
+	// without entering sign-in.
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "remote-control", "serve", "--help")
 	cmd.Dir = emptyHome
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
-	if err == nil || strings.Contains(string(out), "USAGE") || strings.Contains(string(out), "Usage:") || !strings.Contains(string(out), "not signed in") {
-		t.Fatalf("ASSUMPTION CHANGED: `agy remote-control serve --help` printed usage or no longer entered serve sign-in check (upstream #1742 may be fixed; err=%v):\n%s", err, out)
+	if err != nil || (!strings.Contains(string(out), "Usage:") && !strings.Contains(string(out), "USAGE")) {
+		t.Fatalf("`agy remote-control serve --help` did not print usage and exit 0 (err=%v):\n%s", err, out)
 	}
 }
 
