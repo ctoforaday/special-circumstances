@@ -89,7 +89,8 @@ runs:
         } >> "$GITHUB_ENV"
     - name: Restore main's Go build cache
       if: inputs.phase == 'restore' && github.event_name != 'push'
-      uses: actions/cache/restore@v6  # zizmor: ignore[cache-poisoning]
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      # zizmor: ignore[cache-poisoning]
       with:
         path: |
           ${{ steps.key.outputs.gocache }}
@@ -113,7 +114,8 @@ runs:
         go -C scripts run ./gocachetrim -dir "$GO_CACHE_DIR" -since "$GO_CACHE_SINCE" -max-mib "$GO_CACHE_MAX_MIB"
     - name: Save the Go build cache
       if: inputs.phase == 'save' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-      uses: actions/cache/save@v6  # zizmor: ignore[cache-poisoning]
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      # zizmor: ignore[cache-poisoning]
       with:
         path: |
           ${{ env.GO_CACHE_DIR }}
