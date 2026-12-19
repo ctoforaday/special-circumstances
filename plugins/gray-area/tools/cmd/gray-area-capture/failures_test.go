@@ -350,7 +350,7 @@ func TestEveryStageIsRecordedShownAndClearedByItsOwnSuccess(t *testing.T) {
 			if !strings.Contains(stderr, "gray-area-capture: "+f.Error) {
 				t.Errorf("the debug log lost its line: stderr %q does not carry %q", stderr, f.Error)
 			}
-			if hookfailures.Displays(tc.event) {
+			if displaysFailures(tc.event, "") {
 				if !strings.Contains(msg, "- "+string(tc.stage)) || !strings.Contains(msg, f.Error) {
 					t.Errorf("%s displays, and its message does not name the failure: %q", tc.event, msg)
 				}
@@ -360,8 +360,23 @@ func TestEveryStageIsRecordedShownAndClearedByItsOwnSuccess(t *testing.T) {
 				if !strings.Contains(msg, tc.says) {
 					t.Errorf("%s's message does not say %q: %q", tc.event, tc.says, msg)
 				}
-			} else if msg != "" {
-				t.Errorf("%s must never print a message, printed %q", tc.event, msg)
+			} else {
+				if msg != "" {
+					t.Errorf("%s must never print a message, printed %q", tc.event, msg)
+				}
+				if !f.Notified.IsZero() {
+					t.Errorf("%s does not display, yet stamped Notified: %+v", tc.event, f)
+				}
+				if tc.says != "" {
+					nextMsg, _ := hook(t, e.inputAs("sess-display"), e.project, noon, "SessionStart")
+					if !strings.Contains(nextMsg, tc.says) {
+						t.Errorf("subsequent SessionStart message does not say %q: %q", tc.says, nextMsg)
+					}
+					nextF, nextOK := entryFor(recorded(t), tc.stage, project)
+					if !nextOK || nextF.Notified.IsZero() {
+						t.Errorf("subsequent SessionStart did not stamp Notified: %+v", nextF)
+					}
+				}
 			}
 
 			if tc.fix != nil {
@@ -393,8 +408,9 @@ func TestAHealthyHookWritesNoRecordAndSaysNothing(t *testing.T) {
 	}
 }
 
-// THE RECORD IS WHAT CARRIES A FAILURE FROM AN EVENT NOBODY SEES TO ONE SOMEBODY DOES. The Stop below
-// runs in a different, healthy project: the message can only have come from the record.
+// THE RECORD CARRIES FAILURES FROM SILENT EVENTS (`Stop`, `SubagentStop`, `SessionEnd`) TO
+// `SessionStart`. The SessionStart below runs in a different, healthy project so the message can only
+// have come from the failure record without Notified having been stamped prematurely.
 func TestASilentEventsFailureIsShownByTheNextDisplayingEvent(t *testing.T) {
 	e := newHookEnv(t)
 	broken := t.TempDir()
@@ -408,13 +424,39 @@ func TestASilentEventsFailureIsShownByTheNextDisplayingEvent(t *testing.T) {
 	if msg, _ := hook(t, in, broken, noon, "SubagentStop"); msg != "" {
 		t.Fatalf("SubagentStop printed %q", msg)
 	}
+	if f, ok := entryFor(recorded(t), stageManifest, broken); !ok || !f.Notified.IsZero() {
+		t.Fatalf("SubagentStop failure record = %+v (ok=%v), want recorded with Notified zero", f, ok)
+	}
 
-	msg, _ := hook(t, e.input(), e.project, noon.Add(time.Minute), "Stop")
+	createStore(t, e)
+	refuse(t, e, "no_act", "BEFORE INSERT ON act")
+	if msg, _ := hook(t, e.input(), e.project, noon.Add(30*time.Second), "Stop"); msg != "" {
+		t.Fatalf("Stop printed %q", msg)
+	}
+	if f, ok := entryFor(recorded(t), stageIngest, ""); !ok || !f.Notified.IsZero() {
+		t.Fatalf("Stop failure record = %+v (ok=%v), want recorded with Notified zero", f, ok)
+	}
+
+	msg, _ := hook(t, e.input(), e.project, noon.Add(time.Minute), "SessionStart")
 	if !strings.Contains(msg, "- manifest in "+broken+": cannot create manifest dir") {
-		t.Fatalf("the next Stop did not show the SubagentStop failure: %q", msg)
+		t.Fatalf("the next SessionStart did not show the SubagentStop failure: %q", msg)
+	}
+	if !strings.Contains(msg, "- catalogue-ingest:") || !strings.Contains(msg, "last at Stop") {
+		t.Fatalf("the next SessionStart did not show the Stop failure: %q", msg)
 	}
 	if !strings.Contains(msg, "last at SubagentStop") || !strings.Contains(msg, recordPath(t)) {
 		t.Errorf("the message does not say where the failure happened or where the record is: %q", msg)
+	}
+	for _, want := range []struct {
+		stage hookfailures.Stage
+		scope string
+	}{
+		{stageManifest, broken},
+		{stageIngest, ""},
+	} {
+		if f, ok := entryFor(recorded(t), want.stage, want.scope); !ok || f.Notified.IsZero() {
+			t.Errorf("stage %s not stamped Notified after SessionStart: %+v (ok=%v)", want.stage, f, ok)
+		}
 	}
 }
 
@@ -438,8 +480,8 @@ func TestManifestEntriesArePerProject(t *testing.T) {
 	}
 }
 
-// Stop fires every turn. A failure that lasts is shown once, again after notifyEvery, and not
-// between — and a NEW failure is not held back by an older one's quiet period.
+// Stop stays silent and persists without stamping Notified; SessionStart surfaces lasting failures
+// once per NotifyEvery, and a NEW failure is not held back by an older one's quiet period.
 func TestAFailingStageIsShownAtMostOnceEveryNotifyPeriod(t *testing.T) {
 	e := newHookEnv(t)
 	if err := os.MkdirAll(filepath.Dir(e.store), 0o700); err != nil {
@@ -449,10 +491,16 @@ func TestAFailingStageIsShownAtMostOnceEveryNotifyPeriod(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if msg, _ := hook(t, e.input(), e.project, noon, "Stop"); !strings.Contains(msg, "- catalogue-open") {
-		t.Fatalf("first Stop: %q", msg)
+	if msg, _ := hook(t, e.input(), e.project, noon, "Stop"); msg != "" {
+		t.Fatalf("Stop should stay silent, printed %q", msg)
 	}
-	if msg, _ := hook(t, e.input(), e.project, noon.Add(2*time.Minute), "Stop"); msg != "" {
+	if f, ok := entryFor(recorded(t), stageOpen, ""); !ok || !f.Notified.IsZero() {
+		t.Fatalf("Stop left entry = %+v (ok=%v), want Notified zero", f, ok)
+	}
+	if msg, _ := hook(t, e.input(), e.project, noon, "SessionStart"); !strings.Contains(msg, "- catalogue-open") {
+		t.Fatalf("first SessionStart: %q", msg)
+	}
+	if msg, _ := hook(t, e.input(), e.project, noon.Add(2*time.Minute), "SessionStart"); msg != "" {
 		t.Fatalf("shown again 2 minutes later: %q", msg)
 	}
 
@@ -466,10 +514,10 @@ func TestAFailingStageIsShownAtMostOnceEveryNotifyPeriod(t *testing.T) {
 		t.Errorf("the count does not match what is listed: %q", msg)
 	}
 
-	if msg, _ := hook(t, e.input(), e.project, noon.Add(hookfailures.NotifyEvery-time.Second), "Stop"); msg != "" {
+	if msg, _ := hook(t, noPath, e.project, noon.Add(hookfailures.NotifyEvery-time.Second), "SessionStart"); msg != "" {
 		t.Fatalf("shown a second before the period ended: %q", msg)
 	}
-	msg, _ = hook(t, e.input(), e.project, noon.Add(hookfailures.NotifyEvery), "Stop")
+	msg, _ = hook(t, noPath, e.project, noon.Add(hookfailures.NotifyEvery), "SessionStart")
 	if !strings.Contains(msg, "- catalogue-open") || strings.Contains(msg, "session-transcript-path") {
 		t.Fatalf("at the period, only the stage last shown at noon is due: %q", msg)
 	}
@@ -546,5 +594,38 @@ func TestTheVersionCheckSpeaksInTheOneSessionStartResponse(t *testing.T) {
 	ensure = func(string) (string, error) { return "", errors.New("fetch-bin.sh is missing") }
 	if msg, _ := hook(t, e.input(), e.project, now.Add(time.Hour), "SessionStart"); !strings.Contains(msg, "fetch-bin.sh is missing") {
 		t.Fatalf("a version check that could not run went unsaid: %q", msg)
+	}
+}
+
+func TestSessionStartSweepFailurePersistsAndFastDisplays(t *testing.T) {
+	e := newHookEnv(t)
+	if err := os.MkdirAll(filepath.Dir(e.store), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(e.store, []byte("not a sqlite database"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var sweepOut, sweepErr bytes.Buffer
+	if code := run([]string{"-event", "SessionStart", "-phase", "sweep"}, strings.NewReader(e.input()), &sweepOut, &sweepErr, e.project, noon, okStat(9)); code != 0 {
+		t.Fatalf("sweep exited %d: %s", code, sweepErr.String())
+	}
+	if msg := systemMessageOf(t, sweepOut.String()); msg != "" {
+		t.Fatalf("SessionStart -phase sweep must stay silent, printed %q", msg)
+	}
+	if f, ok := entryFor(recorded(t), stageOpen, ""); !ok || !f.Notified.IsZero() {
+		t.Fatalf("sweep failure record = %+v (ok=%v), want recorded with Notified zero", f, ok)
+	}
+
+	var fastOut, fastErr bytes.Buffer
+	if code := run([]string{"-event", "SessionStart", "-phase", "fast"}, strings.NewReader(e.input()), &fastOut, &fastErr, e.project, noon.Add(time.Minute), okStat(9)); code != 0 {
+		t.Fatalf("fast exited %d: %s", code, fastErr.String())
+	}
+	fastMsg := systemMessageOf(t, fastOut.String())
+	if !strings.Contains(fastMsg, "- catalogue-open") {
+		t.Fatalf("SessionStart -phase fast did not show sweep failure: %q", fastMsg)
+	}
+	if f, ok := entryFor(recorded(t), stageOpen, ""); !ok || f.Notified.IsZero() {
+		t.Fatalf("SessionStart -phase fast did not stamp Notified: %+v (ok=%v)", f, ok)
 	}
 }

@@ -2,12 +2,14 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
 )
@@ -342,6 +344,104 @@ func TestACorruptStoreDoesNotBlockTheSession(t *testing.T) {
 		}
 		if !strings.Contains(stderr, "capture unaffected") && !strings.Contains(stderr, "catalogue") {
 			t.Errorf("%s failed silently against an unreadable store: %q", ev, stderr)
+		}
+	}
+}
+
+func TestSessionStartPhasesSplitFastAndSweep(t *testing.T) {
+	prev := ensure
+	t.Cleanup(func() { ensure = prev })
+	ensureCalls := 0
+	ensure = func(string) (string, error) {
+		ensureCalls++
+		return "", nil
+	}
+
+	// 1. -phase fast runs ensure and writes the kindSession manifest row without opening catalogue.db.
+	sid := "sess-split"
+	home, store := fixtureHome(t, sid, "Read")
+	dir := t.TempDir()
+	tp := filepath.Join(home, ".claude", "projects", "-w", sid+".jsonl")
+	in := `{"session_id":"` + sid + `","transcript_path":` + strconv.Quote(tp) + `,"cwd":` + strconv.Quote(dir) + `}`
+	if _, stderr, code := call(t, in, dir, okStat(9), "-event", "SessionStart", "-phase", "fast"); code != 0 {
+		t.Fatalf("fast exited %d: %s", code, stderr)
+	}
+	if ensureCalls != 1 {
+		t.Errorf("ensure calls after fast = %d, want 1", ensureCalls)
+	}
+	if rows := readManifest(t, dir, sid); len(rows) != 1 || rows[0].Kind != kindSession {
+		t.Errorf("fast manifest rows = %+v, want 1 kindSession row", rows)
+	}
+	if _, err := os.Stat(store); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("fast opened or created catalogue.db (stat err=%v)", err)
+	}
+
+	// 2. -phase sweep skips ensure and manifest rows while registering cloud id, running closure, and marking retention.
+	sidSweep := "sess-sweep-only"
+	home2, store2 := fixtureHome(t, sidSweep, "Read")
+	dir2 := t.TempDir()
+	tp2 := filepath.Join(home2, ".claude", "projects", "-w", sidSweep+".jsonl")
+	priorTP := filepath.Join(home2, ".claude", "projects", "-w", "sess-prior.jsonl")
+	recentTS := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	priorLine := `{"uuid":"u1","promptId":"p1","sessionId":"sess-prior","cwd":"/w","type":"user","timestamp":"` + recentTS + `","message":{"role":"user","content":[{"type":"text","text":"go"}]}}` + "\n"
+	if err := os.WriteFile(priorTP, []byte(priorLine), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	priorIn := `{"session_id":"sess-prior","transcript_path":` + strconv.Quote(priorTP) + `,"cwd":` + strconv.Quote(dir2) + `}`
+	if _, stderr, code := call(t, priorIn, dir2, okStat(9), "-event", "Stop"); code != 0 {
+		t.Fatalf("Stop prior exited %d: %s", code, stderr)
+	}
+	ownSessionFile(t, home2, sidSweep, "session_01SPLIT")
+	in2 := `{"session_id":"` + sidSweep + `","transcript_path":` + strconv.Quote(tp2) + `,"cwd":` + strconv.Quote(dir2) + `}`
+	if _, stderr, code := call(t, in2, dir2, okStat(9), "-event", "SessionStart", "-phase", "sweep"); code != 0 {
+		t.Fatalf("sweep exited %d: %s", code, stderr)
+	}
+	if ensureCalls != 1 {
+		t.Errorf("ensure calls after sweep = %d, want 1 (unchanged)", ensureCalls)
+	}
+	if rows := readManifest(t, dir2, sidSweep); len(rows) != 0 {
+		t.Errorf("sweep wrote %d manifest rows, want 0: %+v", len(rows), rows)
+	}
+	r, ok := registeredRow(t, store2, sidSweep)
+	if !ok || r.bridge != "session_01SPLIT" || r.closed.Valid {
+		t.Errorf("sweep registration = %+v (ok=%v), want bridge=session_01SPLIT and open", r, ok)
+	}
+	prior, ok := registeredRow(t, store2, "sess-prior")
+	if !ok || !prior.closed.Valid {
+		t.Errorf("sweep did not close prior session = %+v (ok=%v)", prior, ok)
+	}
+	db, err := sql.Open("sqlite", store2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var marked string
+	if err := db.QueryRow(`SELECT value FROM meta WHERE key = ?`, catalogue.MetaRetainedOn).Scan(&marked); err != nil {
+		t.Errorf("sweep did not record retention marker: %v", err)
+	}
+
+	// 3. Invalid -phase combinations exit 0, log to stderr, and write nothing.
+	for _, tc := range []struct {
+		event, phase string
+	}{
+		{"SessionStart", "bogus"},
+		{"Stop", "fast"},
+	} {
+		_, store3 := fixtureHome(t, "sess-invalid", "Read")
+		dir3 := t.TempDir()
+		badIn := `{"session_id":"sess-invalid","transcript_path":"/t/i.jsonl","cwd":` + strconv.Quote(dir3) + `}`
+		_, stderr, code := call(t, badIn, dir3, okStat(9), "-event", tc.event, "-phase", tc.phase)
+		if code != 0 {
+			t.Errorf("%s -phase %s exited %d, want 0", tc.event, tc.phase, code)
+		}
+		if !strings.Contains(stderr, "invalid -phase") {
+			t.Errorf("%s -phase %s stderr = %q, want invalid -phase", tc.event, tc.phase, stderr)
+		}
+		if rows := readManifest(t, dir3, "sess-invalid"); len(rows) != 0 {
+			t.Errorf("%s -phase %s wrote manifest rows: %+v", tc.event, tc.phase, rows)
+		}
+		if _, err := os.Stat(store3); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s -phase %s created catalogue.db (stat err=%v)", tc.event, tc.phase, err)
 		}
 	}
 }

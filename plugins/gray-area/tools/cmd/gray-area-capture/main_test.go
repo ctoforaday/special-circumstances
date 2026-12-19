@@ -573,7 +573,8 @@ func TestAntigravityHooksResolveAndHonourStrictProtojsonContract(t *testing.T) {
 						InjectSteps []struct {
 							EphemeralMessage string `json:"ephemeralMessage"`
 							SystemMessage    *struct {
-								SystemMessage string `json:"systemMessage"`
+								SystemMessage string         `json:"systemMessage"`
+								Metadata      map[string]any `json:"metadata"`
 							} `json:"systemMessage"`
 							ErrorMessage *struct {
 								ModelMessage string `json:"modelMessage"`
@@ -669,5 +670,58 @@ func TestAntigravitySessionStartRunsRealEnsureWithPluginRootOnly(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "agy-ga-pre-heal-ok") || !strings.Contains(stdout.String(), "injectSteps") {
 		t.Fatalf("expected Antigravity gray-area-capture PreInvocation(0) to emit ensure message, got: %s", stdout.String())
+	}
+}
+
+func TestClaudeHooksAsyncContract(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", ".claude-plugin", "hooks.json"))
+	if err != nil {
+		t.Fatalf("cannot read .claude-plugin/hooks.json: %v", err)
+	}
+	var doc struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Type    string `json:"type"`
+				Command string `json:"command"`
+				Async   bool   `json:"async"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf(".claude-plugin/hooks.json invalid JSON: %v", err)
+	}
+	type wantEntry struct {
+		async   bool
+		cmdPart string
+	}
+	want := map[string][]wantEntry{
+		"SessionStart": {
+			{async: false, cmdPart: "-event SessionStart -phase fast"},
+			{async: true, cmdPart: "-event SessionStart -phase sweep"},
+		},
+		"Stop": {
+			{async: true, cmdPart: "-event Stop"},
+		},
+		"SubagentStop": {
+			{async: false, cmdPart: "-event SubagentStop"},
+		},
+		"SessionEnd": {
+			{async: false, cmdPart: "-event SessionEnd"},
+		},
+	}
+	for ev, entries := range want {
+		groups := doc.Hooks[ev]
+		if len(groups) != 1 || len(groups[0].Hooks) != len(entries) {
+			t.Fatalf(".claude-plugin/hooks.json %s hook entries = %d groups, want 1 group with %d entries", ev, len(groups), len(entries))
+		}
+		for i, exp := range entries {
+			h := groups[0].Hooks[i]
+			if h.Async != exp.async {
+				t.Errorf("%s[%d] async = %v, want %v", ev, i, h.Async, exp.async)
+			}
+			if !strings.Contains(h.Command, exp.cmdPart) {
+				t.Errorf("%s[%d] command %q does not contain %q", ev, i, h.Command, exp.cmdPart)
+			}
+		}
 	}
 }

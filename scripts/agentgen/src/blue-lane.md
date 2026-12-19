@@ -42,6 +42,11 @@ or delete the sentence.
   the answer ("the search reached only English-language sources"), and the rest of it goes to the
   record. The full content rule is on the verbs that write it: your part's, and the inquiry's
   propose and record.
+- **A LANE DOES NOT SETTLE AN INQUIRY ANOTHER LANE SETTLED OTHERWISE.** The fate of an approach you
+  take is yours to record, and where another lane's latest fate on the inquiry is a different settled
+  fate, or the lanes already disagree on it, YOU MUST record it `underway`, with your own result as
+  the reason: a settled fate there is refused. The synthesizer reads every lane's part and settles
+  each inquiry the lanes leave open.
 
 @include fragments/log-duty-blue-bench.md
 @include fragments/disputed-fact-in-the-sentence.md

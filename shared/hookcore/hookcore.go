@@ -77,6 +77,8 @@ type Request struct {
 	BackgroundTasks     *json.RawMessage // background_tasks (SubagentStop)
 	SessionCrons        *json.RawMessage // session_crons (SubagentStop)
 	FileEvent           string           // event (FileChanged: change|add|unlink)
+	Model               string           // model (Claude Code 2.1.345+ tool/permission/Stop payloads)
+	ContextWindowSize   int              // context_window.context_window_size (Claude Code 2.1.345+ tool/permission/Stop; 0 when absent)
 }
 
 // Response holds hook return parameters to be emitted to the harness.
@@ -418,6 +420,14 @@ func Read(event string, stdin io.Reader) Request {
 
 	if id, ok := env["tool_use_id"].(string); ok {
 		req.ToolCallID = id
+	}
+	if m, ok := env["model"].(string); ok {
+		req.Model = m
+	}
+	if cw, ok := env["context_window"].(map[string]any); ok {
+		if sz, ok := cw["context_window_size"].(float64); ok && sz > 0 {
+			req.ContextWindowSize = int(sz)
+		}
 	}
 
 	// Tool call extraction & normalization
@@ -923,11 +933,7 @@ func respondAntigravity(req Request, resp Response, stdout, stderr io.Writer) in
 				})
 			}
 			if p.Say != "" {
-				injectSteps = append(injectSteps, map[string]any{
-					"systemMessage": map[string]any{
-						"systemMessage": p.Say,
-					},
-				})
+				injectSteps = append(injectSteps, agySystemMessageStep(p.Say))
 			}
 		}
 
@@ -942,11 +948,7 @@ func respondAntigravity(req Request, resp Response, stdout, stderr io.Writer) in
 			})
 		}
 		if resp.Say != "" {
-			injectSteps = append(injectSteps, map[string]any{
-				"systemMessage": map[string]any{
-					"systemMessage": resp.Say,
-				},
-			})
+			injectSteps = append(injectSteps, agySystemMessageStep(resp.Say))
 		}
 
 		if req.Event == "SessionStart" && len(injectSteps) == 0 {
@@ -993,6 +995,17 @@ func respondAntigravity(req Request, resp Response, stdout, stderr io.Writer) in
 	default:
 		fmt.Fprintln(stdout, "{}")
 		return 0
+	}
+}
+
+func agySystemMessageStep(msg string) map[string]any {
+	return map[string]any{
+		"systemMessage": map[string]any{
+			"systemMessage": msg,
+			"metadata": map[string]any{
+				"user_markdown": msg,
+			},
+		},
 	}
 }
 

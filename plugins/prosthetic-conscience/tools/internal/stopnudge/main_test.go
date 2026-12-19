@@ -375,3 +375,34 @@ func TestAntigravityPostInvocationEmitsContextAndTurnNudges(t *testing.T) {
 		t.Errorf("expected Antigravity PostInvocation turn notice for 40 PLANNER_RESPONSE turns, got:\n%s", outTurns)
 	}
 }
+
+func TestRunWithNoNoteReportsClaudeContextWindowAndModel(t *testing.T) {
+	dir := t.TempDir()
+	p := payload(t, map[string]any{
+		"session_id":      "s-cw",
+		"cwd":             dir,
+		"transcript_path": transcriptAt(t, 200_000),
+		"model":           "claude-sonnet-5-5",
+		"context_window":  map[string]any{"context_window_size": 1_000_000},
+	})
+	out, _ := drive(t, dir, p)
+	var resp hookOutput
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		t.Fatalf("no JSON response for 200k/1M context with no note: %v\n%q", err, out)
+	}
+	wantSub := "context 200k/1M (20%), no checkpoint note (NOTICE)"
+	if resp.HookSpecificOutput.HookEventName != "Stop" ||
+		!strings.Contains(resp.HookSpecificOutput.AdditionalContext, wantSub) {
+		t.Errorf("response = %+v, want %q", resp.HookSpecificOutput, wantSub)
+	}
+	if len(resp.HookSpecificOutput.AdditionalContext) > 200 {
+		t.Errorf("AdditionalContext is %d bytes (>200): %q", len(resp.HookSpecificOutput.AdditionalContext), resp.HookSpecificOutput.AdditionalContext)
+	}
+	st, ok := read(t, dir)
+	if !ok {
+		t.Fatal("nudge.json not written")
+	}
+	if st.Model != "claude-sonnet-5-5" || st.ContextWindowSize != 1_000_000 {
+		t.Errorf("nudge.json recorded model=%q context_window_size=%d, want claude-sonnet-5-5 / 1000000", st.Model, st.ContextWindowSize)
+	}
+}

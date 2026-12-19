@@ -56,8 +56,23 @@ func TestReadAgySessionStartAndPreInvocationPayloads(t *testing.T) {
 var agyStepKinds = map[string]func(any) bool{
 	"systemMessage": func(v any) bool {
 		m, ok := v.(map[string]any)
+		if !ok {
+			return false
+		}
 		_, isString := m["systemMessage"].(string)
-		return ok && isString // nested object, never a plain string
+		if !isString {
+			return false // nested object, never a plain string
+		}
+		if rawMeta, hasMeta := m["metadata"]; hasMeta {
+			meta, ok := rawMeta.(map[string]any)
+			if !ok {
+				return false
+			}
+			if _, ok := meta["user_markdown"].(string); !ok {
+				return false
+			}
+		}
+		return true
 	},
 	"userMessage":      func(v any) bool { _, ok := v.(string); return ok },
 	"ephemeralMessage": func(v any) bool { _, ok := v.(string); return ok },
@@ -117,6 +132,24 @@ func stepTexts(doc map[string]any, kind string) []string {
 	return out
 }
 
+func stepUserMarkdowns(doc map[string]any) []string {
+	var out []string
+	steps, _ := doc["injectSteps"].([]any)
+	for _, s := range steps {
+		m, _ := s.(map[string]any)
+		sm, ok := m["systemMessage"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if meta, ok := sm["metadata"].(map[string]any); ok {
+			if md, ok := meta["user_markdown"].(string); ok {
+				out = append(out, md)
+			}
+		}
+	}
+	return out
+}
+
 // EVERY REPLY SHAPE hookcore can give an Antigravity SessionStart or PreInvocation, against the
 // documented schema. A request to the model rides on PreInvocation + AdditionalContext.
 func TestRespondAntigravityInvocationReplyShapes(t *testing.T) {
@@ -167,6 +200,9 @@ func TestRespondAntigravityInvocationReplyShapes(t *testing.T) {
 			if got := stepTexts(doc, "systemMessage"); strings.Join(got, "|") != strings.Join(c.system, "|") {
 				t.Errorf("system steps %q, want %q", got, c.system)
 			}
+			if got := stepUserMarkdowns(doc); strings.Join(got, "|") != strings.Join(c.system, "|") {
+				t.Errorf("system user_markdown %q, want %q", got, c.system)
+			}
 			if _, has := doc["terminationBehavior"]; has != c.terminate {
 				t.Errorf("terminationBehavior present = %v, want %v", has, c.terminate)
 			}
@@ -192,6 +228,9 @@ func TestPreInvocationDeliversTheQueueBeforeItsOwnRequest(t *testing.T) {
 	doc := checkAgyInvocationReply(t, "flush", strings.TrimSpace(out.String()))
 	if got := stepTexts(doc, "systemMessage"); len(got) != 1 || got[0] != "queued failure" {
 		t.Errorf("queued line not delivered: %v", got)
+	}
+	if got := stepUserMarkdowns(doc); len(got) != 1 || got[0] != "queued failure" {
+		t.Errorf("queued line metadata.user_markdown not delivered: %v", got)
 	}
 	if got := stepTexts(doc, "ephemeralMessage"); len(got) != 1 || got[0] != "an injected request" {
 		t.Errorf("own request not delivered: %v", got)

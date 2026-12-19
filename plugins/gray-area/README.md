@@ -166,9 +166,9 @@ What follows from the two clocks not agreeing:
 cost a session its turn — and a hook's stderr at exit 0 reaches only the client's debug log. So each
 failure is also recorded, by stage (`catalogue-open`, `catalogue-ingest`, `manifest`, … and
 `catalogue-backfill` for a store rebuilt empty and not yet backfilled), in
-`~/.local/state/special-circumstances/gray-area/failures.json`, and the next `SessionStart`
-or `Stop` shows it as a system message — each stage at most once every 10 minutes. `SubagentStop`
-and `SessionEnd` record and never print. An entry clears when its stage next works, so no file
+`~/.local/state/special-circumstances/gray-area/failures.json`, and the next synchronous `SessionStart`
+shows it as a system message — each stage at most once every 10 minutes. `SessionStart -phase sweep`, `Stop`,
+`SubagentStop`, and `SessionEnd` record without printing or stamping notification. An entry clears when its stage next works, so no file
 means every stage last worked.
 
 **After a restart, `agents` lists what it cut off.** `SessionStart` and `Stop` also *register* the
