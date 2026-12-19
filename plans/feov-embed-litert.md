@@ -1379,9 +1379,8 @@ changes:
      increasing set whose largest is 512 = `MaxIDs`;
    - after allocation and before the plan check: each input and output tensor has data, and at least the bytes the
      helper writes or reads there (L ids of the input's type; L × 384 float32). A kernel can resize its output when it
-     prepares, so the declared shape the checks above read is not proof of the allocated size. B.8 drives the output's
-     size. No test drives the other three refusals here, an input's size and missing data on either side: no fixture
-     is known that allocates and then breaks one of them;
+     prepares, so the declared shape the checks above read is not proof of the allocated size. B.8 drives both output
+     refusals, its size and its missing data. No test drives the two on an input, its size and its missing data;
    - F-a's property-level plan check: every `FULLY_CONNECTED`, `BATCH_MATMUL`, quantize and dequantize op is inside
      the XNNPACK delegate node, and the refusal names the first such op left outside it. Every bench run logged one
      XNNPACK node and 6 builtin nodes for all 8 lengths: on all five targets for the 8-file form
@@ -1592,11 +1591,12 @@ Lines are at `878ccf883`.
     | `wrong-version.tflite` | the model's schema version is not the pinned runtime's: the interpreter's build fails (B.2.1) |
     | `unknown-custom-op.tflite` | one operator names a custom op nothing registers: allocation fails (B.2.2) |
     | `short-output.tflite` | output declared `[1, L, 384]`, allocated smaller by its kernel |
+    | `unallocated-output.tflite` | output declared `[1, L, 384]`, with no data after allocation: it follows a `RESHAPE` whose shape is not a constant |
     | `truncated.tflite` | a valid toy fixture cut short: the verifying load refuses it (B.2.1) |
 
     - Where they live: `tools/internal/vecembed/testdata/refused/`, outside `native/`, so they are not in the
       helper's digest. `.gitattributes` gains `*.tflite binary`, so no checkout rewrites their bytes.
-    - Each is a toy two-layer module of a few KB, produced by `convert/fixtures.py` in the convert job inside its
+    - Each but `no-subgraph.tflite` is a toy module of two or three layers and a few KB; all are produced by `convert/fixtures.py` in the convert job inside its
       gVisor container (A.1, K2) and uploaded as `refused-fixtures-a`; Part B commits A.3's run's `convert-a` set,
       the run that also made the released model; `truncated.tflite` is cut from one of them. A `README.md` beside
       them names the run that built them (its commit and run id), each file's sha256, and for `truncated.tflite` the
@@ -1608,7 +1608,8 @@ Lines are at `878ccf883`.
     - The three X4 fixtures are a valid toy with that one field set to a small valid value, and nothing else changed. They are refused before the interpreter is built.
     - The structural fixtures are refused before allocation (B.2.3), so each stderr line names its property, never a
       TFLite allocation message. `short-output.tflite` is refused after allocation and before the plan check: its last
-      layer is 128 wide under a declared width of 384. That the pinned runtime allocates it, and that `fixtures.py`'s
+      layer is 128 wide under a declared width of 384. `unallocated-output.tflite` is refused at the same step. That the
+      pinned runtime allocates both, and that `fixtures.py`'s
       bindings can write each fixture here, is unmeasured until the convert job runs (U16).
     - The test copies the built helper and one fixture, as `gte-small.int8.tflite`, into a temp directory and sets
       `t.Setenv("NATIVE_HELPER_DIR", tempdir)`: `Locate` looks only there when it is set (`client.go:186-198`), the
@@ -2107,5 +2108,5 @@ Each check names what re-arms it.
   `ubuntu-24.04`, `--network=none` holding under it, and Harden-Runner's block holding on the download step with the
   Hugging Face CDN hosts unknown until audited. Covered by A.0 and §V.1.
 - **U16.** Whether `fixtures.py`'s schema bindings can write every fixture of B.8's, and whether the pinned runtime
-  allocates `short-output.tflite`. Covered by §V.1 (the convert job builds the set) and §V.4 (the helper refuses each by
+  allocates `short-output.tflite` and `unallocated-output.tflite` without an error. Covered by §V.1 (the convert job builds the set) and §V.4 (the helper refuses each by
   its property).
