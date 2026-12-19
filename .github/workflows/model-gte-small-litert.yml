@@ -64,6 +64,86 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           bash "$CONVERT/models.sh" start "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/out"
 
+  block-download:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # The hosts the audited run of these steps reached. Beyond the two Python indexes and Hugging Face:
+      #   github.com                                      the checkout
+      #   results-receiver.actions.githubusercontent.com  the artifact upload, which then writes to
+      #   productionresultssa*.blob.core.windows.net      one of GitHub's numbered storage accounts
+      #   prod.app-api.stepsecurity.io                    Harden-Runner's own report
+      #   download-r2.pytorch.org                         torch's wheel, which download.pytorch.org links
+      #   us.aws.cdn.hf.co                                model.safetensors, which huggingface.co redirects
+      # Harden-Runner's agent allows GitHub's own Actions hosts whether or not a list names them.
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            pypi.org:443
+            files.pythonhosted.org:443
+            download.pytorch.org:443
+            download-r2.pytorch.org:443
+            huggingface.co:443
+            us.aws.cdn.hf.co:443
+            github.com:443
+            results-receiver.actions.githubusercontent.com:443
+            productionresultssa*.blob.core.windows.net:443
+            prod.app-api.stepsecurity.io:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the date fence
+        run: python3 -I -B "$CONVERT/fence.py" "$CONVERT/requirements.lock" "$CONVERT/requirements-torch.lock"
+      - name: download, each file against its pinned sha256
+        run: bash "$CONVERT/models.sh" fetch "$RUNNER_TEMP/inputs"
+      - name: a host not on the list is unreachable
+        run: bash "$CONVERT/models.sh" blocked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: block-inputs
+          path: ${{ runner.temp }}/inputs
+          if-no-files-found: error
+          retention-days: 1
+
+  block-convert:
+    needs: block-download
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # The hosts the audited run of these steps reached, with no Python index and no Hugging Face host among them:
+      #   storage.googleapis.com             gVisor's bucket
+      #   registry-1.docker.io, auth.docker.io, production.cloudfront.docker.com   the base image
+      #   the rest                           the checkout, the artifact download and Harden-Runner's report, as above
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            storage.googleapis.com:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudfront.docker.com:443
+            github.com:443
+            results-receiver.actions.githubusercontent.com:443
+            productionresultssa*.blob.core.windows.net:443
+            prod.app-api.stepsecurity.io:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: gVisor and the base image
+        run: bash "$CONVERT/models.sh" sandbox
+      # After runsc's install and Docker's restart, which rewrite the host's iptables.
+      - name: a host not on the list is unreachable
+        run: bash "$CONVERT/models.sh" blocked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: block-inputs
+          path: ${{ runner.temp }}/inputs
+      - name: the container's isolation
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          bash "$CONVERT/models.sh" start "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/out"
+
   # The Python each probe leg runs tally.py with is the one its runner image ships.
   interpreter:
     name: interpreter ${{ matrix.target }}

@@ -6,6 +6,8 @@
 #                             files of hf.sha256 into <inputs>/gte-small. Wheels only, and nothing is installed, imported
 #                             or executed.
 #   sandbox                   on the host: gVisor as a Docker runtime, and the base image.
+#   blocked                   on the host: refused when a host no allowlist names answers, by name or by address:
+#                             the job's egress policy holds.
 #   start <inputs> <out>      on the host: the conversion's container, under gVisor with no network, <inputs> and this
 #                             directory read-only and <out> writable; refused unless both properties are observed.
 #   convert <inputs> <out>    on the host: start, then `inside` in that container, then <out> is the container's to
@@ -84,6 +86,14 @@ sandbox() {
   docker pull --quiet "$IMAGE"
 }
 
+blocked() {
+  local url
+  for url in https://example.com/ https://1.1.1.1/; do
+    if curl -sS -o /dev/null --max-time 20 "$url"; then die "$url answers: egress is not blocked"; fi
+  done
+  echo "neither example.com nor 1.1.1.1 answers"
+}
+
 start() { # start <inputs> <out>
   local in out
   in=$(cd "$1" && pwd); out=$(cd "$2" && pwd)
@@ -96,7 +106,15 @@ start() { # start <inputs> <out>
   got=$(docker inspect --format '{{.HostConfig.Runtime}} {{.HostConfig.NetworkMode}}' "$CONTAINER")
   echo "docker inspect: $got"
   [ "$got" = "runsc none" ] || die "the container runs under '$got', not runsc with no network"
-  docker exec "$CONTAINER" dmesg | tee /dev/stderr | grep -qi 'gvisor' || die "the container's kernel log is not gVisor's"
+  # The kernel it runs on is gVisor's. runsc applies Docker's seccomp profile, which denies reading the kernel log, so a
+  # second container, holding nothing but that capability, prints gVisor's log and states the kernel the two share.
+  local host witness kernel
+  host=$(cat /proc/version)
+  witness=$(docker run --rm --runtime=runsc --network=none --cap-add=SYSLOG "$IMAGE" sh -c 'dmesg && cat /proc/version')
+  kernel=$(docker exec "$CONTAINER" cat /proc/version)
+  printf 'witness:\n%s\nthe container runs on: %s\nthe host runs on: %s\n' "$witness" "$kernel" "$host"
+  grep -q 'Starting gVisor' <<< "$witness" || die "a container under runsc does not print gVisor's kernel log"
+  if [ "$kernel" != "$(tail -1 <<< "$witness")" ] || [ "$kernel" = "$host" ]; then die "the container is not on gVisor's kernel"; fi
   docker exec "$CONTAINER" python -I -B -c '
 import socket, sys
 open_ = 0
@@ -160,12 +178,12 @@ inside() {
   python -I -B -m pip --isolated freeze --all > /out/logs/freeze.txt
   python -I -B /convert/shrink.py sigs /inputs/gte-small /tmp/work
   python -I -B /convert/shrink.py merge /tmp/work/gte-small.sigs.tflite "/out/$MODEL"
-  python -I -B /convert/fixtures.py /tmp/work/fixtures /out/refused
+  python -I -B /convert/fixtures.py /out/refused
   ls -l /out /out/refused
 }
 
 verb=${1:-}; shift || true
 case "$verb:$#" in
-  fetch:1 | sandbox:0 | start:2 | convert:2 | collect:2 | inside:0) "$verb" "$@" ;;
+  fetch:1 | sandbox:0 | blocked:0 | start:2 | convert:2 | collect:2 | inside:0) "$verb" "$@" ;;
   *) sed -n '2,/^set /p' "${BASH_SOURCE[0]}" | grep '^#' >&2; exit 2 ;;
 esac

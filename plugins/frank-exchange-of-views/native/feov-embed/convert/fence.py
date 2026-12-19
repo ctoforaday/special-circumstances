@@ -142,8 +142,6 @@ def fetch(url, accept, content_type):
     except TimeoutError:
         raise Refusal(f'{url}: timed out after {TIMEOUT} s')
     except (OSError, http.client.HTTPException) as e:  # URLError is an OSError
-        if isinstance(getattr(e, 'reason', None), TimeoutError):
-            raise Refusal(f'{url}: timed out after {TIMEOUT} s')
         raise Refusal(f'{url}: the lookup failed: {e!r}')
 
 
@@ -190,7 +188,7 @@ def date(entry):
     on_torch = entry.key in DATED_BY_TORCH_INDEX
     url, rows = (torch_index_files if on_torch else pypi_files)(entry.key)
     if not rows:
-        raise Refusal(f'{url} lists no file')
+        raise Refusal(f'{url} lists no file at all')
     mine = [r for r in rows if r[1] == entry.sha256]
     if not mine:
         raise Refusal(f'{url} lists no file with sha256 {entry.sha256}')
