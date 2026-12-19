@@ -288,7 +288,9 @@ jobs:
       - name: the model under the engine, and the checks the helper makes at startup
         run: |
           mkdir -p "$RUNNER_TEMP/leg" "$RUNNER_TEMP/sha"
-          shasum -a 256 < "$RUNNER_TEMP/model/gte-small.int8.tflite" | cut -d' ' -f1 | tee "$RUNNER_TEMP/sha/sha256"
+          # macOS ships the one and Git for Windows the other.
+          if command -v sha256sum > /dev/null; then sum=(sha256sum); else sum=(shasum -a 256); fi
+          "${sum[@]}" < "$RUNNER_TEMP/model/gte-small.int8.tflite" | cut -d' ' -f1 | tee "$RUNNER_TEMP/sha/sha256"
           "$PYTHON" -I -B "$CONVERT/tally.py" ids "$TESTDATA/hf_tokens_400.json" "$RUNNER_TEMP/leg/ids"
           chmod +x "$RUNNER_TEMP"/probe/probe*
           "$RUNNER_TEMP"/probe/probe "$RUNNER_TEMP/model/gte-small.int8.tflite" "$RUNNER_TEMP/leg/result.json" \
