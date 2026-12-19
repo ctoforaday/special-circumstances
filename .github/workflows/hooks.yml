@@ -344,7 +344,7 @@ jobs:
       - name: Restore helper cache
         id: helper-cache
         if: needs.native-scope.outputs.cache != 'none'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         # zizmor: ignore[cache-poisoning]
         with:
           path: ${{ runner.temp }}/native-cache
@@ -370,13 +370,13 @@ jobs:
           go run ./staticproof "${RUNNER_TEMP}/native-cache/${HELPER}_${OS}_${ARCH}${EXT}"
       - name: Save helper cache
         if: needs.native-scope.outputs.cache == 'save' && steps.helper-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         # zizmor: ignore[cache-poisoning]
         with:
           path: ${{ runner.temp }}/native-cache
           key: native-${{ matrix.helper }}-${{ matrix.target }}-${{ matrix.builder }}-${{ steps.image.outputs.image }}-${{ steps.digest.outputs.digest }}
       - name: Upload helper artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: native-${{ matrix.helper }}-${{ matrix.target }}
           path: ${{ runner.temp }}/native-cache/*
@@ -438,7 +438,7 @@ jobs:
           go-version: "1.27"
       - name: Download helper artifacts
         if: steps.check-full.outputs.skip != 'true'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: native-*-${{ matrix.target }}
           path: ${{ runner.temp }}/native
@@ -488,7 +488,7 @@ jobs:
       # is committed from this artifact after its diff is read (one set per target, gblock 2026-11-10).
       - name: Upload the corpus readings
         if: ${{ !cancelled() && steps.check-full.outputs.skip != 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: corpus-readings-${{ matrix.target }}
           path: ${{ runner.temp }}/corpus-readings/
@@ -629,7 +629,7 @@ jobs:
           go-version: "1.27"
           cache: false
       - name: Download feov-ocr helper
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: native-feov-ocr-linux-amd64
           path: ${{ runner.temp }}/native
@@ -700,7 +700,7 @@ jobs:
       - name: Measure every archived computation's outcome
         if: github.event_name == 'workflow_dispatch'
         run: go run ./devcmd/archiverun -write
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: github.event_name == 'workflow_dispatch'
         with:
           name: archive-rerun-outcomes
@@ -861,14 +861,14 @@ jobs:
       # push builds, and an expression in a pattern is a target it cannot see.
       - name: Download helper artifacts (Linux)
         if: runner.os == 'Linux'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: native-*-linux-amd64
           path: ${{ runner.temp }}/native
           merge-multiple: true
       - name: Download helper artifacts (Windows)
         if: runner.os == 'Windows'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: native-*-windows-amd64
           path: ${{ runner.temp }}/native
@@ -1091,7 +1091,7 @@ jobs:
           go test -c -o "$out/fuzz.test" ./releasegate/fuzz/
           go build -o "$out/bin/" ./cmd/...
           ls -l "$out" "$out/bin"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: steps.scope.outputs.run == 'true'
         with:
           name: release-fuzz-build
@@ -1160,7 +1160,7 @@ jobs:
         run: |
           mkdir -p /dev/shm/tmp
           echo "TMPDIR=/dev/shm/tmp" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         if: needs.release-fuzz-build.outputs.run == 'true'
         with:
           name: release-fuzz-build
@@ -1204,7 +1204,7 @@ jobs:
           fi
       # THE TALLY IS KEPT WHETHER THE PART PASSED OR FAILED: a part with failed runs still measured
       # the rest, and release-fuzz-tally refuses a sweep with a part's tally missing.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always() && needs.release-fuzz-build.outputs.run == 'true'
         with:
           name: release-fuzz-tally-${{ matrix.part }}
@@ -1212,7 +1212,7 @@ jobs:
           retention-days: 14
           # A re-run part replaces its own tally rather than failing on the name.
           overwrite: true
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: (failure() || cancelled()) && needs.release-fuzz-build.outputs.run == 'true'
         with:
           name: release-fuzz-log-${{ matrix.part }}
@@ -1254,11 +1254,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: release-fuzz-build
           path: ${{ runner.temp }}/release-fuzz-build
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: release-fuzz-tally-*
           merge-multiple: true
@@ -1280,7 +1280,7 @@ jobs:
             echo "::error::TestFuzzSweepTally did not run; the sweep's gates judged nothing"
             exit 1
           }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: failure() || cancelled()
         with:
           name: release-fuzz-sweep-log
@@ -1829,7 +1829,7 @@ jobs:
       - uses: ./.github/actions/qlty-cache
       # Pinned to a commit, not a tag: a tag is mutable, and this action runs with the
       # workflow's token. v2.3.0.
-      - uses: qltysh/qlty-action/install@56bee2d751c94b7bd8de22f64c9b5f398048e13f
+      - uses: qltysh/qlty-action/install@56bee2d751c94b7bd8de22f64c9b5f398048e13f  # v2.8.1
       - env:
           BASE_REF: ${{ github.base_ref }}
         run: qlty check --no-progress --no-fix --upstream "origin/$BASE_REF"
@@ -2201,7 +2201,7 @@ jobs:
             echo "::error::the release sweep did not run TestFuzzDebate; the gate guarded nothing"
             exit 1
           }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: (failure() || cancelled()) && steps.plugin.outputs.plugin == 'frank-exchange-of-views'
         with:
           name: release-gate-fuzz-log
@@ -2242,7 +2242,7 @@ jobs:
           done
       - name: Download native helper artifacts for FEOV release
         if: steps.plugin.outputs.plugin == 'frank-exchange-of-views'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: native-*
           path: ${{ runner.temp }}/dist
