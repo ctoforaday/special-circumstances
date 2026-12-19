@@ -32,6 +32,7 @@ const (
 	mersenneRun = "2026-10-30_mersenne-31-prime-sum.tar.gz"
 	eiffelRun   = "2026-11-04_eiffel-tower-height.tar.gz"
 	run1883     = "2026-11-14_is-91-prime-1883.tar.gz"
+	doctreeRun  = "2026-12-15_report-doctree-doclang.tar.gz"
 	m37Run      = "bundle-store/2026-10-31_is-91-prime-m37.tar.gz"
 )
 
@@ -160,6 +161,7 @@ func TestAClaimRetireFoldsIntoItsCut(t *testing.T) {
 		eiffelRun:   {"anchor-only": 2},
 		m37Run:      {"folded": 1, "anchor-only": 1},
 		run1883:     {"folded": 1},
+		doctreeRun:  {"anchor-only": 7},
 	}
 	total, anchorless := map[string]int{}, map[string]int{}
 	for _, name := range archivedRuns(t) {
@@ -230,7 +232,7 @@ func TestAClaimRetireFoldsIntoItsCut(t *testing.T) {
 			t.Errorf("%s: removed_anchors %v, want %v", name, c, cutsOf[name])
 		}
 	}
-	if w := map[string]int{"anchorless": 99, "folded": 4, "anchor-only": 10, "F14": 1}; fmt.Sprint(total) != fmt.Sprint(w) {
+	if w := map[string]int{"anchorless": 99, "folded": 4, "anchor-only": 17, "F14": 1}; fmt.Sprint(total) != fmt.Sprint(w) {
 		t.Errorf("the claim retires classify as %v, want %v", total, w)
 	}
 	if fmt.Sprint(anchorless) != fmt.Sprint(anchorlessBy) {

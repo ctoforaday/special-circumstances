@@ -102,7 +102,7 @@ func runIn(root string, check bool, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "fetchbingen: edit %s and run `go -C scripts run ./fetchbingen`; a guard's event literal must be the key it sits under.\n", src)
 		return 1
 	}
-	fmt.Fprintf(stdout, "fetchbingen: %d plugin(s) match %s, every guard names its own event, and every event has one hook\n", len(plugins), src)
+	fmt.Fprintf(stdout, "fetchbingen: %d plugin(s) match %s, every guard names its own event, and every event has at most one sync and one async hook\n", len(plugins), src)
 	return 0
 }
 
@@ -176,6 +176,7 @@ func guardProblems(plugin string, data []byte) []string {
 		Hooks map[string][]struct {
 			Hooks []struct {
 				Command string `json:"command"`
+				Async   bool   `json:"async"`
 			} `json:"hooks"`
 		} `json:"hooks"`
 	}
@@ -190,14 +191,26 @@ func guardProblems(plugin string, data []byte) []string {
 
 	var out []string
 	guards := 0
-	hooks := map[string]int{}
+	syncHooks := map[string]int{}
+	asyncHooks := map[string]int{}
+	hasEnsureEntry := false
+	hasSessionStartBin := false
 	checksVersion := false
 	for _, ev := range events {
 		for _, entry := range doc.Hooks[ev] {
 			for _, h := range entry.Hooks {
-				hooks[ev]++
+				if h.Async {
+					asyncHooks[ev]++
+				} else {
+					syncHooks[ev]++
+				}
 				if ev == "SessionStart" && h.Command == ensureEntry {
-					checksVersion = true
+					hasEnsureEntry = true
+					if h.Async {
+						out = append(out, fmt.Sprintf("plugins/%s: SessionStart ensure entry must be synchronous, not async", plugin))
+					} else {
+						checksVersion = true
+					}
 					continue
 				}
 				if !strings.Contains(h.Command, guardPrefix) {
@@ -205,7 +218,10 @@ func guardProblems(plugin string, data []byte) []string {
 					continue
 				}
 				if ev == "SessionStart" {
-					checksVersion = true // the plugin's own SessionStart binary, which runs hookfailures.Ensure
+					hasSessionStartBin = true
+					if !h.Async {
+						checksVersion = true // a synchronous SessionStart binary runs hookfailures.Ensure
+					}
 				}
 				guards++
 				if !strings.Contains(h.Command, fetchVar) {
@@ -218,13 +234,24 @@ func guardProblems(plugin string, data []byte) []string {
 			}
 		}
 	}
-	// ONE HOOK PER EVENT PER PLUGIN. Two hooks on one event are two processes answering it, either of
-	// which may speak, and two documents on one stdout are no response at all. A second duty on an
-	// event is folded into the hook already there — the version check into a plugin's own
-	// SessionStart binary, through hookfailures.Ensure.
+	// AT MOST ONE SYNCHRONOUS AND ONE ASYNC HOOK PER EVENT PER PLUGIN. Two synchronous hooks on
+	// one event are two blocking processes answering it (fold the second duty into the first, such
+	// as the version check via hookfailures.Ensure). One synchronous hook plus one `"async": true`
+	// hook is admitted so a plugin can split fast synchronous work from non-blocking background
+	// maintenance (Claude Code cannot run both modes in one process).
 	for _, ev := range events {
-		if hooks[ev] != 1 {
-			out = append(out, fmt.Sprintf("plugins/%s: %s has %d hooks — one hook per event per plugin; fold the second duty into the first", plugin, ev, hooks[ev]))
+		if syncHooks[ev] == 0 && asyncHooks[ev] == 0 {
+			out = append(out, fmt.Sprintf("plugins/%s: %s has 0 hooks — remove empty event key", plugin, ev))
+			continue
+		}
+		if syncHooks[ev] > 1 {
+			out = append(out, fmt.Sprintf("plugins/%s: %s has %d synchronous hooks — at most one synchronous hook per event per plugin; fold the second duty into the first", plugin, ev, syncHooks[ev]))
+		}
+		if asyncHooks[ev] > 1 {
+			out = append(out, fmt.Sprintf("plugins/%s: %s has %d async hooks — at most one async hook per event per plugin; fold the second duty into the first", plugin, ev, asyncHooks[ev]))
+		}
+		if ev == "SessionStart" && hasEnsureEntry && hasSessionStartBin && syncHooks[ev] <= 1 {
+			out = append(out, fmt.Sprintf("plugins/%s: SessionStart has both the ensure entry and a SessionStart binary — fold the version check into a synchronous SessionStart binary via hookfailures.Ensure", plugin))
 		}
 	}
 	// The version question is asked once per session, from SessionStart. A plugin with no SessionStart

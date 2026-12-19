@@ -350,7 +350,7 @@ func TestEveryStageIsRecordedShownAndClearedByItsOwnSuccess(t *testing.T) {
 			if !strings.Contains(stderr, "gray-area-capture: "+f.Error) {
 				t.Errorf("the debug log lost its line: stderr %q does not carry %q", stderr, f.Error)
 			}
-			if displaysFailures(tc.event) {
+			if displaysFailures(tc.event, "") {
 				if !strings.Contains(msg, "- "+string(tc.stage)) || !strings.Contains(msg, f.Error) {
 					t.Errorf("%s displays, and its message does not name the failure: %q", tc.event, msg)
 				}
@@ -594,5 +594,38 @@ func TestTheVersionCheckSpeaksInTheOneSessionStartResponse(t *testing.T) {
 	ensure = func(string) (string, error) { return "", errors.New("fetch-bin.sh is missing") }
 	if msg, _ := hook(t, e.input(), e.project, now.Add(time.Hour), "SessionStart"); !strings.Contains(msg, "fetch-bin.sh is missing") {
 		t.Fatalf("a version check that could not run went unsaid: %q", msg)
+	}
+}
+
+func TestSessionStartSweepFailurePersistsAndFastDisplays(t *testing.T) {
+	e := newHookEnv(t)
+	if err := os.MkdirAll(filepath.Dir(e.store), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(e.store, []byte("not a sqlite database"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var sweepOut, sweepErr bytes.Buffer
+	if code := run([]string{"-event", "SessionStart", "-phase", "sweep"}, strings.NewReader(e.input()), &sweepOut, &sweepErr, e.project, noon, okStat(9)); code != 0 {
+		t.Fatalf("sweep exited %d: %s", code, sweepErr.String())
+	}
+	if msg := systemMessageOf(t, sweepOut.String()); msg != "" {
+		t.Fatalf("SessionStart -phase sweep must stay silent, printed %q", msg)
+	}
+	if f, ok := entryFor(recorded(t), stageOpen, ""); !ok || !f.Notified.IsZero() {
+		t.Fatalf("sweep failure record = %+v (ok=%v), want recorded with Notified zero", f, ok)
+	}
+
+	var fastOut, fastErr bytes.Buffer
+	if code := run([]string{"-event", "SessionStart", "-phase", "fast"}, strings.NewReader(e.input()), &fastOut, &fastErr, e.project, noon.Add(time.Minute), okStat(9)); code != 0 {
+		t.Fatalf("fast exited %d: %s", code, fastErr.String())
+	}
+	fastMsg := systemMessageOf(t, fastOut.String())
+	if !strings.Contains(fastMsg, "- catalogue-open") {
+		t.Fatalf("SessionStart -phase fast did not show sweep failure: %q", fastMsg)
+	}
+	if f, ok := entryFor(recorded(t), stageOpen, ""); !ok || f.Notified.IsZero() {
+		t.Fatalf("SessionStart -phase fast did not stamp Notified: %+v (ok=%v)", f, ok)
 	}
 }
