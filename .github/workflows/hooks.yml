@@ -33,12 +33,6 @@ permissions:
 # the cap; go-cache-prune's line states what all of them come to against the repository's 10 GB.
 env:
   GO_CACHE_MAX_MIB: "2048"
-  # THE HELPERS CI BUILDS NONE OF, space-separated. native-scope drops their native-build legs and
-  # nativehelper.Require skips their tests, saying so, in every job. A helper goes here when CI
-  # cannot build it (its pinned source cannot be fetched), and its tests leave native-run's
-  # NATIVE_RUN_MUST_PASS while it is listed. A release tag still refuses while a helper is
-  # listed: dist demands every helper.
-  NATIVE_HELPERS_PAUSED: ""
 
 defaults:
   run:
@@ -310,6 +304,9 @@ jobs:
   native-build:
     needs: [native-scope]
     runs-on: ${{ matrix.builder }}
+    # timeout-minutes 75: the slowest leg, an uncached feov-embed build on windows-amd64, takes
+    # 21-40 min (40: run 50080722180), so this ends a wedged build and no working one.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.native-scope.outputs.matrix) }}
