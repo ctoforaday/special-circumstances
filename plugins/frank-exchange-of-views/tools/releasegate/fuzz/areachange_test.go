@@ -253,6 +253,24 @@ func TestTheAreaArmsDriveEveryRoadOfAReportChange(t *testing.T) {
 	r.areaOwes(t, areaLens, owedReReady)
 	r.areaSits(t, areaLens)
 	planIs("the readied lens has had its delivery", nil, nil, true)
+
+	// A CHANGE RECORDED AFTER THE CHAIR'S DELIVERY WAS CUT is not borne with the ones it was handed: it
+	// takes no bearing, is on no stamp, and is the next sitting's. The area is still stale in this one, with
+	// nothing left to bear.
+	r.areaEdits(t, "modest in size", "modest in its size")
+	r.areaSits(t, logic)
+	planIs("a third edit outside the area", nil, []string{areaLens}, true)
+	r.areaEdits(t, "modest in its size", "modest in all its size")
+	r.refuse(feov.Validation, spot(areaLens, "none,none")...)
+	r.mustExec(t, spot(areaLens, "none")...)
+	r.refuse(feov.Conflict, spot(areaLens, "none")...)
+	planIs("the edit after the cut", []string{logic}, []string{areaLens}, false)
+	r.areaSits(t, logic)
+	planIs("logic has had it", nil, []string{areaLens}, true)
+	if n, ok := r.deliveredBehind("red-chair", areaLens); !ok || n != 1 {
+		t.Errorf("the chair's next sitting was delivered %d change(s), want the one recorded after the cut", n)
+	}
+	r.mustExec(t, spot(areaLens, "none")...)
 	r.mustExec(t, "--json", "verdict", "--seat-id", "red-chair")
 	if r.actErr != "" {
 		t.Fatal(r.actErr)
@@ -263,7 +281,7 @@ func TestTheAreaArmsDriveEveryRoadOfAReportChange(t *testing.T) {
 		t.Fatal("the run does not read")
 	}
 	got, msg := checkSpotCheckStamps(fam)
-	if want := (spotCheckStamps{named: 2, stamped: 2, withChanges: 2, reReady: 1, answered: 1}); got != want || msg != "" {
+	if want := (spotCheckStamps{named: 4, stamped: 4, withChanges: 4, reReady: 1, answered: 1}); got != want || msg != "" {
 		t.Fatalf("the oracle reads %+v, %q; want %+v and no fault", got, msg, want)
 	}
 	theOracleReportsEachPlantedFault(t, fam, gap)
@@ -335,7 +353,7 @@ func theOracleReportsEachPlantedFault(t *testing.T, fam record.Family, gap strin
 			t.Errorf("%s: the oracle says %q, want it to say %q", c.name, msg, c.want)
 		}
 	}
-	if spots != 2 {
-		t.Errorf("the run holds %d spot-check(s), and the plants above count on 2", spots)
+	if spots < 2 {
+		t.Errorf("the run holds %d spot-check(s), and the plants above count on the first two", spots)
 	}
 }

@@ -394,6 +394,13 @@ func TestAChangeAfterTheDeliverysHeadStaysTheAreas(t *testing.T) {
 	if plan := planT(t, run); !slices.Contains(staleSeats(plan), evLens) {
 		t.Errorf("the area is not stale while it holds a change the chair was never delivered: %+v", plan.StaleAreas)
 	}
+	// Nothing the chair was handed is left to bear, so the area has no second spot-check this sitting,
+	// with a bearing or without one.
+	for _, sc := range []*recordpb.SpotCheck{spotCheck(evLens, bearsNone), spotCheck(evLens)} {
+		if err := appendChair(run, sc); err == nil || !strings.Contains(err.Error(), "held no change of "+evLens+"'s area") {
+			t.Errorf("a second spot-check of the area giving %d bearing(s): %v", len(sc.GetBearings()), err)
+		}
+	}
 }
 
 func areaChangesT(t *testing.T, run Run, seat string) (out []int64) {
