@@ -12,7 +12,11 @@
 #                             directory read-only and <out> writable; refused unless both properties are observed.
 #   convert <inputs> <out>    on the host: start, then `inside` in that container, then <out> is the container's to
 #                             write and nobody's to trust (collect).
-#   collect <out> <dir>       on the host: the fixed output names of <out>, regular files only, into <dir>.
+#   collect <out> <dir>       on the host: remove the container, refused while it still exists, then the fixed output
+#                             names of <out>, regular files only, into <dir>.
+#   show <file>               on the host: a file holding untrusted text, printed as `relay` prints it.
+#   sha256 <file>             on the host: the file's sha256, refused unless it is 64 lowercase hex digits.
+#   same <a> <b>              on the host: whether two sha256 are the same, refused unless both are one.
 #   inside                    in the container: install from /inputs/wheels, convert, build the refused-model fixtures.
 #
 # The conversion runs third-party Python, so it runs where it can reach nothing: the inputs are pinned and fetched
@@ -42,6 +46,46 @@ FIXTURES=(dup-length max-not-512 wrong-input-name wrong-output-shape wrong-input
 
 die() { echo "models.sh: $*" >&2; exit 1; }
 
+# relay: untrusted text from stdin to the job log. Each line is prefixed and cut to printable ASCII, so none passes for
+# the job's own, and no workflow command in it runs: the runner also acts on `##[` in the middle of a line.
+relay() {
+  local token
+  token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+  echo "::stop-commands::$token"
+  LC_ALL=C sed 's/[^[:print:]]//g; s/^/| /'
+  printf '\n::%s::\n' "$token"
+}
+
+show() { relay < "$1"; }
+
+is_sha256() { local LC_ALL=C; [[ $1 =~ ^[0-9a-f]{64}$ ]]; }
+
+sha256() { # macOS ships shasum, and Git for Windows sha256sum
+  local tool=(sha256sum) sum
+  command -v sha256sum > /dev/null || tool=(shasum -a 256)
+  sum=$("${tool[@]}" < "$1") || die "hashing $1 failed"
+  sum=${sum%% *}
+  is_sha256 "$sum" || die "$1 has no sha256"
+  echo "$sum"
+}
+
+same() {
+  is_sha256 "$1" && is_sha256 "$2" || die "not two sha256: '$1' and '$2'"
+  if [ "$1" = "$2" ]; then echo "the two conversions are byte-identical: $1"
+  else echo "the two conversions are DIFFERENT: convert-a $1, convert-b $2"; fi
+}
+
+exists() { # the conversion's container, running or not; refused when Docker cannot say
+  local names
+  names=$(docker ps --all --format '{{.Names}}') || die "docker cannot list its containers"
+  grep -qxF "$CONTAINER" <<< "$names"
+}
+
+remove() {
+  if exists; then docker rm -f "$CONTAINER" > /dev/null || true; fi
+  if exists; then die "the container $CONTAINER still exists"; fi
+}
+
 hf_check() { (cd "$1" && sha256sum --strict -c "$HERE/hf.sha256"); }
 
 fetch() { # fetch <inputs>
@@ -56,8 +100,8 @@ fetch() { # fetch <inputs>
   # and the user's configuration, so no other index is read.
   local pip=(python3 -I -B -m pip --isolated --disable-pip-version-check download --require-hashes
     --only-binary=:all: --no-deps --progress-bar off -d "$in/wheels" "${tags[@]}")
-  "${pip[@]}" --index-url https://pypi.org/simple -r "$HERE/requirements.lock"
-  "${pip[@]}" --index-url "$TORCH_INDEX" -r "$HERE/requirements-torch.lock"
+  "${pip[@]}" --index-url https://pypi.org/simple -r "$HERE/requirements.lock" 2>&1 | relay
+  "${pip[@]}" --index-url "$TORCH_INDEX" -r "$HERE/requirements-torch.lock" 2>&1 | relay
   python3 -I -B "$HERE/fence.py" --wheels "$in/wheels" "$HERE/requirements.lock" "$HERE/requirements-torch.lock"
   while read -r _ f; do
     mkdir -p "$in/gte-small/$(dirname "$f")"
@@ -142,18 +186,15 @@ sys.exit(open_)' || die "the container is not isolated"
 convert() { # convert <inputs> <out>
   hf_check "$1/gte-small"
   start "$1" "$2"
-  # The container's output is untrusted text on the runner's command channel: no workflow command in it runs.
-  local token rc=0
-  token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
-  echo "::stop-commands::$token"
-  docker exec "$CONTAINER" bash /convert/models.sh inside || rc=$?
-  echo "::$token::"
-  docker rm -f "$CONTAINER" > /dev/null  # so nothing changes <out> while collect reads it
+  local rc=0
+  docker exec "$CONTAINER" bash /convert/models.sh inside 2>&1 | relay || rc=$?
+  remove
   [ $rc = 0 ] || die "the conversion exited $rc"
 }
 
 collect() { # collect <out> <dir>: model/, refused/ and logs/, each as one artifact
   local out=$1 dir=$2 f d
+  remove  # first: convert can be cut off with the container alive, which could change <out> between a check and a read
   for d in "$out" "$out/refused" "$out/logs"; do
     if [ -L "$d" ] || [ ! -d "$d" ]; then die "$d is not a directory"; fi
   done
@@ -187,6 +228,6 @@ inside() {
 
 verb=${1:-}; shift || true
 case "$verb:$#" in
-  fetch:1 | sandbox:0 | blocked:0 | start:2 | convert:2 | collect:2 | inside:0) "$verb" "$@" ;;
+  fetch:1 | sandbox:0 | blocked:0 | start:2 | convert:2 | collect:2 | inside:0 | show:1 | sha256:1 | same:2) "$verb" "$@" ;;
   *) sed -n '2,/^set /p' "${BASH_SOURCE[0]}" | grep '^#' >&2; exit 2 ;;
 esac

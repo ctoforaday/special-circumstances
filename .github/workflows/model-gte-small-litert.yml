@@ -19,6 +19,11 @@ on:
 permissions:
   contents: read
 
+# Named, so every step runs with pipefail: the default Linux shell runs without it.
+defaults:
+  run:
+    shell: bash
+
 env:
   CONVERT: plugins/frank-exchange-of-views/native/feov-embed/convert
   TESTDATA: plugins/frank-exchange-of-views/tools/internal/vecembed/testdata
@@ -32,7 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: every refusal of fence.py and tally.py
+      - name: every refusal of fence.py, tally.py and collect, and what the untrusted strings print
         run: python3 -I -B "$CONVERT/test_recipe.py"
 
   download:
@@ -43,10 +48,12 @@ jobs:
       # The hosts an audited run of these steps reached. Beyond the two Python indexes and Hugging Face:
       #   github.com                                      the checkout
       #   results-receiver.actions.githubusercontent.com  the artifact upload, which then writes to
-      #   productionresultssa*.blob.core.windows.net      one of GitHub's numbered storage accounts
+      #   productionresultssa*.blob.core.windows.net      the storage account GitHub assigns the run
       #   prod.app-api.stepsecurity.io                    Harden-Runner's own report
       #   download-r2.pytorch.org                         torch's wheel, which download.pytorch.org links
       #   us.aws.cdn.hf.co                                model.safetensors, which huggingface.co redirects
+      # The pattern is a pattern because that account varies per run, and it admits more than GitHub's: any Azure storage
+      # account whose name starts with productionresultssa, whoever registered it.
       # Harden-Runner's agent allows GitHub's own Actions hosts whether or not a list names them.
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
         with:
@@ -127,7 +134,7 @@ jobs:
       - id: model
         name: the model's sha256
         run: |
-          sha=$(sha256sum "$RUNNER_TEMP/collected/model/gte-small.int8.tflite" | cut -d' ' -f1)
+          sha=$(bash "$CONVERT/models.sh" sha256 "$RUNNER_TEMP/collected/model/gte-small.int8.tflite")
           echo "gte-small.int8.tflite of convert-$LETTER: $sha, $(stat -c %s "$RUNNER_TEMP/collected/model/gte-small.int8.tflite") bytes"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -189,7 +196,7 @@ jobs:
       - id: model
         name: the model's sha256
         run: |
-          sha=$(sha256sum "$RUNNER_TEMP/collected/model/gte-small.int8.tflite" | cut -d' ' -f1)
+          sha=$(bash "$CONVERT/models.sh" sha256 "$RUNNER_TEMP/collected/model/gte-small.int8.tflite")
           echo "gte-small.int8.tflite of convert-$LETTER: $sha, $(stat -c %s "$RUNNER_TEMP/collected/model/gte-small.int8.tflite") bytes"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -208,18 +215,20 @@ jobs:
           name: logs-${{ env.LETTER }}
           path: ${{ runner.temp }}/collected/logs
 
-  # Reported, never failed: whether one recipe on one set of inputs gives one file twice.
+  # Whether one recipe on one set of inputs gives one file twice: a difference is reported, not failed. Two values that
+  # are not sha256 are refused, because nothing was compared.
   reproducibility:
     needs: [convert-a, convert-b]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - env:
           A: ${{ needs.convert-a.outputs.sha256 }}
           B: ${{ needs.convert-b.outputs.sha256 }}
-        run: |
-          if [ "$A" = "$B" ]; then said="byte-identical: $A"; else said="DIFFERENT: convert-a $A, convert-b $B"; fi
-          echo "the two conversions are $said" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bash "$CONVERT/models.sh" same "$A" "$B" | tee -a "$GITHUB_STEP_SUMMARY"
 
   probe-build:
     name: probe-build ${{ matrix.target }}
@@ -235,9 +244,6 @@ jobs:
           - {target: darwin-arm64, os: ubuntu-24.04}
           - {target: windows-amd64, os: windows-2025}
           - {target: windows-arm64, os: windows-11-arm}
-    defaults:
-      run:
-        shell: bash
     env:
       TARGET: ${{ matrix.target }}
     steps:
@@ -267,9 +273,6 @@ jobs:
           - {target: darwin-arm64, os: macos-15, python: python3}
           - {target: windows-amd64, os: windows-2025, python: python}
           - {target: windows-arm64, os: windows-11-arm, python: python}
-    defaults:
-      run:
-        shell: bash
     env:
       # The Python the runner image ships: tally.py is standard library only, and nothing is installed.
       PYTHON: ${{ matrix.python }}
@@ -288,16 +291,18 @@ jobs:
       - name: the model under the engine, and the checks the helper makes at startup
         run: |
           mkdir -p "$RUNNER_TEMP/leg" "$RUNNER_TEMP/sha"
-          # macOS ships the one and Git for Windows the other.
-          if command -v sha256sum > /dev/null; then sum=(sha256sum); else sum=(shasum -a 256); fi
-          "${sum[@]}" < "$RUNNER_TEMP/model/gte-small.int8.tflite" | cut -d' ' -f1 | tee "$RUNNER_TEMP/sha/sha256"
+          bash "$CONVERT/models.sh" sha256 "$RUNNER_TEMP/model/gte-small.int8.tflite" | tee "$RUNNER_TEMP/sha/sha256"
           "$PYTHON" -I -B "$CONVERT/tally.py" ids "$TESTDATA/hf_tokens_400.json" "$RUNNER_TEMP/leg/ids"
           chmod +x "$RUNNER_TEMP"/probe/probe*
+          rc=0
           "$RUNNER_TEMP"/probe/probe "$RUNNER_TEMP/model/gte-small.int8.tflite" "$RUNNER_TEMP/leg/result.json" \
-            < "$RUNNER_TEMP/leg/ids" > "$RUNNER_TEMP/leg/vectors"
+            < "$RUNNER_TEMP/leg/ids" > "$RUNNER_TEMP/leg/vectors" 2> "$RUNNER_TEMP/leg/stderr.txt" || rc=$?
+          # The engine writes here too, and can repeat the model's strings.
+          bash "$CONVERT/models.sh" show "$RUNNER_TEMP/leg/stderr.txt"
+          exit "$rc"
       - name: the probe's record
         if: always()
-        run: cat "$RUNNER_TEMP/leg/result.json"
+        run: bash "$CONVERT/models.sh" show "$RUNNER_TEMP/leg/result.json"
       - name: fidelity against FP32 gte-small
         run: |
           "$PYTHON" -I -B "$CONVERT/tally.py" fidelity "$TESTDATA/ref_gte.npy" "$RUNNER_TEMP/leg/result.json" \

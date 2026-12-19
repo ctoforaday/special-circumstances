@@ -1079,12 +1079,16 @@ scripts/check/gates.go                        [MODIFY] the workflow comment (`:5
        - `--wheels`: a file added, one removed, one byte changed, a wheel replaced by a symlink to it, a subdirectory.
      - The byte-form and wrong-lock cases also assert that the server saw no request.
      - **Every refusal of `tally.py`:** no `result.json`; one that is not JSON; seven signatures and nine; a signature
-       without a plan; the verifying load's success and the outside-data check's success each false and each absent;
+       without a plan, and one not named as its place requires (`L64` to `L512`); the verifying load's success and the outside-data check's success each false and each absent;
        no vectors file; one a float short and one a float long; a mean under 0.999; a min under 0.995 with the
        mean above its bar; a NaN and an infinity in the vectors; and an interpreter below 3.10. Its reference is the committed `ref_gte.npy`.
      - **The accepting cases:** two valid locks exit 0 with a date for every entry and equal counts; their wheel
        directory exits 0; vectors equal to the reference exit 0.
-     - `fixtures.py`, `shrink.py` and `models.sh` are not driven by it: the convert jobs run them whole.
+     - **The untrusted strings:** `tally.py`, `fence.py` and `probe.cpp`, compiled over a stand-in for the engine, each
+       print a string holding a newline and a workflow command as one inert line.
+     - **`models.sh`:** `collect` over a stand-in `docker` removes the container first and refuses while it exists or
+       Docker cannot say; a hash that fails or is not 64 hex digits, and two values that are not, are refused.
+     - `fixtures.py`, `shrink.py` and the rest of `models.sh` are not driven by it: the convert jobs run them whole.
    - **Triggers.** `pull_request`, with `paths:` naming `convert/**` and the workflow file: the recipe's test, the download, the two
      conversions and the five probe legs. `workflow_dispatch`: the same jobs and the `release` job, whose `if:`
      admits only `workflow_dispatch` on `refs/heads/main`. A dispatch needs the file on the default branch, which

@@ -60,13 +60,15 @@ struct Result {
   std::vector<Signature> signatures;
 } result;
 
+// A string of the model as one line of printable ASCII: JSON, with no `#`. The runner acts on a log line that starts with
+// `::` or holds `##[` anywhere, so no string the model can choose is printed raw.
 std::string quote(const std::string& s) {
   std::string q = "\"";
   for (unsigned char c : s) {
     if (c == '"' || c == '\\') {
       q += '\\';
       q += (char)c;
-    } else if (c < 0x20 || c >= 0x7f) {
+    } else if (c < 0x20 || c >= 0x7f || c == '#') {
       char b[8];
       std::snprintf(b, sizeof b, "\\u%04x", c);
       q += b;
@@ -102,7 +104,7 @@ bool write_result() {
 [[noreturn]] void refuse(const std::string& why) {
   result.refusal = why;
   write_result();
-  std::fprintf(stderr, "probe: %s\n", why.c_str());
+  std::fprintf(stderr, "probe: %s\n", quote(why).c_str());
   std::exit(1);
 }
 
@@ -113,7 +115,7 @@ struct LastError : tflite::ErrorReporter {
     char b[1024];
     std::vsnprintf(b, sizeof b, format, args);
     text = b;
-    std::fprintf(stderr, "tflite: %s\n", b);
+    std::fprintf(stderr, "tflite: %s\n", quote(text).c_str());
     return 0;
   }
 } tflite_error;
@@ -260,8 +262,8 @@ void check_plans(const tflite::Interpreter& ip) {
     }
     s.planned = true;
     std::string out;
-    for (auto& o : s.outside) out += " " + o;
-    std::fprintf(stderr, "plan %s length=%d nodes=%zu XNNPACK=%d outside=%zu:%s\n", s.key.c_str(), s.length, s.nodes,
+    for (auto& o : s.outside) out += " " + quote(o);
+    std::fprintf(stderr, "plan %s length=%d nodes=%zu XNNPACK=%d outside=%zu:%s\n", quote(s.key).c_str(), s.length, s.nodes,
                  s.delegate_nodes, s.outside.size(), out.c_str());
   }
   if (!heavy.empty()) refuse(heavy);

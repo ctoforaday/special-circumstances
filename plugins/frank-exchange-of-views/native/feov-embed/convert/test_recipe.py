@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Every refusal of fence.py and tally.py, and what each accepts. Standard library only: `python3 -I -B test_recipe.py`.
+"""Every refusal of fence.py and tally.py, and what each accepts; what models.sh does before it trusts a directory or a
+hash; and that no string of an untrusted model reaches the job log raw. Standard library only, and a C++ compiler for
+probe.cpp's half: `python3 -I -B test_recipe.py`.
 
 The two programs are loaded by path, because -I leaves this directory off sys.path, and run through their `main` with the
 arguments the workflow gives. fence.py's two index addresses are set to a loopback server whose bodies the test builds,
@@ -19,6 +21,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -47,7 +50,18 @@ def run(program, *argv):
     return status, out.getvalue(), err.getvalue()
 
 
+# A string that runs as a workflow command wherever the runner looks for one, and forges a line of the log.
+HOSTILE = 'L64\n::error::forged\r::warning::forged ##[error]forged \x1b\u2028\x85'
+
+
 class Case(unittest.TestCase):
+    def inert(self, text):
+        """No line of text is one the runner acts on, and every character is printable ASCII."""
+        for line in re.split('[\r\n]', text):
+            self.assertFalse(line.lstrip().startswith('::'), line)
+            self.assertNotIn('##[', line)
+            self.assertTrue(all(' ' <= c <= '~' for c in line), ascii(line))
+
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir)
@@ -281,6 +295,21 @@ class FenceRefusesALookup(FenceCase):
     def test_an_upload_after_the_cutoff(self):
         self.each(self.edit(**{'upload-time': '2026-11-16T01:00:00+00:30'}), 'was uploaded 2026-11-16T01', 'not before')
 
+    def test_every_string_of_an_index_is_printed_inert(self):
+        for files, status in (({}, 0), ({'upload-time': None}, 1), ({'upload-time': '2027-01-01T00:00:00Z'}, 1)):
+            for key, page, _ in (self.PYPI, self.TORCH):
+                with self.subTest(index=page, files=files):
+                    held = json.loads(json.dumps(self.files))
+                    self.edit(filename=HOSTILE.replace('#', '&#35;') if key == 'torch' else HOSTILE, **files)(key, page)
+                    got, out, err = run(fence, *self.locks())
+                    self.assertEqual(got, status, err)
+                    self.assertEqual((len(out.splitlines()), len(err.splitlines())), (14 - status, status))
+                    self.inert(out + err)
+                    self.files = held
+        self.serve()
+        self.index.pages['/simple/numpy/'] = (200, '##[error]x/y', b'')
+        self.inert(run(fence, *self.locks())[2])
+
     def test_no_entry_at_all(self):
         with mock.patch.object(fence, 'read_locks', return_value=([], [])):
             self.refuses(fence, self.locks(), 'the entries and the dates differ in number')
@@ -435,7 +464,7 @@ class TallyAccepts(TallyCase):
         status, out, err = run(tally, *self.leg())
         self.assertEqual((status, err), (0, ''))
         self.assertIn('mean 1.000000 (bar 0.999), min 1.000000 (bar 0.995)', out)
-        self.assertEqual(out.count('outside it: GATHER'), 8)
+        self.assertEqual(out.count('outside it: "GATHER"'), 8)
 
     def test_the_ids_of_the_reference_texts(self):
         tokens = os.path.join(os.path.dirname(REFERENCE), 'hf_tokens_400.json')
@@ -447,6 +476,28 @@ class TallyAccepts(TallyCase):
 
 
 class TallyRefuses(TallyCase):
+    def test_a_signature_key_that_is_not_the_one_expected(self):
+        for i, key in ((0, HOSTILE), (3, 'L257'), (3, 'L64'), (3, 'L256 '), (3, ['L256']), (3, None)):
+            with self.subTest(key=key):
+                self.record['signatures'][i]['key'] = key
+                for line in self.refuses(tally, self.leg(), f'signature {i} is named ', f', want L{64 * (i + 1)}'):
+                    self.inert(line)
+                self.assertEqual(len(run(tally, *self.leg())[2].splitlines()), 1)
+                self.record['signatures'][i]['key'] = f'L{64 * (i + 1)}'
+
+    def test_every_other_string_of_the_record_is_printed_inert(self):
+        self.record['signatures'][0] = {'key': 'L64', 'length': HOSTILE, 'plan': {
+            'nodes': HOSTILE, 'delegate_nodes': HOSTILE, 'outside': [HOSTILE, 'GATHER']}}
+        status, out, err = run(tally, *self.leg())
+        self.assertEqual((status, err), (0, ''))
+        self.assertEqual(len(out.splitlines()), 9)  # one per signature, and the fidelity
+        self.inert(out)
+        self.record['verifying_load'] = HOSTILE
+        self.refuses(tally, self.leg(), 'verifying_load is ', 'did not pass')
+        err = run(tally, *self.leg())[2]
+        self.assertEqual(len(err.splitlines()), 1)
+        self.inert(err)
+
     def test_no_record(self):
         argv = self.leg()
         os.remove(self.path('result.json'))
@@ -478,7 +529,7 @@ class TallyRefuses(TallyCase):
             for value in (False, None, 1, 'true'):
                 with self.subTest(field=field, value=value):
                     self.record[field] = value
-                    self.refuses(tally, self.leg(), f'{field} is {value!r}', f'{what} did not pass')
+                    self.refuses(tally, self.leg(), f'{field} is {json.dumps(value)}', f'{what} did not pass')
             del self.record[field]
             self.refuses(tally, self.leg(), f'no {field}', f'{what} was not recorded')
             self.record[field] = True
@@ -530,6 +581,291 @@ class TallyRefuses(TallyCase):
         argv = self.leg()
         with mock.patch.object(tally.sys, 'version_info', (3, 9, 18, 'final', 0)):
             self.refuses(tally, argv, 'Python 3.9 is below 3.10')
+
+
+# ---- models.sh -----------------------------------------------------------------------------------------------------
+
+# Docker as `collect` uses it: it records each call, $STUB/alive is the container, and $STUB/<verb>-fails breaks a verb.
+DOCKER = """#!/bin/sh
+echo "$*" >> "$STUB/calls"
+[ ! -e "$STUB/$1-fails" ] || exit 1
+case "$1" in
+  ps) if [ -e "$STUB/alive" ]; then echo feov-embed-convert; fi; echo feov-embed-convert-2 ;;
+  rm) rm -f "$STUB/alive" ;;
+esac
+"""
+
+
+class ModelsCase(Case):
+    def models(self, *argv):
+        env = {**os.environ, 'STUB': self.dir, 'PATH': self.path('bin') + os.pathsep + os.environ['PATH']}
+        return subprocess.run(['bash', os.path.join(HERE, 'models.sh'), *argv], env=env, capture_output=True, text=True)
+
+    def stub(self, name, text):
+        os.makedirs(self.path('bin'), exist_ok=True)
+        os.chmod(self.write(os.path.join('bin', name), text.encode()), 0o755)
+
+
+class Collect(ModelsCase):
+    def setUp(self):
+        super().setUp()
+        self.stub('docker', DOCKER)
+        with open(os.path.join(HERE, 'models.sh'), encoding='utf-8') as f:
+            self.fixtures = re.search(r'^FIXTURES=\((.*?)\)', f.read(), re.S | re.M)[1].split()
+        os.makedirs(self.path('out', 'refused'))
+        os.makedirs(self.path('out', 'logs'))
+        for name in ['gte-small.int8.tflite', 'logs/convert.txt'] + [f'refused/{f}.tflite' for f in self.fixtures]:
+            self.write(os.path.join('out', name), b'x')
+
+    def collect(self):
+        return self.models('collect', self.path('out'), self.path('to'))
+
+    def calls(self):
+        with open(self.path('calls'), encoding='utf-8') as f:
+            return [line.split()[0] for line in f]
+
+    def test_the_container_is_removed_and_then_the_files_are_taken(self):
+        self.write('alive', b'')
+        got = self.collect()
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertEqual(self.calls(), ['ps', 'rm', 'ps'])
+        self.assertTrue(os.path.isfile(self.path('to', 'model', 'gte-small.int8.tflite')))
+
+    def test_no_container(self):
+        got = self.collect()
+        self.assertEqual((got.returncode, got.stderr), (0, ''))
+        self.assertEqual(self.calls(), ['ps', 'ps'])
+
+    def test_a_container_that_outlives_its_removal(self):
+        self.write('alive', b'')
+        self.write('rm-fails', b'')
+        got = self.collect()
+        self.assertEqual(got.returncode, 1)
+        self.assertIn('the container feov-embed-convert still exists', got.stderr)
+        self.assertFalse(os.path.exists(self.path('to')))
+
+    def test_docker_that_cannot_say(self):
+        self.write('ps-fails', b'')
+        got = self.collect()
+        self.assertEqual(got.returncode, 1)
+        self.assertIn('docker cannot list its containers', got.stderr)
+        self.assertFalse(os.path.exists(self.path('to')))
+
+    def test_a_symlink(self):
+        os.remove(self.path('out', 'gte-small.int8.tflite'))
+        os.symlink(self.write('elsewhere', b'x'), self.path('out', 'gte-small.int8.tflite'))
+        got = self.collect()
+        self.assertEqual(got.returncode, 1)
+        self.assertIn('gte-small.int8.tflite is not a regular file', got.stderr)
+
+
+class Hashes(ModelsCase):
+    def test_a_file(self):
+        got = self.models('sha256', self.write('f', b'x'))
+        self.assertEqual((got.returncode, got.stdout), (0, hashlib.sha256(b'x').hexdigest() + '\n'))
+
+    def test_a_file_that_is_absent(self):
+        got = self.models('sha256', self.path('none'))
+        self.assertEqual((got.returncode, got.stdout), (1, ''))
+
+    def test_a_sha256sum_that_fails_or_prints_no_sha256(self):
+        for text in ('echo ' + 'a' * 64 + '; exit 1', 'exit 0', 'echo x', 'echo ' + 'A' * 64):
+            with self.subTest(text=text):
+                self.stub('sha256sum', f'#!/bin/sh\n{text}\n')
+                got = self.models('sha256', self.write('f', b'x'))
+                self.assertEqual((got.returncode, got.stdout), (1, ''))
+
+    def test_two_that_are_the_same_and_two_that_differ(self):
+        a, b = 'a' * 64, 'b' * 64
+        for other, says in ((a, 'byte-identical'), (b, 'DIFFERENT')):
+            got = self.models('same', a, other)
+            self.assertEqual(got.returncode, 0, got.stderr)
+            self.assertIn(says, got.stdout)
+
+    def test_a_value_that_is_not_a_sha256(self):
+        a = 'a' * 64
+        for pair in (('', ''), (a, ''), ('', a), ('A' * 64, 'A' * 64), (a[1:], a[1:]), (a + 'a', a + 'a'),
+                     (a + '\n', a + '\n'), ('x' * 64, 'x' * 64)):
+            with self.subTest(pair=pair):
+                got = self.models('same', *pair)
+                self.assertEqual((got.returncode, got.stdout), (1, ''))
+                self.assertIn('not two sha256', got.stderr)
+
+
+class Show(ModelsCase):
+    def test_untrusted_text_is_prefixed_between_the_stop_and_its_token(self):
+        got = self.models('show', self.write('f', HOSTILE.encode() + b'\n  ::error::x\n::add-mask::y'))
+        self.assertEqual(got.returncode, 0, got.stderr)
+        lines = got.stdout.split('\n')
+        token = re.fullmatch('::stop-commands::([0-9a-f]{32})', lines[0])[1]
+        self.assertEqual(lines[-2:], [f'::{token}::', ''])
+        for line in lines[1:-2]:
+            self.assertTrue(line == '' or line.startswith('| '), line)
+        self.assertIn('| ::add-mask::y', lines)
+        self.assertNotIn('\r', got.stdout)
+
+
+# ---- probe.cpp -----------------------------------------------------------------------------------------------------
+
+# As much of LiteRT as probe.cpp names, for a model of one signature. The model file's first letter says what it does:
+# E fails the verifying load through the error reporter, I has one input, P runs. The rest of it is the model's string.
+ENGINE = r"""
+#pragma once
+#include <cstdarg>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+enum TfLiteStatus { kTfLiteOk, kTfLiteError };
+enum TfLiteType { kTfLiteFloat32 = 1, kTfLiteInt32 = 2, kTfLiteInt64 = 4 };
+struct TfLiteIntArray { int size; int data[3]; };
+struct TfLiteTensor {
+  TfLiteType type;
+  union { char* raw; float* f; int32_t* i32; int64_t* i64; } data;
+  TfLiteIntArray* dims;
+  size_t bytes;
+};
+struct TfLiteNode {};
+struct TfLiteRegistration { const char* custom_name; int builtin_code; };
+inline const char* TfLiteTypeGetName(TfLiteType) { return "TYPE"; }
+namespace tflite {
+enum BuiltinOperator {
+  BuiltinOperator_FULLY_CONNECTED, BuiltinOperator_BATCH_MATMUL, BuiltinOperator_QUANTIZE, BuiltinOperator_DEQUANTIZE,
+  BuiltinOperator_CUSTOM, BuiltinOperator_DELEGATE
+};
+inline const char* EnumNameBuiltinOperator(BuiltinOperator) { return "BUILTIN"; }
+inline std::string text;
+struct ErrorReporter {
+  virtual ~ErrorReporter() = default;
+  virtual int Report(const char* format, va_list args) = 0;
+  int Say(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    const int n = Report(format, args);
+    va_end(args);
+    return n;
+  }
+};
+template <class T> struct Vector : std::vector<T> { const T* Get(size_t i) const { return &(*this)[i]; } };
+struct Buffer { int offset() const { return 0; } };
+struct Operator { int large_custom_options_offset() const { return 0; } };
+struct Tensor { int external_buffer() const { return 0; } };
+struct SubGraph {
+  const Vector<Operator>* operators() const { return nullptr; }
+  const Vector<Tensor>* tensors() const { return nullptr; }
+};
+struct Model {
+  Vector<SubGraph> graphs;
+  Model() { graphs.resize(1); }
+  const Vector<SubGraph>* subgraphs() const { return &graphs; }
+  const Vector<Buffer>* buffers() const { return nullptr; }
+};
+struct FlatBufferModel {
+  Model model;
+  static std::unique_ptr<FlatBufferModel> VerifyAndBuildFromBuffer(const char* b, size_t n, void*, ErrorReporter* e) {
+    text.assign(b, n);
+    if (text[0] != 'E') return std::make_unique<FlatBufferModel>();
+    e->Say("%s", text.c_str() + 1);
+    return nullptr;
+  }
+  const Model* GetModel() const { return &model; }
+};
+inline std::vector<char> store(512 * 384 * 4);
+inline TfLiteIntArray two{2, {1, 512}}, three{3, {1, 512, 384}};
+inline TfLiteTensor in{kTfLiteInt32, {store.data()}, &two, 512 * 4}, out{kTfLiteFloat32, {store.data()}, &three, 512 * 384 * 4};
+struct Subgraph {
+  std::vector<int> plan{0};
+  std::pair<TfLiteNode, TfLiteRegistration> node{{}, {text.c_str() + 1, BuiltinOperator_CUSTOM}};
+  size_t tensors_size() const { return 2; }
+  const TfLiteTensor* tensor(int i) const { return i ? &out : &in; }
+  size_t nodes_size() const { return 1; }
+  const std::vector<int>& execution_plan() const { return plan; }
+  const std::pair<TfLiteNode, TfLiteRegistration>* node_and_registration(int) const { return &node; }
+};
+struct SignatureRunner {
+  TfLiteStatus AllocateTensors() { return kTfLiteOk; }
+  TfLiteStatus Invoke() { return kTfLiteOk; }
+  TfLiteTensor* input_tensor(const char*) { return &in; }
+  const TfLiteTensor* output_tensor(const char*) { return &out; }
+};
+struct Interpreter {
+  std::string key = text.substr(1);
+  Subgraph graph;
+  SignatureRunner runner;
+  std::map<std::string, uint32_t> ins{{"input_ids", 0}}, outs{{"last_hidden_state", 1}};
+  Interpreter() { if (text[0] == 'P') ins["attention_mask"] = 0; }
+  std::vector<const std::string*> signature_keys() const { return {&key}; }
+  int GetSubgraphIndexFromSignature(const char*) const { return 0; }
+  size_t subgraphs_size() const { return 1; }
+  const Subgraph* subgraph(int) const { return &graph; }
+  const std::map<std::string, uint32_t>& signature_inputs(const char*) const { return ins; }
+  const std::map<std::string, uint32_t>& signature_outputs(const char*) const { return outs; }
+  TfLiteStatus AllocateTensors() { return kTfLiteOk; }
+  SignatureRunner* GetSignatureRunner(const char*) { return &runner; }
+};
+namespace ops::builtin { struct BuiltinOpResolver {}; }
+struct InterpreterBuilder {
+  InterpreterBuilder(const FlatBufferModel&, const ops::builtin::BuiltinOpResolver&) {}
+  TfLiteStatus SetNumThreads(int) { return kTfLiteOk; }
+  TfLiteStatus operator()(std::unique_ptr<Interpreter>* ip) { *ip = std::make_unique<Interpreter>(); return kTfLiteOk; }
+};
+}
+"""
+
+
+class Probe(Case):
+    """probe.cpp itself, compiled over ENGINE: what it prints of a model's strings."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, cls.built)
+        source = os.path.join(HERE, 'probe.cpp')
+        with open(source, encoding='utf-8') as f:
+            headers = re.findall('#include "(tflite/.*)"', f.read())
+        with open(os.path.join(cls.built, 'engine.h'), 'w', encoding='utf-8') as f:
+            f.write(ENGINE)
+        for h in headers:
+            os.makedirs(os.path.join(cls.built, os.path.dirname(h)), exist_ok=True)
+            with open(os.path.join(cls.built, h), 'w', encoding='utf-8') as f:
+                f.write('#include "engine.h"\n')
+        cls.probe = os.path.join(cls.built, 'probe')
+        subprocess.run(['c++', '-std=c++20', '-I', cls.built, '-o', cls.probe, source], check=True)
+
+    def prints(self, kind, status):
+        """stderr's lines, every one inert, with result.json inert too and holding the string whole."""
+        model = self.write('model', (kind + HOSTILE).encode())
+        got = subprocess.run([self.probe, model, self.path('result.json')], input=b'101 102\n', capture_output=True)
+        err = got.stderr.decode('utf-8')
+        self.assertEqual(got.returncode, status, err)
+        self.inert(err)
+        with open(self.path('result.json'), encoding='utf-8', newline='') as f:
+            text = f.read()
+        self.inert(text)
+        self.record = json.loads(text)
+        return err.splitlines()
+
+    def test_the_engines_error_and_the_refusal_that_repeats_it(self):
+        lines = self.prints('E', 1)
+        self.assertEqual(len(lines), 2, lines)
+        self.assertTrue(lines[0].startswith('tflite: "L64\\u000a::error::forged'), lines[0])
+        self.assertTrue(lines[1].startswith('probe: "the verifying load refused the model: L64\\u000a'), lines[1])
+
+    def test_a_refusal_naming_the_signature(self):
+        lines = self.prints('I', 1)
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn('1 inputs, want 2', lines[0])
+
+    def test_the_plan(self):
+        lines = self.prints('P', 0)
+        self.assertEqual(len(lines), 2, lines)  # the plan, and the model's size and times
+        self.assertEqual(lines[0].count('L64\\u000a::error::forged'), 2, lines[0])  # the key and the op
+        # quote() writes each byte of the model's string as one character.
+        self.assertEqual(self.record['signatures'][0]['key'].encode('latin1').decode('utf-8'), HOSTILE)
 
 
 if __name__ == '__main__':

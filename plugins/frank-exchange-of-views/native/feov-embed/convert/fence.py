@@ -47,6 +47,12 @@ class Refusal(Exception):
     pass
 
 
+def shown(text):
+    """The text with every character but printable ASCII, and every `#`, written \\uXXXX. An index's own strings reach
+    the log, and the runner acts on a line that starts with `::` or holds `##[` anywhere."""
+    return ''.join(c if ' ' <= c <= '~' and c != '#' else f'\\u{ord(c):04x}' for c in text)
+
+
 class Entry:
     def __init__(self, name, version, sha256):
         self.name, self.version, self.sha256 = name, version, sha256
@@ -157,7 +163,7 @@ def pypi_files(key):
         raise Refusal(f'{url}: the body is not the simple index JSON: {e!r}')
     for name, sha256, _ in rows:
         if not sha256:
-            raise Refusal(f'{url} lists {name} without a sha256')
+            raise Refusal(f'{url} lists {shown(str(name))} without a sha256')
     return url, rows
 
 
@@ -195,6 +201,7 @@ def date(entry):
     if len(mine) > 1:
         raise Refusal(f'{url} lists sha256 {entry.sha256} {len(mine)} times')
     name, _, stamp = mine[0]
+    name = shown(str(name))
     if not stamp:
         raise Refusal(f'{url} states no upload time for {name}')
     try:
@@ -204,8 +211,8 @@ def date(entry):
     if when.tzinfo is None:
         raise Refusal(f'{url}: the upload time of {name} has no zone: {stamp!r}')
     if when >= CUTOFF:
-        raise Refusal(f'{url}: {name} was uploaded {stamp}, not before {CUTOFF.isoformat()}')
-    return stamp, name, url
+        raise Refusal(f'{url}: {name} was uploaded {shown(stamp)}, not before {CUTOFF.isoformat()}')
+    return shown(stamp), name, url
 
 
 def check_dates(pypi, torch):
@@ -265,7 +272,7 @@ def main(argv):
             check_wheels(wheels, pypi + torch)
     except Refusal as r:
         for line in str(r).splitlines():
-            print(f'fence.py: REFUSED {line}', file=sys.stderr)
+            print(f'fence.py: REFUSED {shown(line)}', file=sys.stderr)
         return 1
     return 0
 

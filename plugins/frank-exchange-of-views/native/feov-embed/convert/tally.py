@@ -5,7 +5,7 @@
                                                               as probe.cpp reads them
     tally.py fidelity <ref_gte.npy> <result.json> <vectors>   cosine of each vector against FP32 gte-small's
 
-`fidelity` exits 0 only when the probe's record is whole, its verifying load and its outside-data check passed, the
+`fidelity` exits 0 only when the probe's record is whole, its signatures are named L64 to L512, its verifying load and its outside-data check passed, the
 vectors file is exactly the reference's size, and the mean and the minimum are finite and at or above the bars. A
 missing or short result is a refusal, never a zero.
 """
@@ -16,7 +16,8 @@ import math
 import struct
 import sys
 
-TEXTS, DIM, SIGNATURES = 300, 384, 8
+TEXTS, DIM = 300, 384
+KEYS = [f'L{n}' for n in range(64, 513, 64)]  # shrink.py's signatures, in the probe's order: by length
 MEAN_BAR, MIN_BAR = 0.999, 0.995  # plans/feov-embed-litert.md, K4
 
 
@@ -30,6 +31,12 @@ def read(path):
             return f.read()
     except OSError as e:
         raise Refusal(f'{path}: {e.strerror}')
+
+
+def quote(value):
+    """A value of the record as one line of printable ASCII: its JSON, with no `#`. The record repeats strings the
+    untrusted model holds, and the runner acts on a log line that starts with `::` or holds `##[` anywhere."""
+    return json.dumps(value).replace('#', '\\u0023').replace('\x7f', '\\u007f')
 
 
 def floats(data):
@@ -64,16 +71,18 @@ def check_record(path):
         if field not in r:
             raise Refusal(f'{path}: no {field}: {what} was not recorded')
         if r[field] is not True:
-            raise Refusal(f'{path}: {field} is {r[field]!r}: {what} did not pass')
+            raise Refusal(f'{path}: {field} is {quote(r[field])}: {what} did not pass')
     sigs = r.get('signatures')
-    if not isinstance(sigs, list) or len(sigs) != SIGNATURES:
-        raise Refusal(f'{path}: {len(sigs) if isinstance(sigs, list) else "no"} signatures, want {SIGNATURES}')
+    if not isinstance(sigs, list) or len(sigs) != len(KEYS):
+        raise Refusal(f'{path}: {len(sigs) if isinstance(sigs, list) else "no"} signatures, want {len(KEYS)}')
     for i, s in enumerate(sigs):
         plan = s.get('plan') if isinstance(s, dict) else None
         if not isinstance(plan, dict) or not isinstance(plan.get('outside'), list) or 'delegate_nodes' not in plan:
             raise Refusal(f'{path}: signature {i} has no plan')
-        print(f'signature {s.get("key")} length {s.get("length")}: {plan["delegate_nodes"]} XNNPACK node(s) of '
-              f'{plan.get("nodes")} nodes; outside it: {" ".join(plan["outside"]) or "none"}')
+        if s.get('key') != KEYS[i]:
+            raise Refusal(f'{path}: signature {i} is named {quote(s.get("key"))}, want {KEYS[i]}')
+        print(f'signature {KEYS[i]} length {quote(s.get("length"))}: {quote(plan["delegate_nodes"])} XNNPACK node(s) of '
+              f'{quote(plan.get("nodes"))} nodes; outside it: {" ".join(map(quote, plan["outside"])) or "none"}')
 
 
 def cosine(a, b):
