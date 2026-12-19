@@ -67,7 +67,7 @@ type PDFExtractor struct{}
 // it reads the module file itself.
 const (
 	extractorModule          = "github.com/klippa-app/go-pdfium"
-	extractorFallbackVersion = "v1.21.4"
+	extractorFallbackVersion = "v1.21.6"
 )
 
 func extractorIdentity() string {

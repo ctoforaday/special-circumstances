@@ -26,17 +26,48 @@ import (
 // direction this package calls worst. It also took `<<<word` and `$((1<<n))` for
 // openers. The parser knows the grammar, so none of those is a special case.
 
-// parseShell reads a Bash tool command as bash.
+// parseShell reads a Bash tool command as bash, and refuses one whose heredoc
+// never closes.
+//
+// Bash runs such a command with a warning and feeds everything up to the end of
+// the text to the heredoc, and the parser reads it the same way. In a recorded
+// command that is a cut-off record or a mistyped delimiter: the text after the
+// opener is body by accident, and the commands the author wrote after it are in
+// that body or missing. A reader that took the parse would report the command as
+// read. The parser marks a heredoc it closed at the end of the text, or at a
+// backquote, by leaving the redirect's ClosePos unset.
 func parseShell(cmd string) (*syntax.File, error) {
-	return syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(cmd), "")
+	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(cmd), "")
+	if err != nil {
+		return nil, err
+	}
+	var unclosed *syntax.Redirect
+	syntax.Walk(f, func(n syntax.Node) bool {
+		if unclosed != nil {
+			return false
+		}
+		if r, ok := n.(*syntax.Redirect); ok && isHeredoc(r) && !r.ClosePos.IsValid() {
+			unclosed = r
+		}
+		return true
+	})
+	if unclosed != nil {
+		return nil, fmt.Errorf("%s: unclosed here-document", unclosed.OpPos)
+	}
+	return f, nil
+}
+
+// isHeredoc reports whether r opens a heredoc, `<<` or `<<-`.
+func isHeredoc(r *syntax.Redirect) bool {
+	return r.Op == syntax.Hdoc || r.Op == syntax.DashHdoc
 }
 
 // StripHeredocs returns cmd with each heredoc's body and closing delimiter
 // removed, keeping every command line around them, and the number of heredocs it
 // found.
 //
-// A command that does not parse as shell is an error, never a guess: an
-// unterminated heredoc is one, and so is anything else bash itself would refuse.
+// A command that does not parse as shell is an error, never a guess: anything
+// bash itself would refuse is one, and so is an unterminated heredoc.
 // The caller decides what an unreadable command means for its own count, and
 // states it.
 func StripHeredocs(cmd string) (string, int, error) {
@@ -49,7 +80,7 @@ func StripHeredocs(cmd string) (string, int, error) {
 	heredocs := 0
 	syntax.Walk(f, func(n syntax.Node) bool {
 		r, ok := n.(*syntax.Redirect)
-		if !ok || (r.Op != syntax.Hdoc && r.Op != syntax.DashHdoc) {
+		if !ok || !isHeredoc(r) {
 			return true
 		}
 		heredocs++

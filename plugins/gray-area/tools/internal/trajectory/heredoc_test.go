@@ -29,11 +29,22 @@ func TestStripHeredocsReadsTheShellGrammar(t *testing.T) {
 	}
 }
 
-// An unterminated heredoc is not shell bash would run; it is an error, so no
-// caller can read its body as command.
+// An unterminated heredoc is an error, so no caller reads a command whose end
+// is missing as a whole one, or its body as command.
 func TestAnUnterminatedHeredocIsAnError(t *testing.T) {
-	if _, _, err := StripHeredocs("cat <<'PY'\ngo test ./...\n"); err == nil {
-		t.Error("an unterminated heredoc parsed")
+	for _, cmd := range []string{
+		"cat <<'PY'\ngo test ./...\n",
+		"cat <<EOF\nbody",
+		"cat <<EOF",
+		"cat <<A <<B\na\nA\nb\n",
+		"x=`cat <<EOF\nbody`\nls",
+	} {
+		if _, _, err := StripHeredocs(cmd); err == nil {
+			t.Errorf("an unterminated heredoc parsed: %q", cmd)
+		}
+		if inv, err := FindInvocations(cmd, "cat"); err == nil {
+			t.Errorf("an unterminated heredoc was read for invocations: %q gave %v", cmd, inv)
+		}
 	}
 	if CommandKey("cat <<'PY'\ngo test ./...\n") != "" {
 		t.Error("an unparseable command was keyed")

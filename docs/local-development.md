@@ -203,8 +203,20 @@ So once `build` has run you can keep editing, committing, rebasing and pushing t
 run is in flight, and the running engine is unaffected. It is holding a frozen copy. Re-run `build`
 when you want the new code, and the next `run` picks it up.
 
-It isolates the other way too: the run's source tree is `$WORKDIR/src`, so its `.claude/run-live.json`,
+It isolates the other way too: the run's project is `$WORKDIR/src`, so its `.claude/run-live.json`,
 its pins and its push freeze sit there, away from the tree you develop in.
+
+**The project is a consumer's, never a checkout of this repository.** A client hands the instruction
+files of its working directory, and of every directory above it, to the lead and to every seat. From a
+checkout of this repository that is `CLAUDE.md`, `AGENTS.md` and the always-on skills, about 50 KB at
+the head of every sitting, which no consumer's seat is handed. `run` and `shell` refuse a `$WORKDIR/src`
+that is inside one. For a run *about* this repository, put the checkout beside the project and name it
+in the topic; a seat reads it by path and is handed none of its instructions:
+
+```sh
+git worktree add --detach ~/.claude/scratch/universe/subject origin/main
+scripts/universe.sh run "<topic> The repository is checked out at ../subject."
+```
 
 Hooks are universe-local: `${CLAUDE_PLUGIN_ROOT}` resolves to *this* universe's staged marketplace,
 and the `hooks.json` there points at that root's own `libexec/`. Nothing reaches outside `$WORKDIR`,
