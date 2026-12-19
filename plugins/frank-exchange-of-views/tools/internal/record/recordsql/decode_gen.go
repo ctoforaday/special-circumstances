@@ -2608,10 +2608,14 @@ func (t *questionPartCheckTable) load(q Querier, after int64) error {
 	{
 		var id int64
 		var c0 sql.NullString
-		if err := scanRows(q, "question_part_check", `SELECT t."event_id", t."part_id" FROM "question_part_check" t WHERE t."event_id" > ?`, after, []any{&id, &c0}, func() {
+		var c1 sql.NullString
+		if err := scanRows(q, "question_part_check", `SELECT t."event_id", t."part_id", t."reason" FROM "question_part_check" t WHERE t."event_id" > ?`, after, []any{&id, &c0, &c1}, func() {
 			m := &recordpb.QuestionPartCheck{}
 			if c0.Valid {
 				m.PartId = ref(c0.String)
+			}
+			if c1.Valid {
+				m.Reason = ref(c1.String)
 			}
 			t.rows[id] = m
 		}); err != nil {

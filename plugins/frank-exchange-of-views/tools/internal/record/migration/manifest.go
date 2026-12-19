@@ -128,6 +128,11 @@ type Manifest struct {
 	// restated, written after the successor's mint, as no event: the successor is that gap now, and
 	// its own acts go on answering it (Translation 7). A stated empty list where there is none.
 	AmendedAncestorActs []int64 `json:"amended_ancestor_acts"`
+	// ReasonlessPartChecks is the source id of each question part check that states no reason, written
+	// as no event: a check is the logic lens's judgement with its reason, and nothing is synthesized
+	// for a reason its seat never gave (EventSchema 87). The part it judged reads unchecked on the
+	// migrated record. A stated empty list where there is none.
+	ReasonlessPartChecks []int64 `json:"reasonless_part_checks"`
 	// Dockets is Translations 3 and 4's residue (EventSchema 86): the source ids written as no event
 	// because the bench convenes on a docketing the dispatch writes and sides with a party's stated
 	// position. Each list is stated empty where there is none.

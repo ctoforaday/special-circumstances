@@ -9690,7 +9690,7 @@ var reportExemptions = map[string]string{
 	// tool composes; its coverage reason is printed in run.md's coverage table.
 	"question_part": "text: composed into report.md's not-answered line for a part not covered (report.coverageSentence); reason: run.md's coverage table",
 	// The logic lens's check of a part's coverage, read as a gate as an inquiry's check is.
-	"question_part_check": "read by the question_part_state view as the unchecked_part PASS gate; the standing check prints on run.md's coverage table, a stale one nowhere",
+	"question_part_check": "read by the question_part_state view as the unchecked_part PASS gate; the standing check prints, its seat and its reason, on run.md's coverage table and in the question projection (`show question`), a stale one nowhere",
 	"outcome":             "composed into the outcome stamp by outcomeStamp, from the payload's verdict/deadlocked/exhausted fields rather than a prose field",
 	"verdict":             "the chair's PASS, consumed by DeriveVerdict into the terminal outcome and printed as each epoch's recorded verdict in the debate transcript's heading",
 }

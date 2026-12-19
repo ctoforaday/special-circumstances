@@ -743,7 +743,7 @@ var blockerKinds = []blockerKind{
 			}
 			return fmt.Sprintf("%d question part(s) have no check of their latest coverage:\n  %s\n"+
 				"A part's coverage is the record's account of whether the report answers that part of the question, and nothing on the record has judged that account. "+
-				"The logic lens judges each, with the lens's `question check --id <id>` where its coverage stands, or the gap about it, class coverage_misstated, where it does not. "+
+				"The logic lens judges each, with the lens's `question check --id <id> --reason \"...\"` where its coverage stands, or the gap about it, class coverage_misstated, where it does not. "+
 				"A coverage recorded again, or any gap minted about the part, leaves its check stale. PASS waits for those checks",
 				len(bs), strings.Join(named, "\n  "))
 		},

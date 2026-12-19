@@ -138,7 +138,7 @@ A GAP THAT CHANGED AFTER YOUR SITTING OPENED REFUSES THIS ACT ON IT. Other seats
 §4 (on 2 pages):
 OUTPUT (JSON, with --json — the bare call is the human form): {verb,role,ok,result:{gap_id,accepts},standing:{complete,blocking:[string],another_seat_clears:[string],holds_turn:[string],open,unreadable}}
 
-§5 (on 20 pages):
+§5 (on 21 pages):
 FREE TEXT AND THE SHELL. Bash RUNS a backtick inside double quotes before this tool sees
 your text, and records whatever the command printed — or nothing — in its place. Pass every
 free-text value by capturing it first with a QUOTED heredoc, then give the flag the variable:
@@ -653,18 +653,21 @@ judge a question part's coverage sound — it stands as the report's account; ea
 
 Every question part with coverage holds the PASS until a check of its latest coverage stands, and the check is the logic lens's to record. Your work list names each one you owe, in a sitting opened after its coverage and every gap about it were recorded. Read its row — `show question` prints its text, its coverage with the reason and the seat that recorded it — and the report against it, then judge whether the coverage is what the report does: `covered` holds where the report answers that part of the question, whole; `not_obtained` where the report does not answer it and the reason names sources that really could not be obtained; `excluded` where the part really lies outside the report's answer and the reason says why.
 
-Where it does, record this check. One check judges one part; read the report once and check each part in turn. Where it does not, mint the gap about the part instead — about kind `question`, naming the part — of class `coverage_misstated`, with the fix blue must make; it holds the part wanting until the gap's route clears it. Where a part of the question the run was asked is no part on the record at all, mint the gap about the question naming no part, of the same class; blue answers it by splitting the part out.
+Where it does, record this check, with your reason, which every check requires: which text of the report answers the part, and how it meets the part's own test where the part states one. One check judges one part, with its own reason; read the report once and check each part in turn. Where it does not, mint the gap about the part instead — about kind `question`, naming the part — of class `coverage_misstated`, with the fix blue must make; it holds the part wanting until the gap's route clears it. Where a part of the question the run was asked is no part on the record at all, mint the gap about the question naming no part, of the same class; blue answers it by splitting the part out.
 
 A CHECK STANDS until what it judged moves: blue records coverage on the part again — the same coverage included — or any gap is minted about the part. Either makes the check owed again, and the next sitting you are readied for lists it. A report edit does not unseat it.
 
-Refused, with nothing recorded: a check by any seat but the logic lens; a part with no coverage, which owes blue's first; a part an open material gap is about; a part whose coverage was recorded, or a gap about it minted, after your sitting opened; and a second check while one stands.
+Refused, with nothing recorded: a check by any seat but the logic lens; a part with no coverage, which owes blue's first; a part an open material gap is about; a part whose coverage was recorded, or a gap about it minted, after your sitting opened; an empty reason; and a second check while one stands. The same check again from you — the same part, the same reason — records nothing and says so.
 
-OUTPUT (JSON, with --json — the bare call is the human form): {verb,role,ok,result:{part_id},standing:{complete,blocking:[string],another_seat_clears:[string],holds_turn:[string],open,unreadable}}
+OUTPUT (JSON, with --json — the bare call is the human form): {verb,role,ok,result:{part_id,repeated},standing:{complete,blocking:[string],another_seat_clears:[string],holds_turn:[string],open,unreadable}}
 
 (If you need a verb or a flag tha…) → SHARED §1
 
+(FREE TEXT AND THE SHELL. Bash RU…) → SHARED §5
+
 Flags:
-      --id S-   REQUIRED — the question part you judge — its S- id, which `show question` lists with its text, its coverage and the reason for it
+      --id S-           REQUIRED — the question part you judge — its S- id, which `show question` lists with its text, its coverage and the reason for it
+      --reason string   REQUIRED — why this part's latest coverage stands as the report's account of it: which text of the report answers the part, and how it meets the part's own test where the part states one — one check, one part
 ========
 $ feov-record register --help
 NOT needed to look, only to RECORD — once per sitting, before your first record
@@ -889,9 +892,9 @@ Flags:
       --quote text    select only the inquiries (printed in the --json form, with or without --json: the bare markdown has no entries) containing this text LITERALLY (case-insensitive) — → SHARED §21
 ========
 $ feov-record show question --help
-the question the run was asked, split into question parts, read-only. The bare call lists each part with its judged state, its text, its latest coverage with the seat that recorded it and its reason, and the seat whose check stands on it. The coverage is the `coverage` key, one of covered, not_obtained, excluded — the meaning of each is on `question cover`'s page. --json gives the same parts: `part_id`, `text`, `proposed_by`, `coverage`, `reason` and `covered_by` of the latest coverage (absent while none is recorded), `checked_by` the seat of the check that stands (absent while none does), and `state` its judged state — open (no coverage: blue owes one), wanting (an open material gap is about it), unchecked (covered, not obtained or excluded, and no check stands) or sound (a check stands). A check stands until coverage is recorded on the part again or a gap is minted about it. A PASS over a part not covered derives QUALIFIED. Written by blue's `question split` and `question cover` and the logic lens's `question check`
+the question the run was asked, split into question parts, read-only. The bare call lists each part with its judged state, its text, its latest coverage with the seat that recorded it and its reason, and the seat whose check stands on it with that check's reason. The coverage is the `coverage` key, one of covered, not_obtained, excluded — the meaning of each is on `question cover`'s page. --json gives the same parts: `part_id`, `text`, `proposed_by`, `coverage`, `reason` and `covered_by` of the latest coverage (absent while none is recorded), `check` the reason of the check that stands and `checked_by` its seat (both absent while none stands), and `state` its judged state — open (no coverage: blue owes one), wanting (an open material gap is about it), unchecked (covered, not obtained or excluded, and no check stands) or sound (a check stands). A check stands until coverage is recorded on the part again or a gap is minted about it. A PASS over a part not covered derives QUALIFIED. Written by blue's `question split` and `question cover` and the logic lens's `question check`
 
-OUTPUT (JSON, with --json — the bare call is the markdown form): {parts:[{part_id,text,proposed_by,coverage,reason,covered_by,checked_by,state}]}
+OUTPUT (JSON, with --json — the bare call is the markdown form): {parts:[{part_id,text,proposed_by,coverage,reason,covered_by,check,checked_by,state}]}
 
 (FREE TEXT AND THE SHELL. Bash RU…) → SHARED §5
 

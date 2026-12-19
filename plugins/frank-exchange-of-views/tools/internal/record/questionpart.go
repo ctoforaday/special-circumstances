@@ -57,7 +57,8 @@ type QuestionPartRow struct {
 	Coverage  string `json:"coverage,omitempty"`
 	Reason    string `json:"reason,omitempty"`
 	CoveredBy string `json:"covered_by,omitempty"`
-	// CheckedBy is the seat of the check that stands, "" while none does.
+	// Check is the reason of the check that stands and CheckedBy its seat, both "" while none does.
+	Check     string `json:"check,omitempty"`
 	CheckedBy string `json:"checked_by,omitempty"`
 	// State is the judged state: open, wanting, unchecked or sound.
 	State string `json:"state"`
@@ -75,7 +76,8 @@ type QuestionPartRow struct {
 // questionPartsSQL reads the view, in proposal order.
 const questionPartsSQL = `SELECT q."part_id", COALESCE(q."text", ''), COALESCE(q."proposed_by", ''), q."proposed_seq",
        COALESCE(q."coverage", ''), COALESCE(q."reason", ''), COALESCE(q."coverage_seq", 0), COALESCE(q."covered_by", ''),
-       COALESCE(q."gap_seq", 0), q."wanting", COALESCE(q."check_seq", 0), COALESCE(q."checked_by", ''), q."check_stands"
+       COALESCE(q."gap_seq", 0), q."wanting", COALESCE(q."check_seq", 0), COALESCE(q."checked_by", ''), COALESCE(q."check_reason", ''),
+       q."check_stands"
   FROM "question_part_state" q ORDER BY q."proposed_seq"`
 
 // questionPartsAt is every question part on the record q reads, in proposal order. Never nil on a
@@ -92,13 +94,13 @@ func questionPartsAt(q recordsql.Querier) ([]QuestionPartRow, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var p QuestionPartRow
-		var checkedBy string
+		var checkedBy, check string
 		if err := rows.Scan(&p.ID, &p.Text, &p.ProposedBy, &p.proposed, &p.Coverage, &p.Reason, &p.covered, &p.CoveredBy,
-			&p.gapMint, &p.wanting, &p.lastCheck, &checkedBy, &p.stands); err != nil {
+			&p.gapMint, &p.wanting, &p.lastCheck, &checkedBy, &check, &p.stands); err != nil {
 			return nil, err
 		}
 		if p.stands {
-			p.CheckedBy = checkedBy
+			p.CheckedBy, p.Check = checkedBy, check
 		}
 		p.State = p.state()
 		out = append(out, p)
@@ -261,7 +263,7 @@ func uncheckedPartFact(b Blocker) string {
 // uncheckedPartAct is how an unchecked part is judged, with the gaps minted about it since its last
 // check, so the owner's judgement is not blind to them.
 func uncheckedPartAct(b Blocker) string {
-	s := fmt.Sprintf("%s owes the judgement: read its row (`show question`) and the report against it, then `question check --id %s` where its coverage stands as the report's account of that part, or mint the gap about it (`mint --about-kind question --about %s`, class coverage_misstated) where it does not",
+	s := fmt.Sprintf("%s owes the judgement: read its row (`show question`) and the report against it, then `question check --id %s --reason \"<which text of the report answers the part, and how it meets the part's own test where the part states one>\"` where its coverage stands as the report's account of that part, or mint the gap about it (`mint --about-kind question --about %s`, class coverage_misstated) where it does not",
 		ownerOr(b, questionPartOwner), b.Subject, b.Subject)
 	if len(b.gaps) > 0 {
 		since := "since its last check, which they put in question"
@@ -389,10 +391,26 @@ func requireQuestionPart(q recordsql.Querier, b *recordpb.QuestionPart) error {
 	return nil
 }
 
+// StandingQuestionPartCheck is the part with the check that stands on it — its seat in CheckedBy and
+// its reason in Check — nil where none does. The view's row, never a fold of the events.
+func StandingQuestionPartCheck(run Run, id string) (*QuestionPartRow, error) {
+	parts, err := QuestionParts(run)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range parts {
+		if p.ID == id && p.stands {
+			return &p, nil
+		}
+	}
+	return nil, nil
+}
+
 // requireQuestionPartCheck refuses a check the record cannot hold as a judgement of the part as it
 // stands: any seat but the owner's, a part with no coverage, a wanting part, coverage or a gap about
-// the part recorded after the seat's sitting opened, or a check that already stands. Asked under the
-// write's lock.
+// the part recorded after the seat's sitting opened, or a check that already stands. An empty or
+// blank reason is the schema's refusal (QuestionPartCheck.reason is required), before this runs.
+// Asked under the write's lock.
 func requireQuestionPartCheck(w writeView, seatID string, b *recordpb.QuestionPartCheck) error {
 	id := b.GetPartId()
 	if seatID != questionPartOwner {
@@ -446,8 +464,8 @@ func QuestionJSONOf(run Run) (QuestionJSON, error) {
 }
 
 // QuestionBody is the question projection without its heading: one line per part with its judged
-// state, its coverage and the reason for it, and the seat whose check stands — "" where the record
-// holds no part.
+// state, its coverage and the reason for it, and the seat whose check stands with that check's
+// reason — "" where the record holds no part.
 func QuestionBody(parts []QuestionPartRow) string {
 	var b strings.Builder
 	for _, p := range parts {
@@ -458,7 +476,7 @@ func QuestionBody(parts []QuestionPartRow) string {
 			fmt.Fprintf(&b, "  - coverage: %s (%s) — %s\n", p.Coverage, p.CoveredBy, p.Reason)
 		}
 		if p.CheckedBy != "" {
-			fmt.Fprintf(&b, "  - checked by %s\n", p.CheckedBy)
+			fmt.Fprintf(&b, "  - checked by %s: %s\n", p.CheckedBy, p.Check)
 		}
 	}
 	return b.String()
