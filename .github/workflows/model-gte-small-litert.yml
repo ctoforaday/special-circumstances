@@ -7,10 +7,12 @@ name: model-gte-small-litert
 # THE CONVERSION RUNS THIRD-PARTY PYTHON, from PyPI and the PyTorch index, so it runs where it can reach nothing:
 #   download     fetches the pinned inputs and runs none of them, on a runner whose egress is held to an allowlist;
 #   convert-a/b  run them inside a gVisor container with no network, on a runner whose allowlist names no package index.
-# No job references a secret, and the token reads this repository's contents and nothing else. The model itself is
+# No job references a secret, and only `release`, which runs none of that Python, can write. The model itself is
 # untrusted data from that container: the probe legs run it under the engine feov-embed uses, on all five targets, and
 # fail on every check the helper makes at startup and on fidelity under the bar.
 on:
+  # On main: the same jobs, then the release.
+  workflow_dispatch:
   pull_request:
     paths:
       - "plugins/frank-exchange-of-views/native/feov-embed/convert/**"
@@ -326,3 +328,97 @@ jobs:
         run: |
           wrote=$(git status --porcelain --ignored -- plugins/frank-exchange-of-views/native/)
           if [ -n "$wrote" ]; then echo "$wrote"; exit 1; fi
+
+  # Publishes the file every probe leg ran, once, after gblock approves it in the model-release environment. It runs no
+  # Python and installs nothing, and what other jobs give it is compared before anything is published.
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [convert-a, convert-b, probe-build, probe]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: model-release
+    permissions:
+      contents: write
+    env:
+      TAG: model-gte-small-litert-v1
+      MODEL: gte-small.int8.tflite
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: model-a
+          path: ${{ runner.temp }}/model
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: probe-sha-linux-amd64
+          path: ${{ runner.temp }}/legs/linux-amd64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: probe-sha-linux-arm64
+          path: ${{ runner.temp }}/legs/linux-arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: probe-sha-darwin-arm64
+          path: ${{ runner.temp }}/legs/darwin-arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: probe-sha-windows-amd64
+          path: ${{ runner.temp }}/legs/windows-amd64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: probe-sha-windows-arm64
+          path: ${{ runner.temp }}/legs/windows-arm64
+      - id: check
+        name: the file to publish is the one converted and the one every leg ran
+        env:
+          CONVERTED: ${{ needs.convert-a.outputs.sha256 }}
+        run: |
+          refuse() { echo "release refused: $*" >&2; exit 1; }
+          is_sha256() { [[ "$1" =~ ^[0-9a-f]{64}$ ]]; }
+          file="$RUNNER_TEMP/model/$MODEL"
+          [ "$(find "$RUNNER_TEMP/model" -mindepth 1 -printf x)" = x ] || refuse "model-a does not hold exactly one entry"
+          { [ -f "$file" ] && [ ! -L "$file" ]; } || refuse "model-a does not hold the regular file $MODEL"
+          sha=$(bash "$CONVERT/models.sh" sha256 "$file")
+          is_sha256 "$CONVERTED" || refuse "convert-a gave no sha256"
+          [ "$sha" = "$CONVERTED" ] || refuse "the downloaded file is $sha, convert-a's is $CONVERTED"
+          for leg in linux-amd64 linux-arm64 darwin-arm64 windows-amd64 windows-arm64; do
+            at="$RUNNER_TEMP/legs/$leg/sha256"
+            { [ -f "$at" ] && [ ! -L "$at" ]; } || refuse "$leg gave no sha256"
+            ran=$(tr -d '\r' < "$at")
+            is_sha256 "$ran" || refuse "$leg's value is not one sha256"
+            [ "$ran" = "$sha" ] || refuse "$leg ran $ran, the downloaded file is $sha"
+          done
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.check.outputs.sha256 }}
+        run: |
+          # A published tag never moves: a new conversion takes a new tag. ls-remote exits 2 when the tag is absent.
+          rc=0
+          git ls-remote --exit-code --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" > /dev/null || rc=$?
+          [ "$rc" -eq 2 ] || { echo "release refused: $TAG exists, or the tags cannot be read (exit $rc)" >&2; exit 1; }
+          rev=$(sed -n 's/^HF_REV=//p' "$CONVERT/models.sh")
+          [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "release refused: models.sh names no Hugging Face revision" >&2; exit 1; }
+          pypi=$(bash "$CONVERT/models.sh" sha256 "$CONVERT/requirements.lock")
+          torch=$(bash "$CONVERT/models.sh" sha256 "$CONVERT/requirements-torch.lock")
+          {
+            echo "gte-small converted to LiteRT, int8 dynamic range, 8 fixed-length signatures: feov-embed's model."
+            echo
+            echo "- \`$MODEL\` sha256 \`$SHA\`"
+            echo "- commit \`$GITHUB_SHA\`, run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "Inputs, from that commit's \`$CONVERT\`:"
+            echo
+            echo "- Hugging Face revision \`$rev\`"
+            echo "- \`requirements.lock\` sha256 \`$pypi\`"
+            echo "- \`requirements-torch.lock\` sha256 \`$torch\`"
+            echo
+            echo '```'
+            cat "$CONVERT/hf.sha256" "$CONVERT/requirements.lock" "$CONVERT/requirements-torch.lock"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$RUNNER_TEMP/model/$MODEL" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --latest=false --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
