@@ -348,6 +348,7 @@
   SEARCH ce USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   CORRELATED SCALAR SUBQUERY
     SEARCH c USING COVERING INDEX question_part_check_id (part_id=?)
+  SEARCH cc USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   CORRELATED SCALAR SUBQUERY
     SEARCH m USING COVERING INDEX mint_about (about_kind=? AND about_ref=?)
   CORRELATED SCALAR SUBQUERY
@@ -1617,8 +1618,8 @@
 -- INSERT INTO "question_part" ("event_id", "part_id", "text") VALUES (?, ?, ?)
   (no plan rows: the statement reads no table)
 
-== stmt cb546f3acd99
--- INSERT INTO "question_part_check" ("event_id", "part_id") VALUES (?, ?)
+== stmt eecad337dc87
+-- INSERT INTO "question_part_check" ("event_id", "part_id", "reason") VALUES (?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt 1ff97edd63bf
@@ -3202,8 +3203,8 @@
   SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
   USE TEMP B-TREE FOR ORDER BY
 
-== stmt 1d6df52ba873
--- SELECT q."part_id", COALESCE(q."text", ''), COALESCE(q."proposed_by", ''), q."proposed_seq", COALESCE(q."coverage", ''), COALESCE(q."reason", ''), COALESCE(q."coverage_seq", 0), COALESCE(q."covered_by", ''), COALESCE(q."gap_seq", 0), q."wanting", COALESCE(q."check_seq", 0), COALESCE(q."checked_by", ''), q."check_stands" FROM "question_part_state" q ORDER BY q."proposed_seq"
+== stmt 0f632c8e7e20
+-- SELECT q."part_id", COALESCE(q."text", ''), COALESCE(q."proposed_by", ''), q."proposed_seq", COALESCE(q."coverage", ''), COALESCE(q."reason", ''), COALESCE(q."coverage_seq", 0), COALESCE(q."covered_by", ''), COALESCE(q."gap_seq", 0), q."wanting", COALESCE(q."check_seq", 0), COALESCE(q."checked_by", ''), COALESCE(q."check_reason", ''), q."check_stands" FROM "question_part_state" q ORDER BY q."proposed_seq"
   CO-ROUTINE p
     SCAN a0 USING INDEX question_part_id
   SCAN p
@@ -3216,6 +3217,7 @@
   SEARCH ce USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   CORRELATED SCALAR SUBQUERY
     SEARCH c USING COVERING INDEX question_part_check_id (part_id=?)
+  SEARCH cc USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
   CORRELATED SCALAR SUBQUERY
     SEARCH m USING COVERING INDEX mint_about (about_kind=? AND about_ref=?)
   CORRELATED SCALAR SUBQUERY
@@ -3354,8 +3356,8 @@
 -- SELECT t."event_id", t."opinion" FROM "halt" t WHERE t."event_id" > ?
   SEARCH t USING INTEGER PRIMARY KEY (rowid>?)
 
-== stmt 4c8b45b45e51
--- SELECT t."event_id", t."part_id" FROM "question_part_check" t WHERE t."event_id" > ?
+== stmt 4b43feb2ded1
+-- SELECT t."event_id", t."part_id", t."reason" FROM "question_part_check" t WHERE t."event_id" > ?
   SEARCH t USING INTEGER PRIMARY KEY (rowid>?)
 
 == stmt 45e48e8e231a
