@@ -4,10 +4,12 @@ name: model-gte-small-litert
 # feov-embed's model: gte-small converted to one LiteRT file, int8 dynamic range, 8 fixed-length signatures. The recipe
 # is plugins/frank-exchange-of-views/native/feov-embed/convert/, and this workflow is where it runs.
 #
-# THE SANDBOX, BEFORE ANY CONVERSION. The conversion runs third-party Python from PyPI and the PyTorch index, so its
-# inputs are downloaded on a runner whose egress is held to an allowlist, and it runs under gVisor with no network.
-# These jobs run the steps around the conversion and no conversion: they observe that both hold on this repository's
-# runners, and what each job reaches.
+# THE CONVERSION RUNS THIRD-PARTY PYTHON, from PyPI and the PyTorch index, so it runs where it can reach nothing:
+#   download     fetches the pinned inputs and runs none of them, on a runner whose egress is held to an allowlist;
+#   convert-a/b  run them inside a gVisor container with no network, on a runner whose allowlist names no package index.
+# No job references a secret, and the token reads this repository's contents and nothing else. The model itself is
+# untrusted data from that container: the probe legs run it under the engine feov-embed uses, on all five targets, and
+# fail on every check the helper makes at startup and on fidelity under the bar.
 on:
   pull_request:
     paths:
@@ -19,56 +21,26 @@ permissions:
 
 env:
   CONVERT: plugins/frank-exchange-of-views/native/feov-embed/convert
+  TESTDATA: plugins/frank-exchange-of-views/tools/internal/vecembed/testdata
 
 jobs:
-  audit-download:
+  # Nothing is downloaded or converted past a red one.
+  recipe-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
-        with:
-          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: the date fence
-        run: python3 -I -B "$CONVERT/fence.py" "$CONVERT/requirements.lock" "$CONVERT/requirements-torch.lock"
-      - name: download, each file against its pinned sha256
-        run: bash "$CONVERT/models.sh" fetch "$RUNNER_TEMP/inputs"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: audit-inputs
-          path: ${{ runner.temp }}/inputs
-          if-no-files-found: error
-          retention-days: 1
+      - name: every refusal of fence.py and tally.py
+        run: python3 -I -B "$CONVERT/test_recipe.py"
 
-  audit-convert:
-    needs: audit-download
+  download:
+    needs: recipe-test
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
-        with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: gVisor and the base image
-        run: bash "$CONVERT/models.sh" sandbox
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: audit-inputs
-          path: ${{ runner.temp }}/inputs
-      - name: the container's isolation
-        run: |
-          mkdir -p "$RUNNER_TEMP/out"
-          bash "$CONVERT/models.sh" start "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/out"
-
-  block-download:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      # The hosts the audited run of these steps reached. Beyond the two Python indexes and Hugging Face:
+      # The hosts an audited run of these steps reached. Beyond the two Python indexes and Hugging Face:
       #   github.com                                      the checkout
       #   results-receiver.actions.githubusercontent.com  the artifact upload, which then writes to
       #   productionresultssa*.blob.core.windows.net      one of GitHub's numbered storage accounts
@@ -93,28 +65,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: a host not on the list is unreachable
+        run: bash "$CONVERT/models.sh" blocked
       - name: the date fence
         run: python3 -I -B "$CONVERT/fence.py" "$CONVERT/requirements.lock" "$CONVERT/requirements-torch.lock"
       - name: download, each file against its pinned sha256
         run: bash "$CONVERT/models.sh" fetch "$RUNNER_TEMP/inputs"
-      - name: a host not on the list is unreachable
-        run: bash "$CONVERT/models.sh" blocked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: block-inputs
+          name: inputs
           path: ${{ runner.temp }}/inputs
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
-  block-convert:
-    needs: block-download
+  convert-a:
+    needs: download
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      # The hosts the audited run of these steps reached, with no Python index and no Hugging Face host among them:
+    timeout-minutes: 120
+    outputs:
+      sha256: ${{ steps.model.outputs.sha256 }}
+    env:
+      LETTER: a
+    steps: &convert
+      # The hosts an audited run of these steps reached, with no Python index and no Hugging Face host among them:
       #   storage.googleapis.com             gVisor's bucket
       #   registry-1.docker.io, auth.docker.io, production.cloudfront.docker.com   the base image
-      #   the rest                           the checkout, the artifact download and Harden-Runner's report, as above
+      #   the rest                           the checkout, the artifacts and Harden-Runner's report, as above
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
         with:
           egress-policy: block
@@ -130,6 +106,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # models.sh holds gVisor's archive to the committed gvisor.sha512, and never reads the bucket's own.
       - name: gVisor and the base image
         run: bash "$CONVERT/models.sh" sandbox
       # After runsc's install and Docker's restart, which rewrite the host's iptables.
@@ -137,18 +114,98 @@ jobs:
         run: bash "$CONVERT/models.sh" blocked
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: block-inputs
+          name: inputs
           path: ${{ runner.temp }}/inputs
-      - name: the container's isolation
+      - name: convert, under gVisor with no network
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          bash "$CONVERT/models.sh" start "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/out"
+          bash "$CONVERT/models.sh" convert "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/out"
+      # The output directory was written by untrusted code: fixed names and regular files only leave it.
+      - name: collect
+        if: always()
+        run: bash "$CONVERT/models.sh" collect "$RUNNER_TEMP/out" "$RUNNER_TEMP/collected"
+      - id: model
+        name: the model's sha256
+        run: |
+          sha=$(sha256sum "$RUNNER_TEMP/collected/model/gte-small.int8.tflite" | cut -d' ' -f1)
+          echo "gte-small.int8.tflite of convert-$LETTER: $sha, $(stat -c %s "$RUNNER_TEMP/collected/model/gte-small.int8.tflite") bytes"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: model-${{ env.LETTER }}
+          path: ${{ runner.temp }}/collected/model
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: refused-fixtures-${{ env.LETTER }}
+          path: ${{ runner.temp }}/collected/refused
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: logs-${{ env.LETTER }}
+          path: ${{ runner.temp }}/collected/logs
 
-  # The Python each probe leg runs tally.py with is the one its runner image ships.
-  interpreter:
-    name: interpreter ${{ matrix.target }}
+  convert-b:
+    needs: download
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      sha256: ${{ steps.model.outputs.sha256 }}
+    env:
+      LETTER: b
+    steps: *convert
+
+  # Reported, never failed: whether one recipe on one set of inputs gives one file twice.
+  reproducibility:
+    needs: [convert-a, convert-b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          A: ${{ needs.convert-a.outputs.sha256 }}
+          B: ${{ needs.convert-b.outputs.sha256 }}
+        run: |
+          if [ "$A" = "$B" ]; then said="byte-identical: $A"; else said="DIFFERENT: convert-a $A, convert-b $B"; fi
+          echo "the two conversions are $said" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  probe-build:
+    name: probe-build ${{ matrix.target }}
+    needs: recipe-test
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: linux-amd64, os: ubuntu-24.04}
+          - {target: linux-arm64, os: ubuntu-24.04}
+          - {target: darwin-arm64, os: ubuntu-24.04}
+          - {target: windows-amd64, os: windows-2025}
+          - {target: windows-arm64, os: windows-11-arm}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the probe, static, over LiteRT at the pinned commits
+        run: bash "$CONVERT/probe-build.sh" "$TARGET" "$RUNNER_TEMP/w" "$RUNNER_TEMP/probe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: probe-${{ matrix.target }}
+          path: ${{ runner.temp }}/probe
+          if-no-files-found: error
+
+  probe:
+    name: probe ${{ matrix.target }}
+    needs: [convert-a, probe-build]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -158,10 +215,52 @@ jobs:
           - {target: darwin-arm64, os: macos-15, python: python3}
           - {target: windows-amd64, os: windows-2025, python: python}
           - {target: windows-arm64, os: windows-11-arm, python: python}
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The Python the runner image ships: tally.py is standard library only, and nothing is installed.
+      PYTHON: ${{ matrix.python }}
     steps:
-      - shell: bash
-        env:
-          PYTHON: ${{ matrix.python }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: probe-${{ matrix.target }}
+          path: ${{ runner.temp }}/probe
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: model-a
+          path: ${{ runner.temp }}/model
+      - name: the model under the engine, and the checks the helper makes at startup
         run: |
-          command -v "$PYTHON"
-          "$PYTHON" -I -B -c 'import sys; print(sys.version); sys.exit(sys.version_info < (3, 10))'
+          mkdir -p "$RUNNER_TEMP/leg" "$RUNNER_TEMP/sha"
+          shasum -a 256 < "$RUNNER_TEMP/model/gte-small.int8.tflite" | cut -d' ' -f1 | tee "$RUNNER_TEMP/sha/sha256"
+          "$PYTHON" -I -B "$CONVERT/tally.py" ids "$TESTDATA/hf_tokens_400.json" "$RUNNER_TEMP/leg/ids"
+          chmod +x "$RUNNER_TEMP"/probe/probe*
+          "$RUNNER_TEMP"/probe/probe "$RUNNER_TEMP/model/gte-small.int8.tflite" "$RUNNER_TEMP/leg/result.json" \
+            < "$RUNNER_TEMP/leg/ids" > "$RUNNER_TEMP/leg/vectors"
+      - name: the probe's record
+        if: always()
+        run: cat "$RUNNER_TEMP/leg/result.json"
+      - name: fidelity against FP32 gte-small
+        run: |
+          "$PYTHON" -I -B "$CONVERT/tally.py" fidelity "$TESTDATA/ref_gte.npy" "$RUNNER_TEMP/leg/result.json" \
+            "$RUNNER_TEMP/leg/vectors"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: probe-result-${{ matrix.target }}
+          path: ${{ runner.temp }}/leg
+      # The sha256 of the file this leg loaded and ran, one line, from a leg that passed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: probe-sha-${{ matrix.target }}
+          path: ${{ runner.temp }}/sha
+          if-no-files-found: error
+      # feov-embed's source digest covers every file under native/, tracked or not.
+      - name: no step wrote under native/
+        run: |
+          wrote=$(git status --porcelain --ignored -- plugins/frank-exchange-of-views/native/)
+          if [ -n "$wrote" ]; then echo "$wrote"; exit 1; fi
