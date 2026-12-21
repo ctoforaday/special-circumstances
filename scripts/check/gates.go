@@ -60,6 +60,9 @@ import (
 // workflow in the repository. `.github/workflows/labels.yml` runs on `issues` events, marks an
 // issue carrying no `area:`/`priority:` label, and is deliberately absent from this table — it
 // gates nothing, cannot run locally, and has no merge to block (docs/issue-labels.md says why).
+// `.github/workflows/model-gte-small-litert.yml`, which converts feov-embed's model, is absent too:
+// it cannot run locally (gVisor, Harden-Runner, five runners, the network) and runs only on a pull
+// request that touches its recipe, native/feov-embed/convert/, where its result is read from the checks.
 // A gate that cannot run here is DECLARED and skipped; a workflow that is not a gate is neither.
 //
 // This table is the mirror of hooks.yml, and parity_test.go is what keeps the mirror honest —
