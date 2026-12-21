@@ -297,6 +297,12 @@ var EnumFields = map[string][]EnumField{
 	// The values are the schema's spelling, underscores included: it was `supports-with-bridge`
 	// here once, the only hyphenated value in any set, offered by --help and refused by the write
 	// path (#342 in miniature) — a table read off the descriptor cannot spell a word its own way.
+	// One word for each change of the area a spot-check names. Optional: a spot-check that names no
+	// area bears no change (judgeSpotCheck).
+	"spot_check": {{
+		Key: "bearings", Flag: flags.Bearing, Optional: true, Values: evsOf(recordpb.ChangeBearing(0).Descriptor()),
+		Why: "the bearing decides what the change does: re_ready readies the area's lens and holds the PASS for its delivery, none leaves the lens retired and the change is served to nobody again",
+	}},
 	"verify": {{
 		Key: "outcome", Flag: flags.As, Values: evsOf(recordpb.SourceOutcome(0).Descriptor()),
 		Why: "THE NEGATIVE HALF IS THE POINT. A citation that does NOT hold is recorded here — `refutes`, `absent`, `unreachable` — and not left as prose, because the audit that catches a report shipping a refuted citation reads this field and nothing else. This is WHAT THE SOURCE DID, and it is a different question from how sure you are of it, which is --confidence",

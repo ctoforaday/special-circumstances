@@ -89,7 +89,7 @@ func actsOf(t *testing.T, run record.Run) string {
 				fmt.Fprintf(&b, " %s, naming %q", recordpb.Word(p.GetRuling()), p.GetLens())
 			}
 		case e.GetSpotCheck() != nil:
-			fmt.Fprintf(&b, "; areas %v, pins %v, changes %v", e.GetSpotCheck().GetAreas(), e.GetSpotCheck().GetPins(), e.GetSpotCheck().GetChanges())
+			fmt.Fprintf(&b, "; areas %v, pins %v, changes %v, bearings %v", e.GetSpotCheck().GetAreas(), e.GetSpotCheck().GetPins(), e.GetSpotCheck().GetChanges(), e.GetSpotCheck().GetBearings())
 		}
 		b.WriteString("\n")
 	}

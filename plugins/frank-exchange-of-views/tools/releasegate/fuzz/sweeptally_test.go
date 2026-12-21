@@ -188,6 +188,8 @@ type runTally struct {
 	SpotChecksNamed            int                       `json:"spot_checks_named"`
 	SpotChecksStamped          int                       `json:"spot_checks_stamped"`
 	SpotChecksWithChanges      int                       `json:"spot_checks_with_changes"`
+	SpotChecksReReady          int                       `json:"spot_checks_re_ready"`
+	ReReadyAnswered            int                       `json:"re_ready_answered"`
 	StalenessForged            int                       `json:"staleness_forged"`
 	StalenessReported          int                       `json:"staleness_reported"`
 	RulerFilingsRefused        int                       `json:"ruler_filings_refused"`
@@ -259,6 +261,7 @@ func tallyOf(o outcome) runTally {
 		Reproduces: o.reproduces, ReproducesWithClaim: o.reproducesWithClaim,
 		AnchorVerifies: o.anchorVerifies, AnchorVerifiesWithClaim: o.anchorVerifiesWithClaim,
 		SpotChecksNamed: o.spotChecksNamed, SpotChecksStamped: o.spotChecksStamped, SpotChecksWithChanges: o.spotChecksWithChanges,
+		SpotChecksReReady: o.spotChecksReReady, ReReadyAnswered: o.reReadyAnswered,
 		StalenessForged: o.stalenessForged, StalenessReported: o.stalenessReported,
 		RulerFilingsRefused: o.rulerFilingsRefused,
 		TrifleRemandsRouted: o.trifleRemandsRouted, BlueRemandActs: o.blueRemandActs,
@@ -632,6 +635,7 @@ type sweepFold struct {
 	anchorVerifies, anchorVerifiesWithClaim         int
 	spotChecksNamed, spotChecksStamped              int
 	spotChecksWithChanges                           int
+	spotChecksReReady, reReadyAnswered              int
 	stalenessForged, stalenessReported              int
 	rulerFilingsRefused                             int
 	trifleRemandsRouted                             int
@@ -832,6 +836,8 @@ func foldRuns(runs []runTally) sweepFold {
 		f.spotChecksNamed += r.SpotChecksNamed
 		f.spotChecksStamped += r.SpotChecksStamped
 		f.spotChecksWithChanges += r.SpotChecksWithChanges
+		f.spotChecksReReady += r.SpotChecksReReady
+		f.reReadyAnswered += r.ReReadyAnswered
 		f.stalenessForged += r.StalenessForged
 		f.stalenessReported += r.StalenessReported
 		f.rulerFilingsRefused += r.RulerFilingsRefused
@@ -1242,6 +1248,13 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 		if f.spotChecksNamed == 0 || f.spotChecksStamped != f.spotChecksNamed || f.spotChecksWithChanges == 0 {
 			t.Errorf("fuzz recorded %d spot-check(s) naming a stale area, %d carrying the record's stamp, %d naming a change — every one must carry it, and some must name a change (false green)",
 				f.spotChecksNamed, f.spotChecksStamped, f.spotChecksWithChanges)
+		}
+		// A LENS THE CHAIR BORE A CHANGE re_ready FOR IS DISPATCHED (checkSpotCheckStamps): the first such
+		// bearing of every unforced run's first spot-check is the drive's, so a sweep that spot-checks at all
+		// holds some, and the chair's next plan readies each one's lens or ends the run at its limit.
+		t.Logf("change bearings: %d spot-check(s) bore a change re_ready, and the next plan answered %d of them", f.spotChecksReReady, f.reReadyAnswered)
+		if f.spotChecksReReady == 0 || f.reReadyAnswered != f.spotChecksReReady {
+			t.Errorf("fuzz recorded %d spot-check(s) bearing a change re_ready, and the chair's next plan answered %d of them — some must be recorded, and each must ready its lens (false green)", f.spotChecksReReady, f.reReadyAnswered)
 		}
 		if f.stalenessForged == 0 || f.stalenessReported != f.stalenessForged {
 			t.Errorf("the seam forged %d staleness(es) and the consistency oracle reported %d — every forged debate must be reported, and one must be forged (false green)", f.stalenessForged, f.stalenessReported)

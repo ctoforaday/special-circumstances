@@ -718,7 +718,7 @@ act 16: question_part by harness, in no sitting
 act 17: question_part by harness, in no sitting
 act 18: question_part_check by harness, in no sitting
 act 19: report_read by red-chair, in sitting 15; head 14
-act 20: spot_check by red-chair, in sitting 15; areas [red-lens-evidence], pins [10], changes [14]
+act 20: spot_check by red-chair, in sitting 15; areas [red-lens-evidence], pins [10], changes [14], bearings [CHANGE_BEARING_NONE]
 --
 plan head: 14
 plan parties: []
@@ -741,5 +741,5 @@ delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 2, whole true
 delivery row: epoch 1, red-lens-evidence at head 10, whole false
 delivery row: epoch 2, red-chair at head 14, whole false
-spot-check, red-chair sitting 2, epoch 2: red-lens-evidence (pin 10: 1 change(s) to the report since — events 14)
+spot-check, red-chair sitting 2, epoch 2: red-lens-evidence (pin 10: 1 change(s) behind it — event 14 none)
 

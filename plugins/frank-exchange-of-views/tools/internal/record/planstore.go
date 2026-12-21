@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 )
@@ -105,11 +106,19 @@ func StoredPlans(evs []*Event) ([]StoredPlan, error) {
 }
 
 // standingPlan is the record's standing plan, as printed: the plan stored last, with no sitting
-// opened since — no bracket, no register opening one, by any seat. None stands from the moment a
-// sitting opens until that sitting's chair asks.
+// opened since — no bracket, no register opening one, by any seat — and no re_ready bearing recorded
+// since. None stands from the moment a sitting opens until that sitting's chair asks.
+//
+// A re_ready BEARING ENDS THE PLAN IT FOLLOWS. The plan permitted the PASS and named nobody; the
+// bearing readies a lens, so the record now says that lens sits. The workflow ends the debate on a plan
+// with no party, so an envelope carrying the earlier one would end the run with the lens the chair had
+// just sent for never asked (ChairEnvelope refuses it).
 func standingPlan(evs []*Event, win WindowIndex) (printed string, stands bool) {
 	for i := len(evs) - 1; i >= 0; i-- {
 		if _, opens := win.Opens(evs[i]); opens {
+			return "", false
+		}
+		if b, ok := recordpb.BodyAs[*recordpb.SpotCheck](evs[i]); ok && slices.Contains(b.GetBearings(), recordpb.ChangeBearing_CHANGE_BEARING_RE_READY) {
 			return "", false
 		}
 		if b, ok := recordpb.BodyAs[*recordpb.Plan](evs[i]); ok {

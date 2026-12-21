@@ -98,9 +98,10 @@ var superseders = map[supersederKey]superseder{
 	{typ: recordpb.EventType_EVENT_TYPE_REGRADE}:                               {act: "a new regrade", own: true, while: "while the gap is open"},
 	{typ: recordpb.EventType_EVENT_TYPE_AMEND}:                                 {act: "a new amend", own: true, while: "while the gap is open"},
 	{typ: recordpb.EventType_EVENT_TYPE_REPRODUCE}:                             {act: "a new judgement of the same computation anchor — a seat's latest judgement of a sentence is its verdict on it", own: true},
-	{typ: recordpb.EventType_EVENT_TYPE_SPOT_CHECK}:                            {act: "a new spot-check", own: true},
-	{typ: recordpb.EventType_EVENT_TYPE_VERDICT}:                               {whole: "a log entry: a PASS ends the debate, so no chair sitting follows it and no act answers it"},
-	{typ: recordpb.EventType_EVENT_TYPE_VERIFY, keyed: "anchor"}:               {act: "a new verification of the citation", own: true, when: "for a verification of a citation"},
+	// ONE FOR EACH STALE AREA AND ONE NAMING NONE (onceInASitting), which no single key field says.
+	{typ: recordpb.EventType_EVENT_TYPE_SPOT_CHECK}:              {whole: "a new spot-check at your next sitting (a sitting holds one for each stale area and one that names none, and this sitting's stand)"},
+	{typ: recordpb.EventType_EVENT_TYPE_VERDICT}:                 {whole: "a log entry: a PASS ends the debate, so no chair sitting follows it and no act answers it"},
+	{typ: recordpb.EventType_EVENT_TYPE_VERIFY, keyed: "anchor"}: {act: "a new verification of the citation", own: true, when: "for a verification of a citation"},
 	// A reading of a source the lens found carries no key field (url keys nothing): its repeat in a
 	// sitting is refused by requireNotARetriedReading, which reads this unkeyed row.
 	{typ: recordpb.EventType_EVENT_TYPE_VERIFY}: {whole: "a new reading of that source for this sentence, at your next sitting — a reading of another source, or of this source for another sentence, is recorded now",

@@ -22,7 +22,7 @@ import (
 // rows. The refusal's own words ("has already recorded a %s this sitting") are true of that
 // reading because the record says so rather than because two queries happened to agree.
 //
-// THE ACTS THIS COVERS ARE THE `singleton` SET — position, verdict and spot_check —
+// THE ACTS THIS COVERS ARE THE `singleton` SET — position, verdict and a spot_check naming no area —
 // enumerated by TestTheOncePerSittingActsAreRefusedASecondTimeInOneSitting, which fails when a type
 // joins that map without a row.
 
@@ -39,10 +39,22 @@ import (
 // to 0, kept here rather than lost to a cleaner-looking operator.
 //
 // It asks for the first such act rather than a count: one row is the whole answer.
+//
+// A SPOT-CHECK NAMING AN AREA IS NO STANDING ACT OF ITS TYPE: it is once per area (onceInASitting), so
+// one filed for an area leaves the sitting its one spot-check naming none.
 const oncePerSittingSQL = `SELECT e."key" FROM "events" e
      WHERE e."seat_id" = ?1 AND e."type" = ?2
        AND e."sitting_id" IS ?3
+       AND NOT EXISTS (SELECT 1 FROM "spot_check_areas" a WHERE a."event_id" = e."id")
      ORDER BY e."id" LIMIT 1`
+
+// onceInASitting is whether a sitting holds one act of this type and body. Every singleton is, but a
+// spot-check naming an area: the chair owes one for each stale area, so a sitting holds as many as it
+// has areas, and a second for one area is refused because the first bore its changes (judgeSpotCheck).
+func onceInASitting(typ recordpb.EventType, body proto.Message) bool {
+	sc, spot := body.(*recordpb.SpotCheck)
+	return singleton[typ] && !(spot && len(sc.GetAreas()) > 0)
+}
 
 // requireOncePerSitting refuses a second singleton act of this word attributed to the seat's current
 // sitting. It runs inside the writing transaction, which holds the write lock from its BEGIN, so the
@@ -54,7 +66,7 @@ const oncePerSittingSQL = `SELECT e."key" FROM "events" e
 func requireOncePerSitting(q interface {
 	QueryRow(string, ...any) *sql.Row
 }, seatID string, typ recordpb.EventType, body proto.Message) error {
-	if !singleton[typ] {
+	if !onceInASitting(typ, body) {
 		return nil
 	}
 	word := recordpb.Word(typ)
