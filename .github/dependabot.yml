@@ -34,6 +34,17 @@ updates:
     groups:
       go-dependencies:
         patterns: ["*"]
+    # pflag 1.1.0 prints every boolean flag as `--flag[=true|false]` in help, with no way to
+    # turn it off, and words its own Values' parse errors without the value. feov-record's
+    # manual reads the help it prints back line by line, so under 1.1.0 it refuses to print
+    # (the help flag's line, and the column the surface's own flags share with the inherited
+    # ones), and a bad `--window abc` is refused without saying what was passed. The release
+    # notes ask anyone it breaks to stay on 1.0.10 while spf13/pflag#454 decides whether the
+    # suffix becomes optional. Only that release is held: a later one is proposed as usual,
+    # and feov-record's suite says whether it can be taken (#2056).
+    ignore:
+      - dependency-name: github.com/spf13/pflag
+        versions: ["1.1.0"]
 
   - package-ecosystem: gomod
     directory: /plugins/gray-area/tools

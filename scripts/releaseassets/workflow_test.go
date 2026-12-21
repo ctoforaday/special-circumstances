@@ -145,7 +145,14 @@ func TestTheHelperCacheStepsObeyTheScope(t *testing.T) {
 	if strings.Count(string(wf), restoreLine) != 1 {
 		t.Fatalf("hooks.yml does not hold the restore step as the fixtures expect:\n%s", restoreLine)
 	}
-	restoreWith := "        uses: actions/cache/restore@v4\n        # zizmor: ignore[cache-poisoning]\n        with:\n"
+	// The restore step's own lines up to its with:, whatever the action is pinned to.
+	restoreAt := strings.Index(string(wf), restoreLine)
+	withLine := "        with:\n"
+	withAt := strings.Index(string(wf)[restoreAt:], withLine)
+	if withAt < 0 {
+		t.Fatal("the restore step has no with:")
+	}
+	restoreWith := string(wf)[restoreAt : restoreAt+withAt+len(withLine)]
 	saveLine := "        if: " + saveIf + "\n        uses: actions/cache/save@"
 	keyLine := "          key: " + helperKey + "\n"
 	for _, tc := range []struct{ name, old, new string }{

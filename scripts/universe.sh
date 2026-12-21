@@ -262,6 +262,29 @@ guard_no_live_run() {
 }
 
 # THE ENVIRONMENT IS THE UNIVERSE. Everything below runs under these.
+# THE UNIVERSE'S PROJECT IS A CONSUMER'S, NEVER THIS REPOSITORY. A client hands the instruction
+# files of its working directory, and of every directory above it, to the lead and to every seat.
+# From a checkout of this repository that is CLAUDE.md, AGENTS.md and the always-on skills: about
+# 50 KB at the head of every sitting (measured on a 43-seat run: about a sixth of each seat's
+# opening context), which no consumer's seat is handed. The repository is recognised by its root
+# commit, which a worktree and a full clone both hold; a shallow clone cut elsewhere is not recognised. A run ABOUT this repository puts the checkout
+# BESIDE the project and names it in the topic: a seat reads it by path and is handed none of its
+# instructions (measured: a Workflow seat whose project sits beside the checkout reads its files
+# and receives no line of its CLAUDE.md or AGENTS.md).
+refuse_this_repository_as_project() {
+  local src="$1" ours
+  ours="$(git -C "$REPO" rev-list --max-parents=0 HEAD 2>/dev/null | tail -n 1)"
+  [ -n "$ours" ] || return 0
+  git -C "$src" cat-file -e "$ours^{commit}" 2>/dev/null || return 0
+  printf '[universe] ERROR: %s is inside a checkout of this repository.\n' "$src" >&2
+  printf '  Every seat would be handed its developer instructions (CLAUDE.md, AGENTS.md, the always-on\n' >&2
+  printf '  skills), which no consumer has. The universe keeps a project of its own.\n' >&2
+  printf '  For a run ABOUT this repository, put the checkout beside the project and name it in the topic:\n' >&2
+  printf '    git -C %s worktree add --detach %s/subject <ref>\n' "$REPO" "$WORKDIR" >&2
+  printf '    %s --dir %s run "<topic> The repository is checked out at ../subject."\n' "${BASH_SOURCE[0]}" "$WORKDIR" >&2
+  exit 1
+}
+
 universe_env() {
   export SC_RELEASE_BASE_URL="file://$WORKDIR.release"
   # A runtime directory of its own, for both harnesses: Claude Code's inbox sockets live under
@@ -839,6 +862,9 @@ cmd_run() {
   universe_env; clear_seat_env
 
   guard_no_live_run "run"
+  local src="$WORKDIR/src"
+  mkdir -p "$src"
+  refuse_this_repository_as_project "$src"
   local agy_tok="$WORKDIR/home/.gemini/antigravity-cli/antigravity-oauth-token"
   if [ "$HARNESS" = "agy" ]; then
     # Clean up the lent token if pre-launch validation or launch_detached fails; once launched,
@@ -848,8 +874,6 @@ cmd_run() {
   else
     lend_access_token
   fi
-  local src="$WORKDIR/src"
-  mkdir -p "$src"
 
   local stamp; stamp="$(new_stamp)"
   local out="$WORKDIR/run-$stamp.log"
@@ -1045,6 +1069,7 @@ cmd_shell() {
   universe_env; clear_seat_env
   guard_no_live_run "open a shell"
   local src="$WORKDIR/src"; mkdir -p "$src"
+  refuse_this_repository_as_project "$src"
   if [ "$HARNESS" = "agy" ]; then
     local agy_tok="$WORKDIR/home/.gemini/antigravity-cli/antigravity-oauth-token"
     local cleanup_cmd
