@@ -3,6 +3,8 @@ package flags
 import (
 	"fmt"
 	"strings"
+
+	"github.com/spf13/pflag"
 )
 
 // CSV is a comma-separated list flag: --ids G4,G7.
@@ -18,8 +20,9 @@ import (
 type CSV struct {
 	items []string
 	set   bool
-	// item parses each item when the list holds ids: IDList.
-	item func() *ShapedValue
+	// item parses each item when the list holds values of one kind: ids (IDList), or the words of a
+	// closed set (enumhelp.List).
+	item func() pflag.Value
 }
 
 // IDList is a CSV whose every item is an id of one shape, refused at parse and stored as the shape
@@ -29,7 +32,13 @@ type CSV struct {
 // typed, so a token passed whole was told the record lacks an act it holds: what
 // the record lacks is an id spelled that way. An item that is not an id at all is not an id the
 // record lacks, and shape is what tells the two apart.
-func IDList(item func() *ShapedValue) *CSV { return &CSV{item: item} }
+func IDList(item func() *ShapedValue) *CSV {
+	return ListOf(func() pflag.Value { return item() })
+}
+
+// ListOf is a CSV whose every item is parsed by the value item returns, and stored as that value
+// spells it.
+func ListOf(item func() pflag.Value) *CSV { return &CSV{item: item} }
 
 func (c *CSV) String() string {
 	if c == nil {

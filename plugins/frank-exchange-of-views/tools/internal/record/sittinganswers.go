@@ -212,10 +212,6 @@ func servedRowsAt(q recordsql.Querier, evs []*Event, win WindowIndex) (map[int64
 	return out, nil
 }
 
-// headMovesAfterSQL is each event that moved the report head after event ?1. The view reads the
-// events by type, so its reader restores record order.
-const headMovesAfterSQL = `SELECT "event_id" FROM "head_move" WHERE "event_id" > ?1`
-
 // failedSittingsSQL is every sitting that closed and was never admitted, in the order they opened. A
 // sitting whose opening names no agent is never closed, so each row carries its agent.
 const failedSittingsSQL = `SELECT "sitting_id", "seat_id", "sitting", "epoch", "agent_id" FROM "sitting_state"

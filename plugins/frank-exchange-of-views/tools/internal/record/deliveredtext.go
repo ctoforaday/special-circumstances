@@ -252,7 +252,7 @@ func reportTextItems(run Run, role, seatID string, open []Item) ([]Item, error) 
 					return err
 				}
 				if n > 0 {
-					item(about(SubjectArea, it.Subject.ID), fmt.Sprintf("the %d change(s) behind %s's pin that you have not borne arrive on your work list this sitting, each as the paragraphs it touched before and after, one item after each of your tool calls; %s wait until all of them have been delivered", n, it.Subject.ID, DeliveryHolds(role)))
+					item(about(SubjectArea, it.Subject.ID), fmt.Sprintf("the %d change(s) behind %s's pin that you have not borne arrive on your work list this sitting, each as the paragraphs it touched before and after, one item after each of your tool calls; %s wait until all of them have been delivered. The spot-check of this area gives each one bearing, in the order they are numbered", n, it.Subject.ID, DeliveryHolds(role)))
 				}
 			}
 		}

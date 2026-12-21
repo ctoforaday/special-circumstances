@@ -97,10 +97,10 @@ type Plan struct {
 	// spot-check of the stale areas. Its work list marks those blocking until they are done.
 	PassPermitted bool `json:"pass_permitted"`
 	// StaleAreas is every retired lens whose pin the head has moved past with changes no spot-check
-	// has borne. The chair reads those changes against that area's duties and names the areas in its
-	// spot-check; a PASS is refused until it has. An area a spot-check bore owes no repeat until it
+	// has borne. The chair reads those changes against that area's duties and records a spot-check of
+	// each area, with a bearing for each change; a PASS is refused until it has. An area a spot-check bore owes no repeat until it
 	// changes again.
-	StaleAreas []StaleArea `json:"stale_areas" desc:"each retired lens whose pin the report head has moved past with changes no spot-check has borne: the chair reads those changes and names the areas in its spot-check before a PASS"`
+	StaleAreas []StaleArea `json:"stale_areas" desc:"each retired lens whose pin the report head has moved past with changes no spot-check has borne: the chair reads those changes and records one spot-check for each area, with one bearing for each change, before a PASS"`
 	// Ceiling is the run at its limit: the run's epoch limit is reached with parties still ready
 	// (EpochLimitReached). A gap's own limit ends in a ruling that closes it — a second remand at
 	// impasse is refused (requireRemandWithinLimit) — so no open gap holds the run at a ceiling.

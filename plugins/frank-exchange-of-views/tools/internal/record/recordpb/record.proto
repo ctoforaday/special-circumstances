@@ -1239,10 +1239,11 @@ message SpotCheck {
   // ONE PROSE CHANNEL: what the spot-check found, or why it named nothing.
   optional string reason = 4 [(prose) = true];
 
-  // The lens seats whose area the chair read the changes against this sitting — the plan's
+  // The lens seat whose area the chair judged the changes against this sitting — one of the plan's
   // stale_areas, each a retired lens whose pin the report head has moved past with changes no
-  // spot-check has borne. A PASS is refused until a spot-check has borne every stale area's changes. Validated against the
-  // cast at the write.
+  // spot-check has borne. A PASS is refused until a spot-check has borne every stale area's changes.
+  // A live spot-check names at most one, so its bearings have one list of changes to stand on
+  // (record.judgeSpotCheck); an archived one may name several. Validated against the cast at the write.
   repeated string areas = 5;
 
   // WHAT CHANGED BEHIND EACH AREA'S PIN IS THE TOOL'S TO STATE, stamped at the write and never
@@ -1251,16 +1252,31 @@ message SpotCheck {
   //
   // pins holds, for each of `areas` at the same index, the head of that lens's latest complete
   // delivery of report text in a sitting it sat through; a delivery outside any sitting counts as sat
-  // through. changes holds the event id of every recorded change to the report — each blue_edit and
-  // report_part, the events that move the head — after the earliest of those pins, in record order;
-  // an area's changes are those after its own pin.
+  // through. changes holds the event id of every change the spot-check bears, in record order: for
+  // each area, its area_change rows — each blue_edit and report_part, the events that move the head,
+  // after both its pin and the last change the chair bore for it — up to the head the chair's
+  // delivery in the same sitting was cut at. They are the changes the chair was delivered, so one
+  // after that head is borne by no spot-check and stays the area's.
   // The ids are the record's own, so a migration's replay restamps them rather than translating
   // them.
   repeated int64 pins = 6;
   repeated int64 changes = 7;
 
+  // THE CHAIR'S BEARING ON EACH CHANGE: one per element of `changes`, at the same index. The count is
+  // held at the live write (record.judgeSpotCheck). An archived spot-check carries none, and the
+  // replay stamps its changes without them.
+  repeated ChangeBearing bearings = 8 [(sql) = { flag: "bearing" }];
+
   reserved 2;
   reserved "notes";
+}
+
+// ChangeBearing is what one change behind a stale area's pin bears on, as the chair judges it for
+// that area's lens.
+enum ChangeBearing {
+  CHANGE_BEARING_UNSPECIFIED = 0;
+  CHANGE_BEARING_NONE = 1 [(means) = "the change bears on nothing the area's lens audits"];
+  CHANGE_BEARING_RE_READY = 2 [(means) = "the area's lens audits what the change did: the lens is readied, and the PASS waits for its delivery"];
 }
 
 // AboutKind is WHAT A GAP IS ANCHORED TO when the thing it names is not on the page.

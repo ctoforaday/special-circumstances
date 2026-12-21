@@ -11,6 +11,7 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/flags"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/refusalcheck"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
@@ -198,7 +199,15 @@ func note(args []string, err error, out []byte, inProcess bool) {
 			if execValues[at] == nil {
 				execValues[at] = map[string]bool{}
 			}
-			execValues[at][args[i+1]] = true
+			// A LIST OF A CLOSED SET'S WORDS IS EACH OF ITS WORDS DRIVEN: spot-check's bearings, one for
+			// each change.
+			values := []string{args[i+1]}
+			if name == flags.Bearing {
+				values = strings.Split(args[i+1], ",")
+			}
+			for _, v := range values {
+				execValues[at][v] = true
+			}
 		}
 	}
 }

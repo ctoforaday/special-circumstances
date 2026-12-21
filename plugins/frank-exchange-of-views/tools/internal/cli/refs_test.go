@@ -27,7 +27,7 @@ func TestEveryCrossReferenceIsCheckedAtWriteTime(t *testing.T) {
 	mintGap(t, runDir, "the-real-gap", "spec_underspecification")
 	// The spot-check row stands on a stale area's delivered changes, so the run has one; without it the
 	// refusal measured would be the delivered-text one, not the reference's.
-	chairOwesAStaleArea(t, runDir, "red-lens-logic")
+	chairOwesAStaleArea(t, runDir, "red-lens-dark-side")
 
 	for _, c := range []struct {
 		name, wants string
@@ -114,7 +114,7 @@ func TestActsAreRefusedOnTheWrongState(t *testing.T) {
 	}
 	// The spot-check row stands on a stale area's delivered changes, so the run has one; without it the
 	// refusal measured would be the delivered-text one, not the state's.
-	chairOwesAStaleArea(t, runDir, "red-lens-logic")
+	chairOwesAStaleArea(t, runDir, "red-lens-dark-side")
 
 	for _, c := range []struct {
 		name, wants string

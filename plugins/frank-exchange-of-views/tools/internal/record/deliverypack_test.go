@@ -156,7 +156,7 @@ func TestAPieceTooLargeForAnItemIsSplitAloneAndItsNeighboursStillPack(t *testing
 func TestAnItemOfOnePieceIsThePiece(t *testing.T) {
 	for _, p := range []DeliveryPiece{
 		{Label: changeLabel, Text: "BEFORE:\nOld.\n\nAFTER:\nNew."},
-		{Label: "A CHANGE BEHIND red-lens-logic'S PIN", Text: "ADDED:\nA paragraph."},
+		{Label: "CHANGE 1 OF 1 BEHIND red-lens-logic'S PIN", Text: "ADDED:\nA paragraph."},
 	} {
 		if got := pieces([]DeliveryPiece{p}, nil, func(string, string) bool { return true }); !slices.Equal(got, []DeliveryPiece{p}) {
 			t.Errorf("one change was cut as %q, want it unchanged: %q", got, p)
@@ -207,13 +207,14 @@ func TestTheChairsChangesPackWithinTheirArea(t *testing.T) {
 	budget := 1 << 20
 	for i, area := range []string{evLens, other} {
 		p := cut.Pieces[i]
-		got := under(p, "A CHANGE BEHIND "+area+"'S PIN")
-		if p.Label != "3 CHANGES"+manyLabel || len(got) != 3 || strings.Count(p.Text, "=== ") != 3 {
+		if p.Label != "3 CHANGES"+manyLabel || strings.Count(p.Text, "=== ") != 3 {
 			t.Fatalf("item %d is not %s's three changes, each under its header: %q", i+1, area, p)
 		}
+		// Each change keeps the number its area's spot-check bears it by.
 		for k, para := range paragraphs {
-			if !strings.HasPrefix(got[k], "In section: # report\n\nADDED:\n") || !strings.HasSuffix(got[k], para) {
-				t.Errorf("change %d under %s's header is %q, want %q as added", k+1, area, got[k], para)
+			got := under(p, fmt.Sprintf("CHANGE %d OF 3 BEHIND %s'S PIN", k+1, area))
+			if len(got) != 1 || !strings.HasPrefix(got[0], "In section: # report\n\nADDED:\n") || !strings.HasSuffix(got[0], para) {
+				t.Errorf("change %d under %s's numbered header is %q, want %q as added", k+1, area, got, para)
 			}
 		}
 		budget = min(budget, weight(p)-1)
@@ -229,7 +230,7 @@ func TestTheChairsChangesPackWithinTheirArea(t *testing.T) {
 	for _, p := range cut.Pieces {
 		labels = append(labels, p.Label)
 	}
-	if want := []string{"2 CHANGES" + manyLabel, "A CHANGE BEHIND " + evLens + "'S PIN", "2 CHANGES" + manyLabel, "A CHANGE BEHIND " + other + "'S PIN"}; !slices.Equal(labels, want) {
+	if want := []string{"2 CHANGES" + manyLabel, "CHANGE 3 OF 3 BEHIND " + evLens + "'S PIN", "2 CHANGES" + manyLabel, "CHANGE 3 OF 3 BEHIND " + other + "'S PIN"}; !slices.Equal(labels, want) {
 		t.Fatalf("at a budget of two changes the chair's items are %q, want %q", labels, want)
 	}
 }

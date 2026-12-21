@@ -274,9 +274,10 @@ minutes; a haiku smoke of the same topic reached four epochs, minted and audited
   continues either way — it will synthesise a report over lane drafts that do not exist and pass
   every gate. Check seat exit codes and output-token counts, not just that the run finished.
 - **A `report_voice` gap is `always` material** (ruled by gblock 2026-11-05: the report is subject
-  prose only), so an open voice gap holds the PASS whatever its grade. Narration in a retired voice
-  lens's area reaches the board through the chair's spot-check and its position naming the class,
-  which the bench may not overrule; read a VERIFIED stamp over narration as a defect in that route.
+  prose only), so an open voice gap holds the PASS whatever its grade. Narration added in a retired
+  voice lens's area reaches the board when the chair's spot-check bears the change `re_ready`, which
+  readies that lens to mint it, or through the chair's position naming the class, which the bench may
+  not overrule; read a VERIFIED stamp over narration as a defect in that route.
 - **Report text reaches a seat only on its work list**, one item after each tool call, whichever tool, and
   the tool records each delivery as a `report_read` when its last item is handed. A delivery that
   cannot advance ends that seat's turn: its sitting closes failed, and the reason is a (TOOL, DEFECT)

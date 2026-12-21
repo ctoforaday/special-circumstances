@@ -1373,6 +1373,20 @@ func (t *spotCheckTable) load(q Querier, after int64) error {
 	}); err != nil {
 		return err
 	}
+	if err := scanList(q, "spot_check_bearings", `SELECT l."event_id", l."value" FROM "spot_check_bearings" l WHERE l."event_id" > ? ORDER BY l."event_id", l."ord"`, after, func(id int64, v string) {
+		m := t.rows[id]
+		if m == nil {
+			return // the owner's row is missing, and its event is refused for that
+		}
+		w, err := wordOf[recordpb.ChangeBearing]("spot_check_bearings", v)
+		if err != nil {
+			t.bad = refuse(t.bad, id, err)
+			return
+		}
+		m.Bearings = append(m.Bearings, w)
+	}); err != nil {
+		return err
+	}
 	return nil
 }
 

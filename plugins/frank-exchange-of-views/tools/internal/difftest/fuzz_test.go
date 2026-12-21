@@ -527,8 +527,12 @@ var tourArms = []fuzzArm{
 	// A SPOT-CHECK STANDS ON A STALE AREA'S DELIVERED CHANGES: the drive retires the voice lens behind
 	// a head move, and the chair reads the changes before it judges them.
 	tourArm("chair spot-check", []string{"red-chair"}, []string{"spot-check"},
-		func(t string) []string { return []string{"--areas", tourStaleLens, "--reason", t} },
+		func(t string) []string { return []string{"--areas", tourStaleLens, "--bearing", "none", "--reason", t} },
 		func(string) []cmd { return []cmd{chairOwesAStaleArea(tourStaleLens)} }),
+	// THE ONE SPOT-CHECK A SITTING HOLDS THAT NAMES NO AREA, on the delivery the arm above completed: its
+	// repeat is the second act in the sitting, where the arm above's is a spot-check of an area no longer
+	// stale.
+	tourArm("chair spot-check, naming no area", []string{"red-chair"}, []string{"spot-check"}, reasonOnly, nil),
 	tourArm("lens regrade", []string{"red-lens-evidence"}, []string{"regrade"},
 		func(t string) []string { return []string{"--id", "GAP001", "--severity", "high", "--reason", t} }, nil),
 
