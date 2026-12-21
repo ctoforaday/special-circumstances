@@ -5482,13 +5482,14 @@ func (x *QuestionPart) GetAnswers() string {
 }
 
 // QuestionPartCheck is the logic lens's judgement that a question part's latest coverage stands as
-// the report's account of it, shaped like InquiryCheck: a positive judgement only, and a part the lens
-// finds misstated gets a gap of class coverage_misstated about it instead. It stands while it is later
-// than the part's latest coverage record and than the latest gap minted about the part
-// (recordsql's question_part view).
+// the report's account of it, shaped like InquiryCheck: a positive judgement only, with its reason,
+// and a part the lens finds misstated gets a gap of class coverage_misstated about it instead. It
+// stands while it is later than the part's latest coverage record and than the latest gap minted
+// about the part (recordsql's question_part_state view, which carries the standing check's reason).
 type QuestionPartCheck struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PartId        *string                `protobuf:"bytes,1,opt,name=part_id,json=partId,proto3,oneof" json:"part_id,omitempty"`
+	Reason        *string                `protobuf:"bytes,2,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5526,6 +5527,13 @@ func (*QuestionPartCheck) Descriptor() ([]byte, []int) {
 func (x *QuestionPartCheck) GetPartId() string {
 	if x != nil && x.PartId != nil {
 		return *x.PartId
+	}
+	return ""
+}
+
+func (x *QuestionPartCheck) GetReason() string {
+	if x != nil && x.Reason != nil {
+		return *x.Reason
 	}
 	return ""
 }
@@ -8726,11 +8734,13 @@ const file_record_proto_rawDesc = "" +
 	"\x14_supersedes_coverageB\t\n" +
 	"\a_reasonB\n" +
 	"\n" +
-	"\b_answers\"\x8e\x01\n" +
+	"\b_answers\"\xef\x02\n" +
 	"\x11QuestionPartCheck\x12m\n" +
-	"\apart_id\x18\x01 \x01(\tBO\x82\xb5\x18K\b\x01\x12\x02id\x1aCthe question part this judges — a check of nothing judges nothingH\x00R\x06partId\x88\x01\x01B\n" +
+	"\apart_id\x18\x01 \x01(\tBO\x82\xb5\x18K\b\x01\x12\x02id\x1aCthe question part this judges — a check of nothing judges nothingH\x00R\x06partId\x88\x01\x01\x12\xd3\x01\n" +
+	"\x06reason\x18\x02 \x01(\tB\xb5\x01\x82\xb5\x18\xac\x01\b\x01\x1a\xa7\x01which text of the report answers the part, and how it meets the part's own test where the part states one — a check that says nothing is the silence it exists to end\xc0\xb5\x18\x01H\x01R\x06reason\x88\x01\x01B\n" +
 	"\n" +
-	"\b_part_id\"\xeb\x04\n" +
+	"\b_part_idB\t\n" +
+	"\a_reason\"\xeb\x04\n" +
 	"\aInquiry\x12\"\n" +
 	"\n" +
 	"inquiry_id\x18\x01 \x01(\tH\x00R\tinquiryId\x88\x01\x01\x12\x87\x01\n" +

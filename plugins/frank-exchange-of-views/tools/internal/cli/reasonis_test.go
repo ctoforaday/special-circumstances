@@ -9,14 +9,15 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/flags"
 )
 
-// EVERY KEY NAMES A PROSE VERB, AND THAT VERB RENDERS IT. seat.ReasonIs is keyed by verb name; a key
-// no verb carries is a description nobody reads, and a verb renamed out from under its key would
-// quietly fall back to the generic --reason text this table exists to replace.
+// EVERY KEY NAMES A PROSE VERB, AND THAT VERB RENDERS IT. seat.ReasonIs is keyed by verb name, or by
+// the key a verb registered with where two prose verbs share a name (seat.ReasonKey); a key no verb
+// carries is a description nobody reads, and a verb renamed out from under its key would quietly fall
+// back to the generic --reason text this table exists to replace.
 func TestReasonIsNamesOnlyProseVerbs(t *testing.T) {
 	seen := map[string]bool{}
 	for role, root := range AllRoots() {
 		walk(root, func(c *cobra.Command, path []string) {
-			want, ok := seat.ReasonIs[c.Name()]
+			want, ok := seat.ReasonIs[seat.ReasonKey(c)]
 			if !ok || flags.ProseOf(c) == nil {
 				return // not a prose verb
 			}
@@ -28,7 +29,7 @@ func TestReasonIsNamesOnlyProseVerbs(t *testing.T) {
 			if f.Usage != want && f.Usage != "REQUIRED — "+want {
 				t.Errorf("%s `%s --%s` renders %q, not its ReasonIs text", role, c.CommandPath(), flags.Reason, f.Usage)
 			}
-			seen[c.Name()] = true
+			seen[seat.ReasonKey(c)] = true
 		})
 	}
 	for k := range seat.ReasonIs {

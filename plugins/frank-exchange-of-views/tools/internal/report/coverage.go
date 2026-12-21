@@ -46,7 +46,8 @@ func notAnsweredLine(parts []record.QuestionPartRow) string {
 }
 
 // coverageTable is run.md's account of the question's coverage: each question part with its coverage,
-// the reason recorded for it and whether a check stands — "" where the record holds no part.
+// the reason recorded for it and whether a check stands, with that check's seat and reason — "" where
+// the record holds no part.
 func coverageTable(parts []record.QuestionPartRow) string {
 	if len(parts) == 0 {
 		return ""
@@ -59,7 +60,7 @@ func coverageTable(parts []record.QuestionPartRow) string {
 			cov = "none recorded"
 		}
 		if p.State == record.PartSound {
-			checked = "yes (" + p.CheckedBy + ")"
+			checked = "yes (" + p.CheckedBy + "): " + cell(p.Check)
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", p.ID, cell(p.Text), cov, cell(reason), checked)
 	}

@@ -80,7 +80,8 @@ var referenceChecks = []struct {
 		extra: []string{"--id", "S-00000009", "--as", "covered", "--reason", "r"}},
 	{verb: []string{"question", "split"}, flag: "--answers", against: "the board", bogus: "G2",
 		extra: []string{"--text", "t"}},
-	{verb: []string{"question", "check"}, flag: "--id", against: "the question parts on the record", bogus: "S-00000009"},
+	{verb: []string{"question", "check"}, flag: "--id", against: "the question parts on the record", bogus: "S-00000009",
+		extra: []string{"--reason", "r"}},
 	// THE THREE BELOW DRIVE THE VERB BODY'S OWN REFERENCE CHECK, not a flag checker — see idShapeFor,
 	// which deliberately carries no checker because each of these verbs already resolves its id and the
 	// two rulings resolve it more strictly than existence would. They are here because the behaviour
