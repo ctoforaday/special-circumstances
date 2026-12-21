@@ -9712,7 +9712,7 @@ var reportExemptions = map[string]string{
 	"inquiry_check": "read by record.InquiryJudgements as the unchecked_inquiry PASS gate; the standing check prints on the inquiry's row, a stale one nowhere, and a shortfall the lens finds is minted as an ordinary gap about the inquiry, which is what reaches the reader",
 	// A question part's text reaches report.md only where the part is not covered, in the sentence the
 	// tool composes; its coverage reason is printed in run.md's coverage table.
-	"question_part": "text: composed into report.md's not-answered line for a part not covered (report.coverageSentence); reason: run.md's coverage table",
+	"question_part": "text: composed into report.md's coverage line for a part not covered (report.coverageSentence); reason: run.md's coverage table",
 	// The logic lens's check of a part's coverage, read as a gate as an inquiry's check is.
 	"question_part_check": "read by the question_part_state view as the unchecked_part PASS gate; the standing check prints on run.md's coverage table, a stale one nowhere",
 	"outcome":             "composed into the outcome stamp by outcomeStamp, from the payload's verdict/deadlocked/exhausted fields rather than a prose field",

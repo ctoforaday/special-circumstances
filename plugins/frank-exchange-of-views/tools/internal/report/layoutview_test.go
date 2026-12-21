@@ -2,7 +2,6 @@ package report
 
 import (
 	"encoding/json"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +11,6 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/runtest"
-	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/repotree"
 )
 
 // THE LAYOUT SAYS A SECTION SHIPS WHEN ASSEMBLY COMPOSED IT, AND ITS SECTIONS ARE THE DOCUMENT.
@@ -70,7 +68,7 @@ func TestTheLayoutShipsWhatAssemblyComposed(t *testing.T) {
 		!strings.HasPrefix(s.Text, "A line before any heading.\n\n## TL;DR\n\n**Question:** is 91 prime?") || !strings.HasSuffix(s.Text, "- another.") || !strings.Contains(s.Text, "**Outcome:** it is not.") {
 		t.Errorf("the body does not hold the report's text as written, from the text before the first heading to the section that closes it: %+v", s)
 	}
-	if md := got.Markdown(); !strings.Contains(md, "\n    as the record stands: TL;DR; Appendix; Risk matrix; Bibliography\n") {
+	if md := got.Markdown(); !strings.Contains(md, "\n  as the record stands: TL;DR; Appendix; Risk matrix; Bibliography\n") {
 		t.Errorf("the layout a seat reads does not list the report's own sections on the body's entry:\n%s", md)
 	}
 	if rm := by["Risk matrix"]; !rm.Ships || !strings.HasPrefix(rm.Text, "## Risk matrix\n\n| Risk |") || strings.Contains(rm.Text, "typed by hand") || strings.Contains(rm.Text, "another") {
@@ -96,52 +94,23 @@ func TestTheLayoutShipsWhatAssemblyComposed(t *testing.T) {
 	}
 }
 
-// THE REPORT TEMPLATE'S MAP IS THE TABLE. references/report_template.md lists every section of the
-// set for a seat to read, file by file; it is hand-authored prose with a paragraph on each
-// section, which is why it is held to the table here rather than generated from it. Four of its
-// entries are no row, and each for a stated reason: inquiries.md is `show inquiries` printed whole
-// under headings that carry counts, followed by the chair's reviews (inquiryReviews), run.md's Cost
-// is folded in by capture after assembly, and README.md is the index.
-func TestTheReportTemplateListsTheLayoutsSections(t *testing.T) {
-	path, err := repotree.Plugin("skills", "research-protocol", "references", "report_template.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	noRow := map[string]bool{FileInquiries + " (by fate)": true, FileRun + " Cost": true}
-	var listed []string
-	file := ""
-	for _, ln := range strings.Split(string(b), "\n") {
-		entry, _, _ := strings.Cut(ln, "<!--")
-		entry = strings.TrimSpace(entry)
-		switch {
-		case strings.HasPrefix(entry, "# ") && strings.Contains(entry, ".md — "):
-			file, _, _ = strings.Cut(strings.TrimPrefix(entry, "# "), " — ")
-		case strings.HasPrefix(entry, "## ") && file != "" && !noRow[file+" "+strings.TrimPrefix(entry, "## ")]:
-			listed = append(listed, file+" "+strings.TrimPrefix(entry, "## "))
-		}
-	}
-	var rows []string
+// THE SET'S DESCRIPTION IS THE TABLE, row by row in shipping order, and no line of it reads as a
+// heading: `assemble`'s page and the protocol skill carry it, and a help page's reader takes a line
+// opening `## ` for a section of the page.
+func TestTheSetsDescriptionIsEveryRowOfTheTable(t *testing.T) {
+	d := LayoutDescription()
+	at := 0
 	for _, s := range layout {
-		switch {
-		case s.embeds: // no heading ships for the body, and the template writes its entry as a placeholder after the sections that open it
-			for _, h := range s.first {
-				rows = append(rows, s.File+" "+h)
-			}
-			rows = append(rows, s.File+" <"+s.Heading+">")
-		case s.Line == "":
-			rows = append(rows, s.File+" "+s.Heading)
+		name := entryName(s.Heading, s.Line, s.embeds)
+		i := strings.Index(d[at:], "\n"+name+"\n  composed by: "+s.Composer+", from "+s.From+"\n  how content reaches it: "+s.Path+"\n")
+		if i < 0 {
+			t.Fatalf("the description does not carry the %s row %q, in the table's order, with its From and Path:\n%s", s.File, s.Heading, d)
 		}
+		at += i + 1
 	}
-	if !slices.Equal(listed, rows) {
-		t.Errorf("the report template's sections and the layout's differ.\n template: %s\n layout:   %s", strings.Join(listed, " | "), strings.Join(rows, " | "))
-	}
-	for _, s := range layout {
-		if s.Line != "" && s.Heading != "Title" && !strings.Contains(string(b), "\n"+strings.TrimSpace(s.Line)) {
-			t.Errorf("the report template does not show the %s line (%s)", s.Heading, s.Line)
+	for _, ln := range strings.Split(d, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(ln), "## ") {
+			t.Errorf("a line of the description opens as a heading: %q", ln)
 		}
 	}
 }

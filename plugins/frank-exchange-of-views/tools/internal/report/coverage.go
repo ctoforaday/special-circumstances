@@ -15,8 +15,6 @@ import (
 // report does not answer and why, never how the run went. The coverage's free reason is the logic
 // lens's to judge and is printed in run.md's coverage table, never here.
 
-const coverageLine = "**Not answered here:**"
-
 // coverageSentence is report.md's sentence for a question part not covered, "" for a covered part or
 // one with no coverage on the record.
 func coverageSentence(p record.QuestionPartRow) string {
@@ -28,21 +26,6 @@ func coverageSentence(p record.QuestionPartRow) string {
 		return "*" + text + "* is not answered here: it lies outside this report's answer."
 	}
 	return ""
-}
-
-// notAnsweredLine is report.md's line under the outcome naming each part of the question the report
-// does not answer, "" where it answers every part the record holds.
-func notAnsweredLine(parts []record.QuestionPartRow) string {
-	var out []string
-	for _, p := range parts {
-		if s := coverageSentence(p); s != "" {
-			out = append(out, s)
-		}
-	}
-	if len(out) == 0 {
-		return ""
-	}
-	return coverageLine + " " + strings.Join(out, " ")
 }
 
 // coverageTable is run.md's account of the question's coverage: each question part with its coverage,

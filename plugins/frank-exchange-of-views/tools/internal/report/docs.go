@@ -519,12 +519,11 @@ func factBox(fam record.Family) string {
 	return b.String()
 }
 
-// supersededAsks is the changelog's account of a bench that spoke more than once. "Read this
-// first" carries the terminal statement alone; the ones it replaced are history, and history
-// belongs in a document rather than stacked under a heading that reads as parallel asks.
+// supersededAsks is the changelog's account of a bench that spoke more than once: the last
+// statement is the bench's ask, and the ones it replaced are history, listed here as history rather
+// than read as parallel asks.
 func supersededAsks(fam record.Family, parts partsAt) string {
-	// The statement the report carries is the LAST one; every other, replaced by a later
-	// certification, is listed here, in the order it was made, never dropped — each with the
+	// The ask is the LAST statement; every other, replaced by a later certification, is listed here, in the order it was made, never dropped — each with the
 	// record's counts as it stood at ITS certification (countsAtCertification), not the last one's.
 	var all []string
 	for _, e := range fam.Events {

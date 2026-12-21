@@ -77,7 +77,7 @@ func TestASkillSourceNamingAMissingFragmentIsRefused(t *testing.T) {
 	root := tree(t, map[string]string{
 		"skills/shared/SKILL.md": "---\nname: shared\n---\n\n@include fragments/gone.md\n",
 	})
-	if _, err := renderSkill(root, "shared"); err == nil || !strings.Contains(err.Error(), "fragments/gone.md") {
+	if _, err := renderSkill(root, "shared", nil); err == nil || !strings.Contains(err.Error(), "fragments/gone.md") {
 		t.Errorf("renderSkill = %v, want a refusal naming fragments/gone.md", err)
 	}
 	if _, err := deadFragments(root, []string{skillSource("shared")}); err == nil {
@@ -92,7 +92,7 @@ func TestAGeneratedSkillNamesItsSourceUnderTheFrontmatter(t *testing.T) {
 		"skills/shared/SKILL.md": "---\nname: shared\ndescription: d\n---\n\n# shared\n\n@include fragments/duty.md\n\ntail\n",
 		"fragments/duty.md":      "the duty\n",
 	})
-	got, err := renderSkill(root, "shared")
+	got, err := renderSkill(root, "shared", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,8 +103,29 @@ func TestAGeneratedSkillNamesItsSourceUnderTheFrontmatter(t *testing.T) {
 		t.Errorf("renderSkill wrote\n%q\nwant\n%q", got, want)
 	}
 	bare := tree(t, map[string]string{"skills/shared/SKILL.md": "# shared\n"})
-	if _, err := renderSkill(bare, "shared"); err == nil {
+	if _, err := renderSkill(bare, "shared", nil); err == nil {
 		t.Error("a skill source with no frontmatter was rendered — the harness would load a skill with no description")
+	}
+}
+
+// A SKILL CARRIES THE REPORT SET'S DESCRIPTION WHERE ITS SOURCE SAYS, between the generated-surface
+// markers, so the gates that hold authored prose to naming no command skip the tool's own text; an
+// agent definition carries it through its surface instead, and its source may not ask for it.
+func TestTheLayoutDirectiveInlinesTheSetsDescriptionIntoASkillOnly(t *testing.T) {
+	root := tree(t, map[string]string{
+		"skills/shared/SKILL.md": "---\nname: shared\ndescription: d\n---\n\n# shared\n\n" + layoutDirective + "\n\ntail\n",
+		"seat.md":                "---\nname: seat\n---\n\n" + layoutDirective + "\n",
+	})
+	got, err := renderSkill(root, "shared", []byte("report.md\n\n- `## Risk matrix`"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\n# shared\n\n" + beginMark + "\n\nreport.md\n\n- `## Risk matrix`\n" + endMark + "\n\ntail\n"
+	if !strings.HasSuffix(string(got), want) {
+		t.Errorf("renderSkill wrote\n%q\nwant it to end\n%q", got, want)
+	}
+	if _, err := renderDefinition(root, "seat", []byte("surface\n")); err == nil || !strings.Contains(err.Error(), layoutDirective) {
+		t.Errorf("an agent definition asking for the set's description rendered: %v", err)
 	}
 }
 

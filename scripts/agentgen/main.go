@@ -151,6 +151,11 @@ func main() {
 		byRole[s.role] = out
 	}
 
+	layout, err := renderLayout(root)
+	if err != nil {
+		fail(err)
+	}
+
 	srcRoot := filepath.Join(root, srcDir)
 	_, skills, err := sourceRoots(srcRoot)
 	if err != nil {
@@ -193,7 +198,7 @@ func main() {
 		pcClaudeNames = append(pcClaudeNames, base)
 	}
 	for _, name := range skills {
-		out, err := renderSkill(srcRoot, name)
+		out, err := renderSkill(srcRoot, name, layout)
 		if err != nil {
 			fail(err)
 		}
@@ -303,6 +308,32 @@ func renderSurface(bin, seat, role string) ([]byte, error) {
 	return append([]byte(head+"\n"), lines[1]...), nil
 }
 
+// layoutDirective, alone on a line of a skill source, is replaced by the report set's description
+// (renderLayout) between the generated-surface markers: the text is the tool's, so the gates that
+// hold authored prose to naming no command skip it as they skip a definition's surface.
+const layoutDirective = "@report-layout"
+
+// renderLayout asks the tools module for the report set's description — report.LayoutDescription,
+// the text `assemble`'s page renders — so the skill describes the set the layout table ships.
+// Nothing printed is a failure: a skill whose description of the report came out blank would read as
+// a set with no sections.
+func renderLayout(root string) ([]byte, error) {
+	cmd := exec.Command("go", "run", "./devcmd/reportlayout")
+	cmd.Dir = filepath.Join(root, toolsDir)
+	cmd.Env = scrubbed(os.Environ())
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("rendering the report set's description (go run ./devcmd/reportlayout): %w\n%s", err, stderr.Bytes())
+	}
+	out = bytes.TrimRight(out, "\n")
+	if len(bytes.TrimSpace(out)) == 0 {
+		return nil, fmt.Errorf("./devcmd/reportlayout printed nothing — the report set's description is the layout table's, and an empty one would describe no section")
+	}
+	return out, nil
+}
+
 func scrubbed(env []string) []string {
 	out := env[:0:0]
 	for _, kv := range env {
@@ -323,7 +354,7 @@ func scrubbed(env []string) []string {
 //
 // The depth bound is not decoration: a fragment that includes itself would otherwise hang the
 // generator, and a gate that hangs is a gate nobody runs.
-func expand(srcRoot, rel string, depth int) ([]byte, error) {
+func expand(srcRoot, rel string, depth int, layout []byte) ([]byte, error) {
 	if depth > 8 {
 		return nil, fmt.Errorf("@include nested more than 8 deep at %s — a fragment probably includes itself", rel)
 	}
@@ -334,12 +365,19 @@ func expand(srcRoot, rel string, depth int) ([]byte, error) {
 	var out bytes.Buffer
 	for _, line := range strings.SplitAfter(string(raw), "\n") {
 		t := strings.TrimSpace(strings.TrimSuffix(line, "\n"))
+		if t == layoutDirective {
+			if layout == nil {
+				return nil, fmt.Errorf("%s: %s is a skill's directive — an agent definition carries the set's description in its surface, through `assemble`'s page", rel, layoutDirective)
+			}
+			out.WriteString(beginMark + "\n\n" + string(layout) + "\n" + endMark + "\n")
+			continue
+		}
 		inc, ok := strings.CutPrefix(t, "@include ")
 		if !ok {
 			out.WriteString(line)
 			continue
 		}
-		body, err := expand(srcRoot, strings.TrimSpace(inc), depth+1)
+		body, err := expand(srcRoot, strings.TrimSpace(inc), depth+1, layout)
 		if err != nil {
 			return nil, fmt.Errorf("%s includes %s: %w", rel, inc, err)
 		}
@@ -403,9 +441,9 @@ func sourceRoots(srcRoot string) (roots, skills []string, err error) {
 // THE COMMENT GOES UNDER THE FRONTMATTER, NEVER ABOVE IT: the harness reads a skill's name and
 // description from a frontmatter block that opens the file, and a skill whose first line is
 // anything else is a skill with no description.
-func renderSkill(srcRoot, name string) ([]byte, error) {
+func renderSkill(srcRoot, name string, layout []byte) ([]byte, error) {
 	rel := skillSource(name)
-	body, err := expand(srcRoot, rel, 0)
+	body, err := expand(srcRoot, rel, 0, layout)
 	if err != nil {
 		return nil, fmt.Errorf("skill %s: %w", name, err)
 	}
@@ -471,7 +509,7 @@ func deadFragments(srcRoot string, roots []string) ([]string, error) {
 // renderDefinition is one agent definition: its source expanded, maxTurns written into its
 // frontmatter, and its role's surface spliced in.
 func renderDefinition(srcRoot, name string, surface []byte) ([]byte, error) {
-	authored, err := expand(srcRoot, name+".md", 0)
+	authored, err := expand(srcRoot, name+".md", 0, nil)
 	if err != nil {
 		return nil, err
 	}

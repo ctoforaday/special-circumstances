@@ -716,7 +716,7 @@ No material downside was identified.
 			// skim the whole board.
 			{Seat: "judge", Verb: "motion docket rule", Because: "The bench chooses between the two positions on the docketing — the raiser's text in its closing, the author's proposed close — and the tool applies the side it names; a remand is the one answer that sends the gap back to the debate for one more exchange instead of closing it. A gap that reaches the bench and gets no ruling is a docket item nobody disposed of. The ruling names the docketing, which holds the proposal it answers."},
 			{Seat: "judge", Verb: "motion petition rule", Because: "A petition convenes the bench as soon as nothing is running, in the turn it was filed, and the run cannot end in a verdict while one stands. The bench holds this gavel alone."},
-			{Seat: "judge", Verb: "certify", Because: "The bench keeps no memory between runs, so what it would want a human to re-examine exists only if it is recorded. The report promotes it into `Read this first`."},
+			{Seat: "judge", Verb: "certify", Because: "The bench keeps no memory between runs, so what it would want a human to re-examine exists only if it is recorded. It renders in the debate under Bench disposition, and the report's basis table links there."},
 			{Seat: "judge", Verb: "declare", Because: "The petition turns on what `required_fix` MEANS — whether it can " +
 				"license an assertion the run cannot support. That construction binds how every gap on the board is read and " +
 				"moves none of them, so a docket ruling (which answers one docketing for one side) cannot carry it. A bench that " +

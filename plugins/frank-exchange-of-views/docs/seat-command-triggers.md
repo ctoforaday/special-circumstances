@@ -184,9 +184,10 @@ One mechanism for the three propose→rule exchanges, each ask carrying an id it
    a certification is *the bench asking a human to re-examine something*, and a verdict is *the
    run's terminal state*. Folding them would put an ask-a-human into a state field, and the two
    can hold independently — a VERIFIED run can still carry a certification, and a certification
-   is not a verdict of any kind. `certify` has a driver, and it has TWO readers (the report
-   promotes it into "Read this first" as the bench's terminal ask, and renders it again under
-   Bench disposition), so nothing was orphaned; only the recorded decision was wrong.
+   is not a verdict of any kind. `certify` has a driver, and readers: the debate renders it under
+   Bench disposition with the record's counts beside it, report.md's basis table links there, and
+   the changelog keeps a statement a later one superseded. Nothing was orphaned; only the recorded
+   decision was wrong.
 
    Kept here rather than deleted: a reversed decision is evidence about how these calls get made.
    This one was taken on a tidy-looking symmetry — "a certification is part of the verdict" — and

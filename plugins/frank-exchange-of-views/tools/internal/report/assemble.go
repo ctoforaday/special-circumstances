@@ -642,7 +642,7 @@ func verdictGloss(o *recordpb.Outcome) string {
 	case recordpb.RunOutcome_RUN_OUTCOME_QUALIFIED:
 		lead = "**QUALIFIED** — " + meaningOf(o.GetVerdict()) + "."
 	case recordpb.RunOutcome_RUN_OUTCOME_HALTED:
-		lead = "**HALTED** — the bench ended this run. The halt opinion is on the record ([the debate](" + FileDebate + "), under Bench disposition) and is relayed to the human verbatim, never smoothed."
+		lead = "**HALTED** — the bench ended this run. The halt opinion is on the record ([the debate](" + FileDebate + "), under " + benchDisposition + ") and is relayed to the human verbatim, never smoothed."
 	default:
 		lead = "**" + outcomeWord(o) + "**"
 	}
@@ -1308,7 +1308,7 @@ func debate(fam record.Family, coverage partsAt) string {
 		b.WriteString(strings.Join(parts, "\n\n"))
 	}
 	if len(disp) > 0 {
-		b.WriteString("\n\n### Bench disposition\n\n" + strings.Join(disp, "\n\n"))
+		b.WriteString("\n\n### " + benchDisposition + "\n\n" + strings.Join(disp, "\n\n"))
 	}
 	return b.String()
 }

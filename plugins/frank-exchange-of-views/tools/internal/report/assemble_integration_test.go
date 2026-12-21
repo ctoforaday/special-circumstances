@@ -115,7 +115,7 @@ func TestAssembleEndToEnd(t *testing.T) {
 		Question: proto.String("measure the eviction path under a stepped clock"), Reason: proto.String("needs a harness this question does not justify"),
 	})
 	// BLUE SPLITS THE QUESTION into one part and records it not obtained, so run.md's coverage table
-	// and report.md's not-answered line both compose.
+	// and report.md's coverage line both compose.
 	part := record.NewID("question part")
 	add("blue-respond", &recordpb.QuestionPart{PartId: proto.String(part), Text: proto.String("whether the cache stays coherent under two writers")})
 	add("blue-respond", &recordpb.QuestionPart{PartId: proto.String(part), SupersedesCoverage: proto.String("1"),
@@ -190,6 +190,23 @@ func TestAssembleEndToEnd(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("report.md missing %q\n---\n%s", want, got)
 		}
+	}
+
+	// THE BASIS BLOCK STANDS UNDER THE STAMP, before the report's own text: the part not answered in
+	// the subject's voice, then the record's fields, the open gap among them at this ceiling.
+	basis := []string{"**Outcome:** CEILING-TERMINATED",
+		"\n\n**Coverage:** *whether the cache stays coherent under two writers* is not answered here: its sources could not be obtained.\n\n| Basis | |\n",
+		"| **Outcome** | CEILING-TERMINATED · [The verdict's basis](run.md) |\n| **Open defects** | none |\n" +
+			"| **Open material defect** | spec_underspecification · gone · material · [The board](docket.md) |\n" +
+			"| **Bench certification** | none |\n",
+		"## TL;DR"}
+	at := 0
+	for _, want := range basis {
+		i := strings.Index(got[at:], want)
+		if i < 0 {
+			t.Fatalf("report.md does not carry %q after what precedes it in the basis block:\n%s", want, got)
+		}
+		at += i + len(want)
 	}
 
 	// AND THE BOARD'S OWN VOCABULARY STAYS OFF IT. "Read this first" used to open the research
