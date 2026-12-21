@@ -589,7 +589,7 @@ enum Confidence {
 // cell, because a computation that re-runs clean and establishes nothing looks maximally credible.
 enum Soundness {
   SOUNDNESS_UNSPECIFIED = 0;
-  SOUNDNESS_SOUND = 1 [(means) = "you READ the program and it computes what it claims to compute"];
+  SOUNDNESS_SOUND = 1 [(means) = "you READ the program and it computes what its sentence claims, from inputs that are measured or that you judged yourself; a figure summed over values a seat assigned by hand is sound only where those values hold"];
   SOUNDNESS_UNSOUND = 2 [(means) = "it re-runs cleanly and establishes nothing, or something other than the claim it is anchored to"]; // the dangerous cell, because it looks maximally credible
 }
 

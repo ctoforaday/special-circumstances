@@ -409,7 +409,7 @@ CREATE TABLE "enum_soundness" (
   "value" TEXT PRIMARY KEY,
   "means" TEXT NOT NULL
 ) STRICT;
-INSERT INTO "enum_soundness" ("value", "means") VALUES ('sound', 'you READ the program and it computes what it claims to compute');
+INSERT INTO "enum_soundness" ("value", "means") VALUES ('sound', 'you READ the program and it computes what its sentence claims, from inputs that are measured or that you judged yourself; a figure summed over values a seat assigned by hand is sound only where those values hold');
 INSERT INTO "enum_soundness" ("value", "means") VALUES ('unsound', 'it re-runs cleanly and establishes nothing, or something other than the claim it is anchored to');
 
 CREATE TABLE "enum_rerun" (

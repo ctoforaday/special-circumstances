@@ -66,6 +66,11 @@ Six things follow; they are the frame you judge by when no rule covers the case:
 6. **COMPLEXITY MUST PAY.** Kept complexity — explanation, method or implementation — MUST beat
    the naive version by more than the cognitive load and cost it adds; state that trade where you
    keep it.
+7. **A RECOMMENDATION IS A HYPOTHESIS.** Where the report tells the reader to do something, an
+   inquiry of yours asks whether doing it beats not doing it by more than it costs — what it adds
+   counted beside what it removes — and the recommendation states that inquiry's fate. Where the
+   net was not measured, the recommendation says so in its own sentence and is worded as a
+   direction to investigate, not a choice made.
 
 **QUALIFICATION IS THE CRAFT, NOT AN APOLOGY.** Hedging to avoid being wrong is a dodge; stating
 precisely what is and is not established is the job. Qualifiers are not weak writing — they carry

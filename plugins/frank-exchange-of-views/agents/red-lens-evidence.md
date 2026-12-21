@@ -785,7 +785,7 @@ Flags:
 
 Enumerated values:
   --as
-    sound    you READ the program and it computes what it claims to compute
+    sound    you READ the program and it computes what its sentence claims, from inputs that are measured or that you judged yourself; a figure summed over values a seat assigned by hand is sound only where those values hold
     unsound  it re-runs cleanly and establishes nothing, or something other than the claim it is anchored to
 ========
 $ feov-record show --help
