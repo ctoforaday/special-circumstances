@@ -40,8 +40,8 @@
         SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
     CORRELATED SCALAR SUBQUERY
       SEARCH c USING INDEX sqlite_autoindex_spot_check_changes_1 (event_id=?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH a USING INDEX sqlite_autoindex_spot_check_areas_1
+      CORRELATED LIST SUBQUERY
+        SEARCH a USING COVERING INDEX spot_check_areas_value (value=?)
   SCAN b
   SEARCH events USING COVERING INDEX events_type (type=? AND rowid>?)
 
@@ -631,6 +631,11 @@
 
 == stmt 3133bea8f400
 -- INSERT INTO "blue_edit" ("event_id", "edit_key", "old", "new") VALUES (?, ?, ?, ?)
+  SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
+  SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
+
+== stmt ea2936905366
+-- INSERT INTO "blue_edit" ("event_id", "edit_key", "old", "new", "old_paragraphs", "new_paragraphs") VALUES (?, ?, ?, ?, ?, ?)
   SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
   SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
 
@@ -1862,6 +1867,10 @@
 -- INSERT INTO "spot_check_areas" ("event_id", "ord", "value") VALUES (?, ?, ?)
   (no plan rows: the statement reads no table)
 
+== stmt 627677eb1194
+-- INSERT INTO "spot_check_bearings" ("event_id", "ord", "value") VALUES (?, ?, ?)
+  (no plan rows: the statement reads no table)
+
 == stmt 6bd23aa77681
 -- INSERT INTO "spot_check_changes" ("event_id", "ord", "value") VALUES (?, ?, ?)
   (no plan rows: the statement reads no table)
@@ -2073,6 +2082,25 @@
 -- SELECT "bundle_sha" FROM "computation" WHERE "computation_id" = ? ORDER BY "event_id" LIMIT 1
   SEARCH computation USING INDEX sqlite_autoindex_computation_1 (computation_id=?)
 
+== stmt 1ccd53adc28f
+-- SELECT "change" FROM "area_change" WHERE "seat_id" = ?1 AND "change" <= ?2
+  MATERIALIZE bound
+    CO-ROUTINE lens
+      SCAN v
+      USE TEMP B-TREE FOR DISTINCT
+    SCAN l
+    CORRELATED SCALAR SUBQUERY
+      SEARCH p USING INDEX seat_delivery_seat (seat_id=?)
+      CORRELATED SCALAR SUBQUERY
+        SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
+    CORRELATED SCALAR SUBQUERY
+      SEARCH c USING INDEX sqlite_autoindex_spot_check_changes_1 (event_id=?)
+      CORRELATED LIST SUBQUERY
+        SEARCH a USING COVERING INDEX spot_check_areas_value (value=?)
+  SEARCH events USING COVERING INDEX events_type (type=? AND rowid<?)
+  BLOOM FILTER ON b (seat_id=?)
+  SEARCH b USING AUTOMATIC PARTIAL COVERING INDEX (seat_id=?)
+
 == stmt 59a3e1e11433
 -- SELECT "class" FROM "position" WHERE "position_id" = ?
   SEARCH position USING INDEX sqlite_autoindex_position_1 (position_id=?)
@@ -2094,10 +2122,6 @@
 == stmt 0de60ae3d82b
 -- SELECT "epoch" FROM "schema_epoch" WHERE "id" = 1
   SEARCH schema_epoch USING INTEGER PRIMARY KEY (rowid=?)
-
-== stmt dd489e1084d2
--- SELECT "event_id" FROM "head_move" WHERE "event_id" > ?1
-  SEARCH events USING COVERING INDEX events_type (type=? AND rowid>?)
 
 == stmt 0245685058a3
 -- SELECT "event_id" FROM "motion_rule" WHERE "motion_id" = ?
@@ -2663,8 +2687,8 @@
         SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
     CORRELATED SCALAR SUBQUERY
       SEARCH c USING INDEX sqlite_autoindex_spot_check_changes_1 (event_id=?)
-      CORRELATED SCALAR SUBQUERY
-        SEARCH a USING INDEX sqlite_autoindex_spot_check_areas_1
+      CORRELATED LIST SUBQUERY
+        SEARCH a USING COVERING INDEX spot_check_areas_value (value=?)
   SEARCH events USING COVERING INDEX events_type (type=? AND rowid<?)
   BLOOM FILTER ON b (seat_id=?)
   SEARCH b USING AUTOMATIC PARTIAL COVERING INDEX (seat_id=?)
@@ -3021,9 +3045,11 @@
     SEARCH o USING INDEX sitting_open_agent (agent_id=?)
     SEARCH e2 USING INTEGER PRIMARY KEY (rowid=?)
 
-== stmt 143809d795b6
--- SELECT e."key" FROM "events" e WHERE e."seat_id" = ?1 AND e."type" = ?2 AND e."sitting_id" IS ?3 ORDER BY e."id" LIMIT 1
+== stmt a10c3c1c57e3
+-- SELECT e."key" FROM "events" e WHERE e."seat_id" = ?1 AND e."type" = ?2 AND e."sitting_id" IS ?3 AND NOT EXISTS (SELECT 1 FROM "spot_check_areas" a WHERE a."event_id" = e."id") ORDER BY e."id" LIMIT 1
   SEARCH e USING INDEX events_sitting (sitting_id=?)
+  CORRELATED SCALAR SUBQUERY
+    SEARCH a USING COVERING INDEX sqlite_autoindex_spot_check_areas_1 (event_id=?)
 
 == stmt bc3df1305f8d
 -- SELECT e."seat_id" FROM "mint" m JOIN "events" e ON e."id" = m."event_id" WHERE m."gap_id" = ?
@@ -3063,8 +3089,8 @@
           SEARCH a USING INTEGER PRIMARY KEY (rowid=?)
       CORRELATED SCALAR SUBQUERY
         SEARCH c USING INDEX sqlite_autoindex_spot_check_changes_1 (event_id=?)
-        CORRELATED SCALAR SUBQUERY
-          SEARCH a USING INDEX sqlite_autoindex_spot_check_areas_1
+        CORRELATED LIST SUBQUERY
+          SEARCH a USING COVERING INDEX spot_check_areas_value (value=?)
     BLOOM FILTER ON b (seat_id=?)
     SEARCH b USING AUTOMATIC PARTIAL COVERING INDEX (seat_id=?)
     SEARCH events USING COVERING INDEX events_type (type=? AND rowid>?)
@@ -3130,6 +3156,10 @@
 -- SELECT l."event_id", l."value" FROM "spot_check_areas" l WHERE l."event_id" > ? ORDER BY l."event_id", l."ord"
   SEARCH l USING INDEX sqlite_autoindex_spot_check_areas_1 (event_id>?)
 
+== stmt c3a305524fff
+-- SELECT l."event_id", l."value" FROM "spot_check_bearings" l WHERE l."event_id" > ? ORDER BY l."event_id", l."ord"
+  SEARCH l USING INDEX sqlite_autoindex_spot_check_bearings_1 (event_id>?)
+
 == stmt 18424c3bcdef
 -- SELECT l."event_id", l."value" FROM "spot_check_changes" l WHERE l."event_id" > ? ORDER BY l."event_id", l."ord"
   SEARCH l USING INDEX sqlite_autoindex_spot_check_changes_1 (event_id>?)
@@ -3164,6 +3194,25 @@
 -- SELECT m."gap_id", COALESCE(m."location", '') FROM "mint" m JOIN "events" e ON e."id" = m."event_id" WHERE e."seat_id" = ?1 ORDER BY m."event_id"
   SEARCH e USING COVERING INDEX events_seat (seat_id=?)
   SEARCH m USING INTEGER PRIMARY KEY (rowid=?)
+  USE TEMP B-TREE FOR ORDER BY
+
+== stmt f70877c043ce
+-- SELECT m."gap_id", g."open", COALESCE(m."location", '') FROM "mint" m JOIN "events" e ON e."id" = m."event_id" JOIN "gap" g ON g."gap_id" = m."gap_id" WHERE e."seat_id" = ?2 AND m."gap_id" IN ( SELECT r."value" FROM "blue_edit_reopened" r WHERE r."event_id" = ?1 UNION SELECT x."value" FROM "blue_edit_removed_anchors" x WHERE x."event_id" = ?1) ORDER BY m."event_id"
+  SEARCH e USING COVERING INDEX events_seat (seat_id=?)
+  SEARCH m USING INTEGER PRIMARY KEY (rowid=?)
+  LIST SUBQUERY
+    MERGE (UNION)
+      LEFT
+        SEARCH r USING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
+        USE TEMP B-TREE FOR ORDER BY
+      RIGHT
+        SEARCH x USING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
+        USE TEMP B-TREE FOR ORDER BY
+      CREATE BLOOM FILTER
+      CREATE BLOOM FILTER
+  SEARCH m USING COVERING INDEX sqlite_autoindex_mint_1 (gap_id=?)
+  SEARCH s USING INTEGER PRIMARY KEY (rowid=?)
+  SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
   USE TEMP B-TREE FOR ORDER BY
 
 == stmt 7c1c57854772

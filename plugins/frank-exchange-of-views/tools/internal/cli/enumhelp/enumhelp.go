@@ -37,6 +37,7 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/thediveo/enumflag/v2"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/flags"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 )
 
@@ -59,17 +60,34 @@ func Flag(c *cobra.Command, name string, e record.EnumField, usage string) {
 // seat still types for an act the record answers another way is refused naming that way, rather
 // than with the menu alone. A nil error from refuse passes the value to the set.
 func FlagRefusing(c *cobra.Command, name string, e record.EnumField, usage string, refuse func(string) error) {
+	// NO SHELL COMPLETION IS REGISTERED. No surface mounts cobra's completion commands, so nothing
+	// could ask for it, and cobra keeps every registered completion in a process-global map keyed
+	// by *pflag.Flag — each tree built would leave its enum flags pinned there for good.
+	c.Flags().Var(newSpeaking(name, e, refuse), name, usage)
+}
+
+func newSpeaking(name string, e record.EnumField, refuse func(string) error) *speaking {
 	// THE REFUSAL CARRIES THE FIELD'S `Why`, NOT THE FLAG'S USAGE. Why says what the mistype
 	// WOULD HAVE DONE — "a PASS is checked against the open board by exact match, so any other
 	// spelling skips the check entirely and records an unadjudicated pass" — and that sentence is
 	// the entire reason the set is closed. Substituting the usage line ("the seat's terminal
 	// act") loses it, which the error-catalogue golden caught the moment it was tried.
 	v := enumflag.NewWithoutDefault(new(string), typeName(name, e.Values), record.Identifiers(e.Values), enumflag.EnumCaseSensitive)
-	//
-	// NO SHELL COMPLETION IS REGISTERED. No surface mounts cobra's completion commands, so nothing
-	// could ask for it, and cobra keeps every registered completion in a process-global map keyed
-	// by *pflag.Flag — each tree built would leave its enum flags pinned there for good.
-	c.Flags().Var(&speaking{Value: v, values: e.Values, why: e.Why, refuse: refuse}, name, usage)
+	return &speaking{Value: v, values: e.Values, why: e.Why, refuse: refuse}
+}
+
+// List registers a flag that takes a comma-separated list of one enum's words. Each word is parsed and
+// refused as Flag parses the one, and the page renders the same enumerated-values section.
+func List(c *cobra.Command, name string, e record.EnumField, usage string) *flags.CSV {
+	list := flags.ListOf(func() pflag.Value { return newSpeaking(name, e, nil) })
+	c.Flags().Var(&speakingList{CSV: list, values: e.Values}, name, usage)
+	return list
+}
+
+// speakingList is a list whose items are one enum's words, carrying the values for the section.
+type speakingList struct {
+	*flags.CSV
+	values []record.EnumValue
 }
 
 // speaking wraps enumflag's Value so the PARSING is the library's and the REFUSAL is ours.
@@ -191,7 +209,10 @@ func Install(root *cobra.Command) {
 func declared(c *cobra.Command) []entry {
 	var out []entry
 	c.Flags().VisitAll(func(f *pflag.Flag) {
-		if s, ok := f.Value.(*speaking); ok {
+		switch s := f.Value.(type) {
+		case *speaking:
+			out = append(out, entry{flag: f.Name, values: s.values})
+		case *speakingList:
 			out = append(out, entry{flag: f.Name, values: s.values})
 		}
 	})

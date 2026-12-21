@@ -49,6 +49,7 @@ A **GATED** variant fails the gate wherever it appears, unless a mask blanks it 
 | [pure cut](#pure-cut) | lens, chair, blue, lane, bench, operator |
 | [lens retirement](#lens-retirement) | lens, chair, operator |
 | [stale area](#stale-area) | chair, operator |
+| [change bearing](#change-bearing) | chair, operator |
 | [report read](#report-read) | lens, chair, bench, operator |
 | [disposition](#disposition) | lens, chair, blue, lane, bench, operator |
 | [grade movement](#grade-movement) | lens, chair, bench, operator |
@@ -496,13 +497,19 @@ A pure cut is an edit whose replacement for one or more whole sentences holds no
 
 ## lens retirement
 
-Lens retirement is the record's state for a lens that has stopped finding and checking: three sittings in a row it sat through in which it mints no fresh material gap, closes no gap, records no reading and checks no computation or inquiry retire a lens that owes nothing on its work list — nothing new on a gap it minted since it last sat, no check it owns, no gap owed about a check of its that failed — and a head move does not ready a retired lens; a sitting that never closed is not one it sat through and counts neither way.
+Lens retirement is the record's state for a lens that has stopped finding and checking: three sittings in a row it sat through in which it mints no fresh material gap, closes no gap, records no reading and checks no computation or inquiry retire a lens that owes nothing on its work list — nothing new on a gap it minted since it last sat, no check it owns, no gap owed about a check of its that failed — and a change to the report outside its own area does not ready a retired lens, while a change in its area after its pin does, and the lens owes it until a complete delivery brings it: one that changed or cut the sentence of a gap the lens minted, open or closed, or one the chair bore re_ready; the logic lens's area is the whole report; a sitting that never closed is not one it sat through and counts neither way.
 
 **Delivered to:** lens, chair, operator
 
 ## stale area
 
-A stale area is the area of a retired lens whose pin is behind the report head; its changes the chair has not borne are delivered to the chair on its work list, and the chair names the area in a spot-check before a PASS.
+A stale area is the area of a retired lens whose pin is behind the report head; its changes the chair has not borne are delivered to the chair on its work list, and before a PASS the chair records a spot-check of the area giving each change its bearing.
+
+**Delivered to:** chair, operator
+
+## change bearing
+
+A change bearing is the chair's judgement of one change to the report behind a stale area's pin, for that area's lens: none, the change bears on nothing the lens audits, or re_ready, the lens audits what the change did, so it is readied and the PASS waits for its delivery.
 
 **Delivered to:** chair, operator
 

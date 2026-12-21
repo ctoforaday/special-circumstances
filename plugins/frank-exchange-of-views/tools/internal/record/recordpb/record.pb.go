@@ -1295,6 +1295,57 @@ func (PositionRuling) EnumDescriptor() ([]byte, []int) {
 	return file_record_proto_rawDescGZIP(), []int{16}
 }
 
+// ChangeBearing is what one change behind a stale area's pin bears on, as the chair judges it for
+// that area's lens.
+type ChangeBearing int32
+
+const (
+	ChangeBearing_CHANGE_BEARING_UNSPECIFIED ChangeBearing = 0
+	ChangeBearing_CHANGE_BEARING_NONE        ChangeBearing = 1
+	ChangeBearing_CHANGE_BEARING_RE_READY    ChangeBearing = 2
+)
+
+// Enum value maps for ChangeBearing.
+var (
+	ChangeBearing_name = map[int32]string{
+		0: "CHANGE_BEARING_UNSPECIFIED",
+		1: "CHANGE_BEARING_NONE",
+		2: "CHANGE_BEARING_RE_READY",
+	}
+	ChangeBearing_value = map[string]int32{
+		"CHANGE_BEARING_UNSPECIFIED": 0,
+		"CHANGE_BEARING_NONE":        1,
+		"CHANGE_BEARING_RE_READY":    2,
+	}
+)
+
+func (x ChangeBearing) Enum() *ChangeBearing {
+	p := new(ChangeBearing)
+	*p = x
+	return p
+}
+
+func (x ChangeBearing) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ChangeBearing) Descriptor() protoreflect.EnumDescriptor {
+	return file_record_proto_enumTypes[17].Descriptor()
+}
+
+func (ChangeBearing) Type() protoreflect.EnumType {
+	return &file_record_proto_enumTypes[17]
+}
+
+func (x ChangeBearing) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ChangeBearing.Descriptor instead.
+func (ChangeBearing) EnumDescriptor() ([]byte, []int) {
+	return file_record_proto_rawDescGZIP(), []int{17}
+}
+
 // AboutKind is WHAT A GAP IS ANCHORED TO when the thing it names is not on the page.
 //
 // A defect about an ABSENCE has no sentence to quote, and a quote borrowed as a handle points a
@@ -1348,11 +1399,11 @@ func (x AboutKind) String() string {
 }
 
 func (AboutKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[17].Descriptor()
+	return file_record_proto_enumTypes[18].Descriptor()
 }
 
 func (AboutKind) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[17]
+	return &file_record_proto_enumTypes[18]
 }
 
 func (x AboutKind) Number() protoreflect.EnumNumber {
@@ -1361,7 +1412,7 @@ func (x AboutKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AboutKind.Descriptor instead.
 func (AboutKind) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{17}
+	return file_record_proto_rawDescGZIP(), []int{18}
 }
 
 // SourceTextOrigin is WHERE THE CITED TEXT CAME FROM, and the tool stamps it; a seat never types
@@ -1407,11 +1458,11 @@ func (x SourceTextOrigin) String() string {
 }
 
 func (SourceTextOrigin) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[18].Descriptor()
+	return file_record_proto_enumTypes[19].Descriptor()
 }
 
 func (SourceTextOrigin) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[18]
+	return &file_record_proto_enumTypes[19]
 }
 
 func (x SourceTextOrigin) Number() protoreflect.EnumNumber {
@@ -1420,7 +1471,7 @@ func (x SourceTextOrigin) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SourceTextOrigin.Descriptor instead.
 func (SourceTextOrigin) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{18}
+	return file_record_proto_rawDescGZIP(), []int{19}
 }
 
 // WorkStatus is WHAT THE LITERATURE NOW SAYS ABOUT THE CITED WORK, stamped by the tool; a seat
@@ -1473,11 +1524,11 @@ func (x WorkStatus) String() string {
 }
 
 func (WorkStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[19].Descriptor()
+	return file_record_proto_enumTypes[20].Descriptor()
 }
 
 func (WorkStatus) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[19]
+	return &file_record_proto_enumTypes[20]
 }
 
 func (x WorkStatus) Number() protoreflect.EnumNumber {
@@ -1486,7 +1537,7 @@ func (x WorkStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkStatus.Descriptor instead.
 func (WorkStatus) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{19}
+	return file_record_proto_rawDescGZIP(), []int{20}
 }
 
 // SourceCompleteness is WHICH PART OF THE WORK THE RUN'S COPY IS, stamped by the tool from what the
@@ -1541,11 +1592,11 @@ func (x SourceCompleteness) String() string {
 }
 
 func (SourceCompleteness) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[20].Descriptor()
+	return file_record_proto_enumTypes[21].Descriptor()
 }
 
 func (SourceCompleteness) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[20]
+	return &file_record_proto_enumTypes[21]
 }
 
 func (x SourceCompleteness) Number() protoreflect.EnumNumber {
@@ -1554,7 +1605,7 @@ func (x SourceCompleteness) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SourceCompleteness.Descriptor instead.
 func (SourceCompleteness) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{20}
+	return file_record_proto_rawDescGZIP(), []int{21}
 }
 
 // CopySubstitution is WHOSE BYTES A CITATION READ, stamped by the tool from what the fetch recorded;
@@ -1615,11 +1666,11 @@ func (x CopySubstitution) String() string {
 }
 
 func (CopySubstitution) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[21].Descriptor()
+	return file_record_proto_enumTypes[22].Descriptor()
 }
 
 func (CopySubstitution) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[21]
+	return &file_record_proto_enumTypes[22]
 }
 
 func (x CopySubstitution) Number() protoreflect.EnumNumber {
@@ -1628,7 +1679,7 @@ func (x CopySubstitution) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CopySubstitution.Descriptor instead.
 func (CopySubstitution) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{21}
+	return file_record_proto_rawDescGZIP(), []int{22}
 }
 
 // Basis is what running a bundle twice found.
@@ -1665,11 +1716,11 @@ func (x Basis) String() string {
 }
 
 func (Basis) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[22].Descriptor()
+	return file_record_proto_enumTypes[23].Descriptor()
 }
 
 func (Basis) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[22]
+	return &file_record_proto_enumTypes[23]
 }
 
 func (x Basis) Number() protoreflect.EnumNumber {
@@ -1678,7 +1729,7 @@ func (x Basis) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Basis.Descriptor instead.
 func (Basis) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{22}
+	return file_record_proto_rawDescGZIP(), []int{23}
 }
 
 // LogSource is WHO recorded the entry, and LogType is WHAT IT ASSERTS. They are two axes and were
@@ -1724,11 +1775,11 @@ func (x LogSource) String() string {
 }
 
 func (LogSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[23].Descriptor()
+	return file_record_proto_enumTypes[24].Descriptor()
 }
 
 func (LogSource) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[23]
+	return &file_record_proto_enumTypes[24]
 }
 
 func (x LogSource) Number() protoreflect.EnumNumber {
@@ -1737,7 +1788,7 @@ func (x LogSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LogSource.Descriptor instead.
 func (LogSource) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{23}
+	return file_record_proto_rawDescGZIP(), []int{24}
 }
 
 // LogType is WHAT THE ENTRY ASSERTS, and it is a FIELD rather than something a reader infers from
@@ -1798,11 +1849,11 @@ func (x LogType) String() string {
 }
 
 func (LogType) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[24].Descriptor()
+	return file_record_proto_enumTypes[25].Descriptor()
 }
 
 func (LogType) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[24]
+	return &file_record_proto_enumTypes[25]
 }
 
 func (x LogType) Number() protoreflect.EnumNumber {
@@ -1811,7 +1862,7 @@ func (x LogType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LogType.Descriptor instead.
 func (LogType) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{24}
+	return file_record_proto_rawDescGZIP(), []int{25}
 }
 
 // GradeDimension is the axes a gap is graded on, and the one home of what each axis means: the
@@ -1861,11 +1912,11 @@ func (x GradeDimension) String() string {
 }
 
 func (GradeDimension) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[25].Descriptor()
+	return file_record_proto_enumTypes[26].Descriptor()
 }
 
 func (GradeDimension) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[25]
+	return &file_record_proto_enumTypes[26]
 }
 
 func (x GradeDimension) Number() protoreflect.EnumNumber {
@@ -1874,7 +1925,7 @@ func (x GradeDimension) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GradeDimension.Descriptor instead.
 func (GradeDimension) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{25}
+	return file_record_proto_rawDescGZIP(), []int{26}
 }
 
 // THE PETITION CLASSES, AND THIS ENUM WAS NEVER MIGRATED TO THEM.
@@ -1928,11 +1979,11 @@ func (x PetitionClass) String() string {
 }
 
 func (PetitionClass) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[26].Descriptor()
+	return file_record_proto_enumTypes[27].Descriptor()
 }
 
 func (PetitionClass) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[26]
+	return &file_record_proto_enumTypes[27]
 }
 
 func (x PetitionClass) Number() protoreflect.EnumNumber {
@@ -1941,7 +1992,7 @@ func (x PetitionClass) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PetitionClass.Descriptor instead.
 func (PetitionClass) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{26}
+	return file_record_proto_rawDescGZIP(), []int{27}
 }
 
 // SidedWith is the party whose statement a bench ruling applied, as the answer named it: a gap's two
@@ -1979,11 +2030,11 @@ func (x SidedWith) String() string {
 }
 
 func (SidedWith) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[27].Descriptor()
+	return file_record_proto_enumTypes[28].Descriptor()
 }
 
 func (SidedWith) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[27]
+	return &file_record_proto_enumTypes[28]
 }
 
 func (x SidedWith) Number() protoreflect.EnumNumber {
@@ -1992,7 +2043,7 @@ func (x SidedWith) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SidedWith.Descriptor instead.
 func (SidedWith) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{27}
+	return file_record_proto_rawDescGZIP(), []int{28}
 }
 
 // MovedGrades is what a ruling on a grade-movement docketing did with the window's moved grades.
@@ -2029,11 +2080,11 @@ func (x MovedGrades) String() string {
 }
 
 func (MovedGrades) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[28].Descriptor()
+	return file_record_proto_enumTypes[29].Descriptor()
 }
 
 func (MovedGrades) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[28]
+	return &file_record_proto_enumTypes[29]
 }
 
 func (x MovedGrades) Number() protoreflect.EnumNumber {
@@ -2042,7 +2093,7 @@ func (x MovedGrades) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MovedGrades.Descriptor instead.
 func (MovedGrades) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{28}
+	return file_record_proto_rawDescGZIP(), []int{29}
 }
 
 // WHO GRANTED RELIEF BINDS, AND NOT ONE OF ITS OLD VALUES COULD EVER BE PASSED.
@@ -2097,11 +2148,11 @@ func (x RulingBinds) String() string {
 }
 
 func (RulingBinds) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[29].Descriptor()
+	return file_record_proto_enumTypes[30].Descriptor()
 }
 
 func (RulingBinds) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[29]
+	return &file_record_proto_enumTypes[30]
 }
 
 func (x RulingBinds) Number() protoreflect.EnumNumber {
@@ -2110,7 +2161,7 @@ func (x RulingBinds) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RulingBinds.Descriptor instead.
 func (RulingBinds) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{29}
+	return file_record_proto_rawDescGZIP(), []int{30}
 }
 
 // Occasion is WHAT A SITTING WAS CONVENED TO DO — the question put to the seat, as against the
@@ -2170,11 +2221,11 @@ func (x Occasion) String() string {
 }
 
 func (Occasion) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[30].Descriptor()
+	return file_record_proto_enumTypes[31].Descriptor()
 }
 
 func (Occasion) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[30]
+	return &file_record_proto_enumTypes[31]
 }
 
 func (x Occasion) Number() protoreflect.EnumNumber {
@@ -2183,7 +2234,7 @@ func (x Occasion) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Occasion.Descriptor instead.
 func (Occasion) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{30}
+	return file_record_proto_rawDescGZIP(), []int{31}
 }
 
 // DocketingCause is why a gap is before the bench.
@@ -2223,11 +2274,11 @@ func (x DocketingCause) String() string {
 }
 
 func (DocketingCause) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[31].Descriptor()
+	return file_record_proto_enumTypes[32].Descriptor()
 }
 
 func (DocketingCause) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[31]
+	return &file_record_proto_enumTypes[32]
 }
 
 func (x DocketingCause) Number() protoreflect.EnumNumber {
@@ -2236,7 +2287,7 @@ func (x DocketingCause) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DocketingCause.Descriptor instead.
 func (DocketingCause) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{31}
+	return file_record_proto_rawDescGZIP(), []int{32}
 }
 
 // TombstoneKind is what a tombstone marks final.
@@ -2273,11 +2324,11 @@ func (x TombstoneKind) String() string {
 }
 
 func (TombstoneKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_record_proto_enumTypes[32].Descriptor()
+	return file_record_proto_enumTypes[33].Descriptor()
 }
 
 func (TombstoneKind) Type() protoreflect.EnumType {
-	return &file_record_proto_enumTypes[32]
+	return &file_record_proto_enumTypes[33]
 }
 
 func (x TombstoneKind) Number() protoreflect.EnumNumber {
@@ -2286,7 +2337,7 @@ func (x TombstoneKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TombstoneKind.Descriptor instead.
 func (TombstoneKind) EnumDescriptor() ([]byte, []int) {
-	return file_record_proto_rawDescGZIP(), []int{32}
+	return file_record_proto_rawDescGZIP(), []int{33}
 }
 
 // SqlCheck is one table-level rule and what it protects.
@@ -4328,10 +4379,11 @@ type SpotCheck struct {
 	Ids   []string               `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
 	// ONE PROSE CHANNEL: what the spot-check found, or why it named nothing.
 	Reason *string `protobuf:"bytes,4,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
-	// The lens seats whose area the chair read the changes against this sitting — the plan's
+	// The lens seat whose area the chair judged the changes against this sitting — one of the plan's
 	// stale_areas, each a retired lens whose pin the report head has moved past with changes no
-	// spot-check has borne. A PASS is refused until a spot-check has borne every stale area's changes. Validated against the
-	// cast at the write.
+	// spot-check has borne. A PASS is refused until a spot-check has borne every stale area's changes.
+	// A live spot-check names at most one, so its bearings have one list of changes to stand on
+	// (record.judgeSpotCheck); an archived one may name several. Validated against the cast at the write.
 	Areas []string `protobuf:"bytes,5,rep,name=areas,proto3" json:"areas,omitempty"`
 	// WHAT CHANGED BEHIND EACH AREA'S PIN IS THE TOOL'S TO STATE, stamped at the write and never
 	// supplied by a seat (record.stampSpotCheckChanges). A chair's prose that counted the changes
@@ -4339,13 +4391,19 @@ type SpotCheck struct {
 	//
 	// pins holds, for each of `areas` at the same index, the head of that lens's latest complete
 	// delivery of report text in a sitting it sat through; a delivery outside any sitting counts as sat
-	// through. changes holds the event id of every recorded change to the report — each blue_edit and
-	// report_part, the events that move the head — after the earliest of those pins, in record order;
-	// an area's changes are those after its own pin.
+	// through. changes holds the event id of every change the spot-check bears, in record order: for
+	// each area, its area_change rows — each blue_edit and report_part, the events that move the head,
+	// after both its pin and the last change the chair bore for it — up to the head the chair's
+	// delivery in the same sitting was cut at. They are the changes the chair was delivered, so one
+	// after that head is borne by no spot-check and stays the area's.
 	// The ids are the record's own, so a migration's replay restamps them rather than translating
 	// them.
-	Pins          []int64 `protobuf:"varint,6,rep,packed,name=pins,proto3" json:"pins,omitempty"`
-	Changes       []int64 `protobuf:"varint,7,rep,packed,name=changes,proto3" json:"changes,omitempty"`
+	Pins    []int64 `protobuf:"varint,6,rep,packed,name=pins,proto3" json:"pins,omitempty"`
+	Changes []int64 `protobuf:"varint,7,rep,packed,name=changes,proto3" json:"changes,omitempty"`
+	// THE CHAIR'S BEARING ON EACH CHANGE: one per element of `changes`, at the same index. The count is
+	// held at the live write (record.judgeSpotCheck). An archived spot-check carries none, and the
+	// replay stamps its changes without them.
+	Bearings      []ChangeBearing `protobuf:"varint,8,rep,packed,name=bearings,proto3,enum=feov.record.v1.ChangeBearing" json:"bearings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4411,6 +4469,13 @@ func (x *SpotCheck) GetPins() []int64 {
 func (x *SpotCheck) GetChanges() []int64 {
 	if x != nil {
 		return x.Changes
+	}
+	return nil
+}
+
+func (x *SpotCheck) GetBearings() []ChangeBearing {
+	if x != nil {
+		return x.Bearings
 	}
 	return nil
 }
@@ -8472,13 +8537,14 @@ const file_record_proto_rawDesc = "" +
 	"\x14_result_required_fixB\x1a\n" +
 	"\x18_result_acceptance_checkB\x11\n" +
 	"\x0f_result_fix_newB\x13\n" +
-	"\x11_result_fix_basis\"\xa8\x01\n" +
+	"\x11_result_fix_basis\"\xf2\x01\n" +
 	"\tSpotCheck\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\tR\x03ids\x12!\n" +
 	"\x06reason\x18\x04 \x01(\tB\x04\xc0\xb5\x18\x01H\x00R\x06reason\x88\x01\x01\x12\x14\n" +
 	"\x05areas\x18\x05 \x03(\tR\x05areas\x12\x12\n" +
 	"\x04pins\x18\x06 \x03(\x03R\x04pins\x12\x18\n" +
-	"\achanges\x18\a \x03(\x03R\achangesB\t\n" +
+	"\achanges\x18\a \x03(\x03R\achanges\x12H\n" +
+	"\bbearings\x18\b \x03(\x0e2\x1d.feov.record.v1.ChangeBearingB\r\x82\xb5\x18\t\x12\abearingR\bbearingsB\t\n" +
 	"\a_reasonJ\x04\b\x03\x10\x04J\x04\b\x02\x10\x03R\x04noneR\x05notes\"\xbc\x01\n" +
 	"\x06Anchor\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\x82\xb5\x18\x02(\x01H\x00R\x02id\x88\x01\x01\x12\x1f\n" +
@@ -9124,7 +9190,11 @@ const file_record_proto_rawDesc = "" +
 	"\x0ePositionRuling\x12\x1f\n" +
 	"\x1bPOSITION_RULING_UNSPECIFIED\x10\x00\x12\xb8\x03\n" +
 	"\x16POSITION_RULING_UPHELD\x10\x01\x1a\x9b\x03\x8a\xb5\x18\x96\x03the objection holds and the debate continues on the work you name: a lens of the cast, a retired one included, readied to audit its area for the defect the position argues, or open gaps, each sent back for one more exchange, begun by its subject's author's act on it and audited by its raiser after — a remand, and the gap's one remand at impasse. Name one or the other, with --direction stating the work\x12\xc4\x02\n" +
-	"\x19POSITION_RULING_OVERRULED\x10\x02\x1a\xa4\x02\x8a\xb5\x18\x9f\x02the objection does not hold: the PASS goes back to the chair, whose next sitting owes it: the ruling binds, and a position there is refused. It names no work, and it is refused on a position whose class is always material: the class decides that materiality, so such a position is upheld*\x85\n" +
+	"\x19POSITION_RULING_OVERRULED\x10\x02\x1a\xa4\x02\x8a\xb5\x18\x9f\x02the objection does not hold: the PASS goes back to the chair, whose next sitting owes it: the ruling binds, and a position there is refused. It names no work, and it is refused on a position whose class is always material: the class decides that materiality, so such a position is upheld*\x88\x02\n" +
+	"\rChangeBearing\x12\x1e\n" +
+	"\x1aCHANGE_BEARING_UNSPECIFIED\x10\x00\x12O\n" +
+	"\x13CHANGE_BEARING_NONE\x10\x01\x1a6\x8a\xb5\x182the change bears on nothing the area's lens audits\x12\x85\x01\n" +
+	"\x17CHANGE_BEARING_RE_READY\x10\x02\x1ah\x8a\xb5\x18dthe area's lens audits what the change did: the lens is readied, and the PASS waits for its delivery*\x85\n" +
 	"\n" +
 	"\tAboutKind\x12\x1a\n" +
 	"\x16ABOUT_KIND_UNSPECIFIED\x10\x00\x12\xd2\x01\n" +
@@ -9247,7 +9317,7 @@ func file_record_proto_rawDescGZIP() []byte {
 	return file_record_proto_rawDescData
 }
 
-var file_record_proto_enumTypes = make([]protoimpl.EnumInfo, 33)
+var file_record_proto_enumTypes = make([]protoimpl.EnumInfo, 34)
 var file_record_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_record_proto_goTypes = []any{
 	(EventType)(0),                        // 0: feov.record.v1.EventType
@@ -9267,124 +9337,125 @@ var file_record_proto_goTypes = []any{
 	(MotionSubject)(0),                    // 14: feov.record.v1.MotionSubject
 	(PetitionRuling)(0),                   // 15: feov.record.v1.PetitionRuling
 	(PositionRuling)(0),                   // 16: feov.record.v1.PositionRuling
-	(AboutKind)(0),                        // 17: feov.record.v1.AboutKind
-	(SourceTextOrigin)(0),                 // 18: feov.record.v1.SourceTextOrigin
-	(WorkStatus)(0),                       // 19: feov.record.v1.WorkStatus
-	(SourceCompleteness)(0),               // 20: feov.record.v1.SourceCompleteness
-	(CopySubstitution)(0),                 // 21: feov.record.v1.CopySubstitution
-	(Basis)(0),                            // 22: feov.record.v1.Basis
-	(LogSource)(0),                        // 23: feov.record.v1.LogSource
-	(LogType)(0),                          // 24: feov.record.v1.LogType
-	(GradeDimension)(0),                   // 25: feov.record.v1.GradeDimension
-	(PetitionClass)(0),                    // 26: feov.record.v1.PetitionClass
-	(SidedWith)(0),                        // 27: feov.record.v1.SidedWith
-	(MovedGrades)(0),                      // 28: feov.record.v1.MovedGrades
-	(RulingBinds)(0),                      // 29: feov.record.v1.RulingBinds
-	(Occasion)(0),                         // 30: feov.record.v1.Occasion
-	(DocketingCause)(0),                   // 31: feov.record.v1.DocketingCause
-	(TombstoneKind)(0),                    // 32: feov.record.v1.TombstoneKind
-	(*SqlCheck)(nil),                      // 33: feov.record.v1.SqlCheck
-	(*Sql)(nil),                           // 34: feov.record.v1.Sql
-	(*Event)(nil),                         // 35: feov.record.v1.Event
-	(*TelemetryLine)(nil),                 // 36: feov.record.v1.TelemetryLine
-	(*NewMint)(nil),                       // 37: feov.record.v1.NewMint
-	(*ClassTally)(nil),                    // 38: feov.record.v1.ClassTally
-	(*SeverityTally)(nil),                 // 39: feov.record.v1.SeverityTally
-	(*Mint)(nil),                          // 40: feov.record.v1.Mint
-	(*Close)(nil),                         // 41: feov.record.v1.Close
-	(*Closing)(nil),                       // 42: feov.record.v1.Closing
-	(*Regrade)(nil),                       // 43: feov.record.v1.Regrade
-	(*Amend)(nil),                         // 44: feov.record.v1.Amend
-	(*SpotCheck)(nil),                     // 45: feov.record.v1.SpotCheck
-	(*Anchor)(nil),                        // 46: feov.record.v1.Anchor
-	(*Cite)(nil),                          // 47: feov.record.v1.Cite
-	(*Verify)(nil),                        // 48: feov.record.v1.Verify
-	(*Computation)(nil),                   // 49: feov.record.v1.Computation
-	(*Reproduce)(nil),                     // 50: feov.record.v1.Reproduce
-	(*InquiryCheck)(nil),                  // 51: feov.record.v1.InquiryCheck
-	(*QuestionPart)(nil),                  // 52: feov.record.v1.QuestionPart
-	(*QuestionPartCheck)(nil),             // 53: feov.record.v1.QuestionPartCheck
-	(*Inquiry)(nil),                       // 54: feov.record.v1.Inquiry
-	(*ReportPart)(nil),                    // 55: feov.record.v1.ReportPart
-	(*BlueEdit)(nil),                      // 56: feov.record.v1.BlueEdit
-	(*Retire)(nil),                        // 57: feov.record.v1.Retire
-	(*Log)(nil),                           // 58: feov.record.v1.Log
-	(*Motion)(nil),                        // 59: feov.record.v1.Motion
-	(*PetitionMotion)(nil),                // 60: feov.record.v1.PetitionMotion
-	(*DocketMotion)(nil),                  // 61: feov.record.v1.DocketMotion
-	(*DocketRuling)(nil),                  // 62: feov.record.v1.DocketRuling
-	(*PositionMotion)(nil),                // 63: feov.record.v1.PositionMotion
-	(*PositionHearing)(nil),               // 64: feov.record.v1.PositionHearing
-	(*MotionRule)(nil),                    // 65: feov.record.v1.MotionRule
-	(*Register)(nil),                      // 66: feov.record.v1.Register
-	(*SittingOpen)(nil),                   // 67: feov.record.v1.SittingOpen
-	(*SittingClose)(nil),                  // 68: feov.record.v1.SittingClose
-	(*Cast)(nil),                          // 69: feov.record.v1.Cast
-	(*Dispatch)(nil),                      // 70: feov.record.v1.Dispatch
-	(*Plan)(nil),                          // 71: feov.record.v1.Plan
-	(*Stale)(nil),                         // 72: feov.record.v1.Stale
-	(*Docketing)(nil),                     // 73: feov.record.v1.Docketing
-	(*Tombstone)(nil),                     // 74: feov.record.v1.Tombstone
-	(*ReportRead)(nil),                    // 75: feov.record.v1.ReportRead
-	(*EnvelopeAdmitted)(nil),              // 76: feov.record.v1.EnvelopeAdmitted
-	(*Gate)(nil),                          // 77: feov.record.v1.Gate
-	(*Outcome)(nil),                       // 78: feov.record.v1.Outcome
-	(*Position)(nil),                      // 79: feov.record.v1.Position
-	(*Halt)(nil),                          // 80: feov.record.v1.Halt
-	(*Certify)(nil),                       // 81: feov.record.v1.Certify
-	(*Declare)(nil),                       // 82: feov.record.v1.Declare
-	(*descriptorpb.FieldOptions)(nil),     // 83: google.protobuf.FieldOptions
-	(*descriptorpb.EnumValueOptions)(nil), // 84: google.protobuf.EnumValueOptions
-	(*descriptorpb.MessageOptions)(nil),   // 85: google.protobuf.MessageOptions
+	(ChangeBearing)(0),                    // 17: feov.record.v1.ChangeBearing
+	(AboutKind)(0),                        // 18: feov.record.v1.AboutKind
+	(SourceTextOrigin)(0),                 // 19: feov.record.v1.SourceTextOrigin
+	(WorkStatus)(0),                       // 20: feov.record.v1.WorkStatus
+	(SourceCompleteness)(0),               // 21: feov.record.v1.SourceCompleteness
+	(CopySubstitution)(0),                 // 22: feov.record.v1.CopySubstitution
+	(Basis)(0),                            // 23: feov.record.v1.Basis
+	(LogSource)(0),                        // 24: feov.record.v1.LogSource
+	(LogType)(0),                          // 25: feov.record.v1.LogType
+	(GradeDimension)(0),                   // 26: feov.record.v1.GradeDimension
+	(PetitionClass)(0),                    // 27: feov.record.v1.PetitionClass
+	(SidedWith)(0),                        // 28: feov.record.v1.SidedWith
+	(MovedGrades)(0),                      // 29: feov.record.v1.MovedGrades
+	(RulingBinds)(0),                      // 30: feov.record.v1.RulingBinds
+	(Occasion)(0),                         // 31: feov.record.v1.Occasion
+	(DocketingCause)(0),                   // 32: feov.record.v1.DocketingCause
+	(TombstoneKind)(0),                    // 33: feov.record.v1.TombstoneKind
+	(*SqlCheck)(nil),                      // 34: feov.record.v1.SqlCheck
+	(*Sql)(nil),                           // 35: feov.record.v1.Sql
+	(*Event)(nil),                         // 36: feov.record.v1.Event
+	(*TelemetryLine)(nil),                 // 37: feov.record.v1.TelemetryLine
+	(*NewMint)(nil),                       // 38: feov.record.v1.NewMint
+	(*ClassTally)(nil),                    // 39: feov.record.v1.ClassTally
+	(*SeverityTally)(nil),                 // 40: feov.record.v1.SeverityTally
+	(*Mint)(nil),                          // 41: feov.record.v1.Mint
+	(*Close)(nil),                         // 42: feov.record.v1.Close
+	(*Closing)(nil),                       // 43: feov.record.v1.Closing
+	(*Regrade)(nil),                       // 44: feov.record.v1.Regrade
+	(*Amend)(nil),                         // 45: feov.record.v1.Amend
+	(*SpotCheck)(nil),                     // 46: feov.record.v1.SpotCheck
+	(*Anchor)(nil),                        // 47: feov.record.v1.Anchor
+	(*Cite)(nil),                          // 48: feov.record.v1.Cite
+	(*Verify)(nil),                        // 49: feov.record.v1.Verify
+	(*Computation)(nil),                   // 50: feov.record.v1.Computation
+	(*Reproduce)(nil),                     // 51: feov.record.v1.Reproduce
+	(*InquiryCheck)(nil),                  // 52: feov.record.v1.InquiryCheck
+	(*QuestionPart)(nil),                  // 53: feov.record.v1.QuestionPart
+	(*QuestionPartCheck)(nil),             // 54: feov.record.v1.QuestionPartCheck
+	(*Inquiry)(nil),                       // 55: feov.record.v1.Inquiry
+	(*ReportPart)(nil),                    // 56: feov.record.v1.ReportPart
+	(*BlueEdit)(nil),                      // 57: feov.record.v1.BlueEdit
+	(*Retire)(nil),                        // 58: feov.record.v1.Retire
+	(*Log)(nil),                           // 59: feov.record.v1.Log
+	(*Motion)(nil),                        // 60: feov.record.v1.Motion
+	(*PetitionMotion)(nil),                // 61: feov.record.v1.PetitionMotion
+	(*DocketMotion)(nil),                  // 62: feov.record.v1.DocketMotion
+	(*DocketRuling)(nil),                  // 63: feov.record.v1.DocketRuling
+	(*PositionMotion)(nil),                // 64: feov.record.v1.PositionMotion
+	(*PositionHearing)(nil),               // 65: feov.record.v1.PositionHearing
+	(*MotionRule)(nil),                    // 66: feov.record.v1.MotionRule
+	(*Register)(nil),                      // 67: feov.record.v1.Register
+	(*SittingOpen)(nil),                   // 68: feov.record.v1.SittingOpen
+	(*SittingClose)(nil),                  // 69: feov.record.v1.SittingClose
+	(*Cast)(nil),                          // 70: feov.record.v1.Cast
+	(*Dispatch)(nil),                      // 71: feov.record.v1.Dispatch
+	(*Plan)(nil),                          // 72: feov.record.v1.Plan
+	(*Stale)(nil),                         // 73: feov.record.v1.Stale
+	(*Docketing)(nil),                     // 74: feov.record.v1.Docketing
+	(*Tombstone)(nil),                     // 75: feov.record.v1.Tombstone
+	(*ReportRead)(nil),                    // 76: feov.record.v1.ReportRead
+	(*EnvelopeAdmitted)(nil),              // 77: feov.record.v1.EnvelopeAdmitted
+	(*Gate)(nil),                          // 78: feov.record.v1.Gate
+	(*Outcome)(nil),                       // 79: feov.record.v1.Outcome
+	(*Position)(nil),                      // 80: feov.record.v1.Position
+	(*Halt)(nil),                          // 81: feov.record.v1.Halt
+	(*Certify)(nil),                       // 82: feov.record.v1.Certify
+	(*Declare)(nil),                       // 83: feov.record.v1.Declare
+	(*descriptorpb.FieldOptions)(nil),     // 84: google.protobuf.FieldOptions
+	(*descriptorpb.EnumValueOptions)(nil), // 85: google.protobuf.EnumValueOptions
+	(*descriptorpb.MessageOptions)(nil),   // 86: google.protobuf.MessageOptions
 }
 var file_record_proto_depIdxs = []int32{
 	0,   // 0: feov.record.v1.Event.type:type_name -> feov.record.v1.EventType
-	66,  // 1: feov.record.v1.Event.register:type_name -> feov.record.v1.Register
-	77,  // 2: feov.record.v1.Event.verdict:type_name -> feov.record.v1.Gate
-	78,  // 3: feov.record.v1.Event.outcome:type_name -> feov.record.v1.Outcome
-	79,  // 4: feov.record.v1.Event.position:type_name -> feov.record.v1.Position
-	80,  // 5: feov.record.v1.Event.halt:type_name -> feov.record.v1.Halt
-	81,  // 6: feov.record.v1.Event.certify:type_name -> feov.record.v1.Certify
-	82,  // 7: feov.record.v1.Event.declare:type_name -> feov.record.v1.Declare
-	59,  // 8: feov.record.v1.Event.motion:type_name -> feov.record.v1.Motion
-	65,  // 9: feov.record.v1.Event.motion_rule:type_name -> feov.record.v1.MotionRule
-	40,  // 10: feov.record.v1.Event.mint:type_name -> feov.record.v1.Mint
-	41,  // 11: feov.record.v1.Event.close:type_name -> feov.record.v1.Close
-	42,  // 12: feov.record.v1.Event.closing:type_name -> feov.record.v1.Closing
-	43,  // 13: feov.record.v1.Event.regrade:type_name -> feov.record.v1.Regrade
-	45,  // 14: feov.record.v1.Event.spot_check:type_name -> feov.record.v1.SpotCheck
-	46,  // 15: feov.record.v1.Event.anchor:type_name -> feov.record.v1.Anchor
-	47,  // 16: feov.record.v1.Event.cite:type_name -> feov.record.v1.Cite
-	48,  // 17: feov.record.v1.Event.verify:type_name -> feov.record.v1.Verify
-	49,  // 18: feov.record.v1.Event.computation:type_name -> feov.record.v1.Computation
-	50,  // 19: feov.record.v1.Event.reproduce:type_name -> feov.record.v1.Reproduce
-	54,  // 20: feov.record.v1.Event.inquiry:type_name -> feov.record.v1.Inquiry
-	56,  // 21: feov.record.v1.Event.blue_edit:type_name -> feov.record.v1.BlueEdit
-	57,  // 22: feov.record.v1.Event.retire:type_name -> feov.record.v1.Retire
-	58,  // 23: feov.record.v1.Event.log:type_name -> feov.record.v1.Log
-	55,  // 24: feov.record.v1.Event.report_part:type_name -> feov.record.v1.ReportPart
-	67,  // 25: feov.record.v1.Event.sitting_open:type_name -> feov.record.v1.SittingOpen
-	68,  // 26: feov.record.v1.Event.sitting_close:type_name -> feov.record.v1.SittingClose
-	69,  // 27: feov.record.v1.Event.cast:type_name -> feov.record.v1.Cast
-	70,  // 28: feov.record.v1.Event.dispatch:type_name -> feov.record.v1.Dispatch
-	71,  // 29: feov.record.v1.Event.plan:type_name -> feov.record.v1.Plan
-	72,  // 30: feov.record.v1.Event.stale:type_name -> feov.record.v1.Stale
-	75,  // 31: feov.record.v1.Event.report_read:type_name -> feov.record.v1.ReportRead
-	76,  // 32: feov.record.v1.Event.envelope_admitted:type_name -> feov.record.v1.EnvelopeAdmitted
-	51,  // 33: feov.record.v1.Event.inquiry_check:type_name -> feov.record.v1.InquiryCheck
-	52,  // 34: feov.record.v1.Event.question_part:type_name -> feov.record.v1.QuestionPart
-	53,  // 35: feov.record.v1.Event.question_part_check:type_name -> feov.record.v1.QuestionPartCheck
-	74,  // 36: feov.record.v1.Event.tombstone:type_name -> feov.record.v1.Tombstone
-	73,  // 37: feov.record.v1.Event.docketing:type_name -> feov.record.v1.Docketing
-	44,  // 38: feov.record.v1.Event.amend:type_name -> feov.record.v1.Amend
+	67,  // 1: feov.record.v1.Event.register:type_name -> feov.record.v1.Register
+	78,  // 2: feov.record.v1.Event.verdict:type_name -> feov.record.v1.Gate
+	79,  // 3: feov.record.v1.Event.outcome:type_name -> feov.record.v1.Outcome
+	80,  // 4: feov.record.v1.Event.position:type_name -> feov.record.v1.Position
+	81,  // 5: feov.record.v1.Event.halt:type_name -> feov.record.v1.Halt
+	82,  // 6: feov.record.v1.Event.certify:type_name -> feov.record.v1.Certify
+	83,  // 7: feov.record.v1.Event.declare:type_name -> feov.record.v1.Declare
+	60,  // 8: feov.record.v1.Event.motion:type_name -> feov.record.v1.Motion
+	66,  // 9: feov.record.v1.Event.motion_rule:type_name -> feov.record.v1.MotionRule
+	41,  // 10: feov.record.v1.Event.mint:type_name -> feov.record.v1.Mint
+	42,  // 11: feov.record.v1.Event.close:type_name -> feov.record.v1.Close
+	43,  // 12: feov.record.v1.Event.closing:type_name -> feov.record.v1.Closing
+	44,  // 13: feov.record.v1.Event.regrade:type_name -> feov.record.v1.Regrade
+	46,  // 14: feov.record.v1.Event.spot_check:type_name -> feov.record.v1.SpotCheck
+	47,  // 15: feov.record.v1.Event.anchor:type_name -> feov.record.v1.Anchor
+	48,  // 16: feov.record.v1.Event.cite:type_name -> feov.record.v1.Cite
+	49,  // 17: feov.record.v1.Event.verify:type_name -> feov.record.v1.Verify
+	50,  // 18: feov.record.v1.Event.computation:type_name -> feov.record.v1.Computation
+	51,  // 19: feov.record.v1.Event.reproduce:type_name -> feov.record.v1.Reproduce
+	55,  // 20: feov.record.v1.Event.inquiry:type_name -> feov.record.v1.Inquiry
+	57,  // 21: feov.record.v1.Event.blue_edit:type_name -> feov.record.v1.BlueEdit
+	58,  // 22: feov.record.v1.Event.retire:type_name -> feov.record.v1.Retire
+	59,  // 23: feov.record.v1.Event.log:type_name -> feov.record.v1.Log
+	56,  // 24: feov.record.v1.Event.report_part:type_name -> feov.record.v1.ReportPart
+	68,  // 25: feov.record.v1.Event.sitting_open:type_name -> feov.record.v1.SittingOpen
+	69,  // 26: feov.record.v1.Event.sitting_close:type_name -> feov.record.v1.SittingClose
+	70,  // 27: feov.record.v1.Event.cast:type_name -> feov.record.v1.Cast
+	71,  // 28: feov.record.v1.Event.dispatch:type_name -> feov.record.v1.Dispatch
+	72,  // 29: feov.record.v1.Event.plan:type_name -> feov.record.v1.Plan
+	73,  // 30: feov.record.v1.Event.stale:type_name -> feov.record.v1.Stale
+	76,  // 31: feov.record.v1.Event.report_read:type_name -> feov.record.v1.ReportRead
+	77,  // 32: feov.record.v1.Event.envelope_admitted:type_name -> feov.record.v1.EnvelopeAdmitted
+	52,  // 33: feov.record.v1.Event.inquiry_check:type_name -> feov.record.v1.InquiryCheck
+	53,  // 34: feov.record.v1.Event.question_part:type_name -> feov.record.v1.QuestionPart
+	54,  // 35: feov.record.v1.Event.question_part_check:type_name -> feov.record.v1.QuestionPartCheck
+	75,  // 36: feov.record.v1.Event.tombstone:type_name -> feov.record.v1.Tombstone
+	74,  // 37: feov.record.v1.Event.docketing:type_name -> feov.record.v1.Docketing
+	45,  // 38: feov.record.v1.Event.amend:type_name -> feov.record.v1.Amend
 	1,   // 39: feov.record.v1.TelemetryLine.max_severity:type_name -> feov.record.v1.Grade
-	37,  // 40: feov.record.v1.TelemetryLine.new_mint:type_name -> feov.record.v1.NewMint
-	39,  // 41: feov.record.v1.NewMint.by_severity:type_name -> feov.record.v1.SeverityTally
-	38,  // 42: feov.record.v1.NewMint.by_class:type_name -> feov.record.v1.ClassTally
+	38,  // 40: feov.record.v1.TelemetryLine.new_mint:type_name -> feov.record.v1.NewMint
+	40,  // 41: feov.record.v1.NewMint.by_severity:type_name -> feov.record.v1.SeverityTally
+	39,  // 42: feov.record.v1.NewMint.by_class:type_name -> feov.record.v1.ClassTally
 	5,   // 43: feov.record.v1.ClassTally.class:type_name -> feov.record.v1.GapClass
 	1,   // 44: feov.record.v1.SeverityTally.grade:type_name -> feov.record.v1.Grade
 	5,   // 45: feov.record.v1.Mint.class:type_name -> feov.record.v1.GapClass
-	17,  // 46: feov.record.v1.Mint.about_kind:type_name -> feov.record.v1.AboutKind
+	18,  // 46: feov.record.v1.Mint.about_kind:type_name -> feov.record.v1.AboutKind
 	3,   // 47: feov.record.v1.Mint.check_kind:type_name -> feov.record.v1.CheckKind
 	1,   // 48: feov.record.v1.Mint.severity:type_name -> feov.record.v1.Grade
 	1,   // 49: feov.record.v1.Mint.likelihood:type_name -> feov.record.v1.Grade
@@ -9405,62 +9476,63 @@ var file_record_proto_depIdxs = []int32{
 	1,   // 64: feov.record.v1.Regrade.result_likelihood:type_name -> feov.record.v1.Grade
 	1,   // 65: feov.record.v1.Regrade.result_impact:type_name -> feov.record.v1.Grade
 	1,   // 66: feov.record.v1.Regrade.result_complexity_cost:type_name -> feov.record.v1.Grade
-	18,  // 67: feov.record.v1.Cite.source_text_origin:type_name -> feov.record.v1.SourceTextOrigin
-	19,  // 68: feov.record.v1.Cite.work_status:type_name -> feov.record.v1.WorkStatus
-	20,  // 69: feov.record.v1.Cite.source_completeness:type_name -> feov.record.v1.SourceCompleteness
-	21,  // 70: feov.record.v1.Cite.copy_substitution:type_name -> feov.record.v1.CopySubstitution
-	7,   // 71: feov.record.v1.Verify.outcome:type_name -> feov.record.v1.SourceOutcome
-	9,   // 72: feov.record.v1.Verify.confidence:type_name -> feov.record.v1.Confidence
-	20,  // 73: feov.record.v1.Verify.source_completeness:type_name -> feov.record.v1.SourceCompleteness
-	8,   // 74: feov.record.v1.Verify.bridge:type_name -> feov.record.v1.BridgeKind
-	21,  // 75: feov.record.v1.Verify.copy_substitution:type_name -> feov.record.v1.CopySubstitution
-	22,  // 76: feov.record.v1.Computation.basis:type_name -> feov.record.v1.Basis
-	10,  // 77: feov.record.v1.Reproduce.soundness:type_name -> feov.record.v1.Soundness
-	11,  // 78: feov.record.v1.Reproduce.rerun:type_name -> feov.record.v1.Rerun
-	12,  // 79: feov.record.v1.QuestionPart.coverage:type_name -> feov.record.v1.PartCoverage
-	13,  // 80: feov.record.v1.Inquiry.status:type_name -> feov.record.v1.InquiryStatus
-	24,  // 81: feov.record.v1.Log.type:type_name -> feov.record.v1.LogType
-	23,  // 82: feov.record.v1.Log.source:type_name -> feov.record.v1.LogSource
-	60,  // 83: feov.record.v1.Motion.petition:type_name -> feov.record.v1.PetitionMotion
-	61,  // 84: feov.record.v1.Motion.docket:type_name -> feov.record.v1.DocketMotion
-	63,  // 85: feov.record.v1.Motion.position:type_name -> feov.record.v1.PositionMotion
-	43,  // 86: feov.record.v1.Motion.regrade:type_name -> feov.record.v1.Regrade
-	41,  // 87: feov.record.v1.Motion.close:type_name -> feov.record.v1.Close
-	26,  // 88: feov.record.v1.PetitionMotion.class:type_name -> feov.record.v1.PetitionClass
-	6,   // 89: feov.record.v1.DocketRuling.disposition:type_name -> feov.record.v1.Disposition
-	27,  // 90: feov.record.v1.DocketRuling.sided_with:type_name -> feov.record.v1.SidedWith
-	28,  // 91: feov.record.v1.DocketRuling.moved_grades:type_name -> feov.record.v1.MovedGrades
-	16,  // 92: feov.record.v1.PositionHearing.ruling:type_name -> feov.record.v1.PositionRuling
-	15,  // 93: feov.record.v1.MotionRule.petition:type_name -> feov.record.v1.PetitionRuling
-	62,  // 94: feov.record.v1.MotionRule.docket:type_name -> feov.record.v1.DocketRuling
-	64,  // 95: feov.record.v1.MotionRule.position:type_name -> feov.record.v1.PositionHearing
-	29,  // 96: feov.record.v1.MotionRule.binds:type_name -> feov.record.v1.RulingBinds
-	30,  // 97: feov.record.v1.Register.occasion:type_name -> feov.record.v1.Occasion
-	31,  // 98: feov.record.v1.Docketing.cause:type_name -> feov.record.v1.DocketingCause
-	32,  // 99: feov.record.v1.Tombstone.kind:type_name -> feov.record.v1.TombstoneKind
-	2,   // 100: feov.record.v1.Outcome.verdict:type_name -> feov.record.v1.RunOutcome
-	5,   // 101: feov.record.v1.Position.class:type_name -> feov.record.v1.GapClass
-	83,  // 102: feov.record.v1.sql:extendee -> google.protobuf.FieldOptions
-	83,  // 103: feov.record.v1.prose:extendee -> google.protobuf.FieldOptions
-	84,  // 104: feov.record.v1.means:extendee -> google.protobuf.EnumValueOptions
-	84,  // 105: feov.record.v1.defined_term:extendee -> google.protobuf.EnumValueOptions
-	84,  // 106: feov.record.v1.closes:extendee -> google.protobuf.EnumValueOptions
-	84,  // 107: feov.record.v1.ruled_by:extendee -> google.protobuf.EnumValueOptions
-	84,  // 108: feov.record.v1.seat_may_file:extendee -> google.protobuf.EnumValueOptions
-	84,  // 109: feov.record.v1.mass:extendee -> google.protobuf.EnumValueOptions
-	84,  // 110: feov.record.v1.material_default:extendee -> google.protobuf.EnumValueOptions
-	84,  // 111: feov.record.v1.neighbor:extendee -> google.protobuf.EnumValueOptions
-	84,  // 112: feov.record.v1.distinguisher:extendee -> google.protobuf.EnumValueOptions
-	84,  // 113: feov.record.v1.finds_against:extendee -> google.protobuf.EnumValueOptions
-	85,  // 114: feov.record.v1.check:extendee -> google.protobuf.MessageOptions
-	34,  // 115: feov.record.v1.sql:type_name -> feov.record.v1.Sql
-	4,   // 116: feov.record.v1.material_default:type_name -> feov.record.v1.ClassMaterial
-	33,  // 117: feov.record.v1.check:type_name -> feov.record.v1.SqlCheck
-	118, // [118:118] is the sub-list for method output_type
-	118, // [118:118] is the sub-list for method input_type
-	115, // [115:118] is the sub-list for extension type_name
-	102, // [102:115] is the sub-list for extension extendee
-	0,   // [0:102] is the sub-list for field type_name
+	17,  // 67: feov.record.v1.SpotCheck.bearings:type_name -> feov.record.v1.ChangeBearing
+	19,  // 68: feov.record.v1.Cite.source_text_origin:type_name -> feov.record.v1.SourceTextOrigin
+	20,  // 69: feov.record.v1.Cite.work_status:type_name -> feov.record.v1.WorkStatus
+	21,  // 70: feov.record.v1.Cite.source_completeness:type_name -> feov.record.v1.SourceCompleteness
+	22,  // 71: feov.record.v1.Cite.copy_substitution:type_name -> feov.record.v1.CopySubstitution
+	7,   // 72: feov.record.v1.Verify.outcome:type_name -> feov.record.v1.SourceOutcome
+	9,   // 73: feov.record.v1.Verify.confidence:type_name -> feov.record.v1.Confidence
+	21,  // 74: feov.record.v1.Verify.source_completeness:type_name -> feov.record.v1.SourceCompleteness
+	8,   // 75: feov.record.v1.Verify.bridge:type_name -> feov.record.v1.BridgeKind
+	22,  // 76: feov.record.v1.Verify.copy_substitution:type_name -> feov.record.v1.CopySubstitution
+	23,  // 77: feov.record.v1.Computation.basis:type_name -> feov.record.v1.Basis
+	10,  // 78: feov.record.v1.Reproduce.soundness:type_name -> feov.record.v1.Soundness
+	11,  // 79: feov.record.v1.Reproduce.rerun:type_name -> feov.record.v1.Rerun
+	12,  // 80: feov.record.v1.QuestionPart.coverage:type_name -> feov.record.v1.PartCoverage
+	13,  // 81: feov.record.v1.Inquiry.status:type_name -> feov.record.v1.InquiryStatus
+	25,  // 82: feov.record.v1.Log.type:type_name -> feov.record.v1.LogType
+	24,  // 83: feov.record.v1.Log.source:type_name -> feov.record.v1.LogSource
+	61,  // 84: feov.record.v1.Motion.petition:type_name -> feov.record.v1.PetitionMotion
+	62,  // 85: feov.record.v1.Motion.docket:type_name -> feov.record.v1.DocketMotion
+	64,  // 86: feov.record.v1.Motion.position:type_name -> feov.record.v1.PositionMotion
+	44,  // 87: feov.record.v1.Motion.regrade:type_name -> feov.record.v1.Regrade
+	42,  // 88: feov.record.v1.Motion.close:type_name -> feov.record.v1.Close
+	27,  // 89: feov.record.v1.PetitionMotion.class:type_name -> feov.record.v1.PetitionClass
+	6,   // 90: feov.record.v1.DocketRuling.disposition:type_name -> feov.record.v1.Disposition
+	28,  // 91: feov.record.v1.DocketRuling.sided_with:type_name -> feov.record.v1.SidedWith
+	29,  // 92: feov.record.v1.DocketRuling.moved_grades:type_name -> feov.record.v1.MovedGrades
+	16,  // 93: feov.record.v1.PositionHearing.ruling:type_name -> feov.record.v1.PositionRuling
+	15,  // 94: feov.record.v1.MotionRule.petition:type_name -> feov.record.v1.PetitionRuling
+	63,  // 95: feov.record.v1.MotionRule.docket:type_name -> feov.record.v1.DocketRuling
+	65,  // 96: feov.record.v1.MotionRule.position:type_name -> feov.record.v1.PositionHearing
+	30,  // 97: feov.record.v1.MotionRule.binds:type_name -> feov.record.v1.RulingBinds
+	31,  // 98: feov.record.v1.Register.occasion:type_name -> feov.record.v1.Occasion
+	32,  // 99: feov.record.v1.Docketing.cause:type_name -> feov.record.v1.DocketingCause
+	33,  // 100: feov.record.v1.Tombstone.kind:type_name -> feov.record.v1.TombstoneKind
+	2,   // 101: feov.record.v1.Outcome.verdict:type_name -> feov.record.v1.RunOutcome
+	5,   // 102: feov.record.v1.Position.class:type_name -> feov.record.v1.GapClass
+	84,  // 103: feov.record.v1.sql:extendee -> google.protobuf.FieldOptions
+	84,  // 104: feov.record.v1.prose:extendee -> google.protobuf.FieldOptions
+	85,  // 105: feov.record.v1.means:extendee -> google.protobuf.EnumValueOptions
+	85,  // 106: feov.record.v1.defined_term:extendee -> google.protobuf.EnumValueOptions
+	85,  // 107: feov.record.v1.closes:extendee -> google.protobuf.EnumValueOptions
+	85,  // 108: feov.record.v1.ruled_by:extendee -> google.protobuf.EnumValueOptions
+	85,  // 109: feov.record.v1.seat_may_file:extendee -> google.protobuf.EnumValueOptions
+	85,  // 110: feov.record.v1.mass:extendee -> google.protobuf.EnumValueOptions
+	85,  // 111: feov.record.v1.material_default:extendee -> google.protobuf.EnumValueOptions
+	85,  // 112: feov.record.v1.neighbor:extendee -> google.protobuf.EnumValueOptions
+	85,  // 113: feov.record.v1.distinguisher:extendee -> google.protobuf.EnumValueOptions
+	85,  // 114: feov.record.v1.finds_against:extendee -> google.protobuf.EnumValueOptions
+	86,  // 115: feov.record.v1.check:extendee -> google.protobuf.MessageOptions
+	35,  // 116: feov.record.v1.sql:type_name -> feov.record.v1.Sql
+	4,   // 117: feov.record.v1.material_default:type_name -> feov.record.v1.ClassMaterial
+	34,  // 118: feov.record.v1.check:type_name -> feov.record.v1.SqlCheck
+	119, // [119:119] is the sub-list for method output_type
+	119, // [119:119] is the sub-list for method input_type
+	116, // [116:119] is the sub-list for extension type_name
+	103, // [103:116] is the sub-list for extension extendee
+	0,   // [0:103] is the sub-list for field type_name
 }
 
 func init() { file_record_proto_init() }
@@ -9570,7 +9642,7 @@ func file_record_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_record_proto_rawDesc), len(file_record_proto_rawDesc)),
-			NumEnums:      33,
+			NumEnums:      34,
 			NumMessages:   50,
 			NumExtensions: 13,
 			NumServices:   0,

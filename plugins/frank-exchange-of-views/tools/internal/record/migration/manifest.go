@@ -130,7 +130,7 @@ type Manifest struct {
 	AmendedAncestorActs []int64 `json:"amended_ancestor_acts"`
 	// ReasonlessPartChecks is the source id of each question part check that states no reason, written
 	// as no event: a check is the logic lens's judgement with its reason, and nothing is synthesized
-	// for a reason its seat never gave (EventSchema 87). The part it judged reads unchecked on the
+	// for a reason its seat never gave (EventSchema 88). The part it judged reads unchecked on the
 	// migrated record. A stated empty list where there is none.
 	ReasonlessPartChecks []int64 `json:"reasonless_part_checks"`
 	// Dockets is Translations 3 and 4's residue (EventSchema 86): the source ids written as no event

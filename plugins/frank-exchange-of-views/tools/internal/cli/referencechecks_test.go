@@ -185,7 +185,7 @@ func TestEveryDeclaredReferenceIsActuallyChecked(t *testing.T) {
 			// A spot-check stands only on a stale area's delivered changes, so its row's run has one;
 			// without it the refusal measured would be the delivered-text one, not the flag's.
 			if c.verb[0] == "spot-check" {
-				chairOwesAStaleArea(t, runDir, "red-lens-logic")
+				chairOwesAStaleArea(t, runDir, "red-lens-dark-side")
 			}
 
 			// A PATH NO SEAT HOLDS IS REFUSED FOR ITS IDENTITY, and that refusal satisfied "it was

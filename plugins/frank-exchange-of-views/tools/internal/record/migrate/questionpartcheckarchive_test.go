@@ -9,7 +9,7 @@ import (
 )
 
 // AN ARCHIVED QUESTION PART CHECK THAT STATES NO REASON IS WRITTEN AS NO EVENT, AND LISTED
-// (EventSchema 87). A check is the logic lens's judgement with its reason, and the doctree run was
+// (EventSchema 88). A check is the logic lens's judgement with its reason, and the doctree run was
 // written at EventSchema 85, where the check held the judgement alone: ten checks, none with a reason.
 // Nothing is synthesized for a reason no seat gave, so migrated, the record holds no check, the
 // manifest lists each one by its source id, no act is refused, every part with coverage reads

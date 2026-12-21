@@ -457,7 +457,13 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 		if id, owed := overruledVerdictOwed(evs, win); owed {
 			add(ItemVerdictOwed, about(SubjectMotion, id), overruledVerdictItem(id))
 		} else if passOrPositionOwed(evs, win) {
-			add(ItemVerdictOwed, nil, "your plan permits the PASS: record it, or withhold it with a position")
+			// A LENS A re_ready BEARING READIED HOLDS THE PASS the plan permitted, and that plan no longer
+			// stands (standingPlan): the act owed is asking again, never a position.
+			what := "your plan permits the PASS: record it, or withhold it with a position"
+			if slices.ContainsFunc(blockers, func(b Blocker) bool { return b.Kind == BlockerLensReady }) {
+				what = "your plan permitted the PASS before a lens was readied: ask the record who sits again, so the plan your envelope carries sends for it"
+			}
+			add(ItemVerdictOwed, nil, what)
 		}
 	// THE LENS OWES THE PASS BLOCKERS IT OWNS: CHECKING A CITATION OR COMPUTATION IT OWNS
 	// (anchorOwnerOf) THAT NO CHECK OF THE SENTENCE AS IT STANDS HAS REACHED, THE GAP ABOUT A CHECK OF

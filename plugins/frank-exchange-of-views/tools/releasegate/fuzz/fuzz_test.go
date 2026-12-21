@@ -424,6 +424,10 @@ type runner struct {
 	minter map[string]string
 	// planThisSitting is the plan `dispatch next` printed at the start of the chair sitting in progress.
 	planThisSitting map[string]any
+	// areaSpotChecks counts the spot-checks of a stale area this run filed, and reReadied is set where
+	// one of the chair sitting in progress bore a change re_ready (spotCheckAreas, takeReReadied).
+	areaSpotChecks int
+	reReadied      bool
 	// planEpoch and planLimit are the epoch the latest chair plan opened and the run's epoch limit, read
 	// off that plan under mu: the sittings it dispatches act in that epoch (blueClosingsOnly).
 	planEpoch, planLimit int
@@ -4794,6 +4798,13 @@ func owesAComputation(clause string, computations map[string]bool) bool {
 	return false
 }
 
+// owedAreaChange and owedReReady are owedKinds' names for the two debts a report change makes: one in the
+// lens's own area, and one the chair's spot-check bore re_ready (record.areaDebtsOf).
+const (
+	owedAreaChange = "a change in its area"
+	owedReReady    = "the chair's re_ready"
+)
+
 // owedKinds is the kinds of debt a fold's "it owes" clause names, each once: the fold names each item
 // by its kind's words (record.lensOwesOf). An item no kind matches is "unnamed", so a reworded debt
 // shows up in the tally rather than vanishing from it. A blocker the lens owns is named by its kind
@@ -4803,6 +4814,8 @@ func owedKinds(clause string) map[string]bool {
 	words := []struct{ word, kind string }{
 		{"blue's answer to ", "blue's answer"},
 		{"the bench's remand of ", "remand"},
+		{" change(s) in its own area since its pin", owedAreaChange},
+		{" change(s) since its pin that the chair's spot-check bore re_ready", owedReReady},
 	}
 	out := map[string]bool{}
 	for _, item := range strings.Split(clause, ", ") {
@@ -6518,12 +6531,12 @@ func (r *runner) extras(role, seatID string, open []string) {
 		// in about half those sittings the drive files a spot-check anyway and holds the tool to refusing it —
 		// a chair whose areas have not changed owes no repeat, and one it filed would stand on nothing.
 		//
+		// ONE SPOT-CHECK FOR EACH STALE AREA, ONE BEARING FOR EACH CHANGE the sitting was delivered behind
+		// its pin (spotCheckAreas); a sitting with none stale files the one that names no area.
+		//
 		// A spot-check names no closure only when the board holds none.
 		if stale := r.staleAreas(); len(stale) > 0 || r.coin(50) {
 			sc := r.do("spot-check", seatID)
-			if len(stale) > 0 {
-				sc.set("--areas", strings.Join(stale, ","))
-			}
 			if closed := r.closedGapIDs(); len(closed) > 0 {
 				sc.set("--ids", closed[r.rng.Intn(len(closed))]).
 					set("--reason", "fuzz: re-read the closure record; the anchor still resolves")
@@ -6544,7 +6557,9 @@ func (r *runner) extras(role, seatID string, open []string) {
 			agent := r.sittingAgent[seatID]
 			r.mu.Unlock()
 			r.readDelivery(seatID, agent)
-			if len(stale) > 0 || r.chairHoldsDelivery(seatID) {
+			if len(stale) > 0 {
+				r.spotCheckAreas(seatID, stale, sc.args)
+			} else if r.chairHoldsDelivery(seatID) {
 				sc.admit()
 			} else {
 				r.refuseUndelivered(sc.all()...)
@@ -6876,6 +6891,11 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		// THE BENCH OVERRULED THE CHAIR'S LAST POSITION: this sitting decides on the PASS. A position
 		// here would withhold it on the same objection again and is refused; the verdict follows.
 		overruled := r.takeOverruled()
+		// A re_ready BEARING READIED A LENS: the plan before it stands no longer, so the chair asks again
+		// (chairEnvelope) and this sitting decides nothing on the PASS.
+		if r.takeReReadied() {
+			return r.chairEnvelope(seatID, false, "", responses)
+		}
 		if overruled != "" && permitted && r.coin(50) {
 			r.repeatedPositionRefused(seatID, overruled)
 		}
@@ -7804,6 +7824,9 @@ type outcome struct {
 	// spotChecksNamed is the spot-checks naming a stale area, spotChecksStamped those whose stamp the
 	// record agrees with, and spotChecksWithChanges those naming a change (checkSpotCheckStamps).
 	spotChecksNamed, spotChecksStamped, spotChecksWithChanges int
+	// spotChecksReReady is the spot-checks bearing a change re_ready, and reReadyAnswered those after
+	// which the chair's next plan readied the area's lens, or ended the run at its epoch limit.
+	spotChecksReReady, reReadyAnswered int
 	// stalenessAnchor is the computation a stalenessSeeds run's arm left for the seam to forge;
 	// stalenessForged is 1 where the seam forged it, and stalenessReported 1 where the consistency
 	// oracle then reported it (forgeStaleness).
@@ -9109,6 +9132,7 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 		// THE TOOL STATES WHAT CHANGED BEHIND EACH SPOT-CHECKED PIN (checkSpotCheckStamps).
 		stamps, msg := checkSpotCheckStamps(fam)
 		res.spotChecksNamed, res.spotChecksStamped, res.spotChecksWithChanges = stamps.named, stamps.stamped, stamps.withChanges
+		res.spotChecksReReady, res.reReadyAnswered = stamps.reReady, stamps.answered
 		if msg != "" && res.err == "" {
 			res.err = msg
 		}

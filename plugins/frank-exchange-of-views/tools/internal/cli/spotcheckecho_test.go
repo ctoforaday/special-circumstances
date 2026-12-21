@@ -14,7 +14,7 @@ import (
 
 // THE CHAIR IS TOLD WHAT CHANGED BEHIND EACH PIN, NOT ASKED (gblock, 2026-11-10). The verb prints the
 // stamp the write put on the spot-check — each area's pin, and the count and event ids of the changes
-// to the report after it — in both forms. The run's lens retired at its pin (staleAreaRun) and the
+// behind it, each beside the bearing the chair gave it — in both forms. The run's lens retired at its pin (staleAreaRun) and the
 // report moved behind it: the part the fixture appended, and blue's edit here — which `show changes`
 // names by the same event id the stamp names it by. Every value is read off the record, never typed.
 func TestASpotCheckEchoesTheChangesBehindEachPin(t *testing.T) {
@@ -40,17 +40,18 @@ func TestASpotCheckEchoesTheChangesBehindEachPin(t *testing.T) {
 		t.Fatalf("the fixture's changes (part %d, edit %d) are not both behind the pin %d", part, edit, pin)
 	}
 	out, err := run(t, "spot-check", "--run", runDir, "--seat-id", "red-chair", "--areas", "red-lens-evidence",
-		"--reason", "the changes keep every cited sentence on its source", "--json")
+		"--bearing", "none, re_ready", "--reason", "the edit moves a cited sentence", "--json")
 	if err != nil {
 		t.Fatalf("spot-check: %v\n%s", err, out)
 	}
 	var env struct {
 		Result struct {
 			Areas []struct {
-				SeatID  string  `json:"seat_id"`
-				Pin     int64   `json:"pin"`
-				Count   int     `json:"count"`
-				Changes []int64 `json:"changes"`
+				SeatID   string   `json:"seat_id"`
+				Pin      int64    `json:"pin"`
+				Count    int      `json:"count"`
+				Changes  []int64  `json:"changes"`
+				Bearings []string `json:"bearings"`
 			} `json:"areas"`
 		} `json:"result"`
 	}
@@ -62,7 +63,8 @@ func TestASpotCheckEchoesTheChangesBehindEachPin(t *testing.T) {
 		t.Fatalf("the stored spot-check stamps %v; want the part and the edit behind the pin, %v", sc.GetChanges(), []int64{part, edit})
 	}
 	a := env.Result.Areas
-	if len(a) != 1 || a[0].SeatID != "red-lens-evidence" || a[0].Pin != pin || a[0].Count != 2 || !slices.Equal(a[0].Changes, sc.GetChanges()) {
+	if len(a) != 1 || a[0].SeatID != "red-lens-evidence" || a[0].Pin != pin || a[0].Count != 2 || !slices.Equal(a[0].Changes, sc.GetChanges()) ||
+		!slices.Equal(a[0].Bearings, []string{"none", "re_ready"}) {
 		t.Fatalf("the echo %+v is not the stamp %v at pin %d", a, sc.GetChanges(), pin)
 	}
 	log, err := run(t, "show", "changes", "--run", runDir, "--seat-id", "red-chair", "--json")
@@ -83,12 +85,17 @@ func TestASpotCheckEchoesTheChangesBehindEachPin(t *testing.T) {
 		t.Fatal(err)
 	}
 	human, err := run(t, "spot-check", "--run", humanDir, "--seat-id", "red-chair", "--areas", "red-lens-evidence",
-		"--reason", "the changes keep every cited sentence on its source")
+		"--bearing", "re_ready", "--reason", "the changes keep every cited sentence on its source")
 	if err != nil {
 		t.Fatalf("spot-check: %v\n%s", err, human)
 	}
-	if want := fmt.Sprintf("pin %d: 1 change(s) to the report since", humanPin); !strings.Contains(human, want) {
-		t.Errorf("the human echo does not state the record's count %q: %q", want, human)
+	for _, want := range []string{
+		fmt.Sprintf("pin %d: 1 change(s) behind it — event ", humanPin), " re_ready)",
+		"red-lens-evidence is ready again, and the PASS waits for its next delivery: ask the record who sits",
+	} {
+		if !strings.Contains(human, want) {
+			t.Errorf("the human echo does not say %q: %q", want, human)
+		}
 	}
 }
 

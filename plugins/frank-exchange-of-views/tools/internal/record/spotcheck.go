@@ -2,10 +2,11 @@ package record
 
 import (
 	"fmt"
-	"math"
+	"maps"
 	"slices"
 	"strings"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
 )
@@ -49,6 +50,9 @@ type SpotCheckArea struct {
 	SeatID  string
 	Pin     int64
 	Changes []int64
+	// Bearings is what the chair judged each of Changes to bear on, aligned with it; empty on an
+	// archived spot-check, which gives none.
+	Bearings []recordpb.ChangeBearing
 }
 
 // SpotCheckAreasOf pairs each named area with its stamped pin and the stamped changes after it.
@@ -60,6 +64,10 @@ func SpotCheckAreasOf(b *recordpb.SpotCheck) []SpotCheckArea {
 		if i < len(pins) {
 			ar.Pin = pins[i]
 			ar.Changes = changesAfter(b.GetChanges(), ar.Pin)
+			// The bearings are the one area's the spot-check names (judgeSpotCheck).
+			if len(b.GetBearings()) == len(ar.Changes) {
+				ar.Bearings = b.GetBearings()
+			}
 		}
 		out = append(out, ar)
 	}
@@ -77,45 +85,104 @@ func changesAfter(changes []int64, pin int64) []int64 {
 	return out
 }
 
-// stampSpotCheckChanges writes each named area's pin and the changes to the report behind the
-// earliest of them onto a spot-check, which no writer may do itself. A spot-check that ARRIVES with
-// either is refused: a seat that could state the changes could state 42 over a record holding 4.
+// deliveredAreaChangesSQL is the changes of area ?1 the chair has not borne (area_change), at or before
+// the head ?2 its delivery was cut at: exactly the changes the delivery carried for the area.
+const deliveredAreaChangesSQL = `SELECT "change" FROM "area_change" WHERE "seat_id" = ?1 AND "change" <= ?2`
+
+// stampSpotCheckChanges writes each named area's pin and the changes the spot-check bears onto it,
+// which no writer may do itself. A spot-check that ARRIVES with either is refused: a seat that could
+// state the changes could state 42 over a record holding 4.
 //
 // The pin is the seat's (PinAt): the head of the lens's latest complete delivery of report text in a
-// sitting it sat through, a delivery outside any sitting counting as sat through. A change is an
-// event that moves the report head — a report_part or a blue_edit (the head_move view) — so the
-// changes after a stale area's pin are exactly what moved the head past it. Both are asked of q, the
-// write's transaction, and the changes are stamped in record order.
-func stampSpotCheckChanges(q recordsql.Querier, b *recordpb.SpotCheck) error {
+// sitting it sat through, a delivery outside any sitting counting as sat through. The changes are the
+// area's area_change rows — the head moves after both that pin and the last change the chair bore for
+// the area — up to the head of the delivery seatID's sitting holds. THE STAMP IS THE DELIVERY'S OWN
+// LIST: the cut reads the same rows up to the same head (changesAfterSQL), so a change the chair was
+// handed is stamped, and one recorded after the cut is not and reaches its next sitting. Both are asked
+// of q, the write's transaction, and the changes are stamped in record order. DeliveredTextRefusal has
+// already refused a sitting that holds no delivery.
+func stampSpotCheckChanges(q recordsql.Querier, seatID string, b *recordpb.SpotCheck) error {
 	if len(b.GetPins()) > 0 || len(b.GetChanges()) > 0 {
 		return fmt.Errorf("a spot-check's pins and changes are stamped by the tool from the record — the changes to the report behind each area's pin — and never supplied by a seat; record it without them")
 	}
 	if len(b.GetAreas()) == 0 {
 		return nil
 	}
-	earliest := int64(math.MaxInt64)
+	head, _, err := DeliveryThisSitting(q, seatID)
+	if err != nil {
+		return err
+	}
+	changes := map[int64]bool{}
 	for _, a := range b.GetAreas() {
 		pin, err := PinAt(q, a)
 		if err != nil {
 			return err
 		}
 		b.Pins = append(b.Pins, pin)
-		earliest = min(earliest, pin)
-	}
-	rows, err := q.Query(headMovesAfterSQL, earliest)
-	if err != nil {
-		return fmt.Errorf("asking which changes to the report follow a spot-check's pins: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var change int64
-		if err := rows.Scan(&change); err != nil {
-			return fmt.Errorf("asking which changes to the report follow a spot-check's pins: %w", err)
+		rows, err := q.Query(deliveredAreaChangesSQL, a, head)
+		if err != nil {
+			return fmt.Errorf("asking which changes of %s's area the chair was delivered: %w", a, err)
 		}
-		b.Changes = append(b.Changes, change)
+		for rows.Next() {
+			var change int64
+			if err := rows.Scan(&change); err != nil {
+				rows.Close()
+				return fmt.Errorf("asking which changes of %s's area the chair was delivered: %w", a, err)
+			}
+			changes[change] = true
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
 	}
-	slices.Sort(b.Changes)
-	return rows.Err()
+	b.Changes = slices.Sorted(maps.Keys(changes))
+	return nil
+}
+
+// judgeSpotCheck asks what a chair's spot-check may bear, of the body the write has stamped: the one
+// area it names is stale, its delivery carried changes of it, and each change has its bearing. These
+// are the live write's alone: an archived spot-check names several areas and gives no bearing, and the
+// replay writes it as it was done.
+//
+// ONE AREA, BECAUSE A BEARING IS ON ONE CHANGE FOR ONE LENS. The same change bears on one lens's area
+// and not on another's, and the bearings align with the changes by position, so two areas behind two
+// pins have no one list to align with.
+func judgeSpotCheck(q recordsql.Querier, b *recordpb.SpotCheck) error {
+	areas, bearings := b.GetAreas(), b.GetBearings()
+	switch {
+	case len(areas) > 1:
+		return feov.Errorf(feov.Validation, "--areas names %d areas, and a spot-check bears the changes of one: a bearing says what a change bears on for one lens. Record one spot-check for each area, in this sitting", len(areas))
+	case len(areas) == 0 && len(bearings) > 0:
+		return feov.Errorf(feov.Validation, "--bearing is your judgement of each change behind a stale area's pin, and this spot-check names no area: name the area with --areas")
+	case len(areas) == 0:
+		return nil
+	}
+	area := areas[0]
+	stale, err := staleAreaAt(q, area)
+	if err != nil {
+		return err
+	}
+	if !stale {
+		return feov.Errorf(feov.Conflict, "%s's area is not stale, so it owes no spot-check. A lens that is not retired is delivered each change itself, and an area whose changes you have borne owes nothing until the report changes again. Name an area your work list holds", area)
+	}
+	n := len(b.GetChanges())
+	if n == 0 {
+		return feov.Errorf(feov.Conflict, "this sitting's delivery held no change of %s's area that you have not borne: what changed there since arrives on your work list at your next sitting, and the area's spot-check is recorded then", area)
+	}
+	if len(bearings) != n {
+		return feov.Errorf(feov.Validation, "your delivery held %d change(s) behind %s's pin and --bearing gives %d: give one for each change, in the order its items number them, as one comma-separated list of %s", n, area, len(bearings), strings.Join(recordpb.Words(recordpb.ChangeBearing(0).Descriptor()), " | "))
+	}
+	return nil
+}
+
+// staleAreaAt is whether area is stale on the record q reads, by the fold the PASS gate and the plan
+// read (passLensGateOf).
+func staleAreaAt(q recordsql.Querier, area string) (bool, error) {
+	r, err := passBlockerReadsAt(q)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(passLensGateOfReads(r).stale, func(s StaleArea) bool { return s.SeatID == area }), nil
 }
 
 // Archive is the epoch each closed gap on the board closed in: what the archive held at the start
@@ -240,9 +307,9 @@ func (s SpotCheck) Describe() string {
 }
 
 // DescribeAreas renders the areas a spot-check named with what the record holds behind each pin,
-// grouped by pin in the order the areas were named: "a, b (pin 260: 4 change(s) to the report since —
-// events 320, 321, 322, 323)". The count and the ids are the stamp's; the chair's echo and every
-// reader of a spot-check print them from here.
+// grouped by pin in the order the areas were named: "a (pin 260: 2 change(s) behind it — event 320
+// none, event 321 re_ready)". The count and the ids are the stamp's and the words the chair's bearings,
+// left off where it gave none; the chair's echo and every reader of a spot-check print them from here.
 func DescribeAreas(areas []SpotCheckArea) string {
 	var order []int64
 	byPin := map[int64][]SpotCheckArea{}
@@ -261,12 +328,16 @@ func DescribeAreas(areas []SpotCheckArea) string {
 		}
 		changes := as[0].Changes
 		ids := make([]string, 0, len(changes))
-		for _, c := range changes {
-			ids = append(ids, fmt.Sprint(c))
+		for i, c := range changes {
+			id := fmt.Sprintf("event %d", c)
+			if i < len(as[0].Bearings) {
+				id += " " + recordpb.Word(as[0].Bearings[i])
+			}
+			ids = append(ids, id)
 		}
-		behind := fmt.Sprintf("pin %d: %d change(s) to the report since", pin, len(changes))
+		behind := fmt.Sprintf("pin %d: %d change(s) behind it", pin, len(changes))
 		if len(ids) > 0 {
-			behind += " — events " + strings.Join(ids, ", ")
+			behind += " — " + strings.Join(ids, ", ")
 		}
 		groups = append(groups, strings.Join(seats, ", ")+" ("+behind+")")
 	}

@@ -1013,7 +1013,7 @@ func spotChecks(fam record.Family) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "### Spot-checks (%d)\n\n", len(checks))
-	b.WriteString("Red re-reading before a PASS what it would otherwise take on trust: the stale areas, each a retired lens's area the report has moved past since it sat, and its own closure record, which is only as good as the last time anyone looked. These are the sittings that looked, and what each found.\n\n")
+	b.WriteString("Red re-reading before a PASS what it would otherwise take on trust: the stale areas, each a retired lens's area the report has moved past since it sat, with what each change there bears on for that lens, and its own closure record, which is only as good as the last time anyone looked. These are the sittings that looked, and what each found.\n\n")
 	for _, sc := range checks {
 		b.WriteString("- " + inItem(sc.Describe(), "  ") + "\n")
 	}

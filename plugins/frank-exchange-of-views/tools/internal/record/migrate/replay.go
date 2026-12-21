@@ -59,7 +59,7 @@ type Result struct {
 	LostActs            []migration.Refusal           // archived acts the delivered-text rule refuses, written as no event (undeliveredLoss)
 
 	// ReasonlessPartChecks is the source ids of the question part checks that state no reason, written
-	// as no event (EventSchema 87).
+	// as no event (EventSchema 88).
 	ReasonlessPartChecks []int64
 
 	computations []migratedComputation          // every computation written, and where its artifact is (computations.go)
@@ -444,7 +444,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 			if q, ok := body.(*recordpb.Inquiry); ok {
 				carryInquiryMethod(q, proposalMethod)
 			}
-			// A QUESTION PART CHECK THAT STATES NO REASON IS WRITTEN AS NO EVENT (EventSchema 87). A check
+			// A QUESTION PART CHECK THAT STATES NO REASON IS WRITTEN AS NO EVENT (EventSchema 88). A check
 			// is the logic lens's judgement with its reason — which text answers the part, and how it
 			// meets the part's own test — and an archive written before the reason was the check's holds
 			// the judgement alone. Nothing is synthesized to make it stand: a reason the seat never

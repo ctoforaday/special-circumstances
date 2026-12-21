@@ -127,7 +127,8 @@ func ChairEnvelope(run Run, input []byte) (filled []byte, refusal string, err er
 	}
 	printed, stands := standingPlan(fam.Events, fam.At)
 	if !stands {
-		return nil, "your envelope is refused: no plan stands in this sitting, so there is nothing for it to carry. " +
+		return nil, "your envelope is refused: no plan stands in this sitting, so there is nothing for it to carry — " +
+			"you have not asked the record who sits, or a re_ready bearing of yours readied a lens after you asked. " +
 			"Ask the record who sits, then return your envelope", nil
 	}
 	var copied []string
