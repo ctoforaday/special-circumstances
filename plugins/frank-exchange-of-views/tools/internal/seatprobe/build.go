@@ -687,7 +687,7 @@ func stageQuestion(run record.Run, b Board, exec Exec) error {
 		return fmt.Errorf("register %s: %w", owner, err)
 	}
 	for _, id := range checks {
-		if _, err := exec("question", "check", "--run", run.Dir(), "--seat-id", owner, "--id", id); err != nil {
+		if _, err := exec("question", "check", "--run", run.Dir(), "--seat-id", owner, "--id", id, "--reason", "the report's text answers the part, by the part's own test"); err != nil {
 			return fmt.Errorf("check %s: %w", id, err)
 		}
 	}

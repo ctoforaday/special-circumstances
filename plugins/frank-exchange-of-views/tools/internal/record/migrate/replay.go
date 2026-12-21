@@ -58,6 +58,10 @@ type Result struct {
 	Dockets             migration.DocketResidue       // Translations 3 and 4's residue: the source ids written as no event (EventSchema 86)
 	LostActs            []migration.Refusal           // archived acts the delivered-text rule refuses, written as no event (undeliveredLoss)
 
+	// ReasonlessPartChecks is the source ids of the question part checks that state no reason, written
+	// as no event (EventSchema 88).
+	ReasonlessPartChecks []int64
+
 	computations []migratedComputation          // every computation written, and where its artifact is (computations.go)
 	reruns       map[string][]string            // bundle -> the rerun_sha of each reproduce whose source names one
 	derived      map[string][]compute.Execution // bundle -> each execution an archived reproduce that reproduced stands for (computations.go)
@@ -439,6 +443,20 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 			}
 			if q, ok := body.(*recordpb.Inquiry); ok {
 				carryInquiryMethod(q, proposalMethod)
+			}
+			// A QUESTION PART CHECK THAT STATES NO REASON IS WRITTEN AS NO EVENT (EventSchema 88). A check
+			// is the logic lens's judgement with its reason — which text answers the part, and how it
+			// meets the part's own test — and an archive written before the reason was the check's holds
+			// the judgement alone. Nothing is synthesized to make it stand: a reason the seat never
+			// gave is authorship the record never held. The check is the residue, listed
+			// (ReasonlessPartChecks), and its part reads unchecked on the migrated record; a pin naming
+			// it names the record before it. The run's stamped outcome is carried as history.
+			if c, ok := body.(*recordpb.QuestionPartCheck); ok && strings.TrimSpace(c.GetReason()) == "" {
+				res.ReasonlessPartChecks = append(res.ReasonlessPartChecks, old.ID)
+				if err := pinBefore(old.ID); err != nil {
+					return nil, err
+				}
+				continue
 			}
 			// AN ARGUMENT THE WRITE REFUSES IS WRITTEN AS NO EVENT (epoch 38). A closing is a
 			// party's argument on a docketed gap and a position is the chair's; an archive holds the
@@ -923,6 +941,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 	res.QuotelessReadings, res.SettledEdits = statedIDs(res.QuotelessReadings), statedIDs(res.SettledEdits)
 	res.UnowedEngagements, res.RekeyedAnchors = statedIDs(res.UnowedEngagements), statedIDs(res.RekeyedAnchors)
 	res.AmendedAncestorActs, res.UnchangedAnswers = statedIDs(res.AmendedAncestorActs), statedIDs(res.UnchangedAnswers)
+	res.ReasonlessPartChecks = statedIDs(res.ReasonlessPartChecks)
 	if res.ReasonAnswers == nil {
 		res.ReasonAnswers = []migration.ReasonAnswer{}
 	}

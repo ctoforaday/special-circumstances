@@ -1725,16 +1725,20 @@ message QuestionPart {
 }
 
 // QuestionPartCheck is the logic lens's judgement that a question part's latest coverage stands as
-// the report's account of it, shaped like InquiryCheck: a positive judgement only, and a part the lens
-// finds misstated gets a gap of class coverage_misstated about it instead. It stands while it is later
-// than the part's latest coverage record and than the latest gap minted about the part
-// (recordsql's question_part view).
+// the report's account of it, shaped like InquiryCheck: a positive judgement only, with its reason,
+// and a part the lens finds misstated gets a gap of class coverage_misstated about it instead. It
+// stands while it is later than the part's latest coverage record and than the latest gap minted
+// about the part (recordsql's question_part_state view, which carries the standing check's reason).
 message QuestionPartCheck {
   optional string part_id = 1 [(sql) = {
     required: true
     flag: "id"
     why: "the question part this judges — a check of nothing judges nothing"
   }];
+  optional string reason = 2 [(sql) = {
+    required: true
+    why: "which text of the report answers the part, and how it meets the part's own test where the part states one — a check that says nothing is the silence it exists to end"
+  }, (prose) = true];
 }
 
 // Inquiry is an inquiry with a lifecycle. A PROPOSAL assigns the id and carries the substance;

@@ -177,7 +177,7 @@ var (
 		Mint.mint_reason Close.prose Close.anchor_tool Close.anchor_target Closing.text
 		Regrade.basis Amend.problem Amend.required_fix Amend.acceptance_check Amend.basis SpotCheck.reason Cite.text
 		Verify.text Computation.text Computation.drift Computation.invariant Reproduce.note Inquiry.question Inquiry.hypothesis Inquiry.method
-		Inquiry.reason InquiryCheck.reason BlueEdit.text Retire.reason
+		Inquiry.reason InquiryCheck.reason QuestionPartCheck.reason BlueEdit.text Retire.reason
 		Log.text Motion.basis Motion.relief Docketing.basis DocketRuling.principle DocketRuling.tension
 		DocketRuling.review_flag DocketRuling.settled DocketRuling.reopens_on DocketRuling.direction PositionHearing.direction MotionRule.opinion MotionRule.relief
 		Outcome.prose Outcome.verdict_why Position.text Halt.opinion

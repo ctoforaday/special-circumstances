@@ -204,7 +204,7 @@ var layout = []Section{
 		Path:    noSeatPath + " It explains the outcome the bench records with `outcome`.",
 		compose: func(a *assembly, _ Section) string { return verdictGloss(a.outcome) }},
 	{File: FileRun, Heading: "The question's coverage", Composer: Tool,
-		From:    "the question parts on the record: each with its coverage, the reason recorded for it and whether the logic lens's check stands",
+		From:    "the question parts on the record: each with its coverage, the reason recorded for it and whether the logic lens's check stands, with that check's reason",
 		Path:    "Blue's `question split` and `question cover`, and the logic lens's `question check`.",
 		compose: func(a *assembly, _ Section) string { return coverageTable(a.parts) }},
 	{File: FileRun, Heading: "Log (what the run told the operator)", Composer: Tool,

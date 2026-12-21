@@ -58,6 +58,8 @@ func NewManifest(sourcePath string, files []migration.SourceFile, unclassified [
 		AmendedAncestorActs: res.AmendedAncestorActs,
 		Dockets:             res.Dockets,
 		Unclassified:        unclassified,
+
+		ReasonlessPartChecks: res.ReasonlessPartChecks,
 	}
 }
 

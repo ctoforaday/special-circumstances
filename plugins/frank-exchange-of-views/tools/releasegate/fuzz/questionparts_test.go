@@ -110,17 +110,19 @@ func (r *runner) coverQuestionParts(seatID string) {
 }
 
 // The refusal classes of `question check` the drive holds the tool to, once a run each, with the code
-// each carries.
+// each carries. An empty reason is the schema's required-field refusal, coded missing_field.
 const (
-	partCheckNonOwner = "non_owner"
-	partCheckOpen     = "open"
-	partCheckStands   = "already_stands"
+	partCheckNonOwner    = "non_owner"
+	partCheckEmptyReason = "empty_reason"
+	partCheckOpen        = "open"
+	partCheckStands      = "already_stands"
 )
 
 var partCheckCodes = map[string]feov.Code{
-	partCheckNonOwner: feov.RoleViolation,
-	partCheckOpen:     feov.Conflict,
-	partCheckStands:   feov.Conflict,
+	partCheckNonOwner:    feov.RoleViolation,
+	partCheckEmptyReason: feov.MissingField,
+	partCheckOpen:        feov.Conflict,
+	partCheckStands:      feov.Conflict,
 }
 
 // checkQuestionParts is a red lens's part in the question's judgement. The OWNER (record.QuestionPartOwner)
@@ -134,7 +136,7 @@ func (r *runner) checkQuestionParts(seatID string) {
 		return
 	}
 	if seatID != record.QuestionPartOwner() {
-		r.partCheckRefused(partCheckNonOwner, seatID, parts[r.rng.Intn(len(parts))].ID)
+		r.partCheckRefused(partCheckNonOwner, seatID, parts[r.rng.Intn(len(parts))].ID, "fuzz: this lens reads the part's coverage as sound")
 		return
 	}
 	b, ok := r.board()
@@ -145,14 +147,16 @@ func (r *runner) checkQuestionParts(seatID string) {
 	for _, p := range parts {
 		switch p.State {
 		case record.PartOpen:
-			r.partCheckRefused(partCheckOpen, seatID, p.ID)
+			r.partCheckRefused(partCheckOpen, seatID, p.ID, "fuzz: judged before blue recorded its coverage")
 		case record.PartSound:
-			r.partCheckRefused(partCheckStands, seatID, p.ID)
+			r.partCheckRefused(partCheckStands, seatID, p.ID, "fuzz: judged again, with another reason")
 		case record.PartUnchecked:
 			if !p.CheckableFrom(sitting) {
 				continue
 			}
-			args := []string{"question", "check", "--seat-id", seatID, "--id", p.ID}
+			r.partCheckRefused(partCheckEmptyReason, seatID, p.ID, "")
+			args := []string{"question", "check", "--seat-id", seatID, "--id", p.ID,
+				"--reason", "fuzz: the report's text answers the part, by the part's own test"}
 			out, err := r.exec(args...)
 			if err == nil {
 				continue
@@ -185,14 +189,14 @@ func (r *runner) questionPart(id string) (record.QuestionPartRow, bool) {
 // partCheckRefused drives one refusal class of `question check` on part id, once a run, and holds the
 // tool to refusing it with the class's code. AN ADMISSION IS A DEFECT unless the part moved out of the
 // class's state between the read and the check: blue covering an open one.
-func (r *runner) partCheckRefused(class, seatID, id string) {
+func (r *runner) partCheckRefused(class, seatID, id, reason string) {
 	r.mu.Lock()
 	driven := r.questionCheckRefused[class]
 	r.mu.Unlock()
 	if driven {
 		return
 	}
-	args := withJSON([]string{"question", "check", "--seat-id", seatID, "--id", id})
+	args := withJSON([]string{"question", "check", "--seat-id", seatID, "--id", id, "--reason", reason})
 	out, err := r.exec(args...)
 	if err == nil {
 		if now, ok := r.questionPart(id); ok && class == partCheckOpen && now.State != record.PartOpen {
