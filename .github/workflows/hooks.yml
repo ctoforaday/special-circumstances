@@ -304,8 +304,8 @@ jobs:
   native-build:
     needs: [native-scope]
     runs-on: ${{ matrix.builder }}
-    # timeout-minutes 75: the slowest leg, an uncached feov-embed build on windows-amd64, takes
-    # 21-40 min (40: run 50080722180), so this ends a wedged build and no working one.
+    # timeout-minutes 75: an uncached feov-embed build on LiteRT takes 17-25 min, the slowest leg
+    # windows-arm64 (run 51028510808), so this ends a wedged build and no working one.
     timeout-minutes: 75
     strategy:
       fail-fast: false

@@ -5,7 +5,7 @@
 //	linux (ELF):      fully static — no interpreter, no dynamic section at all.
 //	windows (PE):     imports only allowed system libraries (KERNEL32.dll, NTDLL.dll,
 //	                  and api-ms-win-crt-* api-sets for Go binaries and feov-ocr;
-//	                  feov-embed additionally permits advapi32.dll, which LiteRT imports).
+//	                  feov-embed additionally permits advapi32.dll, which LiteRT imports on arm64).
 //	darwin (Mach-O):  load commands reference only OS-provided libraries — libSystem.B,
 //	                  libresolv.9, CoreFoundation, Security.
 package staticproof
@@ -20,7 +20,7 @@ import (
 )
 
 // helperMaxBytes is each native helper's size bound: about 1.3 times its largest stripped build on
-// any published target (feov-embed on LiteRT: 6,620,936 B on linux-amd64; feov-ocr: 9,762,360 B on
+// any published target (feov-embed on LiteRT: 6,611,528 B on linux-amd64, run 51028510808; feov-ocr: 9,762,360 B on
 // darwin-arm64). It is the backstop behind the strip checks, not the strip check: an unstripped
 // feov-ocr is 5 times its stripped size on linux-amd64 (46,530,584 B against 9,285,672 B) but
 // only 1.13 times on darwin-arm64 (10,993,848 B against 9,762,360 B), inside the bound.
@@ -159,7 +159,8 @@ func PELibAllowed(artifact, lib string) bool {
 	if lib == "kernel32.dll" || lib == "ntdll.dll" || strings.HasPrefix(lib, "api-ms-win-crt-") {
 		return true
 	}
-	// feov-embed's LiteRT imports ADVAPI32 (dumpbin /dependents on both Windows helpers).
+	// feov-embed's LiteRT imports ADVAPI32 on windows-arm64; the windows-amd64 build imports KERNEL32
+	// alone (dumpbin -dependents, run 51028510808).
 	if artifact == "feov-embed" && lib == "advapi32.dll" {
 		return true
 	}
