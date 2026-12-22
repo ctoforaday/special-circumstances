@@ -15,6 +15,8 @@
 #include <vector>
 
 #ifdef _WIN32
+// windows.h defines min and max as macros, which break the LiteRT schema's min() and max() accessors.
+#define NOMINMAX
 #include <windows.h>
 #else
 #include <unistd.h>

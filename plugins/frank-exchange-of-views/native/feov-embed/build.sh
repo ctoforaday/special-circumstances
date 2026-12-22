@@ -161,10 +161,11 @@ if [ "$OS" = windows ]; then
 	check_fetches "$B"
 	cmake --build "$(mp "$B")" --config Release --target "$EXE_NAME" -j "$J" -- -v:m
 	cp "$B/Release/$EXE_NAME.exe" "$OUTDIR/$OUT_NAME"
-	# What the executable imports, printed before staticproof judges it, so a refused import is named in the log.
+	# What the executable imports, printed before staticproof judges it, so a refused import is named in the log. The
+	# option is spelled -dependents: Git Bash rewrites a leading-slash argument into a Windows path.
 	DUMPBIN="$("$VSW" -latest -products '*' -find '**/Hostx64/x64/dumpbin.exe' | head -n 1 | tr -d '\r')"
 	if [ -n "$DUMPBIN" ] && [ -f "$DUMPBIN" ]; then
-		"$DUMPBIN" /dependents "$(cygpath -w "$OUTDIR/$OUT_NAME")"
+		"$DUMPBIN" -dependents "$(cygpath -w "$OUTDIR/$OUT_NAME")"
 	else
 		echo "native/build.sh: no dumpbin.exe under Visual Studio $V; the imports are not printed"
 	fi
