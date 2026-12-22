@@ -357,7 +357,9 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           mkdir -p "${RUNNER_TEMP}/native-cache"
-          ./plugins/frank-exchange-of-views/native/build.sh "$HELPER" "$TARGET" "${RUNNER_TEMP}/native-cache"
+          # A short work directory: feov-embed's engine sources and build tree run deep, and MSVC's tools
+          # and git on Windows refuse paths past 260 characters.
+          ./plugins/frank-exchange-of-views/native/build.sh "$HELPER" "$TARGET" "${RUNNER_TEMP}/native-cache" "${RUNNER_TEMP}/w"
       - name: Prove staticness
         shell: bash
         working-directory: scripts
@@ -408,10 +410,12 @@ jobs:
         TestReleaseLayoutFindsItsHelper
         TestEmbedWithBuiltHelper
         TestTokenizerParity400
-        TestEmbedLoadsTheExportForItsArch
+        TestEmbedLoadsThePinnedModel
         TestEmbedFidelityMeetsS5
         TestEmbedSpeedMeetsS6
         TestEveryEmbedOpFitsTheDeadline
+        TestEveryRefusedModelNamesItsReason
+        TestTheDelegateKnobIsRefused
       # The target-scoped names: selftest-libc runs on the Linux legs only.
       NATIVE_RUN_MUST_PASS_LINUX: TestSelftestLibc
     steps:

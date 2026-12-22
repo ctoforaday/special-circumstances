@@ -221,3 +221,82 @@ func TestEveryExportMatchesItsPin(t *testing.T) {
 		t.Fatalf("an export with no pin was not refused: %v", err)
 	}
 }
+
+// TestTheReleaseExpectsTheRealModel: on the checkout's own native/ tree, a FEOV dist expects
+// gte-small.int8.tflite for every published target, one file for every arch, held to the sha256 of
+// its record in native/feov-embed/PINS.txt, and nothing else that is not an executable.
+func TestTheReleaseExpectsTheRealModel(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugin := filepath.Join(root, "plugins", "frank-exchange-of-views")
+	pairs, err := ReadReleasePairs(filepath.Join(root, ".github", "workflows", "hooks.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets, err := ParseTargets(pairs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targets) != 5 {
+		t.Fatalf("the release publishes %d targets, want the five", len(targets))
+	}
+	want, err := ExpectedDist(plugin, targets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exports []string
+	for name, artifact := range want {
+		if artifact == "" {
+			exports = append(exports, name)
+		}
+	}
+	if len(exports) != 1 || exports[0] != "gte-small.int8.tflite" {
+		t.Errorf("a FEOV dist expects the non-executables %v, want exactly gte-small.int8.tflite", exports)
+	}
+	pins, err := ExportPins(plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(plugin, "native", "feov-embed", "PINS.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sha string
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(line); len(f) == 3 && f[1] == "gte-small.int8.tflite" {
+			sha = f[0]
+		}
+	}
+	if len(pins) != 1 || sha == "" || pins["gte-small.int8.tflite"] != sha {
+		t.Errorf("the release holds the exports to %v, want gte-small.int8.tflite to PINS.txt's %q", pins, sha)
+	}
+}
+
+// TestExportPinsSkipsTheSources: a helper's PINS.txt holds downloads and git source records;
+// ExportPins reads the downloads, skips the sources, and refuses a line of neither shape naming it.
+func TestExportPinsSkipsTheSources(t *testing.T) {
+	plugin := fixturePlugin(t, []string{"feov-record"}, map[string]string{
+		"feov-embed": "gte-small.int8.tflite amd64=gte-small.int8.tflite arm64=gte-small.int8.tflite\n",
+	})
+	sha := fmt.Sprintf("%x", sha256.Sum256([]byte("model")))
+	source := "git  " + strings.Repeat("5", 40) + "  engine  https://example.invalid/engine\n"
+	pinsPath := filepath.Join(plugin, "native", "feov-embed", "PINS.txt")
+	body := source + sha + "  gte-small.int8.tflite  https://example.invalid/model\n"
+	if err := os.WriteFile(pinsPath, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pins, err := ExportPins(plugin)
+	if err != nil || len(pins) != 1 || pins["gte-small.int8.tflite"] != sha {
+		t.Fatalf("ExportPins read %v, %v; want the one model pin", pins, err)
+	}
+	for _, bad := range []string{"git  " + strings.Repeat("5", 40) + "  engine\n", sha + "  a  b  c\n"} {
+		if err := os.WriteFile(pinsPath, []byte(body+bad), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ExportPins(plugin); err == nil || !strings.Contains(err.Error(), pinsPath+":3:") {
+			t.Errorf("a PINS.txt ending %q reads %v, want a refusal naming line 3", bad, err)
+		}
+	}
+}

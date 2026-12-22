@@ -60,8 +60,10 @@ func ReadAssets(path string) ([]AssetExport, error) {
 }
 
 // ExportPins maps every release asset an ASSETS line names to its sha256 in the same helper's
-// PINS.txt (`<sha256> <file> <url>` records, # comments). An export without exactly one pin is an
-// error: the release publishes only what the build fetched from a pin.
+// PINS.txt, whose records are downloads, `<sha256> <file> <url>`, or sources, `git <commit> <name>
+// <url>` (# comments). It reads the downloads, skips the sources, and refuses a line of neither
+// shape, so a source is never read as a download. An export without exactly one pin is an error:
+// the release publishes only what the build fetched from a pin.
 func ExportPins(pluginDir string) (map[string]string, error) {
 	nativeDir := filepath.Join(pluginDir, "native")
 	helpers, err := FindHelpers(nativeDir)
@@ -85,13 +87,14 @@ func ExportPins(pluginDir string) (map[string]string, error) {
 		pins := map[string][]string{}
 		for n, line := range strings.Split(string(b), "\n") {
 			f := strings.Fields(line)
-			if len(f) == 0 || strings.HasPrefix(f[0], "#") {
-				continue
+			switch {
+			case len(f) == 0 || strings.HasPrefix(f[0], "#"):
+			case f[0] == "git" && len(f) == 4:
+			case f[0] != "git" && len(f) == 3:
+				pins[f[1]] = append(pins[f[1]], f[0])
+			default:
+				return nil, fmt.Errorf("%s:%d: a record is <sha256> <file> <url> or git <commit> <name> <url>, got %d fields", pinsPath, n+1, len(f))
 			}
-			if len(f) != 3 {
-				return nil, fmt.Errorf("%s:%d: a pin is <sha256> <file> <url>, got %d fields", pinsPath, n+1, len(f))
-			}
-			pins[f[1]] = append(pins[f[1]], f[0])
 		}
 		for _, a := range exports {
 			for _, asset := range a.ByArch {

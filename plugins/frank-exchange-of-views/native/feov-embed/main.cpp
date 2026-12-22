@@ -1,8 +1,8 @@
-// main.cpp — the feov-embed native helper binary.
+// main.cpp: the feov-embed native helper binary.
 //
-// Speaks the frame protocol on the private frame descriptor (fd 1 claimed at startup),
-// initializes ONNX Runtime 1.31.1 minimal build over gte-small.int8.ort, and answers
-// vector embedding requests until stdin EOF.
+// Claims the frame descriptor (fd 1), loads gte-small.int8.tflite under LiteRT with the XNNPACK delegate, refuses at
+// startup a model that is not the measured one (signatures.h), and answers vector embedding requests until stdin EOF.
+// A refusal exits 1 before the handshake, its reason the last line written to stderr.
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -21,7 +21,8 @@
 #endif
 
 #include "../frame/frame.h"
-#include "onnxruntime_c_api.h"
+#include "signatures.h"
+#include "tflite/kernels/register.h"
 
 #ifndef FEOV_HELPER_DIGEST
 #define FEOV_HELPER_DIGEST ""
@@ -29,11 +30,17 @@
 
 namespace {
 
+using namespace feov::embed;
+
 enum EmbedOp : uint16_t {
   kEmbed = 16,
 };
 
-constexpr int kEmbedDim = 384;
+constexpr char kModel[] = "gte-small.int8.tflite";
+
+// kNoDelegate, set to 1, builds the interpreter without the default XNNPACK delegate, so the startup plan check must
+// refuse the model: the test of that refusal sets it. The shipped helper honours it too, and then only refuses.
+constexpr char kNoDelegate[] = "NATIVE_HELPER_TEST_NO_DELEGATE";
 
 std::string sha256_hex(const uint8_t* data, size_t len) {
   uint32_t h[8] = {
@@ -154,198 +161,95 @@ bool read_entire_file(const std::string& path, std::vector<uint8_t>* out) {
 
 }  // namespace
 
+[[noreturn]] void feov::embed::refuse(const std::string& why) {
+  std::fprintf(stderr, "feov-embed: %s\n", quote(why).c_str());
+  std::fflush(stderr);
+  std::exit(1);
+}
+
 int main(int argc, char** argv) {
+  if (std::string err; !feov::frame::claim(&err)) {
+    std::fprintf(stderr, "feov-embed: %s\n", err.c_str());
+    return 1;
+  }
   const char* argv0 = (argc > 0) ? argv[0] : nullptr;
   std::vector<std::string> candidates;
   const char* env_dir = std::getenv("NATIVE_HELPER_DIR");
   if (env_dir != nullptr && *env_dir != '\0') {
     std::string ed(env_dir);
     if (ed.back() == '/' || ed.back() == '\\') ed.pop_back();
-    candidates.push_back(ed + "/gte-small.int8.ort");
+    candidates.push_back(ed + "/" + kModel);
   }
   std::string exe_dir = get_executable_dir(argv0);
-  candidates.push_back(exe_dir + "/gte-small.int8.ort");
-  candidates.push_back("gte-small.int8.ort");
+  candidates.push_back(exe_dir + "/" + kModel);
+  candidates.push_back(kModel);
 
   std::vector<uint8_t> model_data;
-  std::string loaded_path;
   for (const auto& path : candidates) {
-    if (read_entire_file(path, &model_data)) {
-      loaded_path = path;
-      break;
-    }
+    if (read_entire_file(path, &model_data)) break;
   }
   if (model_data.empty()) {
-    std::fprintf(stderr, "feov-embed: could not load model gte-small.int8.ort (tried: ");
-    for (size_t i = 0; i < candidates.size(); ++i) {
-      std::fprintf(stderr, "%s%s", (i > 0 ? ", " : ""), candidates[i].c_str());
-    }
-    std::fprintf(stderr, ")\n");
-    return 1;
+    std::string tried;
+    for (size_t i = 0; i < candidates.size(); ++i) tried += (i > 0 ? ", " : "") + candidates[i];
+    refuse(std::string("could not load model ") + kModel + " (tried: " + tried + ")");
   }
 
-  std::string model_sha = sha256_hex(model_data.data(), model_data.size());
+  // Once per helper process: the handshake reports it, and no request reads or hashes the file again.
+  const std::string model_sha = sha256_hex(model_data.data(), model_data.size());
 
-  const OrtApi* g_ort = OrtGetApiBase()->GetApi(ORT_API_VERSION);
-  if (g_ort == nullptr) {
-    std::fprintf(stderr, "feov-embed: OrtGetApiBase()->GetApi returned NULL\n");
-    return 1;
+  // model_data outlives the model, which reads it in place.
+  auto model = load(reinterpret_cast<const char*>(model_data.data()), model_data.size());
+  const char* knob = std::getenv(kNoDelegate);
+  std::unique_ptr<tflite::Interpreter> ip;
+  if (knob != nullptr && std::strcmp(knob, "1") == 0) {
+    tflite::ops::builtin::BuiltinOpResolverWithoutDefaultDelegates resolver;
+    ip = start(*model, resolver);
+  } else {
+    tflite::ops::builtin::BuiltinOpResolver resolver;
+    ip = start(*model, resolver);
   }
 
-  OrtEnv* env = nullptr;
-  OrtStatus* st = g_ort->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "feov-embed", &env);
-  if (st != nullptr) {
-    std::fprintf(stderr, "feov-embed: CreateEnv failed: %s\n", g_ort->GetErrorMessage(st));
-    g_ort->ReleaseStatus(st);
-    return 1;
-  }
-
-  OrtSessionOptions* so = nullptr;
-  st = g_ort->CreateSessionOptions(&so);
-  if (st != nullptr) {
-    std::fprintf(stderr, "feov-embed: CreateSessionOptions failed: %s\n", g_ort->GetErrorMessage(st));
-    g_ort->ReleaseStatus(st);
-    return 1;
-  }
-
-  if (OrtStatus* s = g_ort->SetIntraOpNumThreads(so, 1)) { g_ort->ReleaseStatus(s); }
-  if (OrtStatus* s = g_ort->SetInterOpNumThreads(so, 1)) { g_ort->ReleaseStatus(s); }
-  if (OrtStatus* s = g_ort->SetSessionExecutionMode(so, ORT_SEQUENTIAL)) { g_ort->ReleaseStatus(s); }
-  if (OrtStatus* s = g_ort->SetSessionGraphOptimizationLevel(so, ORT_ENABLE_ALL)) { g_ort->ReleaseStatus(s); }
-
-  OrtSession* sess = nullptr;
-  st = g_ort->CreateSessionFromArray(env, model_data.data(), model_data.size(), so, &sess);
-  g_ort->ReleaseSessionOptions(so);
-  if (st != nullptr) {
-    std::fprintf(stderr, "feov-embed: CreateSessionFromArray failed: %s\n", g_ort->GetErrorMessage(st));
-    g_ort->ReleaseStatus(st);
-    return 1;
-  }
-
-  OrtMemoryInfo* mem = nullptr;
-  st = g_ort->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &mem);
-  if (st != nullptr) {
-    std::fprintf(stderr, "feov-embed: CreateCpuMemoryInfo failed: %s\n", g_ort->GetErrorMessage(st));
-    g_ort->ReleaseStatus(st);
-    return 1;
-  }
-
-  auto handler = [g_ort, sess, mem](uint16_t op, const std::vector<std::string>& args,
-                                    std::vector<std::string>* result) -> feov::frame::Status {
+  auto handler = [](uint16_t op, const std::vector<std::string>& args, std::vector<std::string>* result) -> feov::frame::Status {
     if (op != kEmbed) {
       return feov::frame::kUnknownOp;
     }
-    if (args.empty() || (args.size() % 2 != 0)) {
-      result->push_back("feov-embed: embed request requires non-empty 2N arguments (ids and mask pairs)");
+    auto refused = [result](std::string why) {
+      result->clear();
+      result->push_back("feov-embed: " + why);
       return feov::frame::kOpError;
+    };
+    if (args.empty() || (args.size() % 2 != 0)) {
+      return refused("embed request requires non-empty 2N arguments (ids and mask pairs)");
     }
-
-    size_t num_texts = args.size() / 2;
+    const size_t num_texts = args.size() / 2;
     result->reserve(num_texts);
+    std::vector<float> vec;
+    std::vector<int64_t> ids, mask;
     for (size_t i = 0; i < num_texts; ++i) {
       const std::string& ids_bytes = args[2 * i];
       const std::string& mask_bytes = args[2 * i + 1];
       if (ids_bytes.size() != mask_bytes.size() || ids_bytes.size() % sizeof(int64_t) != 0) {
-        result->clear();
-        result->push_back("feov-embed: ids and mask must have identical length and be multiples of 8 bytes");
-        return feov::frame::kOpError;
+        return refused("ids and mask must have identical length and be multiples of 8 bytes");
       }
-      size_t n_tokens = ids_bytes.size() / sizeof(int64_t);
+      const size_t n_tokens = ids_bytes.size() / sizeof(int64_t);
       if (n_tokens == 0) {
-        result->clear();
-        result->push_back("feov-embed: cannot embed 0 tokens");
-        return feov::frame::kOpError;
+        return refused("cannot embed 0 tokens");
       }
-
-      int64_t shape[2] = {1, static_cast<int64_t>(n_tokens)};
-      OrtValue* in[2] = {nullptr, nullptr};
-      OrtStatus* op_st;
-
-      op_st = g_ort->CreateTensorWithDataAsOrtValue(
-          mem, const_cast<char*>(ids_bytes.data()), ids_bytes.size(), shape, 2,
-          ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64, &in[0]);
-      if (op_st != nullptr) {
-        std::string err_msg = std::string("feov-embed: tensor create failed: ") + g_ort->GetErrorMessage(op_st);
-        g_ort->ReleaseStatus(op_st);
-        result->clear();
-        result->push_back(std::move(err_msg));
-        return feov::frame::kOpError;
+      if (n_tokens > (size_t)kMaxIds) {
+        return refused("a text of " + std::to_string(n_tokens) + " ids is over " + std::to_string(kMaxIds) + "; the client truncates");
       }
-
-      op_st = g_ort->CreateTensorWithDataAsOrtValue(
-          mem, const_cast<char*>(mask_bytes.data()), mask_bytes.size(), shape, 2,
-          ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64, &in[1]);
-      if (op_st != nullptr) {
-        std::string err_msg = std::string("feov-embed: tensor create failed: ") + g_ort->GetErrorMessage(op_st);
-        g_ort->ReleaseStatus(op_st);
-        g_ort->ReleaseValue(in[0]);
-        result->clear();
-        result->push_back(std::move(err_msg));
-        return feov::frame::kOpError;
+      ids.resize(n_tokens);
+      mask.resize(n_tokens);
+      std::memcpy(ids.data(), ids_bytes.data(), ids_bytes.size());
+      std::memcpy(mask.data(), mask_bytes.data(), mask_bytes.size());
+      vec.clear();
+      if (std::string why = embed(ids.data(), mask.data(), n_tokens, vec); !why.empty()) {
+        return refused(why);
       }
-
-      const char* inames[2] = {"input_ids", "attention_mask"};
-      const char* onames[1] = {"last_hidden_state"};
-      OrtValue* out_val = nullptr;
-
-      op_st = g_ort->Run(sess, nullptr, inames, const_cast<const OrtValue**>(in), 2, onames, 1, &out_val);
-      g_ort->ReleaseValue(in[0]);
-      g_ort->ReleaseValue(in[1]);
-      if (op_st != nullptr) {
-        std::string err_msg = std::string("feov-embed: run failed: ") + g_ort->GetErrorMessage(op_st);
-        g_ort->ReleaseStatus(op_st);
-        result->clear();
-        result->push_back(std::move(err_msg));
-        return feov::frame::kOpError;
-      }
-
-      float* hidden = nullptr;
-      op_st = g_ort->GetTensorMutableData(out_val, reinterpret_cast<void**>(&hidden));
-      if (op_st != nullptr) {
-        std::string err_msg = std::string("feov-embed: get data failed: ") + g_ort->GetErrorMessage(op_st);
-        g_ort->ReleaseStatus(op_st);
-        g_ort->ReleaseValue(out_val);
-        result->clear();
-        result->push_back(std::move(err_msg));
-        return feov::frame::kOpError;
-      }
-
-      // Mean pool over attention mask:
-      const int64_t* mask_arr = reinterpret_cast<const int64_t*>(mask_bytes.data());
-      double sum[kEmbedDim] = {0.0};
-      int64_t mask_sum = 0;
-      for (size_t t = 0; t < n_tokens; ++t) {
-        if (mask_arr[t] != 0) {
-          mask_sum++;
-          for (int d = 0; d < kEmbedDim; ++d) {
-            sum[d] += static_cast<double>(hidden[t * kEmbedDim + d]);
-          }
-        }
-      }
-      g_ort->ReleaseValue(out_val);
-
-      if (mask_sum == 0) mask_sum = 1;
-      double norm_sq = 0.0;
-      for (int d = 0; d < kEmbedDim; ++d) {
-        sum[d] /= static_cast<double>(mask_sum);
-        norm_sq += sum[d] * sum[d];
-      }
-      double norm = std::sqrt(norm_sq);
-
-      std::string emb_res(kEmbedDim * sizeof(float), '\0');
-      float* emb_out = reinterpret_cast<float*>(&emb_res[0]);
-      for (int d = 0; d < kEmbedDim; ++d) {
-        emb_out[d] = (norm > 0.0) ? static_cast<float>(sum[d] / norm) : 0.0f;
-      }
-      result->push_back(std::move(emb_res));
+      result->push_back(std::string(reinterpret_cast<const char*>(vec.data()), vec.size() * sizeof(float)));
     }
     return feov::frame::kOK;
   };
 
-  int exit_code = feov::frame::serve(FEOV_HELPER_DIGEST, {model_sha}, handler);
-
-  g_ort->ReleaseMemoryInfo(mem);
-  g_ort->ReleaseSession(sess);
-  g_ort->ReleaseEnv(env);
-  return exit_code;
+  return feov::frame::serve(FEOV_HELPER_DIGEST, {model_sha}, handler);
 }

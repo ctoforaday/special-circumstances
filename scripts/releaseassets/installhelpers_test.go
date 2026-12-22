@@ -66,18 +66,17 @@ func runInstallHelpers(t *testing.T, files map[string]string) (to string, out st
 // naming it.
 func TestInstallHelpersStagesEachExportUnderItsInstalledName(t *testing.T) {
 	to, out, err := runInstallHelpers(t, map[string]string{
-		"feov-embed_linux_amd64":   "embed helper",
-		"feov-ocr_linux_amd64":     "ocr helper",
-		"gte-small.int8.amd64.ort": "amd64 export",
-		"gte-small.int8.arm.ort":   "arm export",
+		"feov-embed_linux_amd64": "embed helper",
+		"feov-ocr_linux_amd64":   "ocr helper",
+		"gte-small.int8.tflite":  "the model",
 	})
 	if err != nil {
 		t.Fatalf("install-helpers failed: %v\n%s", err, out)
 	}
 	for name, want := range map[string]string{
-		"feov-embed":         "embed helper",
-		"feov-ocr":           "ocr helper",
-		"gte-small.int8.ort": "amd64 export",
+		"feov-embed":            "embed helper",
+		"feov-ocr":              "ocr helper",
+		"gte-small.int8.tflite": "the model",
 	} {
 		got, err := os.ReadFile(filepath.Join(to, name))
 		if err != nil || string(got) != want {
@@ -87,12 +86,12 @@ func TestInstallHelpersStagesEachExportUnderItsInstalledName(t *testing.T) {
 
 	_, out, err = runInstallHelpers(t, map[string]string{
 		"feov-embed_linux_amd64": "embed helper",
-		"gte-small.int8.arm.ort": "arm export",
+		"feov-ocr_linux_amd64":   "ocr helper",
 	})
 	if err == nil {
-		t.Fatalf("install-helpers passed an artifact set without the amd64 export:\n%s", out)
+		t.Fatalf("install-helpers passed an artifact set without the model:\n%s", out)
 	}
-	if !strings.Contains(out, "gte-small.int8.amd64.ort") {
+	if !strings.Contains(out, "gte-small.int8.tflite") {
 		t.Fatalf("the refusal does not name the missing export:\n%s", out)
 	}
 }

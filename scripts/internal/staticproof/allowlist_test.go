@@ -27,10 +27,13 @@ func TestPEAllowlistAdmitsOnlyKernel32NtdllAndTheUCRTApiSets(t *testing.T) {
 }
 
 func TestTheEmbedAllowlistIsItsOwn(t *testing.T) {
+	for _, lib := range []string{"dbghelp.dll", "api-ms-win-core-path-l1-1-0.dll", "setupapi.dll", "dxgi.dll"} {
+		if PELibAllowed("feov-embed", lib) {
+			t.Errorf("PELibAllowed(%q, %q) = true; feov-embed's LiteRT imports no %s", "feov-embed", lib, lib)
+		}
+	}
 	for _, lib := range []string{
 		"advapi32.dll",
-		"dbghelp.dll",
-		"api-ms-win-core-path-l1-1-0.dll",
 	} {
 		if !PELibAllowed("feov-embed", lib) {
 			t.Errorf("PELibAllowed(%q, %q) = false, want true", "feov-embed", lib)

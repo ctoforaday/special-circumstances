@@ -62,7 +62,7 @@ func TestVerifyRunsTheHandshake(t *testing.T) {
 		"feov-ocr built for another digest":   {"feov-ocr", build(t, "feov-ocr", other, nil, false), "helper-digest-mismatch"},
 		"feov-embed built for another digest": {"feov-embed", build(t, "feov-embed", other, embedAssets, false), "source digest " + other},
 		"feov-embed loading another model":    {"feov-embed", build(t, "feov-embed", embed, []string{other}, false), "sha256 (" + runtime.GOARCH + ") " + other},
-		"feov-embed without its export":       {"feov-embed", build(t, "feov-embed", embed, embedAssets, true), ".ort"},
+		"feov-embed without its model":        {"feov-embed", build(t, "feov-embed", embed, embedAssets, true), "gte-small.int8.tflite"},
 		"a directory holding no build":        {"feov-ocr", t.TempDir(), "feov-ocr_" + runtime.GOOS},
 	} {
 		if err := verify(c.helper, c.dir); err == nil || !strings.Contains(err.Error(), c.want) {

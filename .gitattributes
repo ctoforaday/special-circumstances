@@ -24,6 +24,8 @@
 # to the default build — only the tagged Linux leg reads them.
 *.gz binary
 *.pdf binary
+# feov-embed's refused-model fixtures, held to their sha256 by the test that runs them.
+*.tflite binary
 # Native helpers: fetch-bin.sh, universe.sh and native/build.sh read these line by line with sh, and
 # a CRLF checkout would end the last field of each line in \r.
 ASSETS text eol=lf

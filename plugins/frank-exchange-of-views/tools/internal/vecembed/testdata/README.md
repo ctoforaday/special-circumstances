@@ -11,7 +11,9 @@ network.
 | `hf_tokens_400.json` | `15ca857ed0aa107f678d8f488dd82145aab0e2b556f98b59634070321deb0c1b` | `AutoTokenizer.from_pretrained('thenlper/gte-small')(text, truncation=True, max_length=512).input_ids` for `speed.jsonl` (key `speed`, 300) then `len200.jsonl` (key `len200`, 100); transformers 5.22.1, tokenizers 0.23.3 |
 
 `speed.jsonl`, `len200.jsonl` and `ref_gte.npy` are the bake-off's inputs and reference, copied
-unchanged; plans/vector-search.md's S5 bar (mean ≥ 0.984, min ≥ 0.966) was measured against them.
+unchanged; plans/vector-search.md's S5 bar (mean ≥ 0.984, min ≥ 0.966) was measured against them, and
+so is the bar plans/feov-embed-litert.md's K4 sets for feov-embed on LiteRT (mean ≥ 0.999, min ≥ 0.995).
+`refused/` holds the models the helper must refuse at startup; its README says where they come from.
 `ref_gte.npy` was re-derived for every 30th row with the PyTorch model as described above: cosine
 1.0000000 ± 1e-7 on each. `hf_tokens_400.json` was written by a script that loads each line's
 `text`, calls the tokenizer as above, and writes one id list per line.

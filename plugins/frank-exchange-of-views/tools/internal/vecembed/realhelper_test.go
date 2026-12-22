@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/cpu"
+
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/nativehelper"
 )
 
@@ -24,13 +26,32 @@ import (
 // inside it on the slowest target, so a slower runner still has three quarters in hand.
 const requestBound = nativehelper.DefaultDeadline / 4
 
-// The S5 and S6 bars (plans/vector-search.md §I.4, G2 and G3).
+// The S5 and S6 bars (plans/vector-search.md §I.4, G2 and G3), at the values plans/feov-embed-litert.md
+// rules for feov-embed on LiteRT: S5's by its K4, S6's speed bar per CPU class by its K5.
 const (
-	s5MeanCosine = 0.984
-	s5MinCosine  = 0.966
-	s6ChunksPerS = 5.0
+	s5MeanCosine = 0.999
+	s5MinCosine  = 0.995
 	s6ColdQuery  = 1500 * time.Millisecond
 )
+
+// s6AVX2ChunksPerS is S6's speed bar on amd64 without AVX-512 (K5): about 0.9 times the static
+// helper's rate on such a CPU, rounded down to one decimal. No AVX2-only linux-amd64 rate is
+// measured, so it is the 5.0 every other class is held to.
+const s6AVX2ChunksPerS = 5.0
+
+// s6Bar is S6's speed bar for the CPU this runs on, and that CPU's class: 5.0 chunks a second on
+// arm64 and on amd64 with AVX-512, and s6AVX2ChunksPerS on amd64 without it. AVX-512F stands in for
+// the int8 extensions XNNPACK's kernels dispatch on; the S6 line names the CPU and its extensions.
+func s6Bar() (class string, chunksPerS float64) {
+	switch {
+	case runtime.GOARCH != "amd64":
+		return runtime.GOARCH, 5.0
+	case cpu.X86.HasAVX512F:
+		return "amd64-avx512", 5.0
+	default:
+		return "amd64-avx2", s6AVX2ChunksPerS
+	}
+}
 
 // s6Targets are the targets S6 holds to its bars; the others report their speed.
 var s6Targets = map[string]bool{"linux-amd64": true, "linux-arm64": true, "darwin-arm64": true}
@@ -44,28 +65,28 @@ func measured(t *testing.T) {
 	}
 }
 
-// TestEmbedLoadsTheExportForItsArch: the helper's handshake reports the sha256 of the model it
-// loaded, and the client accepts it only when it is this GOARCH's pin; the export installed beside
-// the helper is that pin's file.
-func TestEmbedLoadsTheExportForItsArch(t *testing.T) {
+// TestEmbedLoadsThePinnedModel: the helper's handshake reports the sha256 of the model it loaded,
+// and the client accepts it only when it is the pin; the model installed beside the helper is that
+// pin's file.
+func TestEmbedLoadsThePinnedModel(t *testing.T) {
 	requireEmbed(t)
 	pins := nativehelper.HelperAssets(HelperName)
 	if len(pins) != 1 {
-		t.Fatalf("feov-embed carries %d asset pins for %s, want the one gte-small export", len(pins), runtime.GOARCH)
+		t.Fatalf("feov-embed carries %d asset pins for %s, want the one gte-small model", len(pins), runtime.GOARCH)
 	}
-	b, err := os.ReadFile(filepath.Join(os.Getenv(nativehelper.EnvDir), "gte-small.int8.ort"))
+	b, err := os.ReadFile(filepath.Join(os.Getenv(nativehelper.EnvDir), "gte-small.int8.tflite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(b)
 	if got := hex.EncodeToString(sum[:]); got != pins[0] {
-		t.Errorf("the installed gte-small.int8.ort is %s; %s's pin is %s", got, runtime.GOARCH, pins[0])
+		t.Errorf("the installed gte-small.int8.tflite is %s; the pin is %s", got, pins[0])
 	}
-	t.Logf("export %s: handshake model_sha256 = pin %s", target(), pins[0])
+	t.Logf("model %s: handshake model_sha256 = pin %s", target(), pins[0])
 }
 
 // TestEmbedFidelityMeetsS5: the helper's embeddings of the 300 reference texts lie within S5 of
-// FP32 gte-small's (ref_gte.npy): mean cosine at least 0.984, min at least 0.966.
+// FP32 gte-small's (ref_gte.npy): mean cosine at least 0.999, min at least 0.995.
 func TestEmbedFidelityMeetsS5(t *testing.T) {
 	measured(t)
 	e := NewWithClient(requireEmbed(t))
@@ -97,10 +118,12 @@ func TestEmbedFidelityMeetsS5(t *testing.T) {
 	}
 }
 
-// TestEmbedSpeedMeetsS6: a cold query (spawn, handshake with the model's hash and session, one
-// embed) takes at most 1.5 s, and the 100 chunks of len200.jsonl embed at 5 chunks a second or
-// better, on one thread. linux-amd64, linux-arm64 and darwin-arm64 are held to the bars; every
-// other target reports its numbers and passes.
+// TestEmbedSpeedMeetsS6: a cold query (spawn, handshake with the model's hash and the interpreter's
+// load and allocation, one embed) takes at most 1.5 s, and the 100 chunks of len200.jsonl embed on
+// one thread at the CPU class's bar or better (s6Bar: 5 chunks a second on arm64 and on amd64 with
+// AVX-512, s6AVX2ChunksPerS on amd64 without it; plans/feov-embed-litert.md K5).
+// linux-amd64, linux-arm64 and darwin-arm64 are held to the bars; every other target reports its
+// numbers and passes.
 func TestEmbedSpeedMeetsS6(t *testing.T) {
 	measured(t)
 	chunks := len200Texts(t)
@@ -121,13 +144,14 @@ func TestEmbedSpeedMeetsS6(t *testing.T) {
 	}
 	rate := float64(len(chunks)) / d.Seconds()
 	held := s6Targets[target()]
-	t.Logf("S6 target=%s chunks=%d secs=%.2f chunks_per_s=%.2f cold_query_ms=%d held=%v bar_chunks_per_s=%.1f bar_cold_ms=%d %s",
-		target(), len(chunks), d.Seconds(), rate, cold.Milliseconds(), held, s6ChunksPerS, s6ColdQuery.Milliseconds(), cpuDesc())
+	class, bar := s6Bar()
+	t.Logf("S6 target=%s chunks=%d secs=%.2f chunks_per_s=%.2f cold_query_ms=%d held=%v class=%s bar_chunks_per_s=%.1f bar_cold_ms=%d %s",
+		target(), len(chunks), d.Seconds(), rate, cold.Milliseconds(), held, class, bar, s6ColdQuery.Milliseconds(), cpuDesc())
 	if !held {
 		return
 	}
-	if rate < s6ChunksPerS {
-		t.Errorf("%.2f chunks/s, under %.1f", rate, s6ChunksPerS)
+	if rate < bar {
+		t.Errorf("%.2f chunks/s, under %s's %.1f", rate, class, bar)
 	}
 	if cold > s6ColdQuery {
 		t.Errorf("a cold query took %s, over %s", cold.Round(time.Millisecond), s6ColdQuery)
@@ -136,7 +160,7 @@ func TestEmbedSpeedMeetsS6(t *testing.T) {
 
 // TestEveryEmbedOpFitsTheDeadline sends every op in this package's op table its largest client request,
 // BatchSize texts of MaxIDs ids each, and times spawn to handshake reply (the model's hash and the
-// session included) first. Each must finish under a quarter of the deadline. An op in the table
+// interpreter's load and allocation included) first. Each must finish under a quarter of the deadline. An op in the table
 // with no case here fails, so a new op cannot pass by being absent. It measures time, so it runs
 // only on native-run's dedicated runners, where FEOV_NATIVE_MEASURE=1.
 func TestEveryEmbedOpFitsTheDeadline(t *testing.T) {

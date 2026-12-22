@@ -16,6 +16,8 @@ on:
   pull_request:
     paths:
       - "plugins/frank-exchange-of-views/native/feov-embed/convert/**"
+      # The helper's startup checks, which probe.cpp compiles in.
+      - "plugins/frank-exchange-of-views/native/feov-embed/signatures.h"
       - ".github/workflows/model-gte-small-litert.yml"
 
 permissions:

@@ -1,9 +1,12 @@
 package nativesrc
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -15,6 +18,8 @@ const (
 	shaB = "2222222222222222222222222222222222222222222222222222222222222222"
 	shaC = "3333333333333333333333333333333333333333333333333333333333333333"
 	shaD = "4444444444444444444444444444444444444444444444444444444444444444"
+
+	commitE = "5555555555555555555555555555555555555555"
 )
 
 // fixture is a copy of the checkout's native/ with two fixture helpers and the toolchain pins
@@ -51,7 +56,7 @@ func fixture(t *testing.T) string {
 		"feov-ocr/PINS.txt":   shaB + "  tesseract-5.5.3.tar.gz  https://example.invalid/t\n" + shaC + "  leptonica-1.87.0.tar.gz  https://example.invalid/l\n" + shaD + "  eng.traineddata  https://example.invalid/e\n",
 		"feov-embed/ASSETS":   "gte-small.int8.ort amd64=gte-small.int8.amd64.ort arm64=gte-small.int8.arm.ort\n",
 		"feov-embed/main.cpp": "int main() { return 1; }\n",
-		"feov-embed/PINS.txt": shaB + "  gte-small.int8.amd64.ort  https://example.invalid/a\n" + shaC + "  gte-small.int8.arm.ort  https://example.invalid/r\n" + shaD + "  onnxruntime-1.31.1.tar.gz  https://example.invalid/o\n",
+		"feov-embed/PINS.txt": shaB + "  gte-small.int8.amd64.ort  https://example.invalid/a\n" + shaC + "  gte-small.int8.arm.ort  https://example.invalid/r\n" + "git  " + commitE + "  engine  https://example.invalid/e\n",
 	}
 	for rel, body := range files {
 		write(t, dst, rel, body)
@@ -225,5 +230,137 @@ func TestEnginePinsReadTheOCRPins(t *testing.T) {
 	appendLine(t, native, "feov-ocr/PINS.txt", shaA+"  tesseract-5.5.4.tar.gz  https://example.invalid/t")
 	if _, err := EnginePins(pins); err == nil || !strings.Contains(err.Error(), "2 records") {
 		t.Errorf("two tesseract records read %v, want an error", err)
+	}
+}
+
+// TestAPinsRecordIsOneOfTwoKinds: a PINS.txt line is a download, <sha256> <file> <url>, or a
+// source, git <commit> <name> <url>. The download readers skip the git records, and a line of
+// neither shape, or a git record whose commit is not 40 lowercase hex, is refused naming its line.
+func TestAPinsRecordIsOneOfTwoKinds(t *testing.T) {
+	native := fixture(t)
+	path := filepath.Join(native, "feov-embed", "PINS.txt")
+	gits, err := GitPins(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gits) != 1 || gits[0] != (Git{Commit: commitE, Name: "engine", URL: "https://example.invalid/e"}) {
+		t.Errorf("the git records read %+v", gits)
+	}
+	if a, err := Assets(native, "feov-embed"); err != nil || len(a) != 1 {
+		t.Errorf("a PINS.txt holding a git record reads assets %+v, %v", a, err)
+	}
+	b, _ := os.ReadFile(path)
+	for _, tc := range []struct{ name, line, says string }{
+		{"a git record of three fields", "git  " + commitE + "  engine", "got 3 fields"},
+		{"a download of four fields", shaA + "  a.tar.gz  https://example.invalid/a  extra", "got 4 fields"},
+		{"a short commit", "git  5555  engine  https://example.invalid/e", "not 40 lowercase hex"},
+		{"an upper-case commit", "git  " + strings.ToUpper(commitE[:39]) + "A  engine  https://example.invalid/e", "not 40 lowercase hex"},
+	} {
+		write(t, native, "feov-embed/PINS.txt", string(b)+tc.line+"\n")
+		want := path + ":" + fmt.Sprint(strings.Count(string(b), "\n")+1)
+		for _, read := range []func() error{
+			func() error { _, err := GitPins(path); return err },
+			func() error { _, err := Assets(native, "feov-embed"); return err },
+		} {
+			if err := read(); err == nil || !strings.Contains(err.Error(), tc.says) || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s reads %v, want a refusal naming %s and saying %q", tc.name, err, want, tc.says)
+			}
+		}
+	}
+}
+
+// TestNoPinNamesMicrosoft (plans/feov-embed-litert.md E1): no record of any PINS.txt under the
+// checkout's native/, download or source, names github.com/microsoft, and feov-embed's holds the 14
+// source commits its LiteRT build fetches, so a reader that returns nothing fails here.
+func TestNoPinNamesMicrosoft(t *testing.T) {
+	native, err := repotree.Plugin("native")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{filepath.Join(native, "PINS.txt")}
+	helpers, err := Helpers(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range helpers {
+		paths = append(paths, filepath.Join(native, h, "PINS.txt"))
+	}
+	for _, path := range paths {
+		pins, gits, err := readRecords(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var urls []string
+		for _, p := range pins {
+			urls = append(urls, p.url)
+		}
+		for _, g := range gits {
+			urls = append(urls, g.URL)
+		}
+		if len(urls) == 0 {
+			t.Errorf("%s holds no record", path)
+		}
+		for _, u := range urls {
+			if strings.Contains(strings.ToLower(u), "github.com/microsoft") {
+				t.Errorf("%s pins %s", path, u)
+			}
+		}
+		if strings.HasSuffix(filepath.ToSlash(path), "feov-embed/PINS.txt") && len(gits) != 14 {
+			t.Errorf("%s holds %d git records, want the 14 source commits of the LiteRT build", path, len(gits))
+		}
+	}
+}
+
+// TestTheShellReaderReadsTheGitRecords: native/feov-embed/pins.sh's git_record, the reader the
+// LiteRT build fetches by, reads the checkout's records as GitPins does, and refuses a git record
+// of the wrong field count, a commit that is not 40 lowercase hex, a github.com/microsoft URL, and
+// a name with no record or two, each naming what it refused.
+func TestTheShellReaderReadsTheGitRecords(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("SKIPPED, NOT PASSED: no bash to run pins.sh with; the Linux and macOS runs drive it")
+	}
+	native, err := repotree.Plugin("native")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(pins, name string) (string, error) {
+		cmd := exec.Command(bash, "-c", `set -euo pipefail; die() { echo "$*" >&2; exit 1; }; EMBED_PINS=$1; . "$2"; git_record "$3"`,
+			"bash", pins, filepath.Join(native, "feov-embed", "pins.sh"), name)
+		var out, errb strings.Builder
+		cmd.Stdout, cmd.Stderr = &out, &errb
+		err := cmd.Run()
+		if err != nil {
+			return errb.String(), err
+		}
+		return strings.TrimSpace(out.String()), nil
+	}
+	real := filepath.Join(native, "feov-embed", "PINS.txt")
+	gits, err := GitPins(real)
+	if err != nil || len(gits) == 0 {
+		t.Fatalf("GitPins(%s) = %v, %v", real, gits, err)
+	}
+	for _, g := range gits {
+		if got, err := read(real, g.Name); err != nil || got != g.Commit+" "+g.URL {
+			t.Errorf("git_record %s = %q, %v; GitPins reads %s %s", g.Name, got, err, g.Commit, g.URL)
+		}
+	}
+	good := "git  " + commitE + "  engine  https://example.invalid/e\n"
+	for _, tc := range []struct{ name, body, ask, says string }{
+		{"three fields", good + "git  " + commitE + "  other\n", "engine", "got 3 fields"},
+		{"five fields", good + "git  " + commitE + "  other  https://example.invalid/o  x\n", "engine", "got 5 fields"},
+		{"a short commit", good + "git  5555  other  https://example.invalid/o\n", "engine", "not 40 lowercase hex"},
+		{"an upper-case commit", good + "git  " + strings.Repeat("A", 40) + "  other  https://example.invalid/o\n", "engine", "not 40 lowercase hex"},
+		{"a Microsoft source", good + "git  " + commitE + "  other  https://GitHub.com/Microsoft/x\n", "engine", "github.com/microsoft"},
+		{"no record", good, "other", "holds 0 git records for other"},
+		{"two records", good + good, "engine", "holds 2 git records for engine"},
+	} {
+		pins := filepath.Join(t.TempDir(), "PINS.txt")
+		if err := os.WriteFile(pins, []byte(tc.body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := read(pins, tc.ask); err == nil || !strings.Contains(got, tc.says) {
+			t.Errorf("%s: git_record %s = %q, %v; want a refusal saying %q", tc.name, tc.ask, got, err, tc.says)
+		}
 	}
 }

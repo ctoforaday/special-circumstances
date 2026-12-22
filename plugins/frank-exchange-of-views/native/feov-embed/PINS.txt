@@ -1,14 +1,32 @@
-# Pinned downloads for the feov-embed C stack (plans/native-helpers.md).
-# Format, one record per line, machine-read by build.sh:
-#   <sha256>  <file>  <url>
+# Pinned sources and downloads for the feov-embed C stack (plans/feov-embed-litert.md).
+# Two record kinds, one per line, machine-read by native/build.sh, native/feov-embed/build.sh, nativesrc and
+# releaseassets; anything else is refused:
+#   <sha256>  <file>  <url>            a download, checked against its sha256
+#   git  <commit>  <name>  <url>       a source repository, fetched by commit and refused unless HEAD is that commit
 # Notes live on comment lines, never inline — the fields are a record, not prose.
 
-# The flatbuffers Python runtime ONNX Runtime's reduced-operator build scripts import
-# (reduce_op_kernels.py, parse_config.py): a pure-Python wheel, imported from PYTHONPATH.
-ebba5f4d5ea615af3f7fd70fc310636fbb2bbd1f566ac0a23d98dd412de50051  flatbuffers-25.2.10-py2.py3-none-any.whl  https://files.pythonhosted.org/packages/b8/25/155f9f080d5e4bc0082edfda032ea2bc2b8fab3f4d25d46c1e9dd22a1a89/flatbuffers-25.2.10-py2.py3-none-any.whl
-# Boost.MP11, which ONNX Runtime declares without a hash (build.sh ORT_UNHASHED_DEPS): the archive at
-# ORT's cmake/deps.txt URL, whose SHA1 there is 9bc9e01dffb64d9e0773b2e44d2f22c51aace063.
-81431bdc44c439a324e02c07ed067f8f556419fd86f2d8b486ff568df6aac899  boost-1.82.0.zip  https://github.com/boostorg/mp11/archive/refs/tags/boost-1.82.0.zip
-92ffbf8b97872fd1e73c9eebdf3319d9a3b24919ae438d27db903b72ee08939e  onnxruntime-1.31.1.tar.gz  https://github.com/microsoft/onnxruntime/archive/refs/tags/v1.31.1.tar.gz
-f9919347c708c08fbdd93df377717bbf282a09ef21423d1a25f9c979bd335320  gte-small.int8.amd64.ort  https://github.com/ctoforaday/special-circumstances/releases/download/model-gte-small-v1/gte-small.int8.amd64.ort
-560718670ef2497d047d210a4e08c3bffce7c471a23714526db6b8571154edf7  gte-small.int8.arm.ort  https://github.com/ctoforaday/special-circumstances/releases/download/model-gte-small-v1/gte-small.int8.arm.ort
+# LiteRT v2.3.0 and what its tflite/ CMake build and its dependencies' builds would clone or download, each fed to it in
+# place of that fetch (native/feov-embed/build.sh), so its configure fetches nothing.
+git  4352e261d3f1b3cda00345db5dbd75859d3bf0d3  litert  https://github.com/google-ai-edge/LiteRT
+git  a344c313f75bbe28d00abe63f5d49cd6f233b6d0  tensorflow  https://github.com/tensorflow/tensorflow
+git  5650e9cf76d3be4318d5fa3af38ee483ddfd5e4a  abseil-cpp  https://github.com/abseil/abseil-cpp
+git  187240970746d00bbd26b0f5873ed54d2477f9f3  flatbuffers  https://github.com/google/flatbuffers
+git  ea13a98decd497a8c5588fb5de71b57bcf10d864  eigen  https://gitlab.com/libeigen/eigen.git
+git  0d859a811870d10f53a594927d0d0b97573ad06d  farmhash  https://github.com/google/farmhash
+git  0a92994d729ff76a58f692d3028ca1b64b145d91  fp16_headers  https://github.com/Maratyszcza/FP16
+git  16e8662c34917be0065110bfcd9cc27d30f52fdf  gemmlowp  https://github.com/google/gemmlowp
+git  00d98cd92ade342fef589c0470379abb27baebe9  ml_dtypes  https://github.com/jax-ml/ml_dtypes
+git  8ce83db858065145192c97af90cb668ad72a12e9  cpuinfo  https://github.com/pytorch/cpuinfo
+git  3286a34cc8de6149ac6844107dfdffac91531e72  ruy  https://github.com/google/ruy
+git  d89ef6669a14db203b3b7935b1b3862cb63fb6df  xnnpack  https://github.com/google/XNNPACK
+git  90b73ac3f0b10320315c2ca0d03a5a9b095d2f66  protobuf  https://github.com/protocolbuffers/protobuf
+git  63058eff77e11aa15bf531df5dd34395ec3017c8  fxdiv  https://github.com/Maratyszcza/FXdiv
+# The archives the configure downloads, each at the sha256 its own declaration checks (XNNPACK's DownloadPThreadPool.cmake
+# and DownloadKleidiAI.cmake, tflite's fft2d.cmake and neon2sse.cmake).
+9b9fb1179b71021c0c048504eab636424c58e9c8374404754ece6d7cd90f26d4  pthreadpool-15a6644ba1c45f1acc16ac1e883efc3e56c6bed2.zip  https://github.com/google/pthreadpool/archive/15a6644ba1c45f1acc16ac1e883efc3e56c6bed2.zip
+5f4dabc2ae21e1f537425d58a49cdca1c49ea11db0d6271e2a4b27e9697548eb  OouraFFT-v1.0.tar.gz  https://storage.googleapis.com/mirror.tensorflow.org/github.com/petewarden/OouraFFT/archive/v1.0.tar.gz
+652ee046ebf99bee5ed78aaf8961ea1df6ac09b6ebbd3a33106d9ce255efba69  kleidiai-4bc7bd457930de119f8b826ecfdebfbd9c08cf8c.zip  https://gitlab.arm.com/kleidi/kleidiai/-/archive/4bc7bd457930de119f8b826ecfdebfbd9c08cf8c/kleidiai-4bc7bd457930de119f8b826ecfdebfbd9c08cf8c.zip
+019fbc7ec25860070a1d90e12686fc160cfb33e22aa063c80f52b363f1361e9d  ARM_NEON_2_x86_SSE-a15b489e1222b2087007546b4912e21293ea86ff.tar.gz  https://storage.googleapis.com/mirror.tensorflow.org/github.com/intel/ARM_NEON_2_x86_SSE/archive/a15b489e1222b2087007546b4912e21293ea86ff.tar.gz
+# The model: gte-small, int8 dynamic range, 8 fixed-length signatures, one file for every arch
+# (native/feov-embed/convert/, released once by .github/workflows/model-gte-small-litert.yml).
+b622d48edba66e518a7b0eeec40fac56e3183e601b79f6cc789b136be7fe4771  gte-small.int8.tflite  https://github.com/ctoforaday/special-circumstances/releases/download/model-gte-small-litert-v1/gte-small.int8.tflite

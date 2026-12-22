@@ -126,26 +126,62 @@ func Digest(native, helper string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// pin is one PINS.txt record: <sha256> <file> <url>. Comment lines start with #.
-type pin struct{ sha, file string }
+// pin is one PINS.txt download record: <sha256> <file> <url>.
+type pin struct{ sha, file, url string }
 
-func readPins(path string) ([]pin, error) {
+// Git is one PINS.txt source record, `git <commit> <name> <url>`: a repository the build fetches by
+// commit and refuses unless HEAD is that commit.
+type Git struct{ Commit, Name, URL string }
+
+// readRecords reads a PINS.txt of two record kinds, <sha256> <file> <url> and git <commit> <name>
+// <url>, one per line; comment lines start with #. A line of either kind with the wrong field count,
+// or of neither, is refused, so a commit record is never read as a download.
+func readRecords(path string) ([]pin, []Git, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []pin
+	var pins []pin
+	var gits []Git
 	for i, line := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
 		f := strings.Fields(line)
-		if len(f) == 0 || strings.HasPrefix(f[0], "#") {
-			continue
+		switch {
+		case len(f) == 0 || strings.HasPrefix(f[0], "#"):
+		case f[0] == "git" && len(f) == 4:
+			if !isCommit(f[1]) {
+				return nil, nil, fmt.Errorf("nativesrc: %s:%d: %s's commit %q is not 40 lowercase hex digits", path, i+1, f[2], f[1])
+			}
+			gits = append(gits, Git{Commit: f[1], Name: f[2], URL: f[3]})
+		case f[0] != "git" && len(f) == 3:
+			pins = append(pins, pin{sha: f[0], file: f[1], url: f[2]})
+		default:
+			return nil, nil, fmt.Errorf("nativesrc: %s:%d: a record is <sha256> <file> <url> or git <commit> <name> <url>, got %d fields", path, i+1, len(f))
 		}
-		if len(f) != 3 {
-			return nil, fmt.Errorf("nativesrc: %s:%d: a record is <sha256> <file> <url>, got %d fields", path, i+1, len(f))
-		}
-		out = append(out, pin{sha: f[0], file: f[1]})
 	}
-	return out, nil
+	return pins, gits, nil
+}
+
+func isCommit(s string) bool {
+	if len(s) != 40 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func readPins(path string) ([]pin, error) {
+	pins, _, err := readRecords(path)
+	return pins, err
+}
+
+// GitPins reads the git records of a PINS.txt, in file order.
+func GitPins(path string) ([]Git, error) {
+	_, gits, err := readRecords(path)
+	return gits, err
 }
 
 // only returns the one record match accepts, or an error naming the file.

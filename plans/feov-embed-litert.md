@@ -659,7 +659,7 @@ option wording is the agent's.
   The three are the preflight's refusal reason (`setup`'s display of B.2.3's refusal, useful on ONNX Runtime today: any helper
   refusal is printed), `native-build`'s `timeout-minutes: 75`, and K1's pause deletion. Each stands on today's
   helper, and Part B's diff then holds only the engine concept. The preflight test drives the fake helper, so it
-  needs no LiteRT; the 75 minutes are set from LiteRT's measured legs and ONNX Runtime's 22–31 min, so they suit
+  needs no LiteRT; the 75 minutes are set from LiteRT's measured legs and ONNX Runtime's 21–40 min, so they suit
   both engines.
   - Rejected: keep them in Part B (one PR for every change the swap motivated, three small pieces larger).
 - **F-e. What the probe legs do with K4's bar, F-a's check and the verifying load. RULED (gblock, 2026-12-15): hard
@@ -807,6 +807,13 @@ option wording is the agent's.
 
   The linux-arm64, darwin-arm64 and windows-amd64 lists were not saved (U6). By the x86-only rule above, linux-arm64
   and darwin-arm64 are expected to match windows-arm64 (3 downloads), and windows-amd64 to match linux-amd64 (4).
+  - **Found in Part B's first local build (2026-12-22):** the rule above matched only `gitclone-*.cmake`, and CMake 4.4
+    names its clone scripts `<name>-gitclone.cmake`, so two clones went unseen in the bench and in Part A's probe
+    builds: FXdiv, which pthreadpool's CMake clones from its default branch with no commit, and protobuf, which
+    tflite's `profiling/proto` fetches at commit `90b73ac3…`. Part B's `check_fetches` matches both names and
+    refuses any fetch at all, and feeds every one: FP16 from the `fp16_headers` commit, FXdiv and protobuf as two more
+    `git` records (14 in all), and pthreadpool, OouraFFT, ARM_NEON_2_x86_SSE and (on arm64, found by the first linux-arm64 build) KleidiAI as `<sha256> <file> <url>` records at
+    the sha256 their own CMake declarations check.
   - Part B records every leg's list in `native-build`'s log.
   - Part B feeds these four to the LiteRT build through `FETCHCONTENT_SOURCE_DIR_*` or a pre-populated download
     directory, so the configure makes 0 downloads of its own, and pins each in `native/feov-embed/PINS.txt` as a
@@ -921,7 +928,7 @@ scripts/releaseassets/scope_test.go                 [MODIFY] the extra argument 
      in `"refuse-at-start"`; the preflight line must contain its reason line. The test fails on main's
      `helperPreflightDetail`.
 2. **`native-build` gets `timeout-minutes: 75`** (mitigates R9; `hooks.yml:310-385`
-   sets none, so the default is 360 min). 75 is about 2.8× the slowest LiteRT leg measured (26 min 57 s, B.1) and above ONNX Runtime's 22–31 min
+   sets none, so the default is 360 min). 75 is about 2.8× the slowest LiteRT leg measured (26 min 57 s, B.1) and above ONNX Runtime's 21–40 min
    on Windows (`plans/native-helpers.md` Part 0), so it suits both engines, and a wedged build cannot spend six hours.
 3. **The pause mechanism goes (K1).** #2012 emptied `NATIVE_HELPERS_PAUSED` and left #1903's code in place. Every
    line #1903 added goes (`gh pr diff 1903`, 7 files; lines against `0837cd89f` except `hooks.yml`, read at
@@ -1595,7 +1602,7 @@ Lines are at `878ccf883`.
     | `wrong-version.tflite` | the model's schema version is not the pinned runtime's: the interpreter's build fails (B.2.1) |
     | `unknown-custom-op.tflite` | one operator names a custom op nothing registers: allocation fails (B.2.2) |
     | `short-output.tflite` | output declared `[1, L, 384]`, allocated smaller by its kernel |
-    | `unallocated-output.tflite` | output declared `[1, L, 384]`, with no data after allocation: it follows a `RESHAPE` whose shape is not a constant |
+    | `unallocated-output.tflite` | output declared `[1, L, 384]`, with no data after allocation: it is the output of an op after a `RESHAPE` whose shape is computed from a model input |
     | `truncated.tflite` | a valid toy fixture cut short: the verifying load refuses it (B.2.1) |
 
     - Where they live: `tools/internal/vecembed/testdata/refused/`, outside `native/`, so they are not in the
@@ -1889,7 +1896,7 @@ mitigates a risk names its row.
 | R7 | A builtin fallback (delegate not applied, or a new op XNNPACK refuses) runs silently slower with different numerics | M × M × L | E5's startup refusal at F-a's grain (or an allocation failure, refused with its reason, B.2.2); the knob test (B.8). Where the refusal surfaces: a search returns it (`reportsearch.go:60-63`; `SearchSourceHybrid` and `SearchCrossSourcesHybrid` return the error), `setup` prints it (0.1), and a universe build dies with it (B.4); the three prewarm sites swallow it, as they swallow any embedder error today (`fetchcache/sourcevectors.go:126-132`), so each prewarm pays a refused spawn quietly |
 | R7a | XNNPACK leaves a heavy op outside its delegate on a user CPU CI never drew, so F-a's check refuses vector search there | L × M × M | F-a's ruled check is property-level, not the exact plan, so a different partition of the light ops passes; the refusal names the op, and `setup` prints it (0.1) |
 | R8 | darwin-arm64 speed jitter, with rounds as low as 5.91 (`a_sigs_nonames`) and 6.31, on virtual M1 runners | M × L × L | S6's figure is one pass over the 100 chunks, with no median taken. A red there is re-run once on a quiet runner before it is believed (AGENTS.md: a red under load is unproven until reproduced) |
-| R9 | Windows LiteRT legs (25–27 min) and the release's wait grow | M × L × L | `timeout-minutes: 75` (Part 0, 0.2); F13's cache on main pushes; F2's uncached tag build is about 27 min against ONNX Runtime's 22–31 |
+| R9 | Windows LiteRT legs (25–27 min) and the release's wait grow | M × L × L | `timeout-minutes: 75` (Part 0, 0.2); F13's cache on main pushes; F2's uncached tag build is about 27 min against ONNX Runtime's 21–40 (40: run 50080722180) |
 | R10 | The `build.sh` edit re-keys every cached OCR reading and all 65 goldens' line 1 | H × L × L | K9 limits it to once; native-run regenerates and compares per target (`plans/native-helpers.md` R9) |
 | R11 | `git` or a host C++ compiler (`c++`, for the host `flatc`) is absent from a universe host or a runner image | L × M × L | `universe.sh`'s tool check fails naming it (B.1); runners carry both |
 | R12 | Memory × concurrency. Each helper holds 257–303 MB with 8 signatures allocated, and `vecembed.Default()` spawns one per fetch prewarm (`fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`) and per search. N concurrent `feov-record` processes (parallel seats) hold up to N × 303 MB. A helper that refuses its model (R7) frees its memory at exit but is spawned again by every prewarm, which swallows the refusal | M × M × M | §V.3 measures RSS with 16 helpers at once and reports the total to gblock before Part B leaves draft; F-b's ruling moves to lazy per-signature allocation only if §V.3 fails |
