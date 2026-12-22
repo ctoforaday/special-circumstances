@@ -194,7 +194,7 @@ func (l LayoutJSON) Markdown() string {
 // LayoutDescription is what the report set IS, written from the table and from no run: every
 // document, its sections in shipping order, who composes each and from what, and how content reaches
 // it. It is the one description of the set an agent reads — `assemble`'s page renders it
-// (ReportLayout), and agentgen inlines it into the protocol skill — so a row added to the table is
+// (ReportLayout), and agentgen puts it in blue-synthesizer's definition — so a row added to the table is
 // described everywhere at once. It is called, never held in a package variable: the table's own init
 // writes the inquiry rows' From and Path and the body's Path.
 func LayoutDescription() string {

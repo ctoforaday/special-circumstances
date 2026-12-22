@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ctoforaday/special-circumstances/scripts/internal/gitx"
 )
 
 // tree writes a source tree for one test: path relative to the source root -> content.
@@ -77,7 +80,7 @@ func TestASkillSourceNamingAMissingFragmentIsRefused(t *testing.T) {
 	root := tree(t, map[string]string{
 		"skills/shared/SKILL.md": "---\nname: shared\n---\n\n@include fragments/gone.md\n",
 	})
-	if _, err := renderSkill(root, "shared", nil); err == nil || !strings.Contains(err.Error(), "fragments/gone.md") {
+	if _, err := renderSkill(root, "shared"); err == nil || !strings.Contains(err.Error(), "fragments/gone.md") {
 		t.Errorf("renderSkill = %v, want a refusal naming fragments/gone.md", err)
 	}
 	if _, err := deadFragments(root, []string{skillSource("shared")}); err == nil {
@@ -92,7 +95,7 @@ func TestAGeneratedSkillNamesItsSourceUnderTheFrontmatter(t *testing.T) {
 		"skills/shared/SKILL.md": "---\nname: shared\ndescription: d\n---\n\n# shared\n\n@include fragments/duty.md\n\ntail\n",
 		"fragments/duty.md":      "the duty\n",
 	})
-	got, err := renderSkill(root, "shared", nil)
+	got, err := renderSkill(root, "shared")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,29 +106,80 @@ func TestAGeneratedSkillNamesItsSourceUnderTheFrontmatter(t *testing.T) {
 		t.Errorf("renderSkill wrote\n%q\nwant\n%q", got, want)
 	}
 	bare := tree(t, map[string]string{"skills/shared/SKILL.md": "# shared\n"})
-	if _, err := renderSkill(bare, "shared", nil); err == nil {
+	if _, err := renderSkill(bare, "shared"); err == nil {
 		t.Error("a skill source with no frontmatter was rendered — the harness would load a skill with no description")
 	}
 }
 
-// A SKILL CARRIES THE REPORT SET'S DESCRIPTION WHERE ITS SOURCE SAYS, between the generated-surface
-// markers, so the gates that hold authored prose to naming no command skip the tool's own text; an
-// agent definition carries it through its surface instead, and its source may not ask for it.
-func TestTheLayoutDirectiveInlinesTheSetsDescriptionIntoASkillOnly(t *testing.T) {
+// THE REPORT SET'S DESCRIPTION IS THE AUTHOR'S, carried in its definition's generated block after its
+// role's surface, so the gates that hold authored prose to naming no command skip the tool's own text.
+// A skill is refused it, because every seat that declares the skill would pay for it on every turn; a
+// definition whose surface already carries `assemble`'s page is refused a second copy; and the
+// directive stands last, where the block it fills opens.
+func TestTheLayoutDirectiveFillsTheAuthorsGeneratedBlockOnly(t *testing.T) {
+	const set = "THE REPORT SET\n\n- `## Risk matrix`"
 	root := tree(t, map[string]string{
-		"skills/shared/SKILL.md": "---\nname: shared\ndescription: d\n---\n\n# shared\n\n" + layoutDirective + "\n\ntail\n",
-		"seat.md":                "---\nname: seat\n---\n\n" + layoutDirective + "\n",
+		"seat.md":                "---\nname: seat\n---\n\nbody\n\n" + layoutDirective + "\n",
+		"early.md":               "---\nname: early\n---\n\n" + layoutDirective + "\n\nbody\n",
+		"skills/shared/SKILL.md": "---\nname: shared\ndescription: d\n---\n\n# shared\n\n" + layoutDirective + "\n",
 	})
-	got, err := renderSkill(root, "shared", []byte("report.md\n\n- `## Risk matrix`"))
+	got, err := renderDefinition(root, "seat", []byte("surface\n"), []byte(set))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "\n# shared\n\n" + beginMark + "\n\nreport.md\n\n- `## Risk matrix`\n" + endMark + "\n\ntail\n"
+	want := "\nbody\n\n" + beginMark + "\n\nsurface\n\n" + set + "\n\n" + endMark + "\n"
 	if !strings.HasSuffix(string(got), want) {
-		t.Errorf("renderSkill wrote\n%q\nwant it to end\n%q", got, want)
+		t.Errorf("renderDefinition wrote\n%q\nwant it to end\n%q", got, want)
 	}
-	if _, err := renderDefinition(root, "seat", []byte("surface\n")); err == nil || !strings.Contains(err.Error(), layoutDirective) {
-		t.Errorf("an agent definition asking for the set's description rendered: %v", err)
+	if _, err := renderDefinition(root, "seat", []byte("surface\n\n"+set+"\n"), []byte(set)); err == nil || !strings.Contains(err.Error(), "already carries") {
+		t.Errorf("a definition whose surface carries the set was given a second copy: %v", err)
+	}
+	if _, err := renderDefinition(root, "early", []byte("surface\n"), []byte(set)); err == nil || !strings.Contains(err.Error(), "last line") {
+		t.Errorf("a directive above the source's last line rendered: %v", err)
+	}
+	if _, err := renderSkill(root, "shared"); err == nil || !strings.Contains(err.Error(), layoutDirective) {
+		t.Errorf("a skill asking for the set's description rendered: %v", err)
+	}
+}
+
+// THE SYNTHESIZER'S DEFINITION CARRIES THE SET, rendered from its shipped source through the function
+// main writes with: a source that stops asking for it fails here, not in a run whose author has no map
+// of what it writes.
+func TestTheSynthesizerCarriesTheReportSet(t *testing.T) {
+	const set = "THE REPORT SET sentinel"
+	out, err := renderDefinition("src", "blue-synthesizer", []byte("surface\n"), []byte(set))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := strings.Index(string(out), beginMark)
+	if at < 0 {
+		t.Fatalf("blue-synthesizer rendered no generated block:\n%s", out)
+	}
+	block := string(out[at:])
+	if !strings.Contains(block, set) || !strings.Contains(block, "surface") {
+		t.Errorf("blue-synthesizer's generated block does not carry both its surface and the set:\n%s", block)
+	}
+}
+
+// THE COMMITTED SYNTHESIZER CARRIES TODAY'S LAYOUT, in both harnesses' copies. Rendered from the layout
+// table, so a row changed without regenerating fails here as `agentgen -check` fails it.
+func TestTheCommittedSynthesizerCarriesTodaysLayout(t *testing.T) {
+	root, err := gitx.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := renderLayout(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{agentsClaudeDir, agentsDir} {
+		def, err := os.ReadFile(filepath.Join(root, dir, "blue-synthesizer.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(def, set) {
+			t.Errorf("%s/blue-synthesizer.md does not carry the layout table's description of the set — regenerate: go -C scripts run ./agentgen", dir)
+		}
 	}
 }
 

@@ -180,7 +180,7 @@ func (rd readers) assemble(run record.Run, mark string) ([]Doc, map[string]bool,
 		{File: FileReport, Nav: "Report", Title: "", Body: body[FileReport].String(),
 			Blurb: "the research: the verdict and what it means, the Catechism, the argument, the risks, the open questions"},
 		// THE FILE KEEPS ITS NAME AND THE DOCUMENT GETS A TRUE ONE. `docket.md` is a published
-		// URL — the shipped READMEs, the skill, the bench's constitution and the site's link
+		// URL — the shipped READMEs, the bench's and the synthesizer's constitutions and the site's link
 		// rewriter all name it — so renaming the file buys consistency in a string no machine
 		// reads. The nav, title and blurb are what a human reads beside the heading, and all
 		// three said this was red's when three parties write into it.

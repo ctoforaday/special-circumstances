@@ -95,7 +95,7 @@ func TestTheLayoutShipsWhatAssemblyComposed(t *testing.T) {
 }
 
 // THE SET'S DESCRIPTION IS THE TABLE, row by row in shipping order, and no line of it reads as a
-// heading: `assemble`'s page and the protocol skill carry it, and a help page's reader takes a line
+// heading: `assemble`'s page and blue-synthesizer's definition carry it, and a help page's reader takes a line
 // opening `## ` for a section of the page.
 func TestTheSetsDescriptionIsEveryRowOfTheTable(t *testing.T) {
 	d := LayoutDescription()

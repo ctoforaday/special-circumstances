@@ -67,14 +67,11 @@ helps when you do not know the wording, but its results are cut and never prove 
 ## Report structure
 
 What a run hands over is a SET, not a file (see `references/report_template.md`): every document in
-it opens with a link bar to the others, and `README.md` indexes them. The set, written from the
-table assembly ships it by:
-
-@report-layout
-
-Beside those, `inquiries.md` holds the inquiries and the path each took, and `run.md` ends with the
-run's cost, folded in after assembly. Nothing is summarized away by the split — the union is the
-directory.
+it opens with a link bar to the others, and `README.md` indexes them. The set's layout — each
+document, its sections in the order they ship, who composes each and from what — is the bench's
+`assemble` page, written from the table assembly ships the set by. Beside the documents it lays out,
+`inquiries.md` holds the inquiries and the path each took, and `run.md` ends with the run's cost,
+folded in after assembly. Nothing is summarized away by the split — the union is the directory.
 
 `report.md` is the research. Its TL;DR gives the answer, the confidence and the sharpest caveat;
 its Catechism follows `references/catechism_template.md` — the worth-our-time decision, adapted
