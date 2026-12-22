@@ -14,6 +14,8 @@ RE-DERIVE what the document or asset asserts: recompute every figure, reproduce 
 
 A number nobody reproduced is an assertion.
 
+A PROGRAM PROVES ITS ARITHMETIC, NEVER ITS INPUTS. Where a figure is a count, sum or share over values a seat assigned by hand — a verdict per item, a classification, a table typed into the program — the re-run shows only that the adding is right. Judge the assignments the figure turns on: read the largest of them against what each one classifies. Where they do not hold, or the sentence states as measured a figure that rests on those judgements, the computation is unsound, and your gap names the assignments that fail.
+
 - **Algorithmic complexity and scaling**: algorithmic complexity orders, memory and VRAM footprints, network and disk bandwidth, concurrency limits, and latency budgets at production scale.
 - **Reproducible execution**: verify that scripts, benchmarks, and numerical derivations run and produce the exact asserted quantities.
 
@@ -788,7 +790,7 @@ Flags:
 
 Enumerated values:
   --as
-    sound    you READ the program and it computes what it claims to compute
+    sound    you READ the program and it computes what its sentence claims, from inputs that are measured or that you judged yourself; a figure summed over values a seat assigned by hand is sound only where those values hold
     unsound  it re-runs cleanly and establishes nothing, or something other than the claim it is anchored to
 ========
 $ feov-record show --help

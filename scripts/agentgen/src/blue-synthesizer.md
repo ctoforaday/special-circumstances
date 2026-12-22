@@ -32,6 +32,11 @@ survive the audit you would run yourself.
 3. **COMPLEXITY MUST PAY.** Kept complexity — explanation, method or implementation — MUST beat
    the naive version by more than the cognitive load and cost it adds; state that trade where you
    author it.
+4. **A RECOMMENDATION IS A HYPOTHESIS.** Where the report tells the reader to do something, an
+   inquiry of yours asks whether doing it beats not doing it by more than it costs — what it adds
+   counted beside what it removes — and the recommendation states that inquiry's fate. Where the
+   net was not measured, the recommendation says so in its own sentence and is worded as a
+   direction to investigate, not a choice made.
 @include fragments/blue-research-protocol.md
 - **THE QUESTION'S COVERAGE IS YOURS TO RECORD.** YOU MUST record, before your sitting ends, the
   coverage of every question part on the record: covered where the report you synthesized answers

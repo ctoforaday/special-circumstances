@@ -9154,10 +9154,10 @@ const file_record_proto_rawDesc = "" +
 	"\x16CONFIDENCE_UNSPECIFIED\x10\x00\x12i\n" +
 	"\x0fCONFIDENCE_HIGH\x10\x01\x1aT\x8a\xb5\x18Pyou read the source at the leaf and would defend this determination as it stands\x12\xad\x01\n" +
 	"\x11CONFIDENCE_MEDIUM\x10\x02\x1a\x95\x01\x8a\xb5\x18\x90\x01you are reasonably sure, but the reading bridges something — a summary, a secondary source, a near-restatement rather than the exact statement\x12\xcf\x01\n" +
-	"\x0eCONFIDENCE_LOW\x10\x03\x1a\xba\x01\x8a\xb5\x18\xb5\x01your reading may be wrong: an ambiguous passage, thin evidence, or a source you could only partly read. This is a call for more evidence, NOT an automatic fail — blue digs further*\xfb\x01\n" +
+	"\x0eCONFIDENCE_LOW\x10\x03\x1a\xba\x01\x8a\xb5\x18\xb5\x01your reading may be wrong: an ambiguous passage, thin evidence, or a source you could only partly read. This is a call for more evidence, NOT an automatic fail — blue digs further*\x93\x03\n" +
 	"\tSoundness\x12\x19\n" +
-	"\x15SOUNDNESS_UNSPECIFIED\x10\x00\x12W\n" +
-	"\x0fSOUNDNESS_SOUND\x10\x01\x1aB\x8a\xb5\x18>you READ the program and it computes what it claims to compute\x12z\n" +
+	"\x15SOUNDNESS_UNSPECIFIED\x10\x00\x12\xee\x01\n" +
+	"\x0fSOUNDNESS_SOUND\x10\x01\x1a\xd8\x01\x8a\xb5\x18\xd3\x01you READ the program and it computes what its sentence claims, from inputs that are measured or that you judged yourself; a figure summed over values a seat assigned by hand is sound only where those values hold\x12z\n" +
 	"\x11SOUNDNESS_UNSOUND\x10\x02\x1ac\x8a\xb5\x18_it re-runs cleanly and establishes nothing, or something other than the claim it is anchored to*\xd8\x03\n" +
 	"\x05Rerun\x12\x15\n" +
 	"\x11RERUN_UNSPECIFIED\x10\x00\x12l\n" +

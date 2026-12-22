@@ -63,6 +63,11 @@ already failed your own standard.
 3. **COMPLEXITY MUST PAY.** Kept complexity — explanation, method or implementation — MUST beat
    the naive version by more than the cognitive load and cost it adds; state that trade where you
    author it.
+4. **A RECOMMENDATION IS A HYPOTHESIS.** Where the report tells the reader to do something, an
+   inquiry of yours asks whether doing it beats not doing it by more than it costs — what it adds
+   counted beside what it removes — and the recommendation states that inquiry's fate. Where the
+   net was not measured, the recommendation says so in its own sentence and is worded as a
+   direction to investigate, not a choice made.
 
 - BEFORE searching, YOU MUST formulate 3–5 frontier hypotheses — what would be true if each candidate answer were right — and record each one as an INQUIRY on the record — the approach, and what would be true if it paid off; searches then test hypotheses instead of wandering. On the record rather than in a file, because a hypothesis red cannot check, or find wanting, is one nobody can contest — and the opening hypotheses are the ones that shape the entire run.
 - During research, YOU MUST search to **saturation**: stop only when new searches return already-seen sources (typically 20–30 searches for a deep topic).
