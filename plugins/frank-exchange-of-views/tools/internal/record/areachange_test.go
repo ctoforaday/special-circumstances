@@ -313,8 +313,12 @@ func TestABearingClearsTheAreaOrReadiesItsLens(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := len(cut.Pieces); n != 2 {
-			t.Errorf("the readied lens's delivery holds %d piece(s), want the 2 changes after its pin: %+v", n, cut.Pieces)
+		n := 0
+		for _, p := range cut.Pieces {
+			n += len(under(p, "A CHANGE TO THE REPORT"))
+		}
+		if n != 2 {
+			t.Errorf("the readied lens's delivery holds %d change(s), want the 2 after its pin: %+v", n, cut.Pieces)
 		}
 		deliver(t, run, evLens)
 		if _, err := Append(Identity{Run: run, SeatID: chairSeat}, &recordpb.Register{}); err != nil {
