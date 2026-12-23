@@ -35,9 +35,11 @@ const (
 )
 
 // s6AVX2ChunksPerS is S6's speed bar on amd64 without AVX-512 (K5, set by gblock on 2026-12-23):
-// 0.9 times the 4.83 chunks a second the static helper measured on an AVX2-only AMD EPYC 7B13,
-// rounded down to one decimal. It rests on that one machine: no linux-amd64 leg of the PR drew an
-// AVX2-only part.
+// 0.9 times 4.83, rounded down to one decimal. 4.83 chunks a second is the static LiteRT helper's
+// rate on an AVX2-only AMD EPYC 7763 (windows-amd64, run 47494023929), the lowest AVX2-only figure
+// measured; an AVX2-only AMD EPYC 7B13 on linux-amd64 measured 5.52-5.56 (three quiet runs,
+// 2026-12-23). No linux-amd64 leg of the PR drew an AVX2-only part, so the bar rests on those two
+// machines.
 const s6AVX2ChunksPerS = 4.3
 
 // s6Bar is S6's speed bar for the CPU this runs on, and that CPU's class: 5.0 chunks a second on

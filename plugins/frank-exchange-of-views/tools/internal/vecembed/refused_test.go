@@ -231,8 +231,8 @@ func TestAModelThatIsNotThePinIsNotParsed(t *testing.T) {
 // TestTheModelIsHashedAsSHA256: feov-embed's own SHA-256 (native/feov-embed/sha256.h) agrees with
 // crypto/sha256 on inputs of every padding case: lengths either side of the 55- and 64-byte
 // boundaries, past one and two blocks, and the released model. An input started with its Go sha256
-// gets past the check (the toy inputs to the verifying load's refusal), and with one bit of the pin
-// flipped it is refused by the check.
+// gets past the check (the toy inputs to the verifying load's refusal), and with the pin's last hex
+// digit changed it is refused by the check.
 func TestTheModelIsHashedAsSHA256(t *testing.T) {
 	exe, dir := builtHelper(t)
 	tmp := t.TempDir()
@@ -250,7 +250,7 @@ func TestTheModelIsHashedAsSHA256(t *testing.T) {
 			t.Errorf("%d bytes started with their sha256 %s: %q; want the load's refusal, past the check", n, sum, last)
 		}
 		flipped := []byte(sum)
-		flipped[63] ^= 1
+		flipped[63] = "10"[min(1, int(flipped[63]-'0'))] // another hex digit: 0 for any but 0, 1 for 0
 		if last := startedOn(t, exe, model, string(flipped)); !strings.Contains(last, "has sha256 "+sum+", and the client pins "+string(flipped)) {
 			t.Errorf("%d bytes started with another sha256: %q; want the check's refusal naming %s", n, last, sum)
 		}
