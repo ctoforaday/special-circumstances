@@ -3,8 +3,8 @@
 What a run hands over is a SET of documents, assembled from the record by the bench's assemble act.
 Nothing is authored at assembly. The map of the set — each document, its sections in shipping order,
 who composes each, from what, and how content reaches it — is written from the table assembly ships
-by: it is the `assemble` page, and blue-synthesizer's definition carries the same text. This file says
-why the set is shaped as it is.
+by, and it stands in the definitions of the two seats that act on it: blue-synthesizer's and
+lead-judge's. This file says why the set is shaped as it is.
 
 **Two ownership classes.**
 
