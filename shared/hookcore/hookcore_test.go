@@ -1494,3 +1494,74 @@ func TestRespondAntigravitySayPopulatesUserMarkdown(t *testing.T) {
 		checkStep(t, doc.InjectSteps[0], "queued banner")
 	})
 }
+
+func TestAntigravityPostToolUseContextCanceledSetsIsInterrupt(t *testing.T) {
+	cases := []struct {
+		name          string
+		event         string
+		payload       string
+		wantInterrupt bool
+		wantErr       string
+	}{
+		{
+			name:          "agy PostToolUse explicit event context canceled sets IsInterrupt",
+			event:         "PostToolUse",
+			payload:       `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"sleep 10","IsDaemon":true}},"error":"context canceled","result":"Command was terminated by signal or canceled.\n\nNo output from the command."}`,
+			wantInterrupt: true,
+			wantErr:       "context canceled",
+		},
+		{
+			name:          "agy PostToolUse inferred from hookEventName context canceled sets IsInterrupt",
+			event:         "",
+			payload:       `{"conversationId":"c1","hookEventName":"PostToolUse","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"sleep 10","IsDaemon":true}},"error":"context canceled","result":"Command was terminated by signal or canceled.\n\nNo output from the command."}`,
+			wantInterrupt: true,
+			wantErr:       "context canceled",
+		},
+		{
+			name:          "agy PostToolUse context deadline exceeded is not IsInterrupt",
+			event:         "PostToolUse",
+			payload:       `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"sleep 10"}},"error":"context deadline exceeded","result":""}`,
+			wantInterrupt: false,
+			wantErr:       "context deadline exceeded",
+		},
+		{
+			name:          "agy PostToolUse exit 2 promoted error is not IsInterrupt",
+			event:         "PostToolUse",
+			payload:       `{"conversationId":"c1","cwd":"/repo","toolCall":{"name":"run_command","args":{"CommandLine":"exit 2"}},"error":"","result":"Command exited with code 2.\n"}`,
+			wantInterrupt: false,
+			wantErr:       "Exit code 2",
+		},
+		{
+			name:          "agy Stop USER_CANCELED sets IsInterrupt",
+			event:         "Stop",
+			payload:       `{"conversationId":"c1","cwd":"/repo","terminationReason":"USER_CANCELED"}`,
+			wantInterrupt: true,
+			wantErr:       "",
+		},
+		{
+			name:          "claude PostToolUseFailure context canceled with is_interrupt false",
+			event:         "PostToolUseFailure",
+			payload:       `{"session_id":"s1","cwd":"/repo","tool_name":"Bash","tool_input":{"command":"sleep 10"},"error":"context canceled","is_interrupt":false}`,
+			wantInterrupt: false,
+			wantErr:       "context canceled",
+		},
+		{
+			name:          "claude PostToolUseFailure context canceled with is_interrupt true",
+			event:         "PostToolUseFailure",
+			payload:       `{"session_id":"s1","cwd":"/repo","tool_name":"Bash","tool_input":{"command":"sleep 10"},"error":"context canceled","is_interrupt":true}`,
+			wantInterrupt: true,
+			wantErr:       "context canceled",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := Read(tc.event, strings.NewReader(tc.payload))
+			if req.IsInterrupt != tc.wantInterrupt {
+				t.Errorf("IsInterrupt = %v, want %v", req.IsInterrupt, tc.wantInterrupt)
+			}
+			if req.ToolError != tc.wantErr {
+				t.Errorf("ToolError = %q, want %q", req.ToolError, tc.wantErr)
+			}
+		})
+	}
+}

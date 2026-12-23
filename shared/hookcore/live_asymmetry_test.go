@@ -34,6 +34,7 @@ type asymmetryEvent struct {
 	Error                  string            `json:"error"`
 	HasResultField         bool              `json:"has_result_field"`
 	StopHookActive         bool              `json:"stop_hook_active"`
+	IsInterrupt            bool              `json:"is_interrupt"`
 	ToolError              string            `json:"tool_error"`
 	InvocationNum          *int              `json:"invocation_num,omitempty"`
 	EnvNames               []string          `json:"env_names"`
