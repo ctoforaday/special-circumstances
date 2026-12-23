@@ -104,6 +104,8 @@ var wantDocketings = map[string][]string{
 	"2026-11-11_eiffel-tower-height.tar.gz":          {"G-6e7c400f impasse"},
 	"bundle-store/2026-10-31_is-91-prime-m37.tar.gz": {"G-8405d5e1 impasse", "G-584d152f impasse", "G-c3f84f98 impasse", "G-deced912 impasse", "G-deced912 impasse", "G-37347c3c impasse"},
 	"bundle-store/2026-11-04_is-91-prime-m38.tar.gz": {"G-845422d8 impasse", "G-ca807516 impasse"},
+	"2026-12-09_great-wall-leo-visibility.tar.gz":    {"G-d00c430e impasse"},
+	"2026-12-17_great-wall-leo.tar.gz":               {"G-b7387ead impasse", "G-92e331c8 impasse"},
 }
 
 // T-B26. AN ARCHIVED DOCKET BECOMES A DOCKETING (EventSchema 86, §III.B13 Translation 3). Every
@@ -184,7 +186,7 @@ func TestAnArchivedDocketBecomesADocketing(t *testing.T) {
 	}
 	t.Logf("written as no event: %v; docketings written: %d", total, total["docketings"])
 	for what, want := range map[string]int{"opinions": 41, "party dockets": 34, "ended rulings": 14,
-		"bench regrades": 3, "spot-checks": 7, "inquiry checks": 1, "restated closings": 0, "docketings": 31} {
+		"bench regrades": 3, "spot-checks": 7, "inquiry checks": 1, "restated closings": 0, "docketings": 34} {
 		if total[what] != want {
 			t.Errorf("census: %s %d, want %d", what, total[what], want)
 		}
@@ -212,6 +214,7 @@ func TestAnArchivedBenchWordTakesItsSide(t *testing.T) {
 		"2026-11-11_eiffel-tower-height.tar.gz":          {{"G-6e7c400f", "remanded"}},
 		"bundle-store/2026-10-31_is-91-prime-m37.tar.gz": {{"G-deced912", "remanded"}},
 		"bundle-store/2026-11-04_is-91-prime-m38.tar.gz": {{"G-845422d8", "remanded"}, {"G-ca807516", "author not_a_defect"}},
+		"2026-12-09_great-wall-leo-visibility.tar.gz":    {{"G-d00c430e", "remanded"}},
 	}
 	for _, name := range docketCensus(t) {
 		_, ks, _, evs := docketingsOfMigrated(t, name)
@@ -293,7 +296,7 @@ func TestNoArchivedGapHoldsTwoStandingDocketings(t *testing.T) {
 			}
 		}
 	}
-	if rulings != 15 {
-		t.Errorf("the migrated archives hold %d docket rulings, want the 15 measured", rulings)
+	if rulings != 16 {
+		t.Errorf("the migrated archives hold %d docket rulings, want the 16 measured", rulings)
 	}
 }
