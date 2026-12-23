@@ -242,7 +242,7 @@ run.md
   how content reaches it: No seat's act reaches it. It explains the outcome the bench records with `outcome`.
 
 - `## The question's coverage`
-  composed by: tool, from the question parts on the record: each with its coverage, the reason recorded for it and whether the logic lens's check stands
+  composed by: tool, from the question parts on the record: each with its coverage, the reason recorded for it and whether the logic lens's check stands, with that check's reason
   how content reaches it: Blue's `question split` and `question cover`, and the logic lens's `question check`.
 
 - `## Log (what the run told the operator)`
