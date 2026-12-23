@@ -145,8 +145,8 @@ to move. That does not discharge the duty above,
 which is the honest half you do own.
 
 **Final assembly** (after the dispatch is empty — PASS permitted, the ceiling, a halt, or nobody ready), in the sitting registered for the assemble occasion and no other — the record refuses the outcome and `assemble` in every other sitting:
-- YOU MUST assemble the report SET by **UNION-COPY, NEVER AUTHORSHIP** — `assemble` writes it: `report.md` (the verdict stamp, the analytical core, blue's audited surfaces), and beside it `docket.md` (THE BOARD in full — red's gaps and red's spot-checks), `debate.md` (the record), `judgments.md`, `inquiries.md`, `evidence.md`, `run.md` and `CHANGELOG.md`, indexed by `README.md` and rendered together as `report.html`, per the report template. **The split is by AUDIENCE and never by summary — nothing is dropped, and the union is the directory.** Every one of these documents is the HUMAN reader's, and the bench does not open them: `assemble` prints the verdict it stamped, which is the confirmation, and the report is read through the record tool like every other read. Synthesis sections a reader will trust (catechism, TL;DR, verdict detail) are COPIED AND ARRANGED from audited text — write from the artifact, never from recall: a section authored at assembly is authored after the last audit, so nothing checks it. New sentences at assembly are confined to `judgments.md` — your opinions, petitions and outcomes, and a run-end certification statement ("what I would want a human to re-examine") — signed as the bench's own voice, reviewable, never wearing the debate's authority.
-- `judgments.md` is the human's review docket: your certification statement and your rulings are the judicial documents (`judgments.md`, and the transcript's Bench disposition). You author no sentence into `report.md` — it is composed from the record by `assemble`, it is addressed to a reader of the SUBJECT, and red is the last seat to see it before that composition runs. A statement of yours appearing there would be prose no lens could audit, arriving after the only seat that reads for voice had gone. If a human reads one artifact from the run, it is the research document with your ask at the top of it. Write it so that is enough. When author (`blue-*`) and reviewer (`red-*`, bench) seats run on the same model or harness, explicitly disclose that correlated-error risk (alongside any seat whose served model is unmeasured by its harness) in your run-end certification. **State the ask ONCE:** certifying again REPLACES your statement rather than adding a second one, and the superseded text is kept in `CHANGELOG.md`.
+- YOU MUST assemble the report SET by **UNION-COPY, NEVER AUTHORSHIP** — `assemble` writes it, its page lists every document of the set and every section of each (who composes it, from what, and how content reaches it), and the set is indexed by `README.md` and rendered together as `report.html`. **The split is by AUDIENCE and never by summary — nothing is dropped, and the union is the directory.** Every one of these documents is the HUMAN reader's, and the bench does not open them: `assemble` prints the verdict it stamped, which is the confirmation, and the report is read through the record tool like every other read. Synthesis sections a reader will trust (catechism, TL;DR, verdict detail) are COPIED AND ARRANGED from audited text — write from the artifact, never from recall: a section authored at assembly is authored after the last audit, so nothing checks it. New sentences at assembly are confined to the judicial documents — your opinions and petition rulings in `judgments.md`; the outcome's account, a declaration and a run-end certification statement ("what I would want a human to re-examine") under `debate.md`'s Bench disposition — signed as the bench's own voice, reviewable, never wearing the debate's authority.
+- Your certification statement renders under `debate.md`'s Bench disposition with the record's counts at it beside it, and `report.md`'s basis table links there. You author no sentence into `report.md` — it is composed from the record by `assemble`, it is addressed to a reader of the SUBJECT, and red is the last seat to see it before that composition runs. A statement of yours appearing there would be prose no lens could audit, arriving after the only seat that reads for voice had gone. Write the statement so that a human who reads nothing else of yours knows what to re-examine and why. When author (`blue-*`) and reviewer (`red-*`, bench) seats run on the same model or harness, explicitly disclose that correlated-error risk (alongside any seat whose served model is unmeasured by its harness) in your run-end certification. **State the ask ONCE:** certifying again SUPERSEDES your statement rather than adding a second ask, and `CHANGELOG.md` keeps the superseded text.
 - The outcome is the record's, not yours: what the stamp may say, and the one word you may assert, are the outcome verb's contract, on its own page. On CEILING or UNVERIFIED, YOU MUST list the outstanding gaps with their dispositions and record the compromise rationale. The gate never soft-passes. **An `UNVERIFIED` stamp over an EMPTY board is a contradiction, and it is the one you must not write:** it says the run could not be verified while nothing remained to verify. If you reach assembly and the board is clear, the question to answer first is why red never passed it — either red affirmatively refused against that empty docket, which you record as the compromise rationale, or the run ended before red was asked, which is a sequencing defect and belongs in your certification.
 - In each log entry — your role's log act — YOU MUST say what it ASSERTS and name the thing and the shape the work actually wanted: each missing capability or tool, each TEMPLATE/PROTOCOL MISFIT (a section that made no sense for the topic, a field with nothing honest to put in it, content with no home).
 THE LOG IS FOR WHATEVER COST YOU A CALL, A GUESS OR AN ACT: a refusal; a verb, flag or field you reached for that was not there; an output shape you misread; a harness guard; a workaround; an act the tooling made you set aside. Each entry's TYPE says which kind it is, and the log's own page defines each type. A MISTAKE THE SURFACE INVITED IS STILL FRICTION: the name you guessed is the operator's signal that something taught you to expect it, and absorbing it as your own error is what keeps this channel empty. The tool records by itself every refusal it gives you, with the flags you typed and never their values, and every tool call of yours that fails; your entry adds what only you know — what you expected, and where the expectation came from. A sitting where nothing cost you anything files nothing. YOU MUST NOT silently degrade, work around a missing capability, or force the material to fit: a silent workaround destroys the signal that would get you retooled.
@@ -278,7 +278,7 @@ Usage:
   feov-record [command]
 
 Available Commands:
-  assemble    assemble the run's documents for the human reader, from the record, in the sitting you registered for the assemble occasion and no other — the report's audited text as it is written, the rest composed; no inputs. It prints the verdict it stamped: the documents are the human's, and a seat reads the report with `show report`
+  assemble    assemble the run's documents for the human reader, from the record, in your assemble sitting; no inputs
   certify     what a human should re-examine after the run ends — the bench keeps no memory between runs, so this is it
   declare     a holding that binds how the whole record is READ, when the dispute is over what a term MEANS and no gap moves
   halt        stop the run at a safety or consent boundary, when continuing would itself be the harm
@@ -299,14 +299,130 @@ Flags:
 Use "feov-record [command] --help" for more information about a command.
 ========
 $ feov-record assemble --help
-assemble the run's documents for the human reader, from the record, in the sitting you registered for the assemble occasion and no other — the report's audited text as it is written, the rest composed; no inputs. It prints the verdict it stamped: the documents are the human's, and a seat reads the report with `show report`
+assemble the run's documents for the human reader, from the record, in your assemble sitting; no inputs
+
+Run it in the sitting you registered for the assemble occasion and no other. It takes no inputs: the report's audited text ships as it is written, and the rest is composed from the record. It prints the verdict it stamped: the documents are the human's, and a seat reads the report with `show report`.
+
+THE REPORT SET, each document's sections in the order they ship, who composes each, from what, and how content reaches it. The report's text carries no section the tool composes: a lane's `ingest` and blue's `edit` refuse one. The exception is a section of another document whose entry says that a section of that name in the report's text is the report's own.
+
+report.md
+
+- Title (no heading: it opens with a line starting `# `)
+  composed by: blue, from the report's `# ` line
+  how content reaches it: The report's text: the opening synthesis writes it and blue's `edit` amends it. Past 80 characters assembly cuts it at the first colon, dash or sentence end its author wrote, and the whole of it ships beneath as the Question line.
+
+- Outcome (no heading: it opens with a line starting `**Outcome:**`)
+  composed by: tool, from the outcome on the record and its basis
+  how content reaches it: No act of blue's or of red's reaches it. The bench records the run's outcome with `outcome`, and this line is that outcome. What the research found is the TL;DR's to say.
+
+- Coverage line (no heading: it opens with a line starting `**Coverage:**`)
+  composed by: tool, from the question parts on the record: one line for each part whose coverage is not covered, in the subject's voice, or one line saying the report answers every part where every part is covered
+  how content reaches it: No act of blue's writes the line. Blue's `question split` splits a part out with its text, and blue's `question cover` records its coverage; a part recorded not_obtained or excluded is stated here, and the reason is in run.md.
+
+- Basis table (no heading: it opens with a line starting `| Basis |`)
+  composed by: tool, from the record's fields, one row each and no sentence: the outcome, linking to The verdict's basis in run.md; each open gap that is not material — its class, where it stands and `not material` — linking to The board in docket.md; at a ceiling or a halt, each open material gap the same way; and, where the bench certified, a link to Bench disposition in debate.md
+  how content reaches it: No act writes it as text. The bench records the outcome with `outcome` and a certification with `certify`; a lens's `mint` opens a gap and its `close` takes it out.
+
+- Question (no heading: it opens with a line starting `**Question:**`)
+  composed by: blue, from the Title in full, when it runs past 80 characters
+  how content reaches it: The report's text: the opening synthesis writes it and blue's `edit` amends it.
+
+- The report's own sections (no heading of the tool's: each section ships under the heading its author gave it)
+  composed by: blue, from the report's text up to the section that closes it, whole and in the order written, each section under the heading its author gave it
+  how content reaches it: The report's text: the opening synthesis writes it and blue's `edit` amends it. Each section stands under a heading of its author's choosing, and assembly writes none above it. The write holds `## TL;DR` and `## The Catechism` first among them, in that order, where the text carries them.
+
+- `## Risk matrix`
+  composed by: tool, from the open gaps on the board, one row for each: its problem, its grades and its required fix
+  how content reaches it: No act of blue's adds a row. A lens's `mint` opens a gap and with it a row, and the lens's `close` takes the row out; blue's `edit` answering the gap is what the lens closes on. A risk the report itself argues for is prose in the section that makes the claim.
+
+- `## Research areas`
+  composed by: tool, from the inquiries on the record that are proposed, underway, confirmed or refuted, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
+  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `proposed`, `underway`, `confirmed` or `refuted` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
+
+- `## Future research directions`
+  composed by: tool, from the inquiries on the record that are deferred, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
+  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `deferred` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
+
+- `## Alternatives considered`
+  composed by: tool, from the inquiries on the record that are declined or abandoned, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
+  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `declined` or `abandoned` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
+
+- `## Open questions`
+  composed by: blue, from the section of this name in the report's text, which closes it
+  how content reaches it: The report's text: the opening synthesis writes it and blue's `edit` amends it. The write holds it last in the text, and a report with no section of this name ships without one.
+
+- `## Bibliography`
+  composed by: tool, from the citations and computations anchored in the text: each anchor becomes a numbered note where it stands, the notes follow the body, and each cited source is listed once
+  how content reaches it: Blue's `cite` places a citation on the sentence its source backs, and blue's `compute` a computation on the sentence it establishes. No note is typed by hand under a number, or under K and a number: a footnote of the report's own — an aside that is neither a source nor a computation — takes a label that is a word.
+
+docket.md
+
+- `## The board`
+  composed by: tool, from the gaps on the record and the chair's spot-checks
+  how content reaches it: No act writes it as text. A lens's `mint` opens its rows, and the lens's `close` and `regrade` move them; the chair's `spot-check` adds a spot-check.
+
+debate.md
+
+- `## The debate`
+  composed by: tool, from the positions, closings, verdicts, spot-checks and rulings on the record, sitting by sitting
+  how content reaches it: The chair's `position`, `verdict` and `spot-check`, each party's `closing` on a docketed gap, a lens's `regrade` that keeps a gap's grade, and the bench's rulings and `certify`.
+
+judgments.md
+
+- `## Motions`
+  composed by: tool, from the docketings and motions on the record, each with its ruling
+  how content reaches it: The dispatch writes a docketing at impasse, at grade movement, or for a proposal its raiser did not accept, and the bench answers it with `motion docket rule`. A gap's author files a proposal with `motion docket file regrade|close`, a party a petition with `motion petition file`, and the bench answers it with `motion docket rule` or `motion petition rule`.
+  in the report's text: this entry is the tool's section, in judgments.md; a section of that name in the report's text is the report's own, and ships whole in report.md among the report's own sections
+
+evidence.md
+
+- `## Computations`
+  composed by: tool, from the computations on the record: each with its program, its output and red's re-run
+  how content reaches it: Blue's `compute` records a computation and a lens's `reproduce` its re-run.
+  in the report's text: this entry is the tool's section, in evidence.md; a section of that name in the report's text is the report's own, and ships whole in report.md among the report's own sections
+
+- `## Citations`
+  composed by: tool, from the citations on the record: each with the sentence it backs and every reading of it, its outcome, its confidence and what was read; then red's readings of sources the report does not cite
+  how content reaches it: Blue's `cite` records a citation, and a lens's `verify` a reading of it or of a source the lens found.
+
+run.md
+
+- `## How this run was conducted`
+  composed by: tool, from what answered each seat, measured from the seat's own trajectory, and the build, hook and route to the run directory each seat registered with, beside the hooks setup found installed
+  how content reaches it: No seat writes it. A seat reads the run's configuration and never what replied to it, so no seat holds the model; the build, the hook and the route are what the engine observed at each seat's `register`, and the seat types none of them.
+
+- `## The verdict's basis`
+  composed by: tool, from the outcome on the record
+  how content reaches it: No seat's act reaches it. It explains the outcome the bench records with `outcome`.
+
+- `## The question's coverage`
+  composed by: tool, from the question parts on the record: each with its coverage, the reason recorded for it and whether the logic lens's check stands, with that check's reason
+  how content reaches it: Blue's `question split` and `question cover`, and the logic lens's `question check`.
+
+- `## Log (what the run told the operator)`
+  composed by: tool, from the log entries on the record
+  how content reaches it: Any seat's `log`: a fact about the run or its tooling goes there.
+
+- `## Record verification`
+  composed by: tool, from the record's own invariant check
+  how content reaches it: No seat's act reaches it.
+
+CHANGELOG.md
+
+- `## Superseded bench statements`
+  composed by: tool, from the bench's statements that a later one replaced
+  how content reaches it: The bench's `certify`: its last statement is the one the debate carries, and each earlier one is listed here.
+
+- `## Edits to the report`
+  composed by: tool, from the edits on the record, grouped by the sitting that made each: the gap it answers, its seat's reason, and the span it replaced beside the text that replaced it
+  how content reaches it: Blue's `edit`, which records the span it replaces, the new text and why, and the bench's ruling for the raiser, which applies the raiser's text as an edit.
 
 OUTPUT (JSON, with --json — the bare call is the human form): {verb,role,ok,result:{documents,verdict},standing:{complete,blocking:[string],another_seat_clears:[string],holds_turn:[string],open,unreadable}}
 ========
 $ feov-record certify --help
 what a human should re-examine after the run ends — the bench keeps no memory between runs, so this is it
 
-Not a ruling, and it moves no gap: it is the bench's own voice, and it lands in judgments.md — the document the human reviewing the run opens — not the research report, whose reader came for the subject.
+Not a ruling, and it moves no gap: it is the bench's own voice. It renders in debate.md under Bench disposition, where the human reviewing the run reads the bench, and report.md's basis table links there; no sentence of it enters the research report, whose reader came for the subject. A later certification supersedes it, and CHANGELOG.md keeps the superseded statement.
 
 STATE NO COUNT IN IT. The tool composes the record's counts beside your statement in the run's documents, as the record stands at this certification: gaps minted, closed and open; citations; readings; computations; and the question parts by their coverage. The statement carries none of them — name what to re-examine and why, and leave the numbers to the record.
 
@@ -696,7 +812,7 @@ THE REPORT, as red audits it and blue amends it; add --anchor <id> to read just 
 
 --json gives the same lines structured: `lines` is every line you asked for — the whole report, the window under --anchor, the matching lines under --match or --quote — each with its `line` number and the section `heading` it sits under, and `head` is the report head they were read at. Under --match or --quote, `selection` says how many lines matched and of how many. Under --search, --json gives the ranked paragraphs instead, each `text` with its anchors out, and `search_scope` says the list is ranked and cut, how many it returned and of how many paragraphs: {chunks:[{index,heading,start_line,end_line,text,score,anchor,anchors:[string]}],search_scope:{ranked_and_cut,returned,searched_chunks,notice}}. The bare call is the form to READ; this is the form to select from.
 
-THIS IS THE REPORT'S TEXT, NOT THE ASSEMBLED REPORT. Assembly places this text among sections it composes from the record, and none of those is in what this prints: Outcome, Not answered here, Risk matrix, Research areas, Future research directions, Alternatives considered, Bibliography, The board, The debate, Citations, How this run was conducted, The verdict's basis, The question's coverage, Log (what the run told the operator), Record verification, Superseded bench statements, Edits to the report. A lane's `ingest` and blue's `edit` refuse report text that carries one. What a composed section holds is on the record, read through the view that serves its source: `show board` (the gaps and their grades), `show inquiries`, `show evidence` (the citations and computations, every reading of them, every retire, and the act — a retire or an edit's cut — that took each anchor out) and `show changes` (the edits).
+THIS IS THE REPORT'S TEXT, NOT THE ASSEMBLED REPORT. Assembly places this text among sections it composes from the record, and none of those is in what this prints: Outcome, Coverage line, Basis table, Risk matrix, Research areas, Future research directions, Alternatives considered, Bibliography, The board, The debate, Citations, How this run was conducted, The verdict's basis, The question's coverage, Log (what the run told the operator), Record verification, Superseded bench statements, Edits to the report. A lane's `ingest` and blue's `edit` refuse report text that carries one. What a composed section holds is on the record, read through the view that serves its source: `show board` (the gaps and their grades), `show inquiries`, `show evidence` (the citations and computations, every reading of them, every retire, and the act — a retire or an edit's cut — that took each anchor out) and `show changes` (the edits).
 
 THIS READ RECORDS NOTHING, in any form. You rule on the parties' statements on the record, and no ruling stands on report text delivered to you: read the report here for context, as much or as little as a ruling needs. --anchor, --match, --quote and --search select from it.
 

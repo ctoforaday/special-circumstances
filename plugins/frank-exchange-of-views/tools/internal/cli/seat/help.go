@@ -49,6 +49,8 @@ import (
 	"strings"
 	"sync"
 	"text/template"
+
+	"github.com/spf13/cobra"
 )
 
 //go:embed help/*.md
@@ -213,6 +215,14 @@ func helpFor(name string) helpDoc {
 	registeredKeys[name] = true
 	helpMu.Unlock()
 	return d
+}
+
+// Paged gives a command built by hand its page from its help document, claimed as every verb's is:
+// the menu is its listing line and the page is the menu and the detail.
+func Paged(c *cobra.Command, key string) *cobra.Command {
+	d := helpFor(key)
+	c.Short, c.Long = d.menu, d.menu+"\n\n"+d.detail
+	return c
 }
 
 // registeredKeys records which help key each constructed verb claimed, so a test can check the

@@ -26,7 +26,7 @@ import (
 type LayoutSection struct {
 	File    string `json:"file"`
 	Heading string `json:"heading"`
-	// Line is set for a section that ships with no heading: the line it ships as opens with this.
+	// Line is set for a section that ships with no heading: its first line opens with this.
 	Line     string `json:"line,omitempty"`
 	Composer string `json:"composer"`
 	From     string `json:"from"`
@@ -121,7 +121,9 @@ func (rd readers) layoutOf(run record.Run) (LayoutJSON, error) {
 					end = starts[j]
 				}
 			}
-			if s.Line != "" {
+			// THE TITLE IS ITS ONE LINE: no block of assembly's places it, and the masthead's link bar
+			// follows it. A row assembly places runs to the next row that ships.
+			if s.Line != "" && s.compose == nil {
 				end = start + 1
 			}
 			row.Ships, row.NoText = true, ""
@@ -170,32 +172,67 @@ const LayoutHasNoText = "feov-record: `ops assembled` LISTS THE SECTIONS WITHOUT
 // Markdown is the layout as the operator reads it: one entry per section, in shipping order.
 func (l LayoutJSON) Markdown() string {
 	var b strings.Builder
-	b.WriteString("THE REPORT SET AS ASSEMBLY SHIPS IT, from the record as it stands — each section in shipping order, who composes it, and how content reaches it. " +
-		"The report's text carries no section the tool composes: a lane's `ingest` and blue's `edit` refuse one. The exception is a section of another document whose entry says that a section of that name in the report's text is the report's own.\n")
+	b.WriteString("THE REPORT SET AS ASSEMBLY SHIPS IT, from the record as it stands — each section in shipping order, who composes it, and how content reaches it. " + composedRule + "\n")
 	file := ""
 	for _, s := range l.Sections {
 		if s.File != file {
 			file = s.File
 			b.WriteString("\n" + file + "\n")
 		}
-		name := "## " + s.Heading
-		switch {
-		case s.Line != "":
-			name = s.Heading + " (no heading: one line, opening `" + s.Line + "`)"
-		case s.Heading == bodyHeading:
-			name = s.Heading + " (no heading of the tool's: each section ships under the heading its author gave it)"
-		}
 		ships := ""
 		if !s.Ships {
 			ships = " — NOT IN THE SET as the record stands"
 		}
-		fmt.Fprintf(&b, "\n  %s%s\n    composed by: %s, from %s\n    how content reaches it: %s\n", name, ships, s.Composer, s.From, s.Path)
-		if s.OwnInReport {
-			fmt.Fprintf(&b, "    in the report's text: this entry is the tool's section, in %s; %s\n", s.File, OwnInTheReport)
-		}
+		b.WriteString("\n" + entryName(s.Heading, s.Line, s.Heading == bodyHeading) + ships + "\n" + entryBody(s.Composer, s.From, s.Path, s.OwnInReport, s.File))
 		if len(s.AuthoredHeadings) > 0 {
-			fmt.Fprintf(&b, "    as the record stands: %s\n", strings.Join(s.AuthoredHeadings, "; "))
+			fmt.Fprintf(&b, "  as the record stands: %s\n", strings.Join(s.AuthoredHeadings, "; "))
 		}
 	}
 	return b.String()
+}
+
+// LayoutDescription is what the report set IS, written from the table and from no run: every
+// document, its sections in shipping order, who composes each and from what, and how content reaches
+// it. It is the one description of the set an agent reads — `assemble`'s page renders it
+// (ReportLayout), and agentgen puts it in blue-synthesizer's definition — so a row added to the table is
+// described everywhere at once. It is called, never held in a package variable: the table's own init
+// writes the inquiry rows' From and Path and the body's Path.
+func LayoutDescription() string {
+	var b strings.Builder
+	b.WriteString("THE REPORT SET, each document's sections in the order they ship, who composes each, from what, and how content reaches it. " + composedRule + "\n")
+	file := ""
+	for _, s := range layout {
+		if s.File != file {
+			file = s.File
+			b.WriteString("\n" + file + "\n")
+		}
+		b.WriteString("\n" + entryName(s.Heading, s.Line, s.embeds) + "\n" + entryBody(s.Composer, s.From, s.Path, s.SubjectHeading, s.File))
+	}
+	return b.String()
+}
+
+// composedRule is what both descriptions of the set say of the tool's sections and the report's text.
+const composedRule = "The report's text carries no section the tool composes: a lane's `ingest` and blue's `edit` refuse one. The exception is a section of another document whose entry says that a section of that name in the report's text is the report's own."
+
+// entryName is how a description of the set names a section: its heading in a code span — never a
+// bare `## ` line, which a page's reader takes for a heading of its own — or the line it opens with.
+func entryName(heading, line string, body bool) string {
+	switch {
+	case line != "":
+		return "- " + heading + " (no heading: it opens with a line starting `" + line + "`)"
+	case body:
+		return "- " + heading + " (no heading of the tool's: each section ships under the heading its author gave it)"
+	}
+	return "- `## " + heading + "`"
+}
+
+// entryBody is the rest of a section's entry: who composes it and from what, how content reaches it,
+// and, for a section of another document under a name the report's subject uses, what a section of
+// that name in the report's text is.
+func entryBody(composer, from, path string, ownInReport bool, file string) string {
+	out := "  composed by: " + composer + ", from " + from + "\n  how content reaches it: " + path + "\n"
+	if ownInReport {
+		out += "  in the report's text: this entry is the tool's section, in " + file + "; " + OwnInTheReport + "\n"
+	}
+	return out
 }

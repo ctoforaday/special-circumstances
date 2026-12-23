@@ -151,6 +151,11 @@ func main() {
 		byRole[s.role] = out
 	}
 
+	layout, err := renderLayout(root)
+	if err != nil {
+		fail(err)
+	}
+
 	srcRoot := filepath.Join(root, srcDir)
 	_, skills, err := sourceRoots(srcRoot)
 	if err != nil {
@@ -162,7 +167,7 @@ func main() {
 	want := map[string][]byte{}
 	var feovClaudeNames []string
 	for name, s := range surfaceOf {
-		claudeOut, err := renderDefinition(srcRoot, name, byRole[s.role])
+		claudeOut, err := renderDefinition(srcRoot, name, byRole[s.role], layout)
 		if err != nil {
 			fail(fmt.Errorf("%s: %w", name, err))
 		}
@@ -303,6 +308,35 @@ func renderSurface(bin, seat, role string) ([]byte, error) {
 	return append([]byte(head+"\n"), lines[1]...), nil
 }
 
+// layoutDirective, as the last line of an agent-definition source, puts the report set's description
+// (renderLayout) into that definition's generated block after its role's surface: the text is the
+// tool's, so the gates that hold authored prose to naming no command skip it as they skip the
+// surface. It belongs to the seat that writes the report's authored surfaces. A skill is refused it,
+// because a skill is preloaded into every seat that declares it; so is a definition whose surface
+// already carries `assemble`'s page, which renders the same text.
+const layoutDirective = "@report-layout"
+
+// renderLayout asks the tools module for the report set's description — report.LayoutDescription,
+// the text `assemble`'s page renders — so the definition describes the set the layout table ships.
+// Nothing printed is a failure: a description of the report that came out blank would read as a set
+// with no sections.
+func renderLayout(root string) ([]byte, error) {
+	cmd := exec.Command("go", "run", "./devcmd/reportlayout")
+	cmd.Dir = filepath.Join(root, toolsDir)
+	cmd.Env = scrubbed(os.Environ())
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("rendering the report set's description (go run ./devcmd/reportlayout): %w\n%s", err, stderr.Bytes())
+	}
+	out = bytes.TrimRight(out, "\n")
+	if len(bytes.TrimSpace(out)) == 0 {
+		return nil, fmt.Errorf("./devcmd/reportlayout printed nothing — the report set's description is the layout table's, and an empty one would describe no section")
+	}
+	return out, nil
+}
+
 func scrubbed(env []string) []string {
 	out := env[:0:0]
 	for _, kv := range env {
@@ -409,6 +443,9 @@ func renderSkill(srcRoot, name string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("skill %s: %w", name, err)
 	}
+	if _, asks, err := takeLayoutDirective(body); asks || err != nil {
+		return nil, fmt.Errorf("skill %s: %s asks for the report set's description, and a skill is preloaded into every seat that declares it — the description belongs to the definition of the seat that authors the report", name, layoutDirective)
+	}
 	const fence = "---\n"
 	end := -1
 	if bytes.HasPrefix(body, []byte(fence)) {
@@ -469,17 +506,56 @@ func deadFragments(srcRoot string, roots []string) ([]string, error) {
 }
 
 // renderDefinition is one agent definition: its source expanded, maxTurns written into its
-// frontmatter, and its role's surface spliced in.
-func renderDefinition(srcRoot, name string, surface []byte) ([]byte, error) {
+// frontmatter, and its role's surface spliced in — followed, in the same generated block, by the
+// report set's description where the source's last line is the layout directive.
+func renderDefinition(srcRoot, name string, surface, layout []byte) ([]byte, error) {
 	authored, err := expand(srcRoot, name+".md", 0)
 	if err != nil {
 		return nil, err
+	}
+	authored, asks, err := takeLayoutDirective(authored)
+	if err != nil {
+		return nil, err
+	}
+	if asks {
+		if len(bytes.TrimSpace(layout)) == 0 {
+			return nil, fmt.Errorf("%s asks for the report set's description and none was rendered", layoutDirective)
+		}
+		if bytes.Contains(surface, layout) {
+			return nil, fmt.Errorf("%s asks for the report set's description, and its role's surface already carries it on `assemble`'s page — a second copy is a second thing to read", layoutDirective)
+		}
+		surface = append(append(bytes.TrimRight(append([]byte{}, surface...), "\n"), "\n\n"...), layout...)
+		surface = append(surface, '\n')
 	}
 	capped, err := withMaxTurns(authored)
 	if err != nil {
 		return nil, err
 	}
 	return splice(capped, surface)
+}
+
+// takeLayoutDirective removes the layout directive from an expanded source and says whether it was
+// there. The directive stands as the source's last line, where the generated block opens, because
+// that block is what carries the description; anywhere else, or twice, it is refused.
+func takeLayoutDirective(body []byte) ([]byte, bool, error) {
+	lines := strings.Split(strings.TrimRight(string(body), "\n"), "\n")
+	at := -1
+	for i, l := range lines {
+		if strings.TrimSpace(l) != layoutDirective {
+			continue
+		}
+		if at >= 0 {
+			return nil, false, fmt.Errorf("%s stands twice — the report set's description is carried once", layoutDirective)
+		}
+		at = i
+	}
+	if at < 0 {
+		return body, false, nil
+	}
+	if at != len(lines)-1 {
+		return nil, false, fmt.Errorf("%s stands on line %d of %d — it is the source's last line, where the generated block that carries the description opens", layoutDirective, at+1, len(lines))
+	}
+	return []byte(strings.Join(lines[:at], "\n") + "\n"), true, nil
 }
 
 // withMaxTurns writes `maxTurns: <maxTurns>` as the last line of a definition's frontmatter. A source

@@ -39,7 +39,7 @@ func frontmatterValue(t *testing.T, def []byte, key string) (string, bool) {
 // that stops writing it fails here.
 func TestEveryRenderedDefinitionCarriesTheTurnCap(t *testing.T) {
 	for name := range surfaceOf {
-		out, err := renderDefinition("src", name, []byte("surface\n"))
+		out, err := renderDefinition("src", name, []byte("surface\n"), []byte("the set"))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -77,7 +77,7 @@ func TestEveryCommittedDefinitionCarriesTheTurnCap(t *testing.T) {
 // A SOURCE THAT STATES ITS OWN maxTurns IS REFUSED: the constant is the one place the value is set.
 func TestASourceStatingItsOwnTurnCapIsRefused(t *testing.T) {
 	root := tree(t, map[string]string{"seat.md": "---\nname: seat\nmaxTurns: 9\n---\n\nbody\n"})
-	if _, err := renderDefinition(root, "seat", []byte("surface\n")); err == nil || !strings.Contains(err.Error(), "maxTurns") {
+	if _, err := renderDefinition(root, "seat", []byte("surface\n"), []byte("the set")); err == nil || !strings.Contains(err.Error(), "maxTurns") {
 		t.Errorf("a source stating maxTurns rendered: %v", err)
 	}
 }

@@ -70,31 +70,24 @@ absence, so the lens that judges the computation judges that sentence.
 
 ## Report structure
 
-What a run hands over is a SET, not a file (see `references/report_template.md`), and every document
-in it opens with a link bar to the others.
+What a run hands over is a SET, not a file (see `references/report_template.md`): every document in
+it opens with a link bar to the others, and `README.md` indexes them. Beside the research and the
+debate's own documents, `inquiries.md` holds the inquiries and the path each took, and `run.md` ends
+with the run's cost, folded in after assembly. Nothing is summarized away by the split — the union
+is the directory.
 
-`report.md` is the research: verdict stamp (the word alone — its argument opens *Read this
-first*) → **the TL;DR** (the answer, the confidence, the sharpest caveat) → **the Catechism**
-(`references/catechism_template.md` — the worth-our-time decision,
-adapted from Heilmeier) → **the report's own sections** (the argument, in the order and under the
-headings its author chose — each names the reader's question it answers; no heading is required,
-and red audits whether the structure carries the argument, never whether a section of a given name
-exists) → risk matrix (graded likelihood × impact × complexity, including risk-accepted items
-with rationale) → **the three
-inquiry sections, Research areas, Future research directions and Alternatives considered** (composed by the tool from the inquiries on the record, one row per inquiry under the heading its fate names; blue records each inquiry and what became of it, and writes none of the three into the report) → **open questions, left open by this run** (authored by blue into the report's `## Open questions`, audited by red every sitting it has moved) →
-footnotes (with access dates).
+`report.md` is the research. Its TL;DR gives the answer, the confidence and the sharpest caveat;
+its Catechism follows `references/catechism_template.md` — the worth-our-time decision, adapted
+from Heilmeier; and its own sections are the argument, in the order and under the headings its
+author chose — each names the reader's question it answers. No heading is required, and red audits
+whether the structure carries the argument, never whether a section of a given name exists. Its open
+questions are what this run left open, and red audits them every sitting they have moved.
 
 **The report's text ships in the order it is written.** Blue writes the TL;DR first, the Catechism
 second, its own sections in the order it chooses and the open questions last; freezing the report
 and every edit refuse a text that holds one of those out of its place, so the order red audits is
 the order a reader gets. The tool's sections stand between blue's last section of its own and the
 open questions, and move no line of blue's text.
-
-The debate's own documents are beside it, one per audience: `docket.md` (the board in
-full), `debate.md` (the transcript), `judgments.md` (motions and rulings), `inquiries.md`
-(the inquiries and the path each took), `evidence.md` (the computations, and each citation with every reading of it), `run.md` (the log, record verification, cost), `CHANGELOG.md` (the asks a later
-certification superseded, and every edit with blue's reason). Nothing is summarized away by the split — the union is the
-directory, indexed by `README.md`.
 
 THE CITATION AND COMPUTATION LAYERS ARE WOVEN PER DOCUMENT. A footnote definition cannot cross a file
 boundary, so each document numbers the references it carries, citations and computations alike, in
