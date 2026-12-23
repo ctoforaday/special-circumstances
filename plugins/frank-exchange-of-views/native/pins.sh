@@ -36,7 +36,12 @@ fetch_pinned() { # fetch_pinned <file> <manifest> <destdir>: <destdir>/<file>, d
 			fi
 		fi
 		if [ "$fetched" -eq 0 ]; then
-			curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 600 -o "$dest.part" "$url" ||
+			# Windows' curl (schannel) refuses a certificate whose revocation it cannot check, and an egress block
+			# leaves the revocation servers unreachable. The file is held to its pinned sha256 below whatever TLS
+			# says, so there it accepts a revocation check that cannot be made.
+			local tls=()
+			case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) tls=(--ssl-revoke-best-effort) ;; esac
+			curl -fsSL "${tls[@]}" --retry 5 --retry-all-errors --connect-timeout 20 --max-time 600 -o "$dest.part" "$url" ||
 				die "downloading $file from $url failed"
 			mv "$dest.part" "$dest"
 		fi
