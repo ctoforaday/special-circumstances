@@ -35,6 +35,7 @@ type probeEvent struct {
 	Error                  string            `json:"error"`
 	HasResultField         bool              `json:"has_result_field"`
 	StopHookActive         bool              `json:"stop_hook_active,omitempty"`
+	IsInterrupt            bool              `json:"is_interrupt,omitempty"`
 	ToolError              string            `json:"tool_error,omitempty"`
 	InvocationNum          *int              `json:"invocation_num,omitempty"`
 	EnvNames               []string          `json:"env_names,omitempty"`
@@ -163,6 +164,7 @@ func main() {
 		Error:                  errStr,
 		HasResultField:         hasResult,
 		StopHookActive:         req.StopHookActive,
+		IsInterrupt:            req.IsInterrupt,
 		ToolError:              req.ToolError,
 		InvocationNum:          invNum,
 		EnvNames:               envNames,

@@ -517,12 +517,14 @@ var harnessAsymmetries = []asymmetryRow{
 	},
 	{
 		ID:              "background-run-command-no-exit-code",
-		Claim:           "Claude Code routes a backgrounded `Bash` launch to `PostToolUse` (distinct from `PostToolUseFailure` on non-zero foreground exits); Antigravity records `Tool is running as a background task` in `transcript_full.jsonl` with no exit code, fires no `PostToolUse` at background launch (canceling a surviving daemon task at `-p` exit via `PostToolUse` with `error: \"context canceled\"` and no exit code), and fires `PostToolUse` on foreground `run_command` exits (exit 0 leaves `ToolError` empty; non-zero promotes `Exit code N`).",
+		Claim:           "Claude Code routes a backgrounded `Bash` launch to `PostToolUse` (distinct from `PostToolUseFailure` on non-zero foreground exits); Antigravity records `Tool is running as a background task` in `transcript_full.jsonl` with no exit code, fires no `PostToolUse` at background launch (canceling a surviving daemon task at `-p` exit via `PostToolUse` with `error: \"context canceled\"`, normalized to `IsInterrupt: true`, and no exit code), and fires `PostToolUse` on foreground `run_command` exits (exit 0 leaves `ToolError` empty; non-zero promotes `Exit code N` with `IsInterrupt: false`).",
 		ClaudeBehaviour: "Backgrounded `Bash` (`run_in_background: true`) fires `PostToolUse` with result metadata, while foreground `exit 7` fires `PostToolUseFailure` with `Exit code 7`.",
-		AgyBehaviour:    "Backgrounded `run_command` records `Tool is running as a background task` in `transcript_full.jsonl` and fires no `PostToolUse` before synchronous `echo BG_DONE_CTRL` (`PostToolUse` with empty `ToolError`); `-p` teardown cancels the surviving daemon task via `PostToolUse` with `error: \"context canceled\"` and no exit code, while foreground `exit 7` fires `PostToolUse` whose `ToolError` contains `Exit code 7`.",
+		AgyBehaviour:    "Backgrounded `run_command` records `Tool is running as a background task` in `transcript_full.jsonl` and fires no `PostToolUse` before synchronous `echo BG_DONE_CTRL` (`PostToolUse` with empty `ToolError`); `-p` teardown cancels the surviving daemon task via `PostToolUse` with `error: \"context canceled\"` (`IsInterrupt: true`) and no exit code, while foreground `exit 7` fires `PostToolUse` whose `ToolError` contains `Exit code 7` (`IsInterrupt: false`).",
 		RelyingOn: []string{
 			"shared/hookcore/hookcore.go",
 			"plugins/frank-exchange-of-views/tools/internal/hookcmd/post.go",
+			"plugins/frank-exchange-of-views/tools/internal/hookcmd/postfailure.go",
+			"plugins/prosthetic-conscience/tools/internal/posttooluse/main.go",
 		},
 		Claude: asymBackgroundRunCommandNoExitCodeClaude,
 		Agy:    asymBackgroundRunCommandNoExitCodeAgy,
