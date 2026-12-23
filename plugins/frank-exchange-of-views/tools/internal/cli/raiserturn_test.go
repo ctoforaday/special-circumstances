@@ -8,6 +8,7 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/deliverytest"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/runtest"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
@@ -178,8 +179,9 @@ func TestACutReadiesItsRaiser(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !slices.ContainsFunc(cutD.Pieces, func(p record.DeliveryPiece) bool {
-				return strings.Contains(p.Label, "THE PASSAGE OF GAP "+g+", AS IT STOOD BEFORE THE LATEST EDIT THAT CHANGED OR CUT ITS SENTENCE") &&
-					strings.Contains(p.Text, "The grass is green<!--") && strings.Contains(p.Text, anchor.Token(g))
+				return slices.ContainsFunc(deliverytest.Under(p, "THE PASSAGE OF GAP "+g+", AS IT STOOD BEFORE THE LATEST EDIT THAT CHANGED OR CUT ITS SENTENCE"), func(text string) bool {
+					return strings.Contains(text, "The grass is green<!--") && strings.Contains(text, anchor.Token(g))
+				})
 			}) {
 				t.Errorf("%s's passage is not the cut's old paragraph: %+v", g, cutD.Pieces)
 			}

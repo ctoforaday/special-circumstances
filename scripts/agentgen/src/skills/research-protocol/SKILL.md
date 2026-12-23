@@ -61,8 +61,12 @@ already have, and a lexical match over a known file beats a ranked guess over a 
 count mode — the search tool's or `grep -c` — counts LINES, not occurrences (anchor patterns when counting).
 A cached source is the exception: search it with the run's source search, which reads it as a citation is
 located in it and says, at each hit, whether its sentence can be quoted as printed. An exhaustive search, by
-literal text or by regular expression, returns every hit, so it alone proves absence; ranked hybrid retrieval
-helps when you do not know the wording, but its results are cut and never prove absence.
+literal text or by regular expression, returns every hit, so it alone proves that ITS TERMS are absent; ranked
+hybrid retrieval helps when you do not know the wording, but its results are cut and prove nothing absent. A
+claim that a THING is absent — no earlier decision, no such file, nothing kept — needs the other names the
+thing goes by: search again in words the first search did not use, and word the sentence to what was searched
+and where. Where blue records such a search as a computation, it places it on the sentence that states the
+absence, so the lens that judges the computation judges that sentence.
 
 ## Report structure
 

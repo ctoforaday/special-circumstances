@@ -10,6 +10,7 @@
 package deliverytest
 
 import (
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -19,8 +20,8 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
-// fitsAll packs a delivery into one piece per section or change: the fixture hands no item, so the
-// item budget does not bind it.
+// fitsAll packs a lens's delivery into one piece, whole report or changes, and the chair's into one
+// for each stale area: the fixture hands no item, so the item budget does not bind it.
 func fitsAll(string, string) bool { return true }
 
 // Deliver completes seatID's delivery in its open sitting and returns the head it was cut at.
@@ -41,6 +42,26 @@ func Deliver(t testing.TB, run record.Run, seatID string) int64 {
 		t.Fatalf("recording %s's delivery at head %d: %v", seatID, cut.Head, err)
 	}
 	return cut.Head
+}
+
+// Under is each text item p holds under label: the item's own text where label is the item's, and for
+// an item of several changes and passages, what stands between each header holding label and the
+// next piece's header, or the item's end. A test asks it whether a change or a passage is delivered under
+// its own label, whichever item the cut packed it into.
+func Under(p record.DeliveryPiece, label string) []string {
+	if p.Label == label {
+		return []string{p.Text}
+	}
+	if !strings.HasSuffix(p.Label, ", EACH UNDER A HEADER NAMING IT") {
+		return nil
+	}
+	var out []string
+	for _, piece := range strings.Split("\n\n"+p.Text, "\n\n=== ")[1:] {
+		if text, ok := strings.CutPrefix(piece, label+" ===\n\n"); ok {
+			out = append(out, text)
+		}
+	}
+	return out
 }
 
 // DeliverIfOwed completes seatID's delivery when its work list holds report text still owed this

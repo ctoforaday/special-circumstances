@@ -123,7 +123,9 @@ func requiredProbes() map[string]requiredProbe {
 			castTheLogicLens(t, runDir)
 			return actVars{"p": id}
 		},
-		args: func(v actVars) []string { return []string{"question", "check", "--id", v["p"]} }}
+		args: func(v actVars) []string {
+			return []string{"question", "check", "--id", v["p"], "--reason", "the argument for this act"}
+		}}
 	probes["lens mint"] = requiredProbe{seat: lensSeat, args: fixed("mint", "--quote", "§2 the finding prose lands in a quoted sentence.", "--key", "M-probe",
 		"--class", "spec_underspecification", "--check-kind", "document", "--check", "c",
 		"--severity", "low", "--likelihood", "low", "--impact", "low", "--complexity", "low",

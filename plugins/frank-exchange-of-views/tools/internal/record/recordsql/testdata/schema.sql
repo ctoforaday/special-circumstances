@@ -409,7 +409,7 @@ CREATE TABLE "enum_soundness" (
   "value" TEXT PRIMARY KEY,
   "means" TEXT NOT NULL
 ) STRICT;
-INSERT INTO "enum_soundness" ("value", "means") VALUES ('sound', 'you READ the program and it computes what it claims to compute');
+INSERT INTO "enum_soundness" ("value", "means") VALUES ('sound', 'you READ the program and it computes what its sentence claims, from inputs that are measured or that you judged yourself; a figure summed over values a seat assigned by hand is sound only where those values hold');
 INSERT INTO "enum_soundness" ("value", "means") VALUES ('unsound', 'it re-runs cleanly and establishes nothing, or something other than the claim it is anchored to');
 
 CREATE TABLE "enum_rerun" (
@@ -1091,7 +1091,8 @@ CREATE TABLE "question_part" (
 
 CREATE TABLE "question_part_check" (
   "event_id" INTEGER PRIMARY KEY REFERENCES "events"("id"),
-  "part_id" TEXT NOT NULL
+  "part_id" TEXT NOT NULL,
+  "reason" TEXT NOT NULL
 ) STRICT;
 
 CREATE TABLE "tombstone" (
@@ -2026,8 +2027,8 @@ LEFT JOIN "events" ce ON ce."id" =
 --                   reason, event and seat; NULL while none is recorded, which is an open part.
 --   gap_seq         the latest gap minted about the part, material or not; NULL while none is.
 --   wanting         how many open material gaps are about the part: its check waits for their route.
---   check_seq, checked_by
---                   the latest check of the part.
+--   check_seq, checked_by, check_reason
+--                   the latest check of the part: its event, its seat and the reason it gave.
 --   check_stands    1 where a check stands: the part has coverage, no open material gap is about it,
 --                   and its latest check is later than its latest coverage and than the latest gap
 --                   about it. A check is a judgement of the coverage as it stood, so a coverage
@@ -2048,6 +2049,7 @@ SELECT
     WHERE gs."open" AND gs."material" AND m."about_kind" = 'question' AND m."about_ref" = p."part_id") AS "wanting",
   ce."id"                                        AS "check_seq",
   ce."seat_id"                                   AS "checked_by",
+  cc."reason"                                    AS "check_reason",
   CASE WHEN cv."event_id" IS NOT NULL AND ce."id" > cv."event_id"
         AND ce."id" > COALESCE((SELECT MAX(m."event_id") FROM "mint" m
                                  WHERE m."about_kind" = 'question' AND m."about_ref" = p."part_id"), 0)
@@ -2065,7 +2067,8 @@ LEFT JOIN "question_part" cv ON cv."event_id" =
     WHERE x."part_id" = p."part_id" AND x."supersedes_coverage" IS NOT NULL)
 LEFT JOIN "events" cve ON cve."id" = cv."event_id"
 LEFT JOIN "events" ce ON ce."id" =
-  (SELECT MAX(c."event_id") FROM "question_part_check" c WHERE c."part_id" = p."part_id");
+  (SELECT MAX(c."event_id") FROM "question_part_check" c WHERE c."part_id" = p."part_id")
+LEFT JOIN "question_part_check" cc ON cc."event_id" = ce."id";
 
 -- report_op is the ORDERED STREAM OF TEXT MUTATIONS that reconstruct blue's report. The report is
 -- this stream folded from the empty text, so the SELECTION of which events mutate the text — and

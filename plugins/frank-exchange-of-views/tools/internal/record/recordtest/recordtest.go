@@ -398,7 +398,7 @@ func SettledQuestion(t *testing.T) []*recordpb.Event {
 	return []*recordpb.Event{
 		At(t, "harness", "question-split", &recordpb.QuestionPart{PartId: proto.String(SettledQuestionPart), Text: proto.String("the question as asked")}),
 		At(t, "harness", "question-cover", &recordpb.QuestionPart{PartId: proto.String(SettledQuestionPart), SupersedesCoverage: proto.String("1"), Coverage: &covered, Reason: proto.String("the report answers it")}),
-		At(t, "harness", "question-check", &recordpb.QuestionPartCheck{PartId: proto.String(SettledQuestionPart)}),
+		At(t, "harness", "question-check", &recordpb.QuestionPartCheck{PartId: proto.String(SettledQuestionPart), Reason: proto.String("the report's text answers the part")}),
 	}
 }
 

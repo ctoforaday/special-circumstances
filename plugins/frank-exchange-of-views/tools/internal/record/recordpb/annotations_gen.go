@@ -229,7 +229,7 @@ var annotationsConfidence = [...]ValueAnnotations{
 
 var annotationsSoundness = [...]ValueAnnotations{
 	{Name: "SOUNDNESS_UNSPECIFIED"},
-	{Name: "SOUNDNESS_SOUND", Means: "you READ the program and it computes what it claims to compute"},
+	{Name: "SOUNDNESS_SOUND", Means: "you READ the program and it computes what its sentence claims, from inputs that are measured or that you judged yourself; a figure summed over values a seat assigned by hand is sound only where those values hold"},
 	{Name: "SOUNDNESS_UNSOUND", Means: "it re-runs cleanly and establishes nothing, or something other than the claim it is anchored to"},
 }
 

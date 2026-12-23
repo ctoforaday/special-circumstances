@@ -134,6 +134,7 @@ var (
 	}
 	requiredQuestionPartCheck = []RequiredField{
 		{Key: "part_id", Flag: "id"},
+		{Key: "reason", Flag: "reason"},
 	}
 	requiredRegrade = []RequiredField{
 		{Key: "basis", Flag: "reason"},
