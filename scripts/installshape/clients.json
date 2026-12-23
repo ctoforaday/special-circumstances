@@ -1,10 +1,10 @@
 {
   "claude": {
-    "version": "2.1.351"
+    "version": "2.1.353"
   },
   "agy": {
-    "version": "1.6.0",
-    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.0-4928579482550272/linux-x64/cli_linux_x64.tar.gz",
-    "sha512": "51e34b134a0ebb946946082acbae3ef18dbaa4387cb0dc2d55a93da8408f0a9a80da8d0c5dcd69a6a333d932056c24c42cc30a88bd3484e4adfaa16d1a54c487"
+    "version": "1.6.2",
+    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-6426569854550016/linux-x64/cli_linux_x64.tar.gz",
+    "sha512": "f61e4f53517e1663b31a9e6ccf107ad99471bf62d80585665cd5ced5c9e7b6385c8f87f297503e4499cd486cc85b5af73d13b9dd290bb4fc68dfeb53f34a2a6b"
   }
 }
