@@ -518,10 +518,11 @@ option wording is the agent's.
     - If §V.4 draws no AVX2-only part in its five runs, there is no figure to set the bar from; Part B does not
       leave draft, and gblock gets the drawn CPUs and windows-amd64's static 4.83.
     - **Set (gblock, 2026-12-23): 4.3.** §V.4 drew no AVX2-only linux-amd64 part in six runs (EPYC 9V74, Xeon
-      6975P-C). The bar is 0.9 × 4.83, the static helper's rate on an AVX2-only EPYC 7763 (windows-amd64, run
+      6975P-C); the final head's run 51297378691 then drew an AVX2-only EPYC 7763, at 5.63, above the bar, so under
+      the re-measure rule the bar stays (0.9 × 5.63 would be 5.0; moving it is gblock's ruling). The bar is 0.9 × 4.83, the static helper's rate on an AVX2-only EPYC 7763 (windows-amd64, run
       47494023929), rounded down to one decimal (`s6AVX2ChunksPerS`, `vecembed/realhelper_test.go`). The Part B
       helper on an AVX2-only EPYC 7B13 (linux-amd64, a development machine) measured 5.52–5.56 in three quiet runs;
-      the bar's comment names both.
+      the bar's comment names all three.
     - Residue: `HasAVX512F` stands in for what XNNPACK's int8 kernels dispatch on (VNNI and similar). Every AVX-512
       CPU measured also had VNNI; an AVX512F part without VNNI would be held to 5.0 unmeasured. The S6 log line names
       the CPU, so such a red is diagnosable.
@@ -1313,7 +1314,8 @@ plans/native-helpers.md        [MODIFY] a status line (B.8)
   the LiteRT build and the host `flatc` with `GIT_ALLOW_PROTOCOL=file` and every proxy variable pointed at a `.invalid`
   host, so a git clone or a `file(DOWNLOAD)` fails rather than reaching the network, and passes
   `-DFETCHCONTENT_FULLY_DISCONNECTED=ON`, so FetchContent fetches nothing. `check_fetches` stays as the second line,
-  between configure and build. `native-build` also runs Harden-Runner on every leg, Linux and Windows, with
+  between configure and build. `native-build` also runs Harden-Runner, which blocks on the Linux and
+  `windows-2025` legs (on `windows-11-arm` it installs no agent and blocks nothing), with
   `egress-policy: block` and an allowlist of the hosts the pins name and the job's own steps need (B.7). LiteRT's
   prebuilt libraries for other platforms live in Git LFS; `fetch_git` checks out with `GIT_LFS_SKIP_SMUDGE=1`, so
   their pointers stay and nothing is downloaded from LFS storage: the build reads none of them. Under the block,
@@ -1570,8 +1572,8 @@ Lines are at `878ccf883`.
 
   `TestEveryMustPassNameIsATest` (`releaseassets/native_test.go:98-123`) guards the names. A real-helper test left
   off the list would be skipped by a missing helper and read as a pass.
-- **`native-build`** (`:310-385`): Part 0 set its timeout (0.2). Part B adds Harden-Runner as its first step on
-  every leg, `egress-policy: block`, with the allowlist the step's comment explains host by host (B.1).
+- **`native-build`** (`:310-385`): Part 0 set its timeout (0.2). Part B adds Harden-Runner as its first step,
+  `egress-policy: block` (enforced on every leg but `windows-11-arm`, which it does not support), with the allowlist the step's comment explains host by host (B.1).
 - **`native-run`, `native-fuzz`, `release`:** unchanged in shape.
   - The release download merges every `native-*` artifact (`:2246-2252`). Every `feov-embed` leg ships the same
     model file, so the merge overwrites identical bytes.
@@ -1922,7 +1924,7 @@ mitigates a risk names its row.
 
 | # | Risk | L × I × C | Mitigation |
 |---|---|---|---|
-| R1 | **S6 goes red on linux-amd64 whenever the runner draws an AVX2-only CPU** (EPYC 7763), which GitHub's pool serves. The static build measured 4.83 there (windows-amd64), under 5.0; the 5.4–5.6 in bench2 was the PyPI wheel's. S6 is must-pass, so a single 5.0 bar would block a release on a draw. Users on such CPUs get about 0.68× the ONNX helper's 7.1 | H × M × L | K5's ruling: a bar per CPU class, the AVX2-only one 4.3 (gblock, 2026-12-23), 0.9× the static helper's 4.83 on an AVX2-only EPYC 7763, since §V.4 drew no AVX2-only linux-amd64 part; an AVX2-only EPYC 7B13 measured 5.52–5.56. That bar rests on two machines' measurements, so a slower machine of the class may still go red; the drawn CPU is in every S6 log line (`cpuDesc`) |
+| R1 | **S6 goes red on linux-amd64 whenever the runner draws an AVX2-only CPU** (EPYC 7763), which GitHub's pool serves. The static build measured 4.83 there (windows-amd64), under 5.0; the 5.4–5.6 in bench2 was the PyPI wheel's. S6 is must-pass, so a single 5.0 bar would block a release on a draw. Users on such CPUs get about 0.68× the ONNX helper's 7.1 | H × M × L | K5's ruling: a bar per CPU class, the AVX2-only one 4.3 (gblock, 2026-12-23), 0.9× the static helper's 4.83 on an AVX2-only EPYC 7763, set before any linux-amd64 leg drew an AVX2-only part; one then did (EPYC 7763, 5.63, run 51297378691), and an AVX2-only EPYC 7B13 measured 5.52–5.56. That bar rests on three measurements on two CPU models, so a slower machine of the class may still go red; the drawn CPU is in every S6 log line (`cpuDesc`) |
 | R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query. Under the per-call shape every query is cold; projected about 0.5 s from the parts (§I.2), never measured whole | M × M × M | §V.3 measures it before Part B leaves draft; F-b's ruling: eager ships, and lazy per-signature delegation returns to gblock only if §V.3 fails |
 | R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H × H | K2's ruling (A.0, A.1): the inputs are downloaded as wheels, with no install, on a runner whose egress Harden-Runner blocks to an allowlist; the conversion runs inside a `runsc` container with `--network=none`, its inputs mounted read-only, so an input's code runs with no network behind gVisor's syscall boundary; read-only `contents` token, no secrets, `persist-credentials: false`; the release is created by a separate job that runs no Python and checks the file's sha256 against the conversion and every probe leg; Harden-Runner, `runsc` and the base image are themselves third-party inputs pinned by commit sha, sha512 and digest; the two hash locks and HF sha256 pin every input to the bytes the indexes serve when the locks are written (that these are the bench's bytes is an inference); `fence.py` holds every locked file to an upload before 2026-11-16, torch's own wheel by the PyTorch index's date and every other by PyPI's, and refuses on a failed lookup or a missing date (K2, X3, X5); a committed test drives its refusals and `tally.py`'s (X6); the verifying flatbuffer load refuses a structurally malformed file, and checks no tensor sizes or op semantics (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2. A crafted file is R16 |
 | R4 | One of 16 upstream sources disappears, as onnxruntime did: 12 commit-pinned repositories, plus pthreadpool, FP16, OouraFFT and ARM_NEON_2_x86_SSE fetched at configure (§II.1) | L × H × L | Fetch by commit or hash, so content cannot be swapped; K6's ruled mirror, later, covers all 16 (#2009), and two of them already come from Google's TensorFlow mirror; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
@@ -2056,7 +2058,8 @@ Each check names what re-arms it.
        to gblock with the drawn CPUs and windows-amd64's static figure.
      - Record that leg's chunks/s and cold query. K5's AVX2-only bar is about 0.9× that chunks/s, rounded down to
        one decimal, committed with the run id; native-run is then re-run, and the leg passes under it.
-     - Outcome: six runs drew EPYC 9V74 and Xeon 6975P-C, none AVX2-only; gblock set the bar at 4.3 (K5).
+     - Outcome: six runs drew EPYC 9V74 and Xeon 6975P-C, none AVX2-only; gblock set the bar at 4.3 (K5). The
+       final head's run 51297378691 drew an AVX2-only EPYC 7763: 5.63 chunks/s, cold query 369 ms, above the bar.
      - Re-measure (K5): read the same line from every later native-run of the PR whose linux-amd64 leg drew an
        AVX2-only part. A rate under the bar resets it to 0.9× the lowest logged, rounded down to one decimal, with every
        run id; native-run is re-run. The bar's comment states the number of measurements and their run ids. The

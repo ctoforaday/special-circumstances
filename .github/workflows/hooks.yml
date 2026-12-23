@@ -315,7 +315,8 @@ jobs:
         working-directory: .
     steps:
       # The build reaches only the hosts its pins name, and what the job's own steps need; Harden-Runner blocks the
-      # rest on every leg, Linux and Windows. The engine's configure and build run offline besides
+      # rest on the Linux and windows-2025 legs. On windows-11-arm it installs no agent ("Windows ARM runners are not
+      # yet supported") and blocks nothing. On every leg the engine's configure and build run offline
       # (native/feov-embed/build.sh), and LiteRT's Git LFS objects are not fetched (native/feov-embed/pins.sh).
       #   github.com, codeload.github.com, objects.githubusercontent.com,
       #   release-assets.githubusercontent.com, raw.githubusercontent.com,

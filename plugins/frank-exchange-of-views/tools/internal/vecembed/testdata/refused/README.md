@@ -1,8 +1,9 @@
 # feov-embed's refused models
 
-`TestEveryRefusedModelNamesItsReason` runs the built `feov-embed` on each file here, installed as
-`gte-small.int8.tflite`, and holds it to refusing at startup, before its handshake, naming the one
-property the file breaks (plans/feov-embed-litert.md §III.B.8). `SHA256SUMS` beside this file holds
+`TestEveryRefusedModelNamesItsReason` starts the built `feov-embed` on each file here, with the
+file's own sha256 as the pin so the helper's check of its model's bytes passes, and holds it to
+refusing at startup, before its handshake, naming the one property the file breaks
+(plans/feov-embed-litert.md §III.B.8). `SHA256SUMS` beside this file holds
 each file's sha256, and the test refuses a file that differs from it or is not listed.
 
 Every file but `truncated.tflite` is a toy model of a few layers, written by
