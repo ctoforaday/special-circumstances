@@ -1316,7 +1316,10 @@ plans/native-helpers.md        [MODIFY] a status line (B.8)
   between configure and build. `native-build` also runs Harden-Runner on every leg, Linux and Windows, with
   `egress-policy: block` and an allowlist of the hosts the pins name and the job's own steps need (B.7). LiteRT's
   prebuilt libraries for other platforms live in Git LFS; `fetch_git` checks out with `GIT_LFS_SKIP_SMUDGE=1`, so
-  their pointers stay and nothing is downloaded from LFS storage: the build reads none of them.
+  their pointers stay and nothing is downloaded from LFS storage: the build reads none of them. Under the block,
+  Windows' curl (schannel) cannot reach certificate revocation servers, so `fetch_pinned` passes it
+  `--ssl-revoke-best-effort` there; every file is held to its pinned sha256 whatever TLS reports. `offline` sets each
+  proxy variable once, upper-case, on Windows, where MSBuild fails on one name in two cases.
 - **Host tools (mitigates R11).** `git` and `c++` join `universe.sh`'s tool check (`scripts/universe.sh:612`) and the
   tool list in `docs/local-development.md:110`. `c++` is the host compiler the cross builds' host `flatc` needs (the
   bench builds it with "the runner's own compiler", bench `build.sh:231-236`); without the check, a universe host
