@@ -274,9 +274,9 @@ func TestTheHelperIsStartedWithEachAssetAndItsPin(t *testing.T) {
 	}
 
 	t.Setenv(EnvDir, fake(t, "d1", ProtocolVersion, "", "bbbb", "cccc"))
-	c = newClient(fakeName, pins)
-	t.Cleanup(func() { _ = c.Close() })
-	err = c.Start()
+	refused := newClient(fakeName, pins)
+	t.Cleanup(func() { _ = refused.Close() })
+	err = refused.Start()
 	e := asError(t, err, ErrCrashed)
 	if !e.Handshake || !strings.Contains(err.Error(), "model.ort has sha256 bbbb, and the client pins aaaa") {
 		t.Errorf("the refusal is not a failed handshake carrying the helper's reason: %v", err)
