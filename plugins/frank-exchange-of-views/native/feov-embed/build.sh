@@ -47,6 +47,7 @@ check_fetches() { # check_fetches <cmake build dir>: refuses any fetch the confi
 
 if [ -z "$PROBE" ]; then fetch_assets; fi
 
+# shellcheck disable=SC2034 # pins.sh's unpack_pinned reads it
 CM="${CMAKE:-cmake}" # MSVC builds take the runner's cmake; every other build the pinned one native/build.sh unpacked
 S="$WORK/src/git"
 A="$WORK/src/archives"
