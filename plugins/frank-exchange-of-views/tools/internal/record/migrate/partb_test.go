@@ -182,12 +182,16 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 		"2026-12-15_report-doctree-doclang.tar.gz":       6,
 		"bundle-store/2026-10-31_is-91-prime-m37.tar.gz": 2,
 		"bundle-store/2026-11-04_is-91-prime-m38.tar.gz": 2,
+		"2026-12-09_great-wall-leo-visibility.tar.gz":    8,
+		"2026-12-17_great-wall-leo.tar.gz":               6,
 	}
 	wantEnded := map[string][]string{
 		"2026-10-24_is-91-prime-1565.tar.gz":             {"G-82c43e74"},
 		"2026-11-11_eiffel-tower-height.tar.gz":          {"G-2bb7b6ec"},
 		"2026-11-12_is-91-prime-1838.tar.gz":             {"G-530b345f"},
 		"bundle-store/2026-10-31_is-91-prime-m37.tar.gz": {"G-08b93634", "G-f822ce4a"},
+		"2026-12-09_great-wall-leo-visibility.tar.gz":    {"G-47167d55", "G-a5d515d9"},
+		"2026-12-17_great-wall-leo.tar.gz":               {"G-2d1268d7", "G-c9b2267b", "G-ea1bf1fc", "G-3bc7afea"},
 	}
 	wantRuled := map[string][]string{
 		"2026-10-18_is-91-prime-m28.tar.gz":              {"G-1e4a7bb0", "G-3a2c77c1"},
@@ -202,7 +206,7 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 		"2026-10-18_is-91-prime-m29.tar.gz": {"G-bde527eb", "G-c55e607d"},
 	}
 	gotPlaced, gotEnded, gotRuled, gotRuledEnded := map[string]int{}, map[string][]string{}, map[string][]string{}, map[string][]string{}
-	total := 0
+	total, native := 0, 0
 	for _, name := range partBRuns(t) {
 		man, dir := MigratedArchive(t, name)
 		run, err := record.OpenRun(dir)
@@ -249,8 +253,17 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 			}
 		}
 		total += n
-		if man.In["tombstone"] != 0 || man.Out["tombstone"] != n {
-			t.Errorf("%s: the manifest counts %d tombstone(s) in and %d out; the record holds %d and the source none", name, man.In["tombstone"], man.Out["tombstone"], n)
+		// A SOURCE OF EPOCH 86 HOLDS ITS OWN ROWS, which come through one for one; one before it holds none,
+		// and migrate derives them all.
+		stored := 0
+		for _, ev := range readMigrated(t, name).source {
+			if ev.Word == "tombstone" {
+				stored++
+			}
+		}
+		native += stored
+		if man.In["tombstone"] != stored || man.Out["tombstone"] != n || (stored != 0 && stored != n) {
+			t.Errorf("%s: the manifest counts %d tombstone(s) in and %d out; the record holds %d and the source %d", name, man.In["tombstone"], man.Out["tombstone"], n, stored)
 		}
 		for _, e := range merged.Events {
 			var ref int64
@@ -279,8 +292,11 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 	if !maps.EqualFunc(gotRuledEnded, wantRuledEnded, slices.Equal) {
 		t.Errorf("ruling ends %v, want %v", gotRuledEnded, wantRuledEnded)
 	}
-	if total != 54 {
-		t.Errorf("%d tombstone rows over the archives, want 54: 37 estoppel placements, 5 ends, 10 rulings, 2 ruling ends", total)
+	if native == 0 {
+		t.Error("no archive holds its own tombstones — the carried rows went unchecked")
+	}
+	if total != 74 {
+		t.Errorf("%d tombstone rows over the archives, want 74: 51 estoppel placements, 11 ends, 10 rulings, 2 ruling ends", total)
 	}
 }
 

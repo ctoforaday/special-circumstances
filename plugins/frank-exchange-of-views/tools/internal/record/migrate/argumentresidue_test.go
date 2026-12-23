@@ -79,6 +79,8 @@ var argumentResidue = map[string]struct {
 	// 1197 written as no event): the exceptions above, measured identically with the fold alone.
 	"bundle-store/2026-10-31_is-91-prime-m37": {6, 0, "blue:filed=1,blue:not_owed=5,lens:filed=1,lens:missing=1,lens:not_owed=4", "not_owed=12"},
 	"bundle-store/2026-11-04_is-91-prime-m38": {0, 0, "blue:awaited=1,blue:filed=1,lens:awaited=1,lens:filed=1", "not_owed=12"},
+	"2026-12-09_great-wall-leo-visibility":    {0, 0, "blue:filed=1,lens:filed=1", "not_owed=12"},
+	"2026-12-17_great-wall-leo":               {0, 0, "blue:not_owed=2,lens:not_owed=2", "not_owed=12"},
 }
 
 // EVERY ARCHIVED RUN'S REFUSED ARGUMENTS ARE WRITTEN AS NO EVENT, AND ONLY THEY. Per run, the
