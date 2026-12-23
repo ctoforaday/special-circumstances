@@ -37,11 +37,13 @@ fetch_git() { # fetch_git <name> <dir>: the pinned commit of <name> in <dir>, it
 		git -C "$dir" fetch -q --depth 1 origin "$sha" || git -C "$dir" fetch -q origin
 	fi
 	# Every build, a reused checkout included: the commit's tree and nothing else. tflite's eigen.cmake empties three
-	# of eigen's CMakeLists.txt at configure, so a reused eigen checkout is never clean before this.
-	git -C "$dir" -c advice.detachedHead=false checkout -q -f "$sha"
+	# of eigen's CMakeLists.txt at configure, so a reused eigen checkout is never clean before this. LiteRT keeps
+	# prebuilt libraries for other platforms in Git LFS; the build reads none of them, so their pointers stay
+	# (GIT_LFS_SKIP_SMUDGE) and nothing is downloaded from LFS storage.
+	GIT_LFS_SKIP_SMUDGE=1 git -C "$dir" -c advice.detachedHead=false checkout -q -f "$sha"
 	git -C "$dir" clean -q -ffdx
 	[ "$(git -C "$dir" rev-parse HEAD)" = "$sha" ] || die "$url: HEAD is not the pinned $sha"
-	dirt="$(git -C "$dir" status --porcelain --untracked-files=all --ignored)"
+	dirt="$(GIT_LFS_SKIP_SMUDGE=1 git -C "$dir" status --porcelain --untracked-files=all --ignored)"
 	[ -z "$dirt" ] || die "$dir: the checkout of $name differs from $sha: $(printf '%s' "$dirt" | head -n 5 | tr '\n' ' ')"
 	echo "source $name $url $sha"
 }

@@ -1313,9 +1313,10 @@ plans/native-helpers.md        [MODIFY] a status line (B.8)
   the LiteRT build and the host `flatc` with `GIT_ALLOW_PROTOCOL=file` and every proxy variable pointed at a `.invalid`
   host, so a git clone or a `file(DOWNLOAD)` fails rather than reaching the network, and passes
   `-DFETCHCONTENT_FULLY_DISCONNECTED=ON`, so FetchContent fetches nothing. `check_fetches` stays as the second line,
-  between configure and build. On the Linux builders (linux-amd64, linux-arm64, darwin-arm64) `native-build` also
-  runs Harden-Runner with `egress-policy: block` and an allowlist of the hosts the pins name and the job's own steps
-  need (B.7); Harden-Runner blocks on no other runner.
+  between configure and build. `native-build` also runs Harden-Runner on every leg, Linux and Windows, with
+  `egress-policy: block` and an allowlist of the hosts the pins name and the job's own steps need (B.7). LiteRT's
+  prebuilt libraries for other platforms live in Git LFS; `fetch_git` checks out with `GIT_LFS_SKIP_SMUDGE=1`, so
+  their pointers stay and nothing is downloaded from LFS storage: the build reads none of them.
 - **Host tools (mitigates R11).** `git` and `c++` join `universe.sh`'s tool check (`scripts/universe.sh:612`) and the
   tool list in `docs/local-development.md:110`. `c++` is the host compiler the cross builds' host `flatc` needs (the
   bench builds it with "the runner's own compiler", bench `build.sh:231-236`); without the check, a universe host
@@ -1566,8 +1567,8 @@ Lines are at `878ccf883`.
 
   `TestEveryMustPassNameIsATest` (`releaseassets/native_test.go:98-123`) guards the names. A real-helper test left
   off the list would be skipped by a missing helper and read as a pass.
-- **`native-build`** (`:310-385`): Part 0 set its timeout (0.2). Part B adds Harden-Runner as its first step on the
-  Linux builders, `egress-policy: block`, with the allowlist the step's comment explains host by host (B.1).
+- **`native-build`** (`:310-385`): Part 0 set its timeout (0.2). Part B adds Harden-Runner as its first step on
+  every leg, `egress-policy: block`, with the allowlist the step's comment explains host by host (B.1).
 - **`native-run`, `native-fuzz`, `release`:** unchanged in shape.
   - The release download merges every `native-*` artifact (`:2246-2252`). Every `feov-embed` leg ships the same
     model file, so the merge overwrites identical bytes.

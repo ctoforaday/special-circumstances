@@ -314,9 +314,9 @@ jobs:
       run:
         working-directory: .
     steps:
-      # The build reaches only the hosts its pins name, and what the job's own steps need. Harden-Runner blocks the
-      # rest on the Linux builders (linux-amd64, linux-arm64, darwin-arm64), the only runners it blocks on; the
-      # Windows legs build offline inside the engine's configure and build all the same (native/feov-embed/build.sh).
+      # The build reaches only the hosts its pins name, and what the job's own steps need; Harden-Runner blocks the
+      # rest on every leg, Linux and Windows. The engine's configure and build run offline besides
+      # (native/feov-embed/build.sh), and LiteRT's Git LFS objects are not fetched (native/feov-embed/pins.sh).
       #   github.com, codeload.github.com, objects.githubusercontent.com,
       #   release-assets.githubusercontent.com, raw.githubusercontent.com,
       #   api.github.com                                 the pinned repositories, release assets and archives
@@ -329,7 +329,6 @@ jobs:
       #   productionresultssa*.blob.core.windows.net     the helper cache and the artifact upload
       #   prod.app-api.stepsecurity.io                   Harden-Runner's own report
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
-        if: runner.os == 'Linux'
         with:
           egress-policy: block
           allowed-endpoints: >
