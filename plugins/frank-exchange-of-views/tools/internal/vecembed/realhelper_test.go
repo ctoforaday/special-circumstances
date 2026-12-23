@@ -34,10 +34,11 @@ const (
 	s6ColdQuery  = 1500 * time.Millisecond
 )
 
-// s6AVX2ChunksPerS is S6's speed bar on amd64 without AVX-512 (K5): about 0.9 times the static
-// helper's rate on such a CPU, rounded down to one decimal. No AVX2-only linux-amd64 rate is
-// measured, so it is the 5.0 every other class is held to.
-const s6AVX2ChunksPerS = 5.0
+// s6AVX2ChunksPerS is S6's speed bar on amd64 without AVX-512 (K5, set by gblock on 2026-12-23):
+// 0.9 times the 4.83 chunks a second the static helper measured on an AVX2-only AMD EPYC 7B13,
+// rounded down to one decimal. It rests on that one machine: no linux-amd64 leg of the PR drew an
+// AVX2-only part.
+const s6AVX2ChunksPerS = 4.3
 
 // s6Bar is S6's speed bar for the CPU this runs on, and that CPU's class: 5.0 chunks a second on
 // arm64 and on amd64 with AVX-512, and s6AVX2ChunksPerS on amd64 without it. AVX-512F stands in for

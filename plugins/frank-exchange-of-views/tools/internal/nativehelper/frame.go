@@ -23,11 +23,11 @@ import (
 //
 // A response's payload is: field 0, one byte of Status; field 1, the helper's stderr captured
 // during the request, bounded by BoundStderr; fields 2 on, the op's result. A status other than
-// the three below is a protocol error. A handshake response's result is the helper's
-// source digest, then the sha256 of each extra asset it loaded, in its ASSETS file's order.
+// the three below is a protocol error. A handshake response's result is the helper's source
+// digest, alone.
 const (
 	Magic           uint32 = 'F' | 'V'<<8 | 'N'<<16 | 'H'<<24
-	ProtocolVersion uint16 = 1
+	ProtocolVersion uint16 = 2
 	HeaderSize             = 16
 	// MaxPayload bounds one frame. The largest request the plan sizes is one 600-DPI page as PNG,
 	// about 1.4 MB; the bound refuses a corrupt length before it allocates.

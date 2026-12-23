@@ -394,7 +394,7 @@ std::string Capture::end() {
   return out;
 }
 
-int serve(const std::string& digest, const std::vector<std::string>& assets, const Handler& handler) {
+int serve(const std::string& digest, const Handler& handler) {
   std::string err;
   if (!claim(&err)) {
     std::fprintf(stderr, "frame: %s\n", err.c_str());
@@ -438,7 +438,6 @@ int serve(const std::string& digest, const std::vector<std::string>& assets, con
     switch (req.op) {
       case kHandshake:
         result.push_back(digest);
-        result.insert(result.end(), assets.begin(), assets.end());
         break;
       case kSelftestStdout:
         selftest_stdout(&result);

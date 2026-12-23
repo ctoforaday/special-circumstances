@@ -3,7 +3,10 @@
 //
 //	-ldflags "-X main.digest=<d> -X main.protocol=<n> -X main.mode=<m> -X main.assets=<a,b>"
 //
-// assets is the asset sha256 its handshake reports after the digest, comma-separated.
+// assets is the sha256 of each asset it is built to have loaded, comma-separated, in ASSETS order.
+// Like a real helper it starts only when its arguments are one <path> <sha256> pair per asset and
+// each pair's sha256 is the one it is built for; otherwise it writes the mismatch to the stderr pipe
+// and exits 1 before reading a frame.
 //
 // Like native/frame, it captures each request's diagnostics in the file NATIVE_HELPER_CAPTURE
 // names (a temporary file when unset), truncated at the request's start, and answers with that
@@ -34,7 +37,7 @@
 //
 //	"handshake-no-result"    the status and stderr fields, and no digest
 //	"handshake-refused"      status op-error, with the digest as its result
-//	"handshake-empty-asset"  the digest, then one empty asset sha256
+//	"handshake-extra-field"  the digest, then one more field
 //
 // "refuse-at-start" answers no handshake: it writes its reason to the stderr pipe and exits 1 before
 // reading a frame, as a helper that cannot load its model does.
@@ -44,6 +47,7 @@
 // texts sharing words lie close and a ranked search over them has an order to test.
 //
 // FAKEHELPER_START_LOG, when set, names a file it appends its pid to at each start.
+// FAKEHELPER_ARGS_LOG, when set, names a file it writes its arguments to at each start, one a line.
 // FAKEHELPER_EMBED_LOG, when set, names a file it appends one line to per embed request: each text's
 // token-id count, space-separated, so a test reads how the client cut its batches.
 package main
@@ -89,8 +93,18 @@ func main() {
 		fmt.Fprintln(os.Stderr, "fakehelper: bad protocol version", protocol)
 		os.Exit(2)
 	}
+	if log := os.Getenv("FAKEHELPER_ARGS_LOG"); log != "" {
+		if err := os.WriteFile(log, []byte(strings.Join(os.Args[1:], "\n")+"\n"), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, "fakehelper: writing the args log:", err)
+			os.Exit(2)
+		}
+	}
 	if mode == "refuse-at-start" {
 		fmt.Fprintln(os.Stderr, "fakehelper: refusing to start, as built to")
+		os.Exit(1)
+	}
+	if why := checkArgs(os.Args[1:]); why != "" {
+		fmt.Fprintln(os.Stderr, "fakehelper:", why)
 		os.Exit(1)
 	}
 	capture, err := openCapture()
@@ -131,6 +145,24 @@ func main() {
 			os.Exit(5)
 		}
 	}
+}
+
+// checkArgs is why args are not one <path> <sha256> pair per built-in asset sha256, each pair's
+// sha256 the one it is built for, or "" when they are.
+func checkArgs(args []string) string {
+	var want []string
+	if assets != "" {
+		want = strings.Split(assets, ",")
+	}
+	if len(args) != 2*len(want) {
+		return fmt.Sprintf("%d arguments, want a <path> <sha256> pair for each of %d assets", len(args), len(want))
+	}
+	for i, sha := range want {
+		if got := args[2*i+1]; got != sha {
+			return fmt.Sprintf("%s has sha256 %s, and the client pins %s", args[2*i], sha, got)
+		}
+	}
+	return ""
 }
 
 func openCapture() (*os.File, error) {
@@ -192,18 +224,13 @@ func answer(req nativehelper.Frame, diag *os.File) [][]byte {
 	switch req.Op {
 	case nativehelper.OpHandshake:
 		result = [][]byte{[]byte(digest)}
-		if assets != "" {
-			for _, a := range strings.Split(assets, ",") {
-				result = append(result, []byte(a))
-			}
-		}
 		switch mode {
 		case "handshake-no-result":
 			result = nil
 		case "handshake-refused":
 			status = byte(nativehelper.StatusOpError)
-		case "handshake-empty-asset":
-			result = append(result, []byte{})
+		case "handshake-extra-field":
+			result = append(result, []byte("extra"))
 		}
 	case nativehelper.OpSelftestStdout:
 		fmt.Fprint(diag, "printf\ncout\nfwrite\nwrite1\n")

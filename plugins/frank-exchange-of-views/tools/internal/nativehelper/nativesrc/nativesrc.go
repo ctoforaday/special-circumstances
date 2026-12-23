@@ -63,8 +63,8 @@ func Helpers(native string) ([]string, error) {
 }
 
 // Inputs is the files a helper's digest covers, as slash paths relative to native, sorted:
-// native/<helper>/**, native/frame/**, native/build.sh and native/PINS.txt. A helper without
-// native/build.sh or native/PINS.txt is an error. No other helper's files are among them.
+// native/<helper>/**, native/frame/**, native/build.sh, native/pins.sh and native/PINS.txt. A
+// helper without any of the three shared files is an error. No other helper's files are among them.
 //
 // The walk reads the filesystem, not git: every file under native/<helper>/ and native/frame/ is
 // an input, tracked or not, ignored or not. An untracked file there — a build's output, an editor's
@@ -95,7 +95,7 @@ func Inputs(native, helper string) ([]string, error) {
 			return nil, err
 		}
 	}
-	for _, shared := range []struct{ file, what string }{{"build.sh", "the build script"}, {"PINS.txt", "the toolchain pins"}} {
+	for _, shared := range []struct{ file, what string }{{"build.sh", "the build script"}, {"pins.sh", "the pin readers"}, {"PINS.txt", "the toolchain pins"}} {
 		if _, err := os.Stat(filepath.Join(native, shared.file)); err != nil {
 			return nil, fmt.Errorf("nativesrc: helper %s needs %s %s: %w", helper, shared.what, filepath.Join(native, shared.file), err)
 		}

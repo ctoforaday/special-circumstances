@@ -319,7 +319,7 @@ int main(int argc, char** argv) {
     }
   };
 
-  int exit_code = feov::frame::serve(FEOV_HELPER_DIGEST, {}, handler);
+  int exit_code = feov::frame::serve(FEOV_HELPER_DIGEST, handler);
   tessocr_free(engine);
   return exit_code;
 }

@@ -7,41 +7,33 @@
 # With PROBE set (native/build.sh's --probe <file.cpp>), it links that source in place of main.cpp and frame.cpp
 # into <outdir>/probe[.exe], and skips the helper's assets and staticproof: the model workflow's probe legs build so.
 #
-# Every source is a `git <commit> <name> <url>` record of feov-embed/PINS.txt, fetched by commit and refused unless
-# HEAD is that commit; a configure that clones a repository, downloads without a hash or names github.com/microsoft
-# is refused before anything compiles.
+# Every source is a record of feov-embed/PINS.txt: a `git <commit> <name> <url>` checked out at that commit, its tree
+# exactly the commit's, or an archive checked against its sha256 and unpacked afresh. The engine's configure and build
+# then run offline (offline below), so a fetch its CMake would make fails instead of reaching the network; and a
+# configure that left a fetch script behind is refused before anything compiles (check_fetches).
 
 EMBED_PINS="$NATIVE_DIR/feov-embed/PINS.txt"
 mp() { if [ "$OS" = windows ]; then cygpath -m "$1"; else echo "$1"; fi; } # a path as CMake on this host reads it
 
 # ---- Sources, by commit ---------------------------------------------------------------------------------------
-# git_record, the shell reader of PINS.txt's git records (nativesrc.GitPins is the Go one).
+# git_record, the shell reader of PINS.txt's git records (nativesrc.GitPins is the Go one), and fetch_git and
+# unpack_pinned, which fetch by them.
 # shellcheck disable=SC1091 # sourced by path; it is checked on its own
 . "$NATIVE_DIR/feov-embed/pins.sh"
 
-fetch_git() { # fetch_git <name> <dir>: the pinned commit of <name>, verified
-	local name="$1" dir="$2" rec sha url
-	rec="$(git_record "$name")"
-	sha="${rec% *}"
-	url="${rec#* }"
-	case "$url" in *github.com/microsoft*) die "refusing a github.com/microsoft source: $url" ;; esac
-	if [ ! -d "$dir/.git" ]; then
-		mkdir -p "$dir"
-		git -C "$dir" init -q
-		git -C "$dir" config core.longpaths true # TensorFlow's and protobuf's trees run past 260 characters on Windows
-		git -C "$dir" remote add origin "$url"
-	fi
-	if [ "$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null)" != "$sha" ]; then
-		git -C "$dir" fetch -q --depth 1 origin "$sha" || git -C "$dir" fetch -q origin
-		git -C "$dir" -c advice.detachedHead=false checkout -q "$sha"
-	fi
-	[ "$(git -C "$dir" rev-parse HEAD)" = "$sha" ] || die "$url: HEAD is not the pinned $sha"
-	echo "source $name $url $sha"
+# offline <command...>: the command with no way to fetch. git refuses every transport but a local path; curl, which
+# CMake's file(DOWNLOAD) and ExternalProject's downloads go through, is pointed at a proxy whose name does not
+# resolve (.invalid), so no request leaves the machine. With FETCHCONTENT_FULLY_DISCONNECTED (DEFS), FetchContent
+# fetches nothing either: a dependency PINS.txt does not feed has no source, and the configure fails.
+NOWHERE=http://feov-embed-offline.invalid:9
+offline() {
+	env GIT_ALLOW_PROTOCOL=file http_proxy="$NOWHERE" https_proxy="$NOWHERE" HTTP_PROXY="$NOWHERE" HTTPS_PROXY="$NOWHERE" \
+		all_proxy="$NOWHERE" ALL_PROXY="$NOWHERE" no_proxy= NO_PROXY= "$@"
 }
 
 check_fetches() { # check_fetches <cmake build dir>: refuses any fetch the configure made itself
-	# Every source the engine's configure would fetch is fed to it from PINS.txt below, so it fetches nothing. Run
-	# between configure and build: configure has already fetched and extracted what it fetches, and nothing is
+	# The second line behind offline: every source the engine's configure would fetch is fed to it from PINS.txt
+	# below, and the configure runs offline, so it fetches nothing. Run between configure and build: nothing is
 	# compiled or linked until the build, which this refusal stops. CMake writes a script for each fetch it makes:
 	# download-<name>.cmake for a URL, and <name>-gitclone.cmake (or gitclone-<name>.cmake) for a repository.
 	local dir="$1" s found=""
@@ -53,19 +45,6 @@ check_fetches() { # check_fetches <cmake build dir>: refuses any fetch the confi
 	echo "native/build.sh: the LiteRT configure fetched nothing; every source is fed from $EMBED_PINS"
 }
 
-unpack_pinned() { # unpack_pinned <file> <dir>: the archive <file> of PINS.txt, its sha256 checked, unpacked as <dir>
-	local file="$1" dir="$2" t="$2.part" top
-	[ -d "$dir" ] && return 0
-	fetch_pinned "$file" "$EMBED_PINS" "$WORK/src"
-	rm -rf "$t"
-	mkdir -p "$t"
-	(cd "$t" && "$CM" -E tar xf "$(mp "$WORK/src/$file")") || die "unpacking $file failed"
-	top="$(find "$t" -mindepth 1 -maxdepth 1)"
-	[ -d "$top" ] && [ "$(printf '%s\n' "$top" | wc -l)" = 1 ] || die "$file does not unpack to one directory"
-	mv "$top" "$dir"
-	rm -rf "$t"
-}
-
 if [ -z "$PROBE" ]; then fetch_assets; fi
 
 CM="${CMAKE:-cmake}" # MSVC builds take the runner's cmake; every other build the pinned one native/build.sh unpacked
@@ -74,7 +53,8 @@ A="$WORK/src/archives"
 mkdir -p "$S" "$A"
 fetch_git litert "$S/litert"
 fetch_git tensorflow "$S/tensorflow"
-DEFS=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DTENSORFLOW_SOURCE_DIR="$(mp "$S/tensorflow")")
+DEFS=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DTENSORFLOW_SOURCE_DIR="$(mp "$S/tensorflow")"
+	-DFETCHCONTENT_FULLY_DISCONNECTED=ON)
 # The repositories tflite's CMake fetches with FetchContent, each in place of that fetch.
 for d in abseil-cpp flatbuffers eigen farmhash fp16_headers gemmlowp ml_dtypes cpuinfo ruy xnnpack protobuf; do
 	fetch_git "$d" "$S/$d"
@@ -156,10 +136,10 @@ if [ "$OS" = windows ]; then
 	*) die "unsupported Windows architecture $ARCH" ;;
 	esac
 	echo "native/build.sh: Visual Studio $V; generator $GEN; arch $VS_ARCH; $(cmake --version | head -1)"
-	cmake -S "$(mp "$P")" -B "$(mp "$B")" -G "$GEN" -A "$VS_ARCH" "${DEFS[@]}" \
+	offline cmake -S "$(mp "$P")" -B "$(mp "$B")" -G "$GEN" -A "$VS_ARCH" "${DEFS[@]}" \
 		-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
 	check_fetches "$B"
-	cmake --build "$(mp "$B")" --config Release --target "$EXE_NAME" -j "$J" -- -v:m
+	offline cmake --build "$(mp "$B")" --config Release --target "$EXE_NAME" -j "$J" -- -v:m
 	cp "$B/Release/$EXE_NAME.exe" "$OUTDIR/$OUT_NAME"
 	# What the executable imports, printed before staticproof judges it, so a refused import is named in the log. The
 	# option is spelled -dependents: Git Bash rewrites a leading-slash argument into a Windows path.
@@ -233,11 +213,11 @@ EOS
 	# CMAKE_SYSTEM_NAME makes every zig build a cross build, and tflite then wants a host flatc (TFLITE_HOST_TOOLS_DIR):
 	# built here from the pinned flatbuffers with the host's own compiler, c++.
 	if [ ! -x "$WORK/flatc/flatc" ]; then
-		"$CMAKE" -S "$S/flatbuffers" -B "$WORK/flatc" -DCMAKE_BUILD_TYPE=Release -DFLATBUFFERS_BUILD_TESTS=OFF \
+		offline "$CMAKE" -S "$S/flatbuffers" -B "$WORK/flatc" -DCMAKE_BUILD_TYPE=Release -DFLATBUFFERS_BUILD_TESTS=OFF \
 			-DFLATBUFFERS_BUILD_FLATLIB=OFF -DFLATBUFFERS_BUILD_FLATHASH=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 			-DCMAKE_CXX_COMPILER=c++ >"$WORK/flatc.log" 2>&1 ||
 			{ tail -40 "$WORK/flatc.log"; die "host flatc configure failed"; }
-		"$CMAKE" --build "$WORK/flatc" --target flatc -j "$J" >>"$WORK/flatc.log" 2>&1 ||
+		offline "$CMAKE" --build "$WORK/flatc" --target flatc -j "$J" >>"$WORK/flatc.log" 2>&1 ||
 			{ tail -40 "$WORK/flatc.log"; die "host flatc build failed"; }
 	fi
 	"$WORK/flatc/flatc" --version
@@ -250,7 +230,7 @@ EOS
 	else
 		CXXF="$CXXF -fno-cxx-modules"
 	fi
-	"$CMAKE" -S "$P" -B "$B" -G "Unix Makefiles" "${DEFS[@]}" "${EXTRA[@]}" \
+	offline "$CMAKE" -S "$P" -B "$B" -G "Unix Makefiles" "${DEFS[@]}" "${EXTRA[@]}" \
 		-DCMAKE_SYSTEM_NAME="$SYSNAME" -DCMAKE_SYSTEM_PROCESSOR="$PROC" \
 		-DCMAKE_C_COMPILER="$WORK/bin/litecc" -DCMAKE_CXX_COMPILER="$WORK/bin/litecxx" -DCMAKE_ASM_COMPILER="$WORK/bin/litecc" \
 		-DCMAKE_AR="$AR" -DCMAKE_RANLIB="$RANLIB" -DCMAKE_C_COMPILER_AR="$AR" -DCMAKE_CXX_COMPILER_AR="$AR" \
@@ -259,7 +239,7 @@ EOS
 		-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
 		-DCMAKE_NO_SYSTEM_FROM_IMPORTED=ON -DCMAKE_C_FLAGS="$CF" -DCMAKE_CXX_FLAGS="$CXXF"
 	check_fetches "$B"
-	"$CMAKE" --build "$B" --target "$EXE_NAME" -j "$J" -- -k || die "build failed (make -k: every failing target is in the log)"
+	offline "$CMAKE" --build "$B" --target "$EXE_NAME" -j "$J" -- -k || die "build failed (make -k: every failing target is in the log)"
 	cp "$B/$EXE_NAME" "$OUTDIR/$OUT_NAME"
 	if [ -z "$PROBE" ]; then
 		go -C "$REPO_ROOT/scripts" run ./staticproof -artifact "$HELPER" "$OUTDIR/$OUT_NAME"

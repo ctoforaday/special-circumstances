@@ -12,7 +12,8 @@ import (
 var (
 	// ErrAbsent: no executable at the looked-up path, or NATIVE_HELPER_DIR set to none or empty.
 	ErrAbsent = errors.New("helper-absent")
-	// ErrDigestMismatch: the handshake reported another source digest, or another asset sha256.
+	// ErrDigestMismatch: the handshake reported another source digest, or this binary pins no
+	// sha256 for one of the helper's assets on its arch.
 	ErrDigestMismatch = errors.New("helper-digest-mismatch")
 	// ErrCrashed: the helper's stream ended or the process exited during a request.
 	ErrCrashed = errors.New("helper-crashed")
@@ -32,9 +33,10 @@ type Error struct {
 	Helper string
 	// Path is the executable looked up (ErrAbsent) or run.
 	Path string
-	// Want and Got are the compiled and reported digest or asset sha256 (ErrDigestMismatch).
+	// Want and Got are the compiled and reported source digest (ErrDigestMismatch); both are empty
+	// for an asset with no pin on the arch.
 	Want, Got string
-	// What names the compared value: "source digest", or an asset's file name.
+	// What names the compared value: "source digest", or an asset's file name and arch.
 	What string
 	// Exit is the process's exit status (ErrCrashed).
 	Exit string
@@ -62,7 +64,11 @@ func (e *Error) Error() string {
 			fmt.Fprintf(&b, ": no executable at %s", e.Path)
 		}
 	case ErrDigestMismatch:
-		fmt.Fprintf(&b, " at %s: %s %s, this binary was built for %s", e.Path, e.What, e.Got, e.Want)
+		if e.Want == "" {
+			fmt.Fprintf(&b, " at %s: no %s pinned", e.Path, e.What)
+		} else {
+			fmt.Fprintf(&b, " at %s: %s %s, this binary was built for %s", e.Path, e.What, e.Got, e.Want)
+		}
 	case ErrCrashed:
 		fmt.Fprintf(&b, " at %s: %s during %s (%s)", e.Path, e.Exit, e.Op, e.Elapsed.Round(time.Millisecond))
 	case ErrDeadline:

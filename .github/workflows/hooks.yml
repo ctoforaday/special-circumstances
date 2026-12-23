@@ -314,6 +314,43 @@ jobs:
       run:
         working-directory: .
     steps:
+      # The build reaches only the hosts its pins name, and what the job's own steps need. Harden-Runner blocks the
+      # rest on the Linux builders (linux-amd64, linux-arm64, darwin-arm64), the only runners it blocks on; the
+      # Windows legs build offline inside the engine's configure and build all the same (native/feov-embed/build.sh).
+      #   github.com, codeload.github.com, objects.githubusercontent.com,
+      #   release-assets.githubusercontent.com, raw.githubusercontent.com,
+      #   api.github.com                                 the pinned repositories, release assets and archives
+      #   gitlab.com, gitlab.arm.com                     eigen and libtiff; KleidiAI (arm64)
+      #   storage.googleapis.com                         TensorFlow's mirror of OouraFFT and ARM_NEON_2_x86_SSE
+      #   ziglang.org, cmake.org                         the pinned zig and cmake
+      #   proxy.golang.org, sum.golang.org, go.dev,
+      #   dl.google.com                                  setup-go and the go run steps' modules
+      #   results-receiver.actions.githubusercontent.com,
+      #   productionresultssa*.blob.core.windows.net     the helper cache and the artifact upload
+      #   prod.app-api.stepsecurity.io                   Harden-Runner's own report
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            api.github.com:443
+            gitlab.com:443
+            gitlab.arm.com:443
+            storage.googleapis.com:443
+            ziglang.org:443
+            cmake.org:443
+            proxy.golang.org:443
+            sum.golang.org:443
+            go.dev:443
+            dl.google.com:443
+            results-receiver.actions.githubusercontent.com:443
+            productionresultssa*.blob.core.windows.net:443
+            prod.app-api.stepsecurity.io:443
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -416,6 +453,9 @@ jobs:
         TestEveryEmbedOpFitsTheDeadline
         TestEveryRefusedModelNamesItsReason
         TestTheDelegateKnobIsRefused
+        TestAModelThatIsNotThePinIsNotParsed
+        TestTheModelIsHashedAsSHA256
+        TestTheHelperRefusesItsStartArguments
       # The target-scoped names: selftest-libc runs on the Linux legs only.
       NATIVE_RUN_MUST_PASS_LINUX: TestSelftestLibc
     steps:

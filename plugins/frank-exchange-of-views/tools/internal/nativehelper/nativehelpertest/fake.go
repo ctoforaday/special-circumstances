@@ -26,7 +26,8 @@ import (
 	"testing"
 )
 
-// Spec is what the fake is built to be: the digest and asset sha256s its handshake reports, the
+// Spec is what the fake is built to be: the digest its handshake reports, the sha256 of each asset
+// it starts only when the client pins (testdata/fakehelper's assets), the
 // protocol version it speaks ("" for nativehelper.ProtocolVersion), and its misbehaviour
 // (testdata/fakehelper's mode list; "" for none).
 type Spec struct {

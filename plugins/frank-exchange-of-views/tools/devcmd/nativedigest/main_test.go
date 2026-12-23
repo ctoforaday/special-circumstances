@@ -29,6 +29,7 @@ func TestWriteCheckAndPrint(t *testing.T) {
 	out := filepath.Join(dir, "digest_gen.go")
 	writeFile(t, filepath.Join(native, "PINS.txt"), "")
 	writeFile(t, filepath.Join(native, "build.sh"), "#!/bin/sh\n")
+	writeFile(t, filepath.Join(native, "pins.sh"), "")
 	writeFile(t, filepath.Join(native, "frame", "frame.cpp"), "// codec\n")
 	writeFile(t, filepath.Join(native, "feov-x", "ASSETS"), "")
 	writeFile(t, filepath.Join(native, "feov-x", "main.cpp"), "int main() {}\n")
@@ -153,6 +154,7 @@ func TestAnArchWithoutAnExportIsRefused(t *testing.T) {
 	native := filepath.Join(t.TempDir(), "native")
 	writeFile(t, filepath.Join(native, "PINS.txt"), "")
 	writeFile(t, filepath.Join(native, "build.sh"), "#!/bin/sh\n")
+	writeFile(t, filepath.Join(native, "pins.sh"), "")
 	writeFile(t, filepath.Join(native, "feov-x", "ASSETS"), "m.ort amd64=m.amd64.ort\n")
 	writeFile(t, filepath.Join(native, "feov-x", "PINS.txt"), strings.Repeat("a", 64)+"  m.amd64.ort  https://example.invalid/m\n")
 	if err := run([]string{"-native", native, "-assets", "feov-x", "-arch", "arm64"}); err == nil || !strings.Contains(err.Error(), "arm64") {

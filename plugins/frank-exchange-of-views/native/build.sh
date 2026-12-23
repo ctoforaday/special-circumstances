@@ -94,35 +94,9 @@ fi
 J="${CSTACK_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 
 # ---- pin manifest access ------------------------------------------------------------
-pin_field() { # pin_field <file> <manifest> <n: 1=sha 3=url>
-	awk -v f="$1" -v n="$3" '$0 !~ /^#/ && $2 == f { print $n }' "$2" | tr -d '\r'
-}
-
-fetch_pinned() { # fetch_pinned <file> <manifest> <destdir>
-	local file="$1" manifest="$2" dest="$3/$1" sha url
-	sha="$(pin_field "$file" "$manifest" 1)"
-	url="$(pin_field "$file" "$manifest" 3)"
-	[ -n "$sha" ] && [ -n "$url" ] || die "$file is not pinned in $manifest"
-	if [ ! -f "$dest" ]; then
-		echo "fetching $file"
-		local fetched=0
-		if command -v gh >/dev/null 2>&1 && [[ "$url" =~ github\.com/([^/]+)/([^/]+)/releases/download/([^/]+)/(.+) ]]; then
-			local owner="${BASH_REMATCH[1]}"
-			local repo="${BASH_REMATCH[2]}"
-			local tag="${BASH_REMATCH[3]}"
-			local asset="${BASH_REMATCH[4]}"
-			if gh release download "$tag" -R "$owner/$repo" -p "$asset" -D "$3" 2>/dev/null && [ -f "$dest" ]; then
-				fetched=1
-			fi
-		fi
-		if [ "$fetched" -eq 0 ]; then
-			curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 600 -o "$dest.part" "$url" ||
-				die "downloading $file from $url failed"
-			mv "$dest.part" "$dest"
-		fi
-	fi
-	echo "$sha  $dest" | sha256sum -c --quiet - || die "$file does not match its pin"
-}
+# pin_record and fetch_pinned, the readers of PINS.txt's download records.
+# shellcheck disable=SC1091 # sourced by path; it is checked on its own
+. "$NATIVE_DIR/pins.sh"
 
 # ---- extra assets (native/<helper>/ASSETS) ------------------------------------------
 # nativedigest -assets resolves each ASSETS line to the export pinned for this arch, so the

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -245,47 +246,81 @@ func TestACrashAfterAFloodKeepsTheHelpersLastWords(t *testing.T) {
 	}
 }
 
-// TestAWrongAssetHashIsADigestMismatch: the handshake's asset sha256 is checked against this
-// binary's pin for its arch, and a mismatch names both.
-func TestAWrongAssetHashIsADigestMismatch(t *testing.T) {
-	pins := Pins{Digest: "d1", Assets: []AssetPin{{File: "model.ort", SHA256: map[string]string{runtime.GOARCH: "aaaa"}}}}
-	t.Setenv(EnvDir, fake(t, "d1", ProtocolVersion, "", "bbbb"))
+// TestTheHelperIsStartedWithEachAssetAndItsPin: the client starts the helper with one <path>
+// <sha256> pair per asset, in ASSETS order: the file beside the helper and this binary's pin for
+// it on its arch, which the helper checks before it parses the file. A helper whose asset is not
+// the pin refuses to start, and the client reports that as a failed handshake carrying its reason.
+func TestTheHelperIsStartedWithEachAssetAndItsPin(t *testing.T) {
+	pins := Pins{Digest: "d1", Assets: []AssetPin{
+		{File: "model.ort", SHA256: map[string]string{runtime.GOARCH: "aaaa"}},
+		{File: "vocab.txt", SHA256: map[string]string{runtime.GOARCH: "cccc"}},
+	}}
+	dir := fake(t, "d1", ProtocolVersion, "", "aaaa", "cccc")
+	t.Setenv(EnvDir, dir)
+	log := filepath.Join(t.TempDir(), "args")
+	t.Setenv("FAKEHELPER_ARGS_LOG", log)
 	c := newClient(fakeName, pins)
+	t.Cleanup(func() { _ = c.Close() })
+	if err := c.Start(); err != nil {
+		t.Fatalf("the pinned assets are refused: %v", err)
+	}
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(dir, "model.ort"), "aaaa", filepath.Join(dir, "vocab.txt"), "cccc"}
+	if got := strings.Fields(string(b)); !slices.Equal(got, want) {
+		t.Errorf("the helper was started with %q, want %q", got, want)
+	}
+
+	t.Setenv(EnvDir, fake(t, "d1", ProtocolVersion, "", "bbbb", "cccc"))
+	c = newClient(fakeName, pins)
+	t.Cleanup(func() { _ = c.Close() })
+	err = c.Start()
+	e := asError(t, err, ErrCrashed)
+	if !e.Handshake || !strings.Contains(err.Error(), "model.ort has sha256 bbbb, and the client pins aaaa") {
+		t.Errorf("the refusal is not a failed handshake carrying the helper's reason: %v", err)
+	}
+}
+
+// TestAnAssetWithoutAPinStartsNothing: an asset this binary pins no sha256 for on its arch is a
+// digest mismatch naming the asset, latched, and no helper is started.
+func TestAnAssetWithoutAPinStartsNothing(t *testing.T) {
+	t.Setenv(EnvDir, fake(t, "d1", ProtocolVersion, "", "aaaa"))
+	pids := startPIDs(t)
+	c := newClient(fakeName, Pins{Digest: "d1", Assets: []AssetPin{{File: "model.ort", SHA256: map[string]string{"no-such-arch": "aaaa"}}}})
 	t.Cleanup(func() { _ = c.Close() })
 	err := c.Start()
 	e := asError(t, err, ErrDigestMismatch)
-	if e.Want != "aaaa" || e.Got != "bbbb" || !strings.Contains(err.Error(), "model.ort") || !strings.Contains(err.Error(), "aaaa") || !strings.Contains(err.Error(), "bbbb") {
-		t.Errorf("the mismatch does not name the asset and both hashes: %v", err)
+	if !e.Handshake || !strings.Contains(err.Error(), "no model.ort sha256 ("+runtime.GOARCH+") pinned") {
+		t.Errorf("the refusal does not name the unpinned asset: %v", err)
 	}
-	// The control: the pinned hash passes.
-	t.Setenv(EnvDir, fake(t, "d1", ProtocolVersion, "", "aaaa"))
-	c = newClient(fakeName, pins)
-	t.Cleanup(func() { _ = c.Close() })
-	if err := c.Start(); err != nil {
-		t.Fatalf("the pinned asset hash is refused: %v", err)
+	if again := c.Start(); again != err {
+		t.Errorf("the refusal did not latch: the next Start returned %v", again)
+	}
+	if started := pids(); len(started) != 0 {
+		t.Errorf("a helper was started: %v", started)
 	}
 }
 
 // TestARefusedHandshakeKillsTheHelper: every handshake the client refuses after reading it — a
-// status other than ok, a result without the digest, an asset sha256 the binary has no pin for on
-// its arch, another digest — is a named error, never a panic, latches, and leaves no helper running.
+// status other than ok, a result without the digest, a field after the digest, another digest —
+// is a named error, never a panic, latches, and leaves no helper running.
 func TestARefusedHandshakeKillsTheHelper(t *testing.T) {
-	unpinned := []AssetPin{{File: "model.ort", SHA256: map[string]string{"no-such-arch": "aaaa"}}}
 	for _, tc := range []struct {
 		name, digest, mode string
-		assets             []AssetPin
 		kind               error
 		detail             string
 	}{
-		{"status op-error", "d1", "handshake-refused", nil, ErrProtocol, "handshake status op-error"},
-		{"no digest", "d1", "handshake-no-result", nil, ErrProtocol, "handshake carries 0 fields"},
-		{"an empty sha256 for an arch without a pin", "d1", "handshake-empty-asset", unpinned, ErrDigestMismatch, "model.ort sha256"},
-		{"another source digest", "other", "", nil, ErrDigestMismatch, "source digest other"},
+		{"status op-error", "d1", "handshake-refused", ErrProtocol, "handshake status op-error"},
+		{"no digest", "d1", "handshake-no-result", ErrProtocol, "handshake carries 0 fields"},
+		{"a field after the digest", "d1", "handshake-extra-field", ErrProtocol, "handshake carries 2 fields"},
+		{"another source digest", "other", "", ErrDigestMismatch, "source digest other"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(EnvDir, fake(t, tc.digest, ProtocolVersion, tc.mode))
 			pids := startPIDs(t)
-			c := newClient(fakeName, Pins{Digest: "d1", Assets: tc.assets})
+			c := newClient(fakeName, Pins{Digest: "d1"})
 			t.Cleanup(func() { _ = c.Close() })
 			err := c.Start()
 			e := asError(t, err, tc.kind)
