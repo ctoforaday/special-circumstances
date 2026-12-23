@@ -367,7 +367,9 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 			}
 			out["amend:"+how]++
 			if how == "bench" || how == "accept" {
-				if d := standing(b.GetGapId()); d != nil {
+				// Grade movement excepted, as record.docketingsAt excepts it: its question is the grades,
+				// which an amend leaves as they are, so it stands and its ruling is lawful.
+				if d := standing(b.GetGapId()); d != nil && d.cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
 					d.ended = "amended"
 					out["docketings_ended_by_amend:"+how]++
 				}
