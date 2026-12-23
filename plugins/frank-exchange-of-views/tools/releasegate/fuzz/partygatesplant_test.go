@@ -211,6 +211,9 @@ func TestThePartyOraclesCountAPlantedDefect(t *testing.T) {
 			[]plant{d1, closes, stone("G1", ruledKind, "D1", false)},
 			[]plant{d1, rule("D1", author), stone("G1", ruledKind, "D1", false)}},
 		{"ruled_after_amend_end", 0, nil, []plant{d1, amendAccept, rule("D1", author)}, []plant{d1, amend(plantA, "", "p"), rule("D1", author)}},
+		// An amend ends no grade-movement docketing, whose question is the grades, so its ruling stands.
+		{"ruled_after_amend_end", 0, nil, []plant{d1, amendAccept, rule("D1", author)},
+			[]plant{{"red-chair", plantDocketing("D1", "G1", recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, ""), 1}, amendAccept, rule("D1", author)}},
 		{"late_gap_waited_epoch", 6, nil,
 			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks},
 			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks, blueRow("blue-respond", 4, "G3")}},
