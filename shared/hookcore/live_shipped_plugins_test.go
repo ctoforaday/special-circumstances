@@ -634,9 +634,39 @@ func TestLiveAntigravityDoctorFixReinstallsHalfUpdatedPlugin(t *testing.T) {
 	}
 
 	// 3. Assert hooks.json equals the pinned tag's hooks.json byte-for-byte, and nested hooks/hooks.json is gone.
-	tagHooksOut, err := exec.Command("git", "-C", repoRoot, "show", "prosthetic-conscience--v0.54.0:plugins/prosthetic-conscience/hooks.json").Output()
+	mktOut, err := exec.Command("git", "-C", repoRoot, "show", "origin/main:.claude-plugin/marketplace.json").Output()
 	if err != nil {
-		t.Fatalf("git show tag hooks.json: %v", err)
+		t.Fatalf("git show origin/main:.claude-plugin/marketplace.json: %v", err)
+	}
+	var mkt struct {
+		Plugins []struct {
+			Name   string          `json:"name"`
+			Source json.RawMessage `json:"source"`
+		} `json:"plugins"`
+	}
+	if err := json.Unmarshal(mktOut, &mkt); err != nil {
+		t.Fatalf("unmarshal marketplace.json: %v", err)
+	}
+	var pinnedRef string
+	for _, p := range mkt.Plugins {
+		if p.Name != "prosthetic-conscience" {
+			continue
+		}
+		var src struct {
+			Ref string `json:"ref"`
+		}
+		if err := json.Unmarshal(p.Source, &src); err != nil {
+			t.Fatalf("unmarshal prosthetic-conscience source: %v", err)
+		}
+		pinnedRef = src.Ref
+		break
+	}
+	if pinnedRef == "" {
+		t.Fatalf("marketplace.json on origin/main has no source.ref for prosthetic-conscience")
+	}
+	tagHooksOut, err := exec.Command("git", "-C", repoRoot, "show", pinnedRef+":plugins/prosthetic-conscience/hooks.json").Output()
+	if err != nil {
+		t.Fatalf("git show %s hooks.json: %v", pinnedRef, err)
 	}
 	diskHooks, err := os.ReadFile(filepath.Join(destPlugin, "hooks.json"))
 	if err != nil {
