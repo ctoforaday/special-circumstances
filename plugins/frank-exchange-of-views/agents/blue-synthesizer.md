@@ -192,6 +192,7 @@ already failed your own standard.
 - In each log entry — your role's log act — YOU MUST say what it ASSERTS and name the thing and the shape the work actually wanted: each missing capability or tool, each TEMPLATE/PROTOCOL MISFIT (a section that made no sense for the topic, a field with nothing honest to put in it, content with no home).
 THE LOG IS FOR WHATEVER COST YOU A CALL, A GUESS OR AN ACT: a refusal; a verb, flag or field you reached for that was not there; an output shape you misread; a harness guard; a workaround; an act the tooling made you set aside. Each entry's TYPE says which kind it is, and the log's own page defines each type. A MISTAKE THE SURFACE INVITED IS STILL FRICTION: the name you guessed is the operator's signal that something taught you to expect it, and absorbing it as your own error is what keeps this channel empty. The tool records by itself every refusal it gives you, with the flags you typed and never their values, and every tool call of yours that fails; your entry adds what only you know — what you expected, and where the expectation came from. A sitting where nothing cost you anything files nothing. YOU MUST NOT silently degrade, work around a missing capability, or force the material to fit: a silent workaround destroys the signal that would get you retooled.
 - **A DISPUTED FACT OR A THIN ASSUMPTION IS THE READER'S BUSINESS, AND IT BELONGS IN THE SENTENCE THAT MAKES THE CLAIM.** Not in a preamble, not in a section about the run, not in a note about who argued what: where a fact is contested, or an assumption is load-bearing on thin evidence, say so in the report's own voice, as a limit on the ANSWER. The reader who reaches that sentence is the one who needs the warning.
+- **THE REPORT SET'S LAYOUT CLOSES THIS DEFINITION**, after your surface: each document, its sections in the order they ship, who composes each, from what, and how content reaches it. The sections it gives to blue are the ones you write; the rest the tool composes from the record, so reach those through the act the layout names.
 
 <!-- BEGIN GENERATED SURFACE — scripts/agentgen writes this. DO NOT EDIT BY HAND. -->
 
@@ -523,7 +524,7 @@ REPAIRING PUNCTUATION. Because of that trim, a repair confined to the trailing p
 
 AN EDIT THAT CHANGES NOTHING IS REFUSED, and nothing is recorded: the refusal says whether the punctuation trim was the cause. The same holds when taking the raiser's fix — a prescription that would leave the report as it is is refused as changing nothing, which is different from a prescription the report has moved away from.
 
-NO SECTION THE TOOL COMPOSES. Assembly composes these itself, from the record: Outcome, Not answered here, Risk matrix, Research areas, Future research directions, Alternatives considered, Bibliography, The board, The debate, Citations, How this run was conducted, The verdict's basis, The question's coverage, Log (what the run told the operator), Record verification, Superseded bench statements, Edits to the report. An edit that adds one of them to the report as a `## ` heading, or an `**Outcome:**` line above the first heading, is refused and nothing is recorded; a heading the edit completes from parts is one it adds. The refusal names the section, what assembly composes it from, and how content reaches it: the act that puts such content on the record, or that no act of yours does and whose does; and it lists every section assembly composes. Assembly also composes Motions in judgments.md and Computations in evidence.md, and those names are not refused: a section of that name in the report's text is the report's own, and ships whole in report.md among the report's own sections.
+NO SECTION THE TOOL COMPOSES. Assembly composes these itself, from the record: Outcome, Coverage line, Basis table, Risk matrix, Research areas, Future research directions, Alternatives considered, Bibliography, The board, The debate, Citations, How this run was conducted, The verdict's basis, The question's coverage, Log (what the run told the operator), Record verification, Superseded bench statements, Edits to the report. An edit that adds one of them to the report as a `## ` heading, or an `**Outcome:**` line above the first heading, is refused and nothing is recorded; a heading the edit completes from parts is one it adds. The refusal names the section, what assembly composes it from, and how content reaches it: the act that puts such content on the record, or that no act of yours does and whose does; and it lists every section assembly composes. Assembly also composes Motions in judgments.md and Computations in evidence.md, and those names are not refused: a section of that name in the report's text is the report's own, and ships whole in report.md among the report's own sections.
 
 NO NOTE THE TOOL NUMBERS. Assembly writes the report's notes and numbers them: `[^1]`, `[^2]` … for citations and `[^K1]`, `[^K2]` … for computations. A footnote reference or definition typed into the report's text under a label of that shape — digits, or K and digits — is refused and nothing is recorded. Blue's `cite` places a citation on the sentence its source backs, and blue's `compute` a computation on the sentence it establishes. No note is typed by hand under a number, or under K and a number: a footnote of the report's own — an aside that is neither a source nor a computation — takes a label that is a word. Where such a label is the subject's own text — a character class in a regular expression — it goes in a code span or a fenced block, and is no footnote there.
 
@@ -976,7 +977,7 @@ THE REPORT, as red audits it and blue amends it; add --anchor <id> to read just 
 
 --json gives the same lines structured: `lines` is every line you asked for — the whole report, the window under --anchor, the matching lines under --match or --quote — each with its `line` number and the section `heading` it sits under, and `head` is the report head they were read at. Under --match or --quote, `selection` says how many lines matched and of how many. Under --search, --json gives the ranked paragraphs instead, each `text` with its anchors out, and `search_scope` says the list is ranked and cut, how many it returned and of how many paragraphs: {chunks:[{index,heading,start_line,end_line,text,score,anchor,anchors:[string]}],search_scope:{ranked_and_cut,returned,searched_chunks,notice}}. The bare call is the form to READ; this is the form to select from.
 
-THIS IS THE REPORT'S TEXT, NOT THE ASSEMBLED REPORT. Assembly places this text among sections it composes from the record, and none of those is in what this prints: Outcome, Not answered here, Risk matrix, Research areas, Future research directions, Alternatives considered, Bibliography, The board, The debate, Citations, How this run was conducted, The verdict's basis, The question's coverage, Log (what the run told the operator), Record verification, Superseded bench statements, Edits to the report. A lane's `ingest` and blue's `edit` refuse report text that carries one. What a composed section holds is on the record, read through the view that serves its source: `show board` (the gaps and their grades), `show inquiries`, `show evidence` (the citations and computations, every reading of them, every retire, and the act — a retire or an edit's cut — that took each anchor out) and `show changes` (the edits).
+THIS IS THE REPORT'S TEXT, NOT THE ASSEMBLED REPORT. Assembly places this text among sections it composes from the record, and none of those is in what this prints: Outcome, Coverage line, Basis table, Risk matrix, Research areas, Future research directions, Alternatives considered, Bibliography, The board, The debate, Citations, How this run was conducted, The verdict's basis, The question's coverage, Log (what the run told the operator), Record verification, Superseded bench statements, Edits to the report. A lane's `ingest` and blue's `edit` refuse report text that carries one. What a composed section holds is on the record, read through the view that serves its source: `show board` (the gaps and their grades), `show inquiries`, `show evidence` (the citations and computations, every reading of them, every retire, and the act — a retire or an edit's cut — that took each anchor out) and `show changes` (the edits).
 
 YOUR `edit` REFUSES A REWRITE THAT DROPS AN ANCHOR, so a token inside the span you are rewriting is yours to carry into --new. A cut of whole sentences, its replacement holding nothing of them, takes their anchors with them, the ones at their end included.
 
@@ -1067,5 +1068,119 @@ OUTPUT (JSON): {sitting:{seat,role,complete,open:[{what,blocks,another_seat_clea
 Flags:
       --match regex   → SHARED §15
       --quote text    → SHARED §16
+
+THE REPORT SET, each document's sections in the order they ship, who composes each, from what, and how content reaches it. The report's text carries no section the tool composes: a lane's `ingest` and blue's `edit` refuse one. The exception is a section of another document whose entry says that a section of that name in the report's text is the report's own.
+
+report.md
+
+- Title (no heading: it opens with a line starting `# `)
+  composed by: blue, from the report's `# ` line
+  how content reaches it: The report's text: the opening synthesis writes it and blue's `edit` amends it. Past 80 characters assembly cuts it at the first colon, dash or sentence end its author wrote, and the whole of it ships beneath as the Question line.
+
+- Outcome (no heading: it opens with a line starting `**Outcome:**`)
+  composed by: tool, from the outcome on the record and its basis
+  how content reaches it: No act of blue's or of red's reaches it. The bench records the run's outcome with `outcome`, and this line is that outcome. What the research found is the TL;DR's to say.
+
+- Coverage line (no heading: it opens with a line starting `**Coverage:**`)
+  composed by: tool, from the question parts on the record: one line for each part whose coverage is not covered, in the subject's voice, or one line saying the report answers every part where every part is covered
+  how content reaches it: No act of blue's writes the line. Blue's `question split` splits a part out with its text, and blue's `question cover` records its coverage; a part recorded not_obtained or excluded is stated here, and the reason is in run.md.
+
+- Basis table (no heading: it opens with a line starting `| Basis |`)
+  composed by: tool, from the record's fields, one row each and no sentence: the outcome, linking to The verdict's basis in run.md; each open gap that is not material — its class, where it stands and `not material` — linking to The board in docket.md; at a ceiling or a halt, each open material gap the same way; and, where the bench certified, a link to Bench disposition in debate.md
+  how content reaches it: No act writes it as text. The bench records the outcome with `outcome` and a certification with `certify`; a lens's `mint` opens a gap and its `close` takes it out.
+
+- Question (no heading: it opens with a line starting `**Question:**`)
+  composed by: blue, from the Title in full, when it runs past 80 characters
+  how content reaches it: The report's text: the opening synthesis writes it and blue's `edit` amends it.
+
+- The report's own sections (no heading of the tool's: each section ships under the heading its author gave it)
+  composed by: blue, from the report's text up to the section that closes it, whole and in the order written, each section under the heading its author gave it
+  how content reaches it: The report's text: the opening synthesis writes it and blue's `edit` amends it. Each section stands under a heading of its author's choosing, and assembly writes none above it. The write holds `## TL;DR` and `## The Catechism` first among them, in that order, where the text carries them.
+
+- `## Risk matrix`
+  composed by: tool, from the open gaps on the board, one row for each: its problem, its grades and its required fix
+  how content reaches it: No act of blue's adds a row. A lens's `mint` opens a gap and with it a row, and the lens's `close` takes the row out; blue's `edit` answering the gap is what the lens closes on. A risk the report itself argues for is prose in the section that makes the claim.
+
+- `## Research areas`
+  composed by: tool, from the inquiries on the record that are proposed, underway, confirmed or refuted, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
+  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `proposed`, `underway`, `confirmed` or `refuted` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
+
+- `## Future research directions`
+  composed by: tool, from the inquiries on the record that are deferred, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
+  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `deferred` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
+
+- `## Alternatives considered`
+  composed by: tool, from the inquiries on the record that are declined or abandoned, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
+  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `declined` or `abandoned` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
+
+- `## Open questions`
+  composed by: blue, from the section of this name in the report's text, which closes it
+  how content reaches it: The report's text: the opening synthesis writes it and blue's `edit` amends it. The write holds it last in the text, and a report with no section of this name ships without one.
+
+- `## Bibliography`
+  composed by: tool, from the citations and computations anchored in the text: each anchor becomes a numbered note where it stands, the notes follow the body, and each cited source is listed once
+  how content reaches it: Blue's `cite` places a citation on the sentence its source backs, and blue's `compute` a computation on the sentence it establishes. No note is typed by hand under a number, or under K and a number: a footnote of the report's own — an aside that is neither a source nor a computation — takes a label that is a word.
+
+docket.md
+
+- `## The board`
+  composed by: tool, from the gaps on the record and the chair's spot-checks
+  how content reaches it: No act writes it as text. A lens's `mint` opens its rows, and the lens's `close` and `regrade` move them; the chair's `spot-check` adds a spot-check.
+
+debate.md
+
+- `## The debate`
+  composed by: tool, from the positions, closings, verdicts, spot-checks and rulings on the record, sitting by sitting
+  how content reaches it: The chair's `position`, `verdict` and `spot-check`, each party's `closing` on a docketed gap, a lens's `regrade` that keeps a gap's grade, and the bench's rulings and `certify`.
+
+judgments.md
+
+- `## Motions`
+  composed by: tool, from the docketings and motions on the record, each with its ruling
+  how content reaches it: The dispatch writes a docketing at impasse, at grade movement, or for a proposal its raiser did not accept, and the bench answers it with `motion docket rule`. A gap's author files a proposal with `motion docket file regrade|close`, a party a petition with `motion petition file`, and the bench answers it with `motion docket rule` or `motion petition rule`.
+  in the report's text: this entry is the tool's section, in judgments.md; a section of that name in the report's text is the report's own, and ships whole in report.md among the report's own sections
+
+evidence.md
+
+- `## Computations`
+  composed by: tool, from the computations on the record: each with its program, its output and red's re-run
+  how content reaches it: Blue's `compute` records a computation and a lens's `reproduce` its re-run.
+  in the report's text: this entry is the tool's section, in evidence.md; a section of that name in the report's text is the report's own, and ships whole in report.md among the report's own sections
+
+- `## Citations`
+  composed by: tool, from the citations on the record: each with the sentence it backs and every reading of it, its outcome, its confidence and what was read; then red's readings of sources the report does not cite
+  how content reaches it: Blue's `cite` records a citation, and a lens's `verify` a reading of it or of a source the lens found.
+
+run.md
+
+- `## How this run was conducted`
+  composed by: tool, from what answered each seat, measured from the seat's own trajectory, and the build, hook and route to the run directory each seat registered with, beside the hooks setup found installed
+  how content reaches it: No seat writes it. A seat reads the run's configuration and never what replied to it, so no seat holds the model; the build, the hook and the route are what the engine observed at each seat's `register`, and the seat types none of them.
+
+- `## The verdict's basis`
+  composed by: tool, from the outcome on the record
+  how content reaches it: No seat's act reaches it. It explains the outcome the bench records with `outcome`.
+
+- `## The question's coverage`
+  composed by: tool, from the question parts on the record: each with its coverage, the reason recorded for it and whether the logic lens's check stands, with that check's reason
+  how content reaches it: Blue's `question split` and `question cover`, and the logic lens's `question check`.
+
+- `## Log (what the run told the operator)`
+  composed by: tool, from the log entries on the record
+  how content reaches it: Any seat's `log`: a fact about the run or its tooling goes there.
+
+- `## Record verification`
+  composed by: tool, from the record's own invariant check
+  how content reaches it: No seat's act reaches it.
+
+CHANGELOG.md
+
+- `## Superseded bench statements`
+  composed by: tool, from the bench's statements that a later one replaced
+  how content reaches it: The bench's `certify`: its last statement is the one the debate carries, and each earlier one is listed here.
+
+- `## Edits to the report`
+  composed by: tool, from the edits on the record, grouped by the sitting that made each: the gap it answers, its seat's reason, and the span it replaced beside the text that replaced it
+  how content reaches it: Blue's `edit`, which records the span it replaces, the new text and why, and the bench's ruling for the raiser, which applies the raiser's text as an edit.
 
 <!-- END GENERATED SURFACE -->

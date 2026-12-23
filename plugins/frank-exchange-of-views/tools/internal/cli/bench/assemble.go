@@ -10,6 +10,10 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/report"
 )
 
+// THE PAGE DESCRIBES THE SET IT WRITES from the layout table itself (report.LayoutDescription), so
+// what the bench is told the documents hold is what assembly composes.
+func init() { seat.HelpValues["ReportLayout"] = report.LayoutDescription() }
+
 // newAssemble builds `feov-record bench assemble` — the report assembler.
 //
 // It is a run-level operation like render, not a board act, so it writes no event and renders no
@@ -22,14 +26,11 @@ import (
 // needs is in the record (the verdict via the terminal `bench outcome` event) or in blue's
 // audited report. The seat's whole job is to run it; what it prints is the confirmation.
 func newAssemble() *cobra.Command {
-	const menu = "assemble the run's documents for the human reader, from the record, in the sitting you registered for the assemble occasion and no other — the report's audited text as it is written, the rest composed; no inputs. It prints the verdict it stamped: the documents are the human's, and a seat reads the report with `show report`"
-	c := &cobra.Command{
+	c := seat.Paged(&cobra.Command{
 		Use:          "assemble",
-		Short:        menu,
-		Long:         menu,
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
-	}
+	}, "assemble")
 	seat.Returns(c, assembleResult{})
 	c.RunE = seat.HandlerRunE(func(s seat.Context, _ *cobra.Command) (seat.Result, error) {
 		run, err := s.Run()

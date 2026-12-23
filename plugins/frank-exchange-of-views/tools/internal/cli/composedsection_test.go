@@ -153,9 +153,9 @@ func TestOpsAssembledIsTheSetAssemblyShips(t *testing.T) {
 		t.Fatalf("the assembled layout before any report: %v\n%s", err, out)
 	}
 	order := []string{"report.md", "Title (no heading", "Outcome (no heading",
-		"The report's own sections (no heading of the tool's: each section ships under the heading its author gave it) — NOT IN THE SET", "## Risk matrix", "## Research areas",
-		"## Future research directions", "## Alternatives considered", "## Open questions — NOT IN THE SET", "## Bibliography — NOT IN THE SET",
-		"docket.md", "## The board", "run.md", "## How this run was conducted"}
+		"The report's own sections (no heading of the tool's: each section ships under the heading its author gave it) — NOT IN THE SET", "`## Risk matrix`", "`## Research areas`",
+		"`## Future research directions`", "`## Alternatives considered`", "`## Open questions` — NOT IN THE SET", "`## Bibliography` — NOT IN THE SET",
+		"docket.md", "`## The board`", "run.md", "`## How this run was conducted`"}
 	at := 0
 	for _, h := range order {
 		i := strings.Index(out[at:], h)

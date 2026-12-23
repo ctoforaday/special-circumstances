@@ -19,21 +19,23 @@ import (
 
 // Archive names the fold's tables key on.
 const (
-	b3Run       = "2026-09-10_is-91-prime-b3.tar.gz"
-	b6Run       = "2026-09-11_is-91-prime-b6.tar.gz"
-	b9Run       = "2026-09-11_is-91-prime-b9.tar.gz"
-	waveARun    = "2026-10-09_is-91-prime-wave-a.tar.gz"
-	m19Run      = "2026-10-10_is-91-prime-m19.tar.gz"
-	m26Run      = "2026-10-17_is-91-prime-m26.tar.gz"
-	m28Run      = "2026-10-18_is-91-prime-m28.tar.gz"
-	m32Run      = "2026-10-24_is-91-prime-m32.tar.gz"
-	m35Run      = "2026-10-27_is-91-prime-m35.tar.gz"
-	m36Run      = "2026-10-29_is-91-prime-m36.tar.gz"
-	mersenneRun = "2026-10-30_mersenne-31-prime-sum.tar.gz"
-	eiffelRun   = "2026-11-04_eiffel-tower-height.tar.gz"
-	run1883     = "2026-11-14_is-91-prime-1883.tar.gz"
-	doctreeRun  = "2026-12-15_report-doctree-doclang.tar.gz"
-	m37Run      = "bundle-store/2026-10-31_is-91-prime-m37.tar.gz"
+	b3Run           = "2026-09-10_is-91-prime-b3.tar.gz"
+	b6Run           = "2026-09-11_is-91-prime-b6.tar.gz"
+	b9Run           = "2026-09-11_is-91-prime-b9.tar.gz"
+	waveARun        = "2026-10-09_is-91-prime-wave-a.tar.gz"
+	m19Run          = "2026-10-10_is-91-prime-m19.tar.gz"
+	m26Run          = "2026-10-17_is-91-prime-m26.tar.gz"
+	m28Run          = "2026-10-18_is-91-prime-m28.tar.gz"
+	m32Run          = "2026-10-24_is-91-prime-m32.tar.gz"
+	m35Run          = "2026-10-27_is-91-prime-m35.tar.gz"
+	m36Run          = "2026-10-29_is-91-prime-m36.tar.gz"
+	mersenneRun     = "2026-10-30_mersenne-31-prime-sum.tar.gz"
+	eiffelRun       = "2026-11-04_eiffel-tower-height.tar.gz"
+	run1883         = "2026-11-14_is-91-prime-1883.tar.gz"
+	doctreeRun      = "2026-12-15_report-doctree-doclang.tar.gz"
+	greatWallBefore = "2026-12-09_great-wall-leo-visibility.tar.gz"
+	greatWallAfter  = "2026-12-17_great-wall-leo.tar.gz"
+	m37Run          = "bundle-store/2026-10-31_is-91-prime-m37.tar.gz"
 )
 
 // cutsOf is every removed_anchors list the migrated archives hold, by archive, in event order: the
@@ -42,13 +44,14 @@ const (
 // token (§III.A5), so the cuts that took only finding anchors (m19's, m28's first, m32's, m35's — F22)
 // take nothing and list none.
 var cutsOf = map[string][][]string{
-	b3Run:    {{"G-19b1727b"}},
-	b6Run:    {{"G-68c6ecf7"}},
-	b9Run:    {{"G-8bd21b5d"}},
-	waveARun: {{"C-3743f72c", "G-f6f63173"}},
-	m28Run:   {{"G-3a2c77c1"}},
-	m37Run:   {{"G-20128984", "G-477feea1"}},
-	run1883:  {{"G-05dad92a", "G-3dc8d8e2"}},
+	b3Run:           {{"G-19b1727b"}},
+	b6Run:           {{"G-68c6ecf7"}},
+	b9Run:           {{"G-8bd21b5d"}},
+	waveARun:        {{"C-3743f72c", "G-f6f63173"}},
+	m28Run:          {{"G-3a2c77c1"}},
+	m37Run:          {{"G-20128984", "G-477feea1"}},
+	run1883:         {{"G-05dad92a", "G-3dc8d8e2"}},
+	greatWallBefore: {{"G-f79eeb2a", "G-3b6acfcd"}, {"G-3d7f1744"}, {"G-07418798", "G-cdf26d29"}, {"G-9217dbe5", "G-b6c656ca"}, {"G-06a403ba"}, {"G-ca0bbe77", "G-e8e9055d"}, {"G-6f088450", "G-ef322066", "G-d7ccd567", "G-1ac316d7", "C-402bf962"}, {"G-6bb623cc", "G-a08d8521", "G-011ab5fa", "G-0bd24b9f"}, {"G-1d894ede", "G-a5d515d9", "C-edc4939d", "C-4cfdefbd", "C-63cd4994", "G-fc1a2d0e", "C-c4a8584a", "G-6f790457"}, {"G-55ac85c3"}},
 }
 
 // migratedArchive is one archive migrated, read: its manifest, events with their ids, the source's
@@ -153,15 +156,17 @@ var anchorlessBy = map[string]int{
 
 func TestAClaimRetireFoldsIntoItsCut(t *testing.T) {
 	want := map[string]map[string]int{ // archive -> kind -> claim retires
-		waveARun:    {"folded": 1},
-		m19Run:      {"anchor-only": 3},
-		m28Run:      {"folded": 1},
-		m36Run:      {"F14": 1},
-		mersenneRun: {"anchor-only": 4},
-		eiffelRun:   {"anchor-only": 2},
-		m37Run:      {"folded": 1, "anchor-only": 1},
-		run1883:     {"folded": 1},
-		doctreeRun:  {"anchor-only": 7},
+		waveARun:        {"folded": 1},
+		m19Run:          {"anchor-only": 3},
+		m28Run:          {"folded": 1},
+		m36Run:          {"F14": 1},
+		mersenneRun:     {"anchor-only": 4},
+		eiffelRun:       {"anchor-only": 2},
+		m37Run:          {"folded": 1, "anchor-only": 1},
+		run1883:         {"folded": 1},
+		doctreeRun:      {"anchor-only": 7},
+		greatWallBefore: {"anchor-only": 4},
+		greatWallAfter:  {"anchor-only": 5},
 	}
 	total, anchorless := map[string]int{}, map[string]int{}
 	for _, name := range archivedRuns(t) {
@@ -232,7 +237,7 @@ func TestAClaimRetireFoldsIntoItsCut(t *testing.T) {
 			t.Errorf("%s: removed_anchors %v, want %v", name, c, cutsOf[name])
 		}
 	}
-	if w := map[string]int{"anchorless": 99, "folded": 4, "anchor-only": 17, "F14": 1}; fmt.Sprint(total) != fmt.Sprint(w) {
+	if w := map[string]int{"anchorless": 99, "folded": 4, "anchor-only": 26, "F14": 1}; fmt.Sprint(total) != fmt.Sprint(w) {
 		t.Errorf("the claim retires classify as %v, want %v", total, w)
 	}
 	if fmt.Sprint(anchorless) != fmt.Sprint(anchorlessBy) {

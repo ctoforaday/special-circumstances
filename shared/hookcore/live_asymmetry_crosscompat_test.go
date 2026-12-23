@@ -523,8 +523,8 @@ func asymBackgroundRunCommandNoExitCodeAgy(t *testing.T) {
 				if ctrlPostIdx == -1 {
 					t.Fatalf("ASSUMPTION CHANGED: backgrounded sleep 10 fired PostToolUse before synchronous BG_DONE_CTRL (idx=%d, raw=%s, events=%+v)", i, ev.Raw, bgEvents)
 				}
-				if ev.Error != "context canceled" || ev.ToolError != "context canceled" || strings.Contains(ev.Raw, "Exit code") {
-					t.Fatalf("ASSUMPTION CHANGED: backgrounded sleep 10 teardown PostToolUse did not report context canceled without exit code (raw=%s, events=%+v)", ev.Raw, bgEvents)
+				if ev.Error != "context canceled" || ev.ToolError != "context canceled" || !ev.IsInterrupt || strings.Contains(ev.Raw, "Exit code") {
+					t.Fatalf("ASSUMPTION CHANGED: backgrounded sleep 10 teardown PostToolUse did not report context canceled interrupt without exit code (isInterrupt=%v, raw=%s, events=%+v)", ev.IsInterrupt, ev.Raw, bgEvents)
 				}
 				sleepCancelIdx = i
 				continue
@@ -568,6 +568,9 @@ func asymBackgroundRunCommandNoExitCodeAgy(t *testing.T) {
 	var sawCode7 bool
 	for _, ev := range fgEvents {
 		if ev.Event == "PostToolUse" && strings.Contains(ev.Command, "exit 7") && strings.Contains(ev.ToolError, "Exit code 7") {
+			if ev.IsInterrupt {
+				t.Fatalf("foreground exit 7 falsely set IsInterrupt: %+v", ev)
+			}
 			sawCode7 = true
 		}
 	}

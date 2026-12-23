@@ -307,6 +307,12 @@ func (d duties) expand(t *testing.T, rel string, depth int) string {
 	}
 	lines := strings.Split(string(raw), "\n")
 	for i, l := range lines {
+		// agentgen's @report-layout puts the tool's own text in the definition's generated block, which
+		// this gate reads past in the written file (withoutGeneratedSurface) as it does the surface.
+		if strings.TrimSpace(l) == "@report-layout" {
+			lines[i] = ""
+			continue
+		}
 		if m := includeLine.FindStringSubmatch(l); m != nil {
 			lines[i] = strings.TrimSuffix(d.expand(t, m[1], depth+1), "\n")
 		}

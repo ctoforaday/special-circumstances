@@ -58,7 +58,8 @@ type Section struct {
 	// that line above a section the tool composes (block), and the report's own carries its
 	// author's. The body's row (embeds) names what it holds and ships no heading of that name.
 	Heading string
-	// Line is how a section with no heading opens: it ships as one line that starts with this.
+	// Line is how a section with no heading opens: its first line starts with this, and a section no
+	// block of assembly's places (the title) is that one line.
 	Line string
 	// Composer is Blue or Tool.
 	Composer string
@@ -127,6 +128,11 @@ const (
 	// weave (weaveCitations) and the evidence document (evidenceDoc) write these headings.
 	bibliographyHeading = "Bibliography"
 	evidenceHeading     = "Computations"
+
+	// The sections the basis block links to, by the name they render under.
+	boardHeading        = "The board"
+	verdictBasisHeading = "The verdict's basis"
+	benchDisposition    = "Bench disposition"
 )
 
 var layout = []Section{
@@ -137,12 +143,19 @@ var layout = []Section{
 		From:    "the outcome on the record and its basis",
 		Path:    "No act of blue's or of red's reaches it. The bench records the run's outcome with `outcome`, and this line is that outcome. What the research found is the TL;DR's to say.",
 		compose: func(a *assembly, _ Section) string { return outcomeStamp(a.outcome) }},
-	// EACH PART OF THE QUESTION THE REPORT DOES NOT ANSWER, under the stamp: a QUALIFIED outcome's
-	// cause, in the subject's voice (coverage.go).
-	{File: FileReport, Heading: "Not answered here", Line: coverageLine, Composer: Tool,
-		From:    "each question part whose coverage on the record is not covered, one sentence each, composed from the coverage",
-		Path:    "No act of blue's writes the sentence. Blue's `question split` splits a part out with its text, and blue's `question cover` records its coverage; a part recorded not_obtained or excluded is stated here, and the reason is in run.md.",
-		compose: func(a *assembly, _ Section) string { return notAnsweredLine(a.parts) }},
+	// THE BASIS BLOCK, under the stamp (basis.go): the question's coverage in the subject's voice, then
+	// the record's fields the outcome rests on. Neither ships a heading, and each row's name is one no
+	// report's subject uses, because a composed row's name is refused as a heading in the report's text.
+	{File: FileReport, Heading: "Coverage line", Line: coverageLine, Composer: Tool,
+		From:    "the question parts on the record: one line for each part whose coverage is not covered, in the subject's voice, or one line saying the report answers every part where every part is covered",
+		Path:    "No act of blue's writes the line. Blue's `question split` splits a part out with its text, and blue's `question cover` records its coverage; a part recorded not_obtained or excluded is stated here, and the reason is in run.md.",
+		compose: func(a *assembly, _ Section) string { return coverageLines(a.parts) }},
+	{File: FileReport, Heading: "Basis table", Line: basisLine, Composer: Tool,
+		From: "the record's fields, one row each and no sentence: the outcome, linking to " + verdictBasisHeading + " in run.md; each open gap that is not material — its class, where it stands and `" + notMaterial + "` — linking to " + boardHeading + " in docket.md; at a ceiling or a halt, each open material gap the same way; and, where the bench certified, a link to " + benchDisposition + " in debate.md",
+		Path: "No act writes it as text. The bench records the outcome with `outcome` and a certification with `certify`; a lens's `mint` opens a gap and its `close` takes it out.",
+		compose: func(a *assembly, _ Section) string {
+			return basisTable(a.outcome, a.bj.Open, certifiedOf(a.fam.Events))
+		}},
 	{File: FileReport, Heading: "Question", Line: questionLine, Composer: Blue,
 		From:    fmt.Sprintf("the Title in full, when it runs past %d characters", titleLimit),
 		Path:    blueTextPath,
@@ -170,7 +183,7 @@ var layout = []Section{
 		From: "the citations and computations anchored in the text: each anchor becomes a numbered note where it stands, the notes follow the body, and each cited source is listed once",
 		Path: "Blue's `cite` places a citation on the sentence its source backs, and blue's `compute` a computation on the sentence it establishes. No note is typed by hand under a number, or under K and a number: a footnote of the report's own — an aside that is neither a source nor a computation — takes a label that is a word."},
 
-	{File: FileDocket, Heading: "The board", Composer: Tool,
+	{File: FileDocket, Heading: boardHeading, Composer: Tool,
 		From:    "the gaps on the record and the chair's spot-checks",
 		Path:    "No act writes it as text. A lens's `mint` opens its rows, and the lens's `close` and `regrade` move them; the chair's `spot-check` adds a spot-check.",
 		compose: func(a *assembly, _ Section) string { return boardSection(a.run, a.fam) }},
@@ -199,7 +212,7 @@ var layout = []Section{
 		compose: func(a *assembly, _ Section) string { return conduct(a.run, a.fam) }},
 	// THE ONLY PLACE ANY VERDICT'S GLOSS LIVES, for every outcome and for none: report.md carries
 	// the stamp and its basis as state, and every sentence explaining either is here.
-	{File: FileRun, Heading: "The verdict's basis", Composer: Tool,
+	{File: FileRun, Heading: verdictBasisHeading, Composer: Tool,
 		From:    "the outcome on the record",
 		Path:    noSeatPath + " It explains the outcome the bench records with `outcome`.",
 		compose: func(a *assembly, _ Section) string { return verdictGloss(a.outcome) }},
@@ -241,7 +254,7 @@ func init() {
 		}
 		fates := fatesOf(*s)
 		s.From = "the inquiries on the record that are " + orList(fates) + ", one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words"
-		s.Path = "Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` gives it a fate with `--as`. An inquiry that is " +
+		s.Path = "Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is " +
 			orList(ticked(fates)) + " is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one."
 	}
 }

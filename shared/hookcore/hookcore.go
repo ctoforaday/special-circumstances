@@ -66,7 +66,7 @@ type Request struct {
 	FilePath            string           // Extracted file path (file_path | path | Path | TargetFile | AbsolutePath)
 	Command             string           // Extracted shell command (command | CommandLine)
 	ToolError           string           // error (PostToolUseFailure on Claude; PostToolUse.error on Antigravity)
-	IsInterrupt         bool             // is_interrupt | (terminationReason == "USER_CANCELED")
+	IsInterrupt         bool             // is_interrupt | (terminationReason == "USER_CANCELED") | (Antigravity PostToolUse error == "context canceled")
 	StopHookActive      bool             // stop_hook_active | continuationActive (Antigravity 1.5.6+) | (executionNum > 0)
 	Trigger             string           // PreCompact/PostCompact trigger
 	CustomInstructions  string           // PreCompact custom_instructions
@@ -465,6 +465,9 @@ func Read(event string, stdin io.Reader) Request {
 		if resVal, ok := env["result"].(string); ok && resVal != "" {
 			req.ToolError = extractBashResultError(resVal)
 		}
+	}
+	if req.Engine == EngineAntigravity && req.Event == "PostToolUse" && req.ToolError == "context canceled" {
+		req.IsInterrupt = true
 	}
 
 	// Path resolutions

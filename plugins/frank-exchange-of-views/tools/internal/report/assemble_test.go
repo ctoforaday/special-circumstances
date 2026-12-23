@@ -123,9 +123,9 @@ func TestVerdictStampFromOutcomeEvent(t *testing.T) {
 	if g := verdictGloss(halted); !strings.Contains(g, "HALTED") || !strings.Contains(g, "halt opinion") {
 		t.Errorf("the HALTED gloss must point at the recorded halt opinion: %q", g)
 	}
-	// A missing outcome is stated by the STAMP as PENDING, and assembly does not repeat it into
-	// "Read this first" — the gloss exists to carry an argument the field cannot hold, and
-	// there is no argument here.
+	// A missing outcome is stated by the STAMP as PENDING, and run.md's gloss says only that no
+	// outcome is on the record yet: the gloss exists to carry an argument the field cannot hold,
+	// and there is no argument here.
 	if g := verdictGloss(nil); !strings.Contains(g, "no outcome on the record yet") {
 		t.Errorf("a missing outcome must still be answerable from the gloss: %q", g)
 	}
@@ -496,7 +496,7 @@ func TestEveryRowOfTheLayoutSaysHowContentReachesIt(t *testing.T) {
 // run — red's readings of the citations and blue's edits among them. Not refused: Computations and
 // Motions, composed into other documents under names a subject uses.
 func TestTheHeadingsRefusedInTheReportsTextAreTheRuling(t *testing.T) {
-	refused := []string{"Outcome", "Not answered here", "Risk matrix", "Research areas", "Future research directions", "Alternatives considered",
+	refused := []string{"Outcome", "Coverage line", "Basis table", "Risk matrix", "Research areas", "Future research directions", "Alternatives considered",
 		"Bibliography", "The board", "The debate", "Citations", "How this run was conducted", "The verdict's basis",
 		"The question's coverage", "Log (what the run told the operator)", "Record verification", "Superseded bench statements",
 		"Edits to the report"}
