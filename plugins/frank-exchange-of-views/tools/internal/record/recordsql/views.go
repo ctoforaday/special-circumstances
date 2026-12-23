@@ -551,8 +551,8 @@ LEFT JOIN "events" ce ON ce."id" =
 --                   reason, event and seat; NULL while none is recorded, which is an open part.
 --   gap_seq         the latest gap minted about the part, material or not; NULL while none is.
 --   wanting         how many open material gaps are about the part: its check waits for their route.
---   check_seq, checked_by
---                   the latest check of the part.
+--   check_seq, checked_by, check_reason
+--                   the latest check of the part: its event, its seat and the reason it gave.
 --   check_stands    1 where a check stands: the part has coverage, no open material gap is about it,
 --                   and its latest check is later than its latest coverage and than the latest gap
 --                   about it. A check is a judgement of the coverage as it stood, so a coverage
@@ -573,6 +573,7 @@ SELECT
     WHERE gs."open" AND gs."material" AND m."about_kind" = 'question' AND m."about_ref" = p."part_id") AS "wanting",
   ce."id"                                        AS "check_seq",
   ce."seat_id"                                   AS "checked_by",
+  cc."reason"                                    AS "check_reason",
   CASE WHEN cv."event_id" IS NOT NULL AND ce."id" > cv."event_id"
         AND ce."id" > COALESCE((SELECT MAX(m."event_id") FROM "mint" m
                                  WHERE m."about_kind" = 'question' AND m."about_ref" = p."part_id"), 0)
@@ -590,7 +591,8 @@ LEFT JOIN "question_part" cv ON cv."event_id" =
     WHERE x."part_id" = p."part_id" AND x."supersedes_coverage" IS NOT NULL)
 LEFT JOIN "events" cve ON cve."id" = cv."event_id"
 LEFT JOIN "events" ce ON ce."id" =
-  (SELECT MAX(c."event_id") FROM "question_part_check" c WHERE c."part_id" = p."part_id");
+  (SELECT MAX(c."event_id") FROM "question_part_check" c WHERE c."part_id" = p."part_id")
+LEFT JOIN "question_part_check" cc ON cc."event_id" = ce."id";
 
 -- report_op is the ORDERED STREAM OF TEXT MUTATIONS that reconstruct blue's report. The report is
 -- this stream folded from the empty text, so the SELECTION of which events mutate the text — and
@@ -693,9 +695,11 @@ SELECT "id" AS "event_id" FROM "events" WHERE "type" IN (` + headMovesSQL() + `)
 
 -- THE CHANGES BEHIND A LENS'S PIN THE CHAIR HAS NOT BORNE: per lens, each head move with an id after
 -- both the lens's pin — the head of its latest sat-through delivery — and the last change the chair
--- has borne for it, the highest change stamped on the latest spot-check naming it. Which lenses are
+-- has borne for it, the highest change stamped on any spot-check naming it. Which lenses are
 -- stale areas (retired, behind the head) is the plan's to say; this is every lens's list, read for
--- the stale ones.
+-- the stale ones. A change in the lens's own area (record.areaDebtsOf) needs no term here: it makes
+-- the lens owe until a delivery moves its pin past it, a lens that owes is not retired, and so a
+-- stale area's list never holds one.
 CREATE VIEW "area_change" AS
 WITH "lens" AS (
   SELECT DISTINCT v."value" AS "seat_id" FROM "cast_seat_ids" v WHERE v."value" IN (` + lensSeatsSQL() + `)
@@ -705,7 +709,7 @@ WITH "lens" AS (
                         WHERE p."seat_id" = l."seat_id"
                           AND ` + deliverySatThroughSQL(`p."sitting_id"`) + `), 0),
              COALESCE((SELECT MAX(c."value") FROM "spot_check_changes" c
-                        WHERE c."event_id" = (SELECT MAX(a."event_id") FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after"
+                        WHERE c."event_id" IN (SELECT a."event_id" FROM "spot_check_areas" a WHERE a."value" = l."seat_id")), 0)) AS "after"
   FROM "lens" l
 )
 SELECT b."seat_id" AS "seat_id", h."event_id" AS "change"

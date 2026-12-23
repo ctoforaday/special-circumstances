@@ -2,6 +2,7 @@ package record
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -22,7 +23,12 @@ import (
 // A lens that keeps finding nothing stops being asked: b5's chair readied the voice lens alone
 // eleven times as the head moved. So a lens RETIRES at its third sitting in a row that mints no
 // fresh material, closes no gap, records no reading and checks no computation or inquiry, and a head
-// move does not ready a retired lens.
+// move outside its own area does not ready a retired lens.
+//
+// A CHANGE IN ITS OWN AREA READIES IT AGAIN, RETIRED OR NOT (gblock, 2026-11-14): the lens owes the
+// change until it is delivered (areaDebtsOf), and a lens that owes is not retired. The logic lens's
+// area is the whole report, so every head move readies it. A change outside a retired lens's area
+// leaves the area stale, and the chair bears it (staleAreasOf).
 //
 // A LENS THAT OWES IS NOT RETIRED. A lens's barren sittings can end with work still on its list that no
 // other seat may do: universe-m23's voice lens retired with its gap open and
@@ -30,10 +36,13 @@ import (
 // sittings retired, and every computation recorded after shipped "not judged". What a lens owes is each item its
 // work list names as its own to clear that is still undone (lensOwesOf) — on a gap it minted, what is
 // new since it last sat; a blocker whose owner it is; a citation it owns that nobody has verified, or
-// a computation it owns that nobody has judged — and
+// a computation it owns that nobody has judged; a change in its own area, or one the chair bore
+// re_ready for it, that no delivery has brought it — and
 // while it owes any of it, the head readies it as it readies an unretired lens. That is the bound: it
-// sits at most once per head move, and the head moves only by blue's edits, which the gaps' limits
-// and the run's epoch limit bound. What is new on a gap is owed only until its next sitting, so past its
+// sits at most once per head move its delivery completes at, and the head moves only by blue's edits,
+// which the gaps' limits and the run's epoch limit bound — no act of a lens or of the chair moves it,
+// so after blue's last edit each lens is delivered the report once and the run can end. What is new on
+// a gap is owed only until its next sitting, so past its
 // limit it costs at most one sitting per head move that finds it unsat-on; an item it never
 // discharges keeps it ready only when the report has changed.
 //
@@ -170,6 +179,8 @@ func owedBlocker(b Blocker) string { return string(b.Kind) + " " + b.Subject }
 //   - FOR THE VOICE LENS, A COMPOSED SOURCE IT HAS NOT HAD (composedOwedOf): an inquiry's latest fate
 //     and an open gap's mint, whose text a section the tool composes prints — each owed until it sits
 //     through a sitting opened after the record, which readies it (lensFold.readiness).
+//   - A CHANGE TO THE REPORT IN ITS OWN AREA, OR ONE THE CHAIR BORE re_ready FOR IT (areaDebtsOf) —
+//     owed until a complete delivery brings it, never by a sitting alone.
 //
 // The work list keeps offering an item after the lens has sat on it; only the debt ends there.
 func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, gaps []blockerGap, events []Blocker) map[string][]string {
@@ -205,8 +216,83 @@ func lensOwesOf(evs []*Event, ids []int64, win WindowIndex, sa sittingAnswers, g
 	for seat, srcs := range composedOwedOf(evs, ids, win, sa, gaps) {
 		out[seat] = append(out[seat], composedNames(srcs)...)
 	}
+	for seat, items := range areaDebtsOf(evs, ids, sa.pins) {
+		out[seat] = append(out[seat], items...)
+	}
 	return out
 }
+
+// wholeReportArea is the lens whose area is the whole report: completeness and the inquiries can turn
+// on any sentence, so every head move falls in it. It is the inquiries' owner.
+const wholeReportArea = inquiryOwner
+
+// areaDebtsOf is, for each lens, the changes to the report after its pin that it owes a delivery of,
+// each kind named once with its count:
+//
+//   - A CHANGE IN ITS OWN AREA (gblock, 2026-11-14, one rule for every lens): an edit that changed the
+//     sentence of a gap it minted or cut the gap's marker (BlueEdit.reopened, removed_anchors),
+//     whether the gap is open or closed; for the lens whose area is the whole report
+//     (wholeReportArea), every head move.
+//   - A CHANGE THE CHAIR BORE re_ready for its area: the chair read the change and found it one the
+//     lens audits.
+//
+// IT IS OWED UNTIL THE LENS'S PIN REACHES IT, AND BY NOTHING LESS. The pin moves only with a complete
+// delivery in a sitting the lens sat through, so a sitting handed nothing clears nothing, where every
+// other debt of a lens ends with its next sitting. The debt is the comparison of two ids, read off the
+// record as it stands; no row says it was cleared.
+func areaDebtsOf(evs []*Event, ids []int64, pins map[string]int64) map[string][]string {
+	minter := map[string]string{}
+	inArea, reReadied := map[string]int{}, map[string]int{}
+	for i, e := range evs {
+		switch b := mustBodyOf(e).(type) {
+		case *recordpb.Mint:
+			minter[b.GetGapId()] = e.GetSeatId()
+		case *recordpb.SpotCheck:
+			areas, changes := b.GetAreas(), b.GetChanges()
+			for k, bearing := range b.GetBearings() {
+				if bearing != recordpb.ChangeBearing_CHANGE_BEARING_RE_READY || k >= len(changes) {
+					continue
+				}
+				for _, a := range areas {
+					if changes[k] > pins[a] {
+						reReadied[a]++
+					}
+				}
+			}
+		}
+		if !recordsql.IsHeadMove(e.GetType()) {
+			continue
+		}
+		touched := map[string]bool{wholeReportArea: true}
+		if b, ok := recordpb.BodyAs[*recordpb.BlueEdit](e); ok {
+			for _, id := range slices.Concat(b.GetReopened(), b.GetRemovedAnchors()) {
+				if seat := minter[id]; seat != "" {
+					touched[seat] = true
+				}
+			}
+		}
+		for seat := range touched {
+			if ids[i] > pins[seat] {
+				inArea[seat]++
+			}
+		}
+	}
+	out := map[string][]string{}
+	for seat, n := range inArea {
+		out[seat] = append(out[seat], fmt.Sprintf("%d %s", n, changesInItsArea))
+	}
+	for seat, n := range reReadied {
+		out[seat] = append(out[seat], fmt.Sprintf("%d %s", n, changesBorneReReady))
+	}
+	return out
+}
+
+// changesInItsArea and changesBorneReReady name areaDebtsOf's two debts after their counts. A name
+// holds no comma, since a fold's clause joins a lens's debts with them.
+const (
+	changesInItsArea    = "change(s) in its own area since its pin"
+	changesBorneReReady = "change(s) since its pin that the chair's spot-check bore re_ready"
+)
 
 // gapNews is one act on a gap that its minter has not had: what it is, as a work list names
 // it, and the events.id it arrived at.
@@ -506,9 +592,15 @@ func passLensGateOfRun(run Run) (passLensGate, bool, error) {
 	}); err != nil || absent {
 		return passLensGate{}, false, err
 	}
+	return passLensGateOfReads(r), true, nil
+}
+
+// passLensGateOfReads folds the gate's lens conditions from what passBlockerReadsAt read.
+func passLensGateOfReads(r planReads) passLensGate {
 	ids := r.win.IDs(r.evs)
-	owes := lensOwesOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, nil), owedBlockersOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, nil), r.found, r.parts))
-	return passLensGateOf(r.evs, ids, r.win, r.sat, r.fresh, owes, composedOwedOf(r.evs, ids, r.win, r.sat, blockerGapsOfOpen(r.gaps, nil))), true, nil
+	open := blockerGapsOfOpen(r.gaps, nil)
+	owes := lensOwesOf(r.evs, ids, r.win, r.sat, open, owedBlockersOf(r.evs, ids, r.win, r.sat, open, r.found, r.parts))
+	return passLensGateOf(r.evs, ids, r.win, r.sat, r.fresh, owes, composedOwedOf(r.evs, ids, r.win, r.sat, open))
 }
 
 // LastReadJSON is a lens's pin as its work view carries it, as of now: the head of its latest

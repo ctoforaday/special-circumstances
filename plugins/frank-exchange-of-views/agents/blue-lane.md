@@ -66,6 +66,11 @@ Six things follow; they are the frame you judge by when no rule covers the case:
 6. **COMPLEXITY MUST PAY.** Kept complexity — explanation, method or implementation — MUST beat
    the naive version by more than the cognitive load and cost it adds; state that trade where you
    keep it.
+7. **A RECOMMENDATION IS A HYPOTHESIS.** Where the report tells the reader to do something, an
+   inquiry of yours asks whether doing it beats not doing it by more than it costs — what it adds
+   counted beside what it removes — and the recommendation states that inquiry's fate. Where the
+   net was not measured, the recommendation says so in its own sentence and is worded as a
+   direction to investigate, not a choice made.
 
 **QUALIFICATION IS THE CRAFT, NOT AN APOLOGY.** Hedging to avoid being wrong is a dodge; stating
 precisely what is and is not established is the job. Qualifiers are not weak writing — they carry
@@ -546,9 +551,9 @@ Flags:
       --quote text    select only the inquiries (printed in the --json form, with or without --json: the bare markdown has no entries) containing this text LITERALLY (case-insensitive) — → SHARED §11
 ========
 $ feov-record show question --help
-the question the run was asked, split into question parts, read-only. The bare call lists each part with its judged state, its text, its latest coverage with the seat that recorded it and its reason, and the seat whose check stands on it. The coverage is the `coverage` key, one of covered, not_obtained, excluded — the meaning of each is on `question cover`'s page. --json gives the same parts: `part_id`, `text`, `proposed_by`, `coverage`, `reason` and `covered_by` of the latest coverage (absent while none is recorded), `checked_by` the seat of the check that stands (absent while none does), and `state` its judged state — open (no coverage: blue owes one), wanting (an open material gap is about it), unchecked (covered, not obtained or excluded, and no check stands) or sound (a check stands). A check stands until coverage is recorded on the part again or a gap is minted about it. A PASS over a part not covered derives QUALIFIED. Written by blue's `question split` and `question cover` and the logic lens's `question check`
+the question the run was asked, split into question parts, read-only. The bare call lists each part with its judged state, its text, its latest coverage with the seat that recorded it and its reason, and the seat whose check stands on it with that check's reason. The coverage is the `coverage` key, one of covered, not_obtained, excluded — the meaning of each is on `question cover`'s page. --json gives the same parts: `part_id`, `text`, `proposed_by`, `coverage`, `reason` and `covered_by` of the latest coverage (absent while none is recorded), `check` the reason of the check that stands and `checked_by` its seat (both absent while none stands), and `state` its judged state — open (no coverage: blue owes one), wanting (an open material gap is about it), unchecked (covered, not obtained or excluded, and no check stands) or sound (a check stands). A check stands until coverage is recorded on the part again or a gap is minted about it. A PASS over a part not covered derives QUALIFIED. Written by blue's `question split` and `question cover` and the logic lens's `question check`
 
-OUTPUT (JSON, with --json — the bare call is the markdown form): {parts:[{part_id,text,proposed_by,coverage,reason,covered_by,checked_by,state}]}
+OUTPUT (JSON, with --json — the bare call is the markdown form): {parts:[{part_id,text,proposed_by,coverage,reason,covered_by,check,checked_by,state}]}
 
 (FREE TEXT AND THE SHELL. Bash RU…) → SHARED §5
 

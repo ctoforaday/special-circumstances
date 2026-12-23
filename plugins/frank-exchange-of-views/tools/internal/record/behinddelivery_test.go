@@ -31,18 +31,19 @@ func TestALensPastItsReReadIsDeliveredTheChangesSinceItsPinAndItsOwnGapsPassages
 	if cut.Whole {
 		t.Fatalf("a lens past its full re-read was cut the whole report: %+v", cut.Pieces)
 	}
-	var change, passage bool
 	for _, p := range cut.Pieces {
 		if strings.Contains(p.Text, "An untouched paragraph.") {
 			t.Errorf("piece %q carries a section no edit since the pin touched:\n%s", p.Label, p.Text)
 		}
-		if strings.Contains(p.Text, "BEFORE:\nThe sky is green.") && strings.Contains(p.Text, "AFTER:\nThe sky is blue.") {
-			change = true
-		}
-		if p.Label == "THE PASSAGE OF GAP G1" && strings.Contains(p.Text, "The method is sound") {
-			passage = true
-		}
 	}
+	// The cut is asked of a budget nothing overflows, so the change and the passage share an item, each
+	// under the header holding its own label.
+	change := handsUnder(cut.Pieces, "A CHANGE TO THE REPORT", func(text string) bool {
+		return strings.Contains(text, "BEFORE:\nThe sky is green.") && strings.Contains(text, "AFTER:\nThe sky is blue.")
+	})
+	passage := handsUnder(cut.Pieces, "THE PASSAGE OF GAP G1", func(text string) bool {
+		return strings.Contains(text, "The method is sound") && !strings.Contains(text, "The sky is")
+	})
 	if !change {
 		t.Errorf("the edit since the pin is not delivered as its paragraph before and after: %+v", cut.Pieces)
 	}

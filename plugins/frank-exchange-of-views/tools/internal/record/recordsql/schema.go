@@ -268,6 +268,8 @@ CREATE INDEX "cite_answers" ON "cite" ("answers");
 -- The retires naming an anchor: anchor_removal's retire arm, read per anchor (the evidence_anchor
 -- view's removal, record.AnchorRemovedAt).
 CREATE INDEX "retire_anchors_value" ON "retire_anchors" ("value", "event_id");
+-- The spot-checks naming a stale area: the changes already borne for it, read per lens (area_change).
+CREATE INDEX "spot_check_areas_value" ON "spot_check_areas" ("value", "event_id");
 -- The cuts naming an anchor: anchor_removal's edit arm, read per anchor as its retire arm is.
 CREATE INDEX "blue_edit_removed_anchors_value" ON "blue_edit_removed_anchors" ("value", "event_id");
 -- The computations applying a citation as their method (Computation.cites): what a retire, or a

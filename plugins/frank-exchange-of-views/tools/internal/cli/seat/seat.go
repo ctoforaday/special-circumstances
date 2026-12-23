@@ -1082,17 +1082,42 @@ func runE(begin func(*cobra.Command) (Context, error), run Handler) func(*cobra.
 // `close` once shipped its own private prose flag before the channel was centralized here.
 func Prose(c *cobra.Command) *cobra.Command {
 	flags.RegisterPayload(c)
-	if u, ok := ReasonIs[c.Name()]; ok {
+	if u, ok := ReasonIs[ReasonKey(c)]; ok {
 		c.Flags().Lookup(flags.Reason).Usage = u
 	}
 	return c
 }
 
+// ProseKeyed is Prose for a verb whose NAME another prose verb carries with a different meaning:
+// `question check` beside `inquiry check`. Its --reason text is ReasonIs' entry under key, never the
+// entry its name would find, and a key ReasonIs does not hold panics here, as a verb with no help
+// document does: the verb would otherwise render the generic text with every test green.
+func ProseKeyed(c *cobra.Command, key string) *cobra.Command {
+	if _, ok := ReasonIs[key]; !ok {
+		panic("seat: ProseKeyed(" + c.Name() + ", " + key + ") names a key ReasonIs does not hold — the verb states what its --reason is under a key of its own, and that entry is missing")
+	}
+	annotate(c, reasonKey, key)
+	return Prose(c)
+}
+
+// reasonKey annotates a verb registered through ProseKeyed with its ReasonIs key.
+const reasonKey = "feov.reason_is"
+
+// ReasonKey is the key ReasonIs holds a verb's --reason text under: the one ProseKeyed registered
+// it with, else its name.
+func ReasonKey(c *cobra.Command) string {
+	if k, ok := c.Annotations[reasonKey]; ok {
+		return k
+	}
+	return c.Name()
+}
+
 // ReasonIs is what --reason IS on the verbs whose prose is the artifact itself rather than an
 // argument about an act. flags.DescReason asks "why you graded, closed, ruled or edited", which
 // misdescribes a fate's account, a receipt, a log entry or a holding. Keyed by verb name because
-// Prose is where the flag is registered; TestReasonIsNamesOnlyProseVerbs refuses a key no prose
-// verb carries, so a renamed verb cannot silently fall back to the generic text.
+// Prose is where the flag is registered, and by the key a verb gives ProseKeyed where two prose
+// verbs share a name; TestReasonIsNamesOnlyProseVerbs refuses a key no prose verb carries, so a
+// renamed verb cannot silently fall back to the generic text.
 var ReasonIs = map[string]string{
 	"record":     "the account of what settled this fate, in the SUBJECT's terms — printed in the report on the inquiry's row, beside its question",
 	"check":      "why this inquiry's latest fate stands as the report's account of it: what its reason and method claim, and what in the report delivers that — one check, one inquiry",
@@ -1103,10 +1128,13 @@ var ReasonIs = map[string]string{
 	"verify":     "what the source says, in your words, or, where it could not be read, what you tried. It stays on the reading: a gap you mint on this reading carries its own argument, the case blue answers and a bench weighs. " + flags.ReasonNotProcess,
 	"mint":       "your argument for the gap — why it is worth one, the case blue answers and a bench weighs; the report never prints it. Under unclassified it is REQUIRED: name the nearest class and what it does not cover. " + flags.ReasonNotProcess,
 	"closing":    "your closing argument on this gap — your THINKING, not your process. " + flags.ReasonNotProcess,
-	"spot-check": "your judgement of the changes behind each stale area's pin against that area's duties, and of any closure you re-verified, a defect included — printed with the spot-check, beside the changes the tool states, in the report's board and in the debate transcript; the count and ids of the changes are the tool's, never yours. " + flags.ReasonNotProcess,
+	"spot-check": "your judgement of the changes behind the stale area's pin against that area's duties, and of any closure you re-verified, a defect included — printed with the spot-check, beside the changes the tool states and the bearing you gave each, in the report's board and in the debate transcript; the count and ids of the changes are the tool's, never yours. " + flags.ReasonNotProcess,
 	"certify":    "what a human should re-examine after the run, and why. " + flags.ReasonNotProcess,
 	"declare":    "the holding: how the whole record is to be READ. " + flags.ReasonNotProcess,
 	"halt":       "the opinion: the boundary, and why continuing would itself be the harm. " + flags.ReasonNotProcess,
+
+	// `question check`, registered through ProseKeyed: `check` above is `inquiry check`.
+	"question-check": "why this part's latest coverage stands as the report's account of it: which text of the report answers the part, and how it meets the part's own test where the part states one — one check, one part",
 }
 
 // ProseRequired registers the prose channel AND says so, for a verb whose argument is

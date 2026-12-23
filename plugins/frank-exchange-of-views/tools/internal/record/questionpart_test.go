@@ -25,7 +25,7 @@ func partCover(id string, c recordpb.PartCoverage) *recordpb.QuestionPart {
 
 // partCheck is the owner's check of a part.
 func partCheck(id string) *recordpb.QuestionPartCheck {
-	return &recordpb.QuestionPartCheck{PartId: proto.String(id)}
+	return &recordpb.QuestionPartCheck{PartId: proto.String(id), Reason: proto.String("the report's text answers the part")}
 }
 
 // partGap is a gap about a question part of the given class materiality, graded at sev.
@@ -186,47 +186,66 @@ func TestAQuestionPartCheckIsRefusedWhereItCannotJudge(t *testing.T) {
 	}
 	rows := []struct {
 		name  string
-		build func(t *testing.T) Identity
+		build func(t *testing.T) (Identity, *recordpb.QuestionPartCheck)
 		want  string
 	}{
-		{"by a seat that is not the owner", func(t *testing.T) Identity {
+		{"by a seat that is not the owner", func(t *testing.T) (Identity, *recordpb.QuestionPartCheck) {
 			run, _, _ := board(t, true)
-			return seat(t, run, evLens)
+			return seat(t, run, evLens), partCheck(partA)
 		}, "is " + questionPartOwner + "'s"},
-		{"of a part with no coverage", func(t *testing.T) Identity {
+		{"of a part with no coverage", func(t *testing.T) (Identity, *recordpb.QuestionPartCheck) {
 			_, _, owner := board(t, false)
-			return owner
+			return owner, partCheck(partA)
 		}, "has no coverage recorded"},
-		{"of a wanting part", func(t *testing.T) Identity {
+		{"of a wanting part", func(t *testing.T) (Identity, *recordpb.QuestionPartCheck) {
 			run, _, owner := board(t, true)
 			m := partGap("G-want", partA, recordpb.ClassMaterial_CLASS_MATERIAL_ALWAYS, recordpb.Grade_GRADE_HIGH)
 			m.ClassMaterial = nil
 			if _, err := Append(seat(t, run, evLens), m); err != nil {
 				t.Fatal(err)
 			}
-			return owner
+			return owner, partCheck(partA)
 		}, "is wanting"},
-		{"from a sitting opened before its coverage", func(t *testing.T) Identity {
+		{"from a sitting opened before its coverage", func(t *testing.T) (Identity, *recordpb.QuestionPartCheck) {
 			_, blue, owner := board(t, true)
 			if _, err := Append(blue, partCover(partA, recordpb.PartCoverage_PART_COVERAGE_EXCLUDED)); err != nil {
 				t.Fatal(err)
 			}
-			return owner
+			return owner, partCheck(partA)
 		}, "after your sitting opened"},
-		{"while a check stands", func(t *testing.T) Identity {
+		{"with no reason", func(t *testing.T) (Identity, *recordpb.QuestionPartCheck) {
+			_, _, owner := board(t, true)
+			return owner, &recordpb.QuestionPartCheck{PartId: proto.String(partA), Reason: proto.String("  ")}
+		}, "--reason"},
+		{"with its reason absent", func(t *testing.T) (Identity, *recordpb.QuestionPartCheck) {
+			_, _, owner := board(t, true)
+			return owner, &recordpb.QuestionPartCheck{PartId: proto.String(partA)}
+		}, "--reason"},
+		{"while a check stands", func(t *testing.T) (Identity, *recordpb.QuestionPartCheck) {
 			_, _, owner := board(t, true)
 			if _, err := Append(owner, partCheck(partA)); err != nil {
 				t.Fatal(err)
 			}
-			return owner
+			return owner, &recordpb.QuestionPartCheck{PartId: proto.String(partA), Reason: proto.String("a second account")}
 		}, "a check of question part " + partA + " stands"},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {
-			id := r.build(t)
-			_, err := Append(id, partCheck(partA))
+			id, body := r.build(t)
+			before, err := StandingQuestionPartCheck(id.Run, partA)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = Append(id, body)
 			if err == nil || !strings.Contains(err.Error(), r.want) {
 				t.Fatalf("check %s = %v, want a refusal naming %q", r.name, err, r.want)
+			}
+			after, err := StandingQuestionPartCheck(id.Run, partA)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (before == nil) != (after == nil) || (after != nil && (after.lastCheck != before.lastCheck || after.Check != before.Check)) {
+				t.Errorf("a refused check moved the standing check: %+v -> %+v", before, after)
 			}
 		})
 	}
@@ -237,6 +256,10 @@ func TestAQuestionPartCheckIsRefusedWhereItCannotJudge(t *testing.T) {
 	}
 	if got := partStateOf(t, owner.Run, partA); got != PartSound {
 		t.Errorf("after the owner's check, the part is %q, want %q", got, PartSound)
+	}
+	// THE STANDING CHECK IS THE VIEW'S ROW, with the seat that recorded it and the reason it gave.
+	if c, err := StandingQuestionPartCheck(owner.Run, partA); err != nil || c == nil || c.CheckedBy != questionPartOwner || c.Check != partCheck(partA).GetReason() {
+		t.Errorf("after the owner's check, the standing check = %+v, %v; want %s's, with its reason", c, err, questionPartOwner)
 	}
 }
 

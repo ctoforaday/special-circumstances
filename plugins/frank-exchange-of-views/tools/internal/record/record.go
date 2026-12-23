@@ -501,7 +501,12 @@ func deriveKey(tx *sql.Tx, seatID string, typ recordpb.EventType, body proto.Mes
 		return "", fmt.Errorf("counting %s's sittings for its key: %w", seatID, err)
 	}
 	if singleton[typ] {
-		return fmt.Sprintf("%s:%s:#%d", seatID, slug, sitting), nil
+		key := fmt.Sprintf("%s:%s:#%d", seatID, slug, sitting)
+		// A SPOT-CHECK NAMING AN AREA IS KEYED ON IT TOO: a sitting holds one for each (onceInASitting).
+		if sc, ok := body.(*recordpb.SpotCheck); ok && len(sc.GetAreas()) > 0 {
+			key += ":" + strings.Join(sc.GetAreas(), ",")
+		}
+		return key, nil
 	}
 	if v := keyLabel(body); v != "" && !numbered[typ] {
 		if defines[typ] {
@@ -1505,7 +1510,7 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		}
 		// WHAT CHANGED BEHIND EACH AREA'S PIN IS STAMPED, never taken from the seat: every writer —
 		// the verb, the replay — gets the same stamp off the record the act lands on.
-		if err := stampSpotCheckChanges(q, b); err != nil {
+		if err := stampSpotCheckChanges(q, seatID, b); err != nil {
 			return err
 		}
 	case *recordpb.Inquiry:

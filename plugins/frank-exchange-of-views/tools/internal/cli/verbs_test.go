@@ -261,7 +261,7 @@ func TestSpotCheckIdsAreAlwaysAnArray(t *testing.T) {
 	t.Run("with ids", func(t *testing.T) {
 		runDir := castNewRun(t)
 		seedReferents(t, runDir)
-		chairOwesAStaleArea(t, runDir, "red-lens-logic")
+		chairOwesAStaleArea(t, runDir, "red-lens-dark-side")
 		out, err := runAt(t, "spot-check", "--run", runDir, "--seat-id", "red-chair",
 			"--ids", "G2", "--reason", "it still holds")
 		if err != nil {
@@ -286,7 +286,7 @@ func TestSpotCheckIdsAreAlwaysAnArray(t *testing.T) {
 	t.Run("without ids over a closed gap", func(t *testing.T) {
 		runDir := castNewRun(t)
 		seedReferents(t, runDir)
-		chairOwesAStaleArea(t, runDir, "red-lens-logic")
+		chairOwesAStaleArea(t, runDir, "red-lens-dark-side")
 		out, err := runAt(t, "spot-check", "--run", runDir, "--seat-id", "red-chair",
 			"--reason", "no closure re-read this sitting")
 		if err != nil {
@@ -342,7 +342,7 @@ func TestSpotCheckIsASingleton(t *testing.T) {
 	t.Parallel()
 	runDir := castNewRun(t)
 	seedReferents(t, runDir)
-	chairOwesAStaleArea(t, runDir, "red-lens-logic")
+	chairOwesAStaleArea(t, runDir, "red-lens-dark-side")
 	if _, err := runAt(t, "spot-check", "--run", runDir, "--seat-id", "red-chair", "--ids", "G2",
 		"--reason", "re-read the closure record"); err != nil {
 		t.Fatal(err)

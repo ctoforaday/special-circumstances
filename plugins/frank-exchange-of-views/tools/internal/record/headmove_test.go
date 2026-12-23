@@ -55,13 +55,13 @@ func TestARetireDoesNotMoveTheReportHeadOrReadyTheLensBehindIt(t *testing.T) {
 // A RETIRE BEHIND A RETIRED LENS'S PIN IS NO STALE AREA, AND NO SPOT-CHECK STAMPS IT: the chair bears
 // changes to the report's text, and a retire changes none.
 func TestARetireBehindARetiredLensIsNoStaleAreaChange(t *testing.T) {
-	b := retBoard(t).sit(2, evLens).sit(2, evLens).sit(2, evLens).retire("C1")
+	b := retBoard(t).sit(2, evLens).sit(2, evLens).sit(2, evLens).retire("C1").register("red-chair").served("red-chair", 2)
 	plan := planOf(t, b)
 	if len(plan.StaleAreas) != 0 {
 		t.Fatalf("stale_areas = %+v, want none: a retire moves no head", plan.StaleAreas)
 	}
 	spot := &recordpb.SpotCheck{Areas: []string{evLens}, Reason: proto.String("read the change since the pin")}
-	if err := readSnapshot(mustRun(t, b.runDir), func(q recordsql.Querier) error { return stampSpotCheckChanges(q, spot) }); err != nil {
+	if err := readSnapshot(mustRun(t, b.runDir), func(q recordsql.Querier) error { return stampSpotCheckChanges(q, chairSeat, spot) }); err != nil {
 		t.Fatal(err)
 	}
 	if len(spot.GetChanges()) != 0 {
@@ -81,8 +81,9 @@ func TestASpotChecksChangesAreStampedInRecordOrder(t *testing.T) {
 	if edit <= part {
 		t.Fatalf("the edit (%d) does not follow the part (%d)", edit, part)
 	}
+	b.register("red-chair").served("red-chair", edit)
 	spot := &recordpb.SpotCheck{Areas: []string{evLens}, Reason: proto.String("read the changes since the pin")}
-	if err := readSnapshot(b.seed(), func(q recordsql.Querier) error { return stampSpotCheckChanges(q, spot) }); err != nil {
+	if err := readSnapshot(b.seed(), func(q recordsql.Querier) error { return stampSpotCheckChanges(q, chairSeat, spot) }); err != nil {
 		t.Fatal(err)
 	}
 	if got := spot.GetChanges(); len(got) != 2 || got[0] != part || got[1] != edit {

@@ -26,11 +26,19 @@ import (
 //   - Every other lens sitting is cut each head move after its pin — an edit as its stamped paragraphs
 //     before and after it, a part's text as the new side — then the passage of each gap it minted,
 //     open or closed. With neither, one piece says the report has not changed since its pin.
-//   - The chair is cut each stale area's changes it has not borne (area_change), as change pieces.
+//   - The chair is cut each stale area's changes it has not borne (area_change), as change pieces
+//     numbered for each area: its spot-check gives one bearing per number.
+//
+// The changes and passages are packed as the whole report's sections are: consecutive ones share an
+// item while the item fits (pieces), a lens's across its changes and passages, the chair's within one
+// area. A packed change stands under a header holding its own label, so a chair's change keeps its
+// number. The item budget is on bytes and a seat is handed one item per tool call, so a delivery's
+// call count is its bytes over the budget, never its count of edits.
 
 // DeliveryPiece is one item of report text: a label saying what it is, and its text. Text is never
 // trimmed; a piece too large for one item is split across consecutive pieces, each labelled as
-// continuing.
+// continuing, and changes and passages that fit one item together are joined into it, each under a
+// header holding its own label (joinPieces).
 type DeliveryPiece struct {
 	Label string `json:"label"`
 	Text  string `json:"text"`
@@ -75,7 +83,7 @@ func CutDelivery(run Run, seatID string, subjects []string, fits func(label, tex
 			if err != nil {
 				return err
 			}
-			changes, err := changeItemsAfter(q, report, pin, head, "")
+			changes, err := changeItemsAfter(q, report, pin, head, seatID)
 			if err != nil {
 				return err
 			}
@@ -88,15 +96,13 @@ func CutDelivery(run Run, seatID string, subjects []string, fits func(label, tex
 				cut.Pieces = []DeliveryPiece{{Label: "THE REPORT SINCE YOUR PIN", Text: "The report has not changed since your pin, and you hold no gap of your own: nothing of it is new to you this sitting."}}
 			}
 		case "chair":
-			var changes []DeliveryPiece
 			for _, area := range subjects {
-				cs, err := changeItemsAfter(q, report, -1, head, area)
+				cs, err := areaChangeItems(q, report, area, head)
 				if err != nil {
 					return err
 				}
-				changes = append(changes, cs...)
+				cut.Pieces = append(cut.Pieces, pieces(cs, nil, fits)...)
 			}
-			cut.Pieces = pieces(changes, nil, fits)
 		}
 		return nil
 	})
@@ -231,8 +237,12 @@ func wordCuts(text string) []int {
 // change is one head move: the edit's stamped paragraphs before and after it, or a part's text as
 // the new side, under the heading of the section its new side now stands in.
 type change struct {
+	event                  int64
 	heading, before, after string
 }
+
+// sameWords is whether the change moved anchors alone.
+func (c change) sameWords() bool { return anchortext.Visible(c.before) == anchortext.Visible(c.after) }
 
 // changesAfterSQL is the head moves (the head_move view) after ?1 and at or before ?2, in record
 // order: each edit's stamped paragraphs, and each part's text as the new side. With ?3 set, only the
@@ -246,29 +256,106 @@ const changesAfterSQL = `SELECT h."event_id",
     AND (?3 = '' OR h."event_id" IN (SELECT a."change" FROM "area_change" a WHERE a."seat_id" = ?3))
   ORDER BY h."event_id"`
 
-// changeItemsAfter is each head move after pin and at or before head, as change pieces; with area set,
-// the area_change rows of that lens (pin is then not read). A move whose two sides differ only in
-// anchors is no change.
-func changeItemsAfter(q recordsql.Querier, report string, pin, head int64, area string) ([]DeliveryPiece, error) {
+// headMoveTextAfter is each head move after pin and at or before head; with area set, the area_change
+// rows of that lens (pin is then not read).
+func headMoveTextAfter(q recordsql.Querier, report string, pin, head int64, area string) ([]change, error) {
 	rows, err := q.Query(changesAfterSQL, pin, head, area)
 	if err != nil {
 		return nil, fmt.Errorf("reading the changes after the pin: %w", err)
 	}
 	defer rows.Close()
-	var out []DeliveryPiece
+	var out []change
 	for rows.Next() {
-		var id int64
 		var c change
-		if err := rows.Scan(&id, &c.before, &c.after); err != nil {
+		if err := rows.Scan(&c.event, &c.before, &c.after); err != nil {
 			return nil, err
 		}
-		if anchortext.Visible(c.before) == anchortext.Visible(c.after) {
-			continue
-		}
 		c.heading = headingOf(report, c.after)
-		out = append(out, changePiece(c, area))
+		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// changeItemsAfter is a lens's changes after its pin and at or before head, as change pieces, each
+// naming the lens's own gaps whose sentence it changed or cut. A move whose two sides differ only in
+// anchors is no change.
+func changeItemsAfter(q recordsql.Querier, report string, pin, head int64, seatID string) ([]DeliveryPiece, error) {
+	changes, err := headMoveTextAfter(q, report, pin, head, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []DeliveryPiece
+	for _, c := range changes {
+		if c.sameWords() {
+			continue
+		}
+		own, err := ownGapsChanged(q, c.event, seatID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, DeliveryPiece{Label: "A CHANGE TO THE REPORT", Text: own + c.text()})
+	}
+	return out, nil
+}
+
+// areaChangeItems is the changes of a stale area the chair has not borne, at or before head: one piece
+// for each area_change row, numbered in record order.
+//
+// EVERY ROW IS A PIECE, ONE THAT MOVED ONLY ANCHORS INCLUDED. The spot-check stamps the same rows
+// (stampSpotCheckChanges) and takes one bearing for each, by position, so a row left out here would be
+// a change the chair is asked to bear and was never handed.
+func areaChangeItems(q recordsql.Querier, report, area string, head int64) ([]DeliveryPiece, error) {
+	changes, err := headMoveTextAfter(q, report, -1, head, area)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DeliveryPiece, 0, len(changes))
+	for i, c := range changes {
+		text := c.text()
+		if c.sameWords() {
+			text = "Only anchors moved here: the words are the same before and after.\n\n" + text
+		}
+		out = append(out, DeliveryPiece{Label: fmt.Sprintf("CHANGE %d OF %d BEHIND %s'S PIN", i+1, len(changes), area), Text: text})
+	}
+	return out, nil
+}
+
+// ownGapsChangedSQL is the gaps ?2 minted whose sentence edit ?1 changed or cut, in mint order, with
+// whether each is open and its recorded location.
+const ownGapsChangedSQL = `SELECT m."gap_id", g."open", COALESCE(m."location", '')
+  FROM "mint" m JOIN "events" e ON e."id" = m."event_id" JOIN "gap" g ON g."gap_id" = m."gap_id"
+  WHERE e."seat_id" = ?2 AND m."gap_id" IN (
+    SELECT r."value" FROM "blue_edit_reopened" r WHERE r."event_id" = ?1
+    UNION
+    SELECT x."value" FROM "blue_edit_removed_anchors" x WHERE x."event_id" = ?1)
+  ORDER BY m."event_id"`
+
+// ownGapsChanged is the lines a lens's change item opens with: each gap of its own whose sentence the
+// edit changed or cut, with its recorded location, "" where there is none.
+func ownGapsChanged(q recordsql.Querier, edit int64, seatID string) (string, error) {
+	rows, err := q.Query(ownGapsChangedSQL, edit, seatID)
+	if err != nil {
+		return "", fmt.Errorf("asking which of %s's gaps the change touched: %w", seatID, err)
+	}
+	defer rows.Close()
+	var b strings.Builder
+	for rows.Next() {
+		var id, location string
+		var open bool
+		if err := rows.Scan(&id, &open, &location); err != nil {
+			return "", err
+		}
+		state := "closed"
+		if open {
+			state = "open"
+		}
+		fmt.Fprintf(&b, "It changed or cut the sentence of your %s gap %s", state, id)
+		if location != "" {
+			fmt.Fprintf(&b, ", recorded at: %s", location)
+		}
+		b.WriteString("\n\n")
+	}
+	return b.String(), rows.Err()
 }
 
 // headingOf is the heading of the section of report the text stands in, "" where it is not found.
@@ -288,13 +375,9 @@ func headingOf(report, text string) string {
 	return line
 }
 
-// changePiece renders a change: its section, then its paragraphs before and after; an empty side is
-// shown as added or removed.
-func changePiece(c change, area string) DeliveryPiece {
-	label := "A CHANGE TO THE REPORT"
-	if area != "" {
-		label = "A CHANGE BEHIND " + area + "'S PIN"
-	}
+// text renders a change: its section, then its paragraphs before and after; an empty side is shown as
+// added or removed.
+func (c change) text() string {
 	var b strings.Builder
 	if c.heading != "" {
 		b.WriteString("In section: " + c.heading + "\n\n")
@@ -307,7 +390,7 @@ func changePiece(c change, area string) DeliveryPiece {
 	default:
 		b.WriteString("BEFORE:\n" + c.before + "\n\nAFTER:\n" + c.after)
 	}
-	return DeliveryPiece{Label: label, Text: b.String()}
+	return b.String()
 }
 
 // ownPassagesSQL is the gaps seatID minted, in mint order, with their recorded location.
@@ -373,24 +456,76 @@ func gapPassages(q recordsql.Querier, report, stmt, arg string) ([]DeliveryPiece
 	return out, nil
 }
 
-// pieces is the changes, then each passage no other piece carries whole, each split to fit.
+// pieces is the changes, then each passage no other piece carries whole, packed into items that fit.
+// Consecutive ones share an item while the item as it is joined (joinPieces) fits. One too large for
+// an item of its own is split across consecutive items that hold nothing else, each after the first
+// labelled as continuing.
 func pieces(changes, passages []DeliveryPiece, fits func(label, text string) bool) []DeliveryPiece {
-	var out []DeliveryPiece
+	var out, held []DeliveryPiece
+	heldChanges := 0
+	flush := func() {
+		if len(held) > 0 {
+			out = append(out, joinPieces(held, heldChanges))
+			held, heldChanges = nil, 0
+		}
+	}
 	all := append(append([]DeliveryPiece{}, changes...), passages...)
 	for i, p := range all {
-		if i >= len(changes) && carriedElsewhere(p.Text, all, i) {
+		passage := i >= len(changes)
+		if passage && carriedElsewhere(p.Text, all, i) {
 			continue
 		}
 		parts := splitFit(p.Text, func(s string) bool { return fits(p.Label+" (continued)", s) })
-		for k, t := range parts {
-			label := p.Label
-			if k > 0 {
-				label += " (continued)"
+		if len(parts) != 1 {
+			flush()
+			for k, t := range parts {
+				label := p.Label
+				if k > 0 {
+					label += " (continued)"
+				}
+				out = append(out, DeliveryPiece{Label: label, Text: t})
 			}
-			out = append(out, DeliveryPiece{Label: label, Text: t})
+			continue
+		}
+		change := 0
+		if !passage {
+			change = 1
+		}
+		if j := joinPieces(append(held[:len(held):len(held)], p), heldChanges+change); len(held) > 0 && !fits(j.Label, j.Text) {
+			flush()
+		}
+		held, heldChanges = append(held, p), heldChanges+change
+	}
+	flush()
+	return out
+}
+
+// joinPieces is the item that holds ps, of which the first changes are changes and the rest passages.
+// One piece is the item, as cut. Several take a label counting them, and their text is each piece's
+// own label as a header, a line of its own above the piece's text, in order: the item's label is all
+// a seat is told of what the item is, so a piece keeps its own where the item's can no longer say it.
+// A header is the word a seat's surface already has for the line that names what stands under it.
+func joinPieces(ps []DeliveryPiece, changes int) DeliveryPiece {
+	if len(ps) == 1 {
+		return ps[0]
+	}
+	var counts []string
+	for _, k := range []struct {
+		n    int
+		noun string
+	}{{changes, "CHANGE"}, {len(ps) - changes, "PASSAGE"}} {
+		switch {
+		case k.n == 1:
+			counts = append(counts, "1 "+k.noun)
+		case k.n > 1:
+			counts = append(counts, fmt.Sprintf("%d %sS", k.n, k.noun))
 		}
 	}
-	return out
+	texts := make([]string, len(ps))
+	for i, p := range ps {
+		texts[i] = "=== " + p.Label + " ===\n\n" + p.Text
+	}
+	return DeliveryPiece{Label: strings.Join(counts, " AND ") + ", EACH UNDER A HEADER NAMING IT", Text: strings.Join(texts, "\n\n")}
 }
 
 // carriedElsewhere is whether another piece of the delivery holds every character of text.

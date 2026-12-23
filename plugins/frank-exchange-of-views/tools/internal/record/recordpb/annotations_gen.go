@@ -41,6 +41,8 @@ func generatedAnnotations(enum protoreflect.FullName) []ValueAnnotations {
 		return annotationsPetitionRuling[:]
 	case "feov.record.v1.PositionRuling":
 		return annotationsPositionRuling[:]
+	case "feov.record.v1.ChangeBearing":
+		return annotationsChangeBearing[:]
 	case "feov.record.v1.AboutKind":
 		return annotationsAboutKind[:]
 	case "feov.record.v1.SourceTextOrigin":
@@ -227,7 +229,7 @@ var annotationsConfidence = [...]ValueAnnotations{
 
 var annotationsSoundness = [...]ValueAnnotations{
 	{Name: "SOUNDNESS_UNSPECIFIED"},
-	{Name: "SOUNDNESS_SOUND", Means: "you READ the program and it computes what it claims to compute"},
+	{Name: "SOUNDNESS_SOUND", Means: "you READ the program and it computes what its sentence claims, from inputs that are measured or that you judged yourself; a figure summed over values a seat assigned by hand is sound only where those values hold"},
 	{Name: "SOUNDNESS_UNSOUND", Means: "it re-runs cleanly and establishes nothing, or something other than the claim it is anchored to"},
 }
 
@@ -273,6 +275,12 @@ var annotationsPositionRuling = [...]ValueAnnotations{
 	{Name: "POSITION_RULING_UNSPECIFIED"},
 	{Name: "POSITION_RULING_UPHELD", Means: "the objection holds and the debate continues on the work you name: a lens of the cast, a retired one included, readied to audit its area for the defect the position argues, or open gaps, each sent back for one more exchange, begun by its subject's author's act on it and audited by its raiser after — a remand, and the gap's one remand at impasse. Name one or the other, with --direction stating the work"},
 	{Name: "POSITION_RULING_OVERRULED", Means: "the objection does not hold: the PASS goes back to the chair, whose next sitting owes it: the ruling binds, and a position there is refused. It names no work, and it is refused on a position whose class is always material: the class decides that materiality, so such a position is upheld"},
+}
+
+var annotationsChangeBearing = [...]ValueAnnotations{
+	{Name: "CHANGE_BEARING_UNSPECIFIED"},
+	{Name: "CHANGE_BEARING_NONE", Means: "the change bears on nothing the area's lens audits"},
+	{Name: "CHANGE_BEARING_RE_READY", Means: "the area's lens audits what the change did: the lens is readied, and the PASS waits for its delivery"},
 }
 
 var annotationsAboutKind = [...]ValueAnnotations{

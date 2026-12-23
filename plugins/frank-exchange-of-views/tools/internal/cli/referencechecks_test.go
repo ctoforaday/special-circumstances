@@ -80,7 +80,8 @@ var referenceChecks = []struct {
 		extra: []string{"--id", "S-00000009", "--as", "covered", "--reason", "r"}},
 	{verb: []string{"question", "split"}, flag: "--answers", against: "the board", bogus: "G2",
 		extra: []string{"--text", "t"}},
-	{verb: []string{"question", "check"}, flag: "--id", against: "the question parts on the record", bogus: "S-00000009"},
+	{verb: []string{"question", "check"}, flag: "--id", against: "the question parts on the record", bogus: "S-00000009",
+		extra: []string{"--reason", "r"}},
 	// THE THREE BELOW DRIVE THE VERB BODY'S OWN REFERENCE CHECK, not a flag checker — see idShapeFor,
 	// which deliberately carries no checker because each of these verbs already resolves its id and the
 	// two rulings resolve it more strictly than existence would. They are here because the behaviour
@@ -184,7 +185,7 @@ func TestEveryDeclaredReferenceIsActuallyChecked(t *testing.T) {
 			// A spot-check stands only on a stale area's delivered changes, so its row's run has one;
 			// without it the refusal measured would be the delivered-text one, not the flag's.
 			if c.verb[0] == "spot-check" {
-				chairOwesAStaleArea(t, runDir, "red-lens-logic")
+				chairOwesAStaleArea(t, runDir, "red-lens-dark-side")
 			}
 
 			// A PATH NO SEAT HOLDS IS REFUSED FOR ITS IDENTITY, and that refusal satisfied "it was

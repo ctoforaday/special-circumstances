@@ -151,7 +151,7 @@ func SeededSittingDeliveryArms(t *testing.T) []SeededSittingDeliveryArm {
 		b, _ := retiredBehindHead(t)
 		run := b.register("red-chair").seed()
 		deliver(t, run, "red-chair")
-		if _, err := Append(Identity{Run: run, SeatID: "red-chair"}, &recordpb.SpotCheck{Areas: []string{evLens},
+		if _, err := Append(Identity{Run: run, SeatID: "red-chair"}, &recordpb.SpotCheck{Areas: []string{evLens}, Bearings: []recordpb.ChangeBearing{bearsNone},
 			Reason: proto.String("the change holds against the area's duties")}); err != nil {
 			t.Fatal(err)
 		}

@@ -21,13 +21,13 @@ import (
 // verdict again, though the stale area's own item now heads the queue.
 func TestAnItemReportTextPreemptedResumesAfterIt(t *testing.T) {
 	dir := newRun(t)
-	const lens = "red-lens-logic"
+	const lens = "red-lens-dark-side"
 	evs := []*recordpb.Event{
 		recordtest.At(t, record.HarnessSeat, "harness:cast", &recordpb.Cast{
 			SeatIds: []string{"red-chair", lens, "red-lens-evidence", "blue-respond", "judge"}}),
 		recordtest.At(t, record.HarnessSeat, "harness:ingest", &recordpb.ReportPart{Text: proto.String("# report\n\nOne paragraph.\n")}),
 	}
-	// The logic lens sits three times barren, each sitting with a complete delivery: it retires at pin 2.
+	// The lens sits three times barren, each sitting with a complete delivery: it retires at pin 2.
 	for i := range 3 {
 		evs = append(evs,
 			recordtest.At(t, "red-chair", fmt.Sprintf("chair:dispatch:%d", i), &recordpb.Dispatch{SeatId: proto.String(lens), Pin: proto.Int64(2)}),

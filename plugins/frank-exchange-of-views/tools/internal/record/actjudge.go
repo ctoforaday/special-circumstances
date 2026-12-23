@@ -25,7 +25,7 @@ import (
 // a standing ruling tombstone protects, an outcome over a docketing or motion the bench never ruled, a mint in the run's own voice, a
 // grant that states no order, a cite of a text-bearing source the tool located no span in, a cite that
 // does not say when its copy was fetched, a bridge
-// that names no kind, a reproduce that names no execution or not the standing one. Each is the act's to answer at the moment it is written. An archived act is
+// that names no kind, a reproduce that names no execution or not the standing one, a spot-check whose one area is not stale or whose bearings are not one for each change its delivery carried. Each is the act's to answer at the moment it is written. An archived act is
 // what a seat DID, under the rules of its day, and the replay writes it without asking them: refusing
 // it would drop a real event and call the loss a translation.
 
@@ -169,6 +169,8 @@ func judgeAct(w writeView, seatID string, body proto.Message) error {
 		return requirePetitionRelief(b)
 	case *recordpb.Reproduce:
 		return requireNamedExecution(q, b)
+	case *recordpb.SpotCheck:
+		return judgeSpotCheck(q, b)
 	case *recordpb.Gate:
 		// A PASS is a claim that nothing left on the board holds the gate. Enforce it here, at the
 		// one write path, so no verdict route can record a PASS over an unadjudicated board (the

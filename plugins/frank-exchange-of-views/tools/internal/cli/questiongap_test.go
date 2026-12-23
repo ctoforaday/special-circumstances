@@ -106,7 +106,7 @@ func TestAGapAboutAPartReachesTheLogicLensAndOneAboutTheQuestionReachesBlue(t *t
 
 	// CHECKED, THEN QUESTIONED AGAIN: a gap minted after the check puts it in question and is listed;
 	// the ones the check had in hand are not.
-	must(t, runDir, "question", "check", "--seat-id", logic, "--id", part)
+	must(t, runDir, "question", "check", "--seat-id", logic, "--id", part, "--reason", "the report's text answers the part")
 	after := mintAs(lensSeat, "GQ4", "a second reading finds the coverage thin", "low", "partial_control_coverage", "--about", part)
 	if _, err := run(t, "register", "--run", runDir, "--seat-id", logic); err != nil {
 		t.Fatalf("register %s: %v", logic, err)

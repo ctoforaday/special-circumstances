@@ -57,7 +57,10 @@ const (
 	// Areas names the lens seats whose area a spot-check read the changes against — the plan's
 	// stale areas.
 	Areas = "areas"
-	Key   = "key"
+	// Bearing is what each change behind that area's pin bears on for its lens: one word for each, in
+	// the order the changes were delivered.
+	Bearing = "bearing"
+	Key     = "key"
 
 	// Quote is THE EXACT TEXT, quoted out of blue/report.md and nothing else, matched
 	// literally. Every verb that addresses a span of the report takes it: cite and compute
@@ -335,7 +338,7 @@ func All() []string {
 	return []string{
 		Run, SeatID, For, Schema, JSON,
 		Reason,
-		ID, IDs, Areas, Key, Quote, New, Answers, Accept, URL, Title, Format, Window,
+		ID, IDs, Areas, Bearing, Key, Quote, New, Answers, Accept, URL, Title, Format, Window,
 		Sitting, Trajectory,
 		As, Confidence, Bridge, Occasion,
 		Severity, Likelihood, Impact, Complexity,
