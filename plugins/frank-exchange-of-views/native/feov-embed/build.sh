@@ -25,10 +25,17 @@ mp() { if [ "$OS" = windows ]; then cygpath -m "$1"; else echo "$1"; fi; } # a p
 # CMake's file(DOWNLOAD) and ExternalProject's downloads go through, is pointed at a proxy whose name does not
 # resolve (.invalid), so no request leaves the machine. With FETCHCONTENT_FULLY_DISCONNECTED (DEFS), FetchContent
 # fetches nothing either: a dependency PINS.txt does not feed has no source, and the configure fails.
+# On Windows a variable's name is case-insensitive, and MSBuild fails (CMake then finds no compiler) when one name
+# arrives in two cases, so there each is set once, upper-case, and its lower-case twin removed.
 NOWHERE=http://feov-embed-offline.invalid:9
 offline() {
-	env GIT_ALLOW_PROTOCOL=file http_proxy="$NOWHERE" https_proxy="$NOWHERE" HTTP_PROXY="$NOWHERE" HTTPS_PROXY="$NOWHERE" \
-		all_proxy="$NOWHERE" ALL_PROXY="$NOWHERE" no_proxy= NO_PROXY= "$@"
+	if [ "$OS" = windows ]; then
+		env -u http_proxy -u https_proxy -u all_proxy -u no_proxy GIT_ALLOW_PROTOCOL=file HTTP_PROXY="$NOWHERE" \
+			HTTPS_PROXY="$NOWHERE" ALL_PROXY="$NOWHERE" NO_PROXY= "$@"
+	else
+		env GIT_ALLOW_PROTOCOL=file http_proxy="$NOWHERE" https_proxy="$NOWHERE" HTTP_PROXY="$NOWHERE" \
+			HTTPS_PROXY="$NOWHERE" all_proxy="$NOWHERE" ALL_PROXY="$NOWHERE" no_proxy= NO_PROXY= "$@"
+	fi
 }
 
 check_fetches() { # check_fetches <cmake build dir>: refuses any fetch the configure made itself
