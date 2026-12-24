@@ -161,3 +161,49 @@ func TestAFailureEntryNamesTheRunsPathsFromTheRun(t *testing.T) {
 		})
 	}
 }
+
+func TestAntigravityPostToolUseContextCanceledLogsNoFailure(t *testing.T) {
+	cwd, runDir := hookRun(t)
+	var logged []string
+	prev := recordFailure
+	recordFailure = func(dir, agent, text string) error {
+		if dir != runDir {
+			t.Errorf("the failure was attributed to run %q, not %q", dir, runDir)
+		}
+		logged = append(logged, agent+" | "+text)
+		return nil
+	}
+	t.Cleanup(func() { recordFailure = prev })
+
+	fire := func(errMsg, result string) {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]any{
+			"hookEventName":        "PostToolUse",
+			"conversationId":       "conv-seat-cancel",
+			"parentConversationId": testLead,
+			"agentName":            "red-lens-logic",
+			"cwd":                  cwd,
+			"toolCall": map[string]any{
+				"id":   "call-cancel-1",
+				"name": "run_command",
+				"args": map[string]any{"CommandLine": "sleep 10", "IsDaemon": true},
+			},
+			"error":  errMsg,
+			"result": result,
+		})
+		if err := Post(bytes.NewReader(payload), &bytes.Buffer{}, testRecorder()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	fire("context canceled", "Command was terminated by signal or canceled.\n\nNo output from the command.")
+	if len(logged) != 0 {
+		t.Fatalf("Antigravity context canceled logged failure: %q", logged)
+	}
+
+	// Positive control: a non-cancel wire error still logs a failure.
+	fire("context deadline exceeded", "")
+	if len(logged) != 1 || !strings.Contains(logged[0], "context deadline exceeded") {
+		t.Fatalf("want 1 failure containing %q, got %q", "context deadline exceeded", logged)
+	}
+}

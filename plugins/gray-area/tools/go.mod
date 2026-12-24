@@ -3,7 +3,7 @@ module github.com/ctoforaday/special-circumstances/plugins/gray-area/tools
 go 1.27.1
 
 require (
-	github.com/ctoforaday/special-circumstances/shared v0.1.0
+	github.com/ctoforaday/special-circumstances/shared v0.1.1
 	github.com/gofrs/flock v0.13.2
 	github.com/spf13/cobra v1.10.2
 	github.com/yuin/goldmark v1.8.8

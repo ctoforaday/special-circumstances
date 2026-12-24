@@ -3,7 +3,7 @@ module github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-vie
 go 1.27.1
 
 require (
-	github.com/ctoforaday/special-circumstances/shared v0.1.0
+	github.com/ctoforaday/special-circumstances/shared v0.1.1
 	github.com/dop251/goja v0.0.0-20261102223426-a177d211bf60
 	github.com/dop251/goja_nodejs v0.0.0-20260918173711-b481721df8a2
 	github.com/gofrs/flock v0.13.2

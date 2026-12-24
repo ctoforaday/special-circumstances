@@ -14,6 +14,7 @@ import (
 
 	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/hooklog"
 	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/hookunit"
+	"github.com/ctoforaday/special-circumstances/plugins/prosthetic-conscience/tools/internal/strikes"
 )
 
 var noon = time.Date(2026, 7, 31, 12, 0, 0, 0, time.UTC)
@@ -209,6 +210,67 @@ func TestAntigravityPostToolUsePromotedBashErrorStrikesAndQueuesFeedback(t *test
 	got := string(raw)
 	if !strings.Contains(got, "anti-spinning:") || !strings.Contains(got, "Exit code 2") {
 		t.Fatalf("queued feedback missing anti-spinning / Exit code 2: %s", got)
+	}
+}
+
+func TestAntigravityPostToolUseContextCanceledDoesNotStrike(t *testing.T) {
+	proj := t.TempDir()
+	pluginData := t.TempDir()
+	t.Setenv("PLUGIN_DATA", pluginData)
+
+	firePTU := func(errMsg, result string) int {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]any{
+			"hookEventName":  "PostToolUse",
+			"conversationId": "conv-ptu-cancel",
+			"cwd":            proj,
+			"toolCall": map[string]any{
+				"name": "run_command",
+				"args": map[string]any{"CommandLine": "sleep 10", "IsDaemon": true},
+			},
+			"error":  errMsg,
+			"result": result,
+		})
+		var o, e bytes.Buffer
+		return run(nil, bytes.NewReader(payload), &o, &e, proj, noon, nil)
+	}
+
+	pendingPath := filepath.Join(pluginData, "pending_conv-ptu-cancel.jsonl")
+	for i := 0; i < 3; i++ {
+		if code := firePTU("context canceled", "Command was terminated by signal or canceled.\n\nNo output from the command."); code != 0 {
+			t.Fatalf("canceled PostToolUse run %d returned %d", i+1, code)
+		}
+	}
+	if _, err := os.Stat(pendingPath); !os.IsNotExist(err) {
+		t.Fatalf("context canceled calls queued unexpected pending feedback at %s", pendingPath)
+	}
+	st, err := strikes.Load(os.ReadFile, strikes.Path(proj))
+	if err != nil {
+		t.Fatalf("load strikes: %v", err)
+	}
+	if len(st.Keys) != 0 {
+		t.Fatalf("context canceled calls recorded strikes: %+v", st.Keys)
+	}
+
+	// Positive control: a non-cancel wire error still strikes and queues feedback on strike 3.
+	for i := 0; i < 2; i++ {
+		if code := firePTU("context deadline exceeded", ""); code != 0 {
+			t.Fatalf("deadline exceeded PostToolUse strike %d returned %d", i+1, code)
+		}
+		if _, err := os.Stat(pendingPath); !os.IsNotExist(err) {
+			t.Fatalf("strike %d tripped prematurely", i+1)
+		}
+	}
+	if code := firePTU("context deadline exceeded", ""); code != 0 {
+		t.Fatalf("deadline exceeded PostToolUse strike 3 returned %d", code)
+	}
+	raw, err := os.ReadFile(pendingPath)
+	if err != nil {
+		t.Fatalf("read queued pending feedback on strike 3: %v", err)
+	}
+	got := string(raw)
+	if !strings.Contains(got, "anti-spinning:") || !strings.Contains(got, "context deadline exceeded") {
+		t.Fatalf("queued feedback missing anti-spinning / context deadline exceeded: %s", got)
 	}
 }
 
