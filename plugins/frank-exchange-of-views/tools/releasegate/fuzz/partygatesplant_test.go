@@ -47,7 +47,8 @@ func plantedParty(t *testing.T, limit int, changes gapActs, ps ...plant) map[str
 	if changes == nil {
 		changes = gapActs{}
 	}
-	return partyStream(evs, partyRun{limit: limit, epoch: func(e *record.Event) int { return epoch[e] }, changes: changes})
+	acts, _, _ := actsOnGaps(evs, nil)
+	return partyStream(evs, partyRun{limit: limit, epoch: func(e *record.Event) int { return epoch[e] }, acts: acts, changes: changes})
 }
 
 func plantDocketing(id, gap string, c recordpb.DocketingCause, motion string) proto.Message {
@@ -144,8 +145,17 @@ func TestThePartyOraclesCountAPlantedDefect(t *testing.T) {
 	}
 	late := plant{plantA, &recordpb.Mint{GapId: s("G3"), Location: s("z")}, 4}
 	blueWorks := plant{"blue-respond", &recordpb.Log{}, 4}
+	works := func(b proto.Message, at int) plant { return plant{"blue-respond", b, at} }
+	ends := plant{"harness", &recordpb.Outcome{}, 1}
+	wording := closing(&recordpb.Closing{Problem: s("p")})
+	takes := func(accepted bool) plant {
+		return plant{plantA, &recordpb.Regrade{GapId: s("G1"), Severity: low.Enum(), Answers: s("G2"), Accepted: proto.Bool(accepted)}, 1}
+	}
+	moved := plant{"red-chair", plantDocketing("D1", "G1", recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, ""), 1}
+	held := plant{"red-chair", plantDocketing("D2", "G2", proposal, "M"), 1}
+	third, d3 := plant{plantA, &recordpb.Mint{GapId: s("G3"), Location: s("z")}, 1}, plant{"red-chair", plantDocketing("D3", "G3", impasse, ""), 1}
 	planted := map[string]bool{}
-	for _, c := range []struct {
+	for i, c := range []struct {
 		oracle        string
 		limit         int
 		changes       gapActs
@@ -154,6 +164,21 @@ func TestThePartyOraclesCountAPlantedDefect(t *testing.T) {
 		{"docketing_without_landing_answer", 0, nil,
 			[]plant{d1, {"harness", &recordpb.Outcome{}, 1}},
 			[]plant{d1, rule("D1", author), {"harness", &recordpb.Outcome{}, 1}}},
+		// A STATEMENT ON G2 TAKEN ENDS WHAT STANDS ON G1, G2's subject, though the ruling writes no act on G1
+		// (seed 29): a ruling for the author takes none, and grade movement on G1 stands.
+		{"docketing_without_landing_answer", 0, nil,
+			[]plant{d2, d1, wording, rule("D2", author), ends},
+			[]plant{d2, d1, wording, rule("D2", raiser), ends}},
+		{"docketing_without_landing_answer", 0, nil,
+			[]plant{d2, moved, wording, rule("D2", raiser), ends},
+			[]plant{d2, d1, wording, rule("D2", raiser), ends}},
+		// The raiser's side of a held regrade is its gap's grades as they stand, and applies nothing.
+		{"docketing_without_landing_answer", 0, nil,
+			[]plant{{plantA, plantMotion("M", "G2", low), 1}, held, d1, rule("D2", raiser), ends},
+			[]plant{{plantA, plantMotion("M", "G2"), 1}, held, d1, rule("D2", raiser), ends}},
+		{"docketing_without_landing_answer", 0, nil, // the author's accept, by a regrade alone
+			[]plant{d2, d1, takes(false), rule("D2", author), ends},
+			[]plant{d2, d1, takes(true), ends}},
 		{"statement_applied_no_lens_after", 0, nil,
 			[]plant{d1, stated, {"judge", &recordpb.Register{Occasion: recordpb.Occasion_OCCASION_TERMINAL.Enum()}, 1}, edit("judge", "G1", "b"), rule("D1", raiser)},
 			[]plant{d1, stated, {"judge", &recordpb.Register{Occasion: recordpb.Occasion_OCCASION_DOCKET.Enum()}, 1}, edit("judge", "G1", "b"), rule("D1", raiser)}},
@@ -182,6 +207,9 @@ func TestThePartyOraclesCountAPlantedDefect(t *testing.T) {
 			[]plant{{"blue-respond", plantMotion("M", "G1", low), 1}, {"red-chair", plantDocketing("D1", "G1", proposal, "M"), 1}, regrade("judge", "G1", "", med), rule("D1", author)},
 			[]plant{{"blue-respond", plantMotion("M", "G1", low), 1}, {"red-chair", plantDocketing("D1", "G1", proposal, "M"), 1}, regrade("judge", "G1", "", low), rule("D1", author)}},
 		{"ruled_off_the_docket_first", 0, nil, []plant{d1, d2, rule("D2", author)}, []plant{d1, d2, rule("D1", author), rule("D2", author)}},
+		{"ruled_off_the_docket_first", 0, nil, // D1 ended by the application of the statement on G2 (seed 29)
+			[]plant{third, d2, d1, d3, wording, rule("D2", author), rule("D3", author)},
+			[]plant{third, d2, d1, d3, wording, rule("D2", raiser), rule("D3", author)}},
 		{"estopped_landed", 0, nil,
 			[]plant{edit("blue-respond", "G1", long), stone("G1", estop, "", false), {plantA, &recordpb.Mint{GapId: s("G3"), Location: s(long)}, 1}},
 			[]plant{edit("blue-respond", "G1", long), stone("G1", estop, "", false), {plantB, &recordpb.Mint{GapId: s("G3"), Location: s(long)}, 1}}},
@@ -214,16 +242,34 @@ func TestThePartyOraclesCountAPlantedDefect(t *testing.T) {
 		// An amend ends no grade-movement docketing, whose question is the grades, so its ruling stands.
 		{"ruled_after_amend_end", 0, nil, []plant{d1, amendAccept, rule("D1", author)},
 			[]plant{{"red-chair", plantDocketing("D1", "G1", recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, ""), 1}, amendAccept, rule("D1", author)}},
+		{"ruled_after_amend_end", 0, nil,
+			[]plant{d2, d1, wording, rule("D2", raiser), rule("D1", author)},
+			[]plant{d2, d1, wording, rule("D2", author), rule("D1", author)}},
+		// BLUE'S ACT NAMING THE LATE GAP ANSWERS IT (ruled by gblock 2026-11-17), and nothing short of one
+		// does: an edit changing its sentence under no gap's name, a proposal, another seat's act, or an act
+		// of a later epoch.
+		{"late_gap_waited_epoch", 6, nil,
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.BlueEdit{Old: s("x"), New: s("y"), Reopened: []string{"G3"}}, 4)},
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.BlueEdit{Old: s("x"), New: s("y"), Answers: s("G3")}, 4)}},
+		{"late_gap_waited_epoch", 6, nil,
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(plantMotion("M", "G3"), 4)},
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.Cite{Label: s("C1"), Answers: s("G3")}, 4)}},
+		{"late_gap_waited_epoch", 6, nil,
+			[]plant{blueRow("red-chair", 4, "G1"), late, {plantA, &recordpb.Regrade{GapId: s("G3"), Severity: low.Enum()}, 4}, blueWorks},
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.Retire{Anchors: []string{"C1"}, Answers: s("G3")}, 4)}},
+		{"late_gap_waited_epoch", 6, nil,
+			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks, works(&recordpb.Closing{GapId: s("G3")}, 5)},
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.Closing{GapId: s("G3")}, 4)}},
 		{"late_gap_waited_epoch", 6, nil,
 			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks},
 			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks, blueRow("harness", 4, "G3")}},
 	} {
 		key := "oracle:" + c.oracle
 		if got := plantedParty(t, c.limit, c.changes, c.defect...); got[key] == 0 {
-			t.Errorf("%s over a stream planted with one counts 0; tally %v", c.oracle, got)
+			t.Errorf("%s over a stream planted with one counts 0; tally %v (row %d)", c.oracle, got, i)
 		}
 		if got := plantedParty(t, c.limit, c.changes, c.clean...); got[key] != 0 {
-			t.Errorf("%s over its clean twin counts %d", c.oracle, got[key])
+			t.Errorf("%s over its clean twin counts %d (row %d)", c.oracle, got[key], i)
 		}
 		planted[key] = true
 	}
