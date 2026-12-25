@@ -467,11 +467,13 @@ func TestLiveShippedClaudePlugins(t *testing.T) {
 	cmd.Dir = workDir
 	var env []string
 	for _, e := range os.Environ() {
-		if strings.HasPrefix(e, "CLAUDE_") || strings.HasPrefix(e, "FEOV_") {
+		if strings.HasPrefix(e, "CLAUDE_") || strings.HasPrefix(e, "FEOV_") ||
+			strings.HasPrefix(e, "XDG_STATE_HOME=") || strings.HasPrefix(e, "GRAY_AREA_LEDGER=") {
 			continue
 		}
 		env = append(env, e)
 	}
+	env = append(env, "XDG_STATE_HOME="+t.TempDir(), "GRAY_AREA_LEDGER=")
 	cmd.Env = env
 
 	out, err := cmd.CombinedOutput()
@@ -517,11 +519,13 @@ func TestLiveShippedClaudeSecretsBlocking(t *testing.T) {
 	cmd.Dir = workDir
 	var env []string
 	for _, e := range os.Environ() {
-		if strings.HasPrefix(e, "CLAUDE_") || strings.HasPrefix(e, "FEOV_") {
+		if strings.HasPrefix(e, "CLAUDE_") || strings.HasPrefix(e, "FEOV_") ||
+			strings.HasPrefix(e, "XDG_STATE_HOME=") || strings.HasPrefix(e, "GRAY_AREA_LEDGER=") {
 			continue
 		}
 		env = append(env, e)
 	}
+	env = append(env, "XDG_STATE_HOME="+t.TempDir(), "GRAY_AREA_LEDGER=")
 	cmd.Env = env
 
 	out, _ := cmd.CombinedOutput()

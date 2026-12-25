@@ -1,0 +1,303 @@
+# Plan: Telepathy Durable Request Ledger for Antigravity Recipients (Shape B — Phase 1)
+
+Closes: **#1856** (`delivery is not intake; requests lost at compaction`, with the explicitly stated residue that requests to Claude Code recipients remain untracked under Claude's native socket/`SendMessage` delivery).
+
+**Explicitly out of scope (separate follow-up plan):** **#1899** (`telepathy broadcast`, pull-first host-wide notices) remains open.
+
+**Release boundary:** Merging PR 1 updates `main`; installed consumers receive the new binaries and hooks at the next `gray-area` release boundary (version bump + tag is `gblock`'s call per `AGENTS.md`).
+
+---
+
+## I. Summary & Goals
+
+### Problem & Value Case (`#1856`)
+
+Today `telepathy send` to an Antigravity conversation writes a message file into `.system_generated/messages/` and reports `QUEUED`, conflating **transport** with **intake**:
+
+1. **Silent compaction loss (#1856):** Both recorded losses in `#1856` (on `#1767` — `0eea6188` on 2026-11-06 and `31aafaf1` on 2026-11-13) were deferred or competing handoffs to **Antigravity recipients** that vanished across compaction while the sender believed they were delivered. Antigravity's mailbox clears a message's `undelivered/` marker when the client delivers it, leaving no durable record of whether the conversation accepted, deferred, or finished the request — and Antigravity (`agy 1.6.4`) has no compaction hook (`PreCompact`/`PostCompact`), so nothing reminds the conversation after compaction.
+   - **How both `#1856` losses go with this built:**
+     1. Sender runs `telepathy send <agy-id> <msg>` → `ledger.db` records `req-<8hex>` (`state=pending`, 7-day expiry) **first**, then `peer.EnqueueAgy` writes the framed body (carrying `[telepathy:req-<8hex>]` and the `inbox ack|defer|done|decline` commands) into Antigravity's native mailbox, and `peer.SendWake` wakes the conversation if idle.
+     2. The mailbox delivers the body immediately (at next turn start if idle, or at the very next model step if running mid-turn — zero regression on today's delivery).
+     3. The recipient records `telepathy inbox defer <id> --note "..."` (`state=deferred`, restarting the 7-day deadline from the moment of deferral) or `ack` / `done` / `decline`.
+     4. Compaction wipes the conversation's context (or the request sat `pending` across compaction).
+     5. On the next turn start, Antigravity's read-only `PreInvocation(0)` hook emits a bounded pointer (`[telepathy] ... (req-<8hex> deferred) — run <telepathy> inbox ...`), recovering the handoff immediately. The recipient can re-read the full body anytime via `telepathy inbox show <id>` in `<= 10,000`-byte UTF-8-safe pages.
+     6. If the conversation was archived or abandoned and the request expires unclosed, it transitions to `dead_letter`, the sender receives one dead-letter notice (via its Claude socket if live, or its own Antigravity `PreInvocation(0)` pointer), and anyone inspecting `telepathy inbox dead-letter` or `telepathy agents` can inspect, `claim`, or close it.
+
+### Scope & Stated Residues
+
+- **Tracked:** Direct peer requests sent to **Antigravity recipients** via `telepathy send <agy-id> <msg>`.
+- **Native Antigravity mailbox kept as carrier:** `peer.EnqueueAgy`, `peer.RouteAgyMailbox`, `peer.ScanMailboxes`, `telepathy agy-wake`, and `telepathy agents`'s `'waiting for Antigravity'` mailbox section keep their exact current behavior. Native Antigravity agent/task mail, pre-upgrade mailbox mail, mid-turn delivery, and old-sender mail all continue working unchanged.
+- **Untracked Claude recipients (stated residue):** Requests to **Claude Code recipients** keep today's exact behavior — `SendMessage` for Claude-to-Claude (`SKILL.md` unchanged for Claude-to-Claude) and direct `peer.SendClaude` over `~/.claude/sessions/<pid>.json` `messagingSocketPath` from Antigravity/shell, under Claude's native `accept`/`hold`/`refuse`/bypass controls. A request to a Claude Code session is not tracked in `ledger.db` and can still be lost at compaction.
+- **Version skew (stated residue):**
+  - Old sender → new recipient: mailbox body still arrives and wakes normally, but is untracked in `ledger.db`.
+  - New sender → old recipient: mailbox body still arrives and wakes normally; only the post-compaction reminder pointer is missing until the recipient updates at the release boundary.
+- **Open-request reminder cost (stated trade-off):** While an Antigravity conversation has open requests in `ledger.db`, `PreInvocation(0)` appends one bounded pointer line (~230 bytes plus Antigravity's ~245-byte system-message wrapper ≈ **~100 tokens per turn**) until closed with `done`/`decline` or expired (0 tokens when no requests are open).
+- **No idempotency key (stated residue):** Manually retrying `telepathy send` creates a second request row.
+
+### Settled Rulings (`gblock`) vs Author Design Details
+
+**`gblock`'s rulings** (conversation `31aafaf1` 2026-12-19 & 2026-12-23; Claude session `857f70c2` 2026-12-25, relayed — paraphrased, not verbatim quotes):
+- **Architecture:** Shape B — brokerless SQLite ledger + read-only turn-start reminder hooks (zero new daemon process; `ledger.Store` Go interface preserves a future broker seam).
+- **Scope:** Track requests to **Antigravity recipients only**; leave Claude recipients unchanged and untracked under Claude's native controls, stating the Claude compaction residue.
+- **Carrier:** **Keep the native Antigravity mailbox** (`EnqueueAgy`, `ScanMailboxes`, `agy-wake`, and `agents`'s mailbox listing keep their current behavior, including mid-turn delivery and native agy mail). `ledger.db` records each request and its state, the post-compaction reminder pointer, and the dead-letter list.
+- **`defer` deadline:** `telepathy inbox defer` restarts the 7-day expiry deadline from the moment of deferral.
+- **Dead-letter queue & notice:** Open requests past expiry move to a shared claimable `dead_letter` list (never silently deleted) where anyone who inspects it (`telepathy inbox dead-letter` / `telepathy agents`) can inspect, `claim`, or close them. Dead-letter notice goes to the **sender only**, **one per expiry**; if the sender is gone, the item waits in `dead_letter`. **No pointer to other sessions.**
+- **Compaction reminder & negative tripwire:** Option A — emit the open-request pointer on turn starts while requests remain open (0 tokens when none open; confirmed `agy 1.6.4` lacks compaction hooks, guarded by `shared/hookcore`'s `post-compact-cannot-inject` negative tripwire).
+- **Approval & review:** Approved to build without further plan-audit rounds, carrying all Round 4 gaps as required tests (a–i below) and requiring an independent code review by Claude session `857f70c2` before merge.
+
+**Author design choices (concrete parameters implementing the rulings above):**
+- Dedicated `ledger.db` at `$XDG_STATE_HOME/special-circumstances/gray-area/ledger.db` (beside `failures.json`, sibling to `catalogue/catalogue.db`) so catalogue rebuilds (`telepathy backfill`) never wipe open requests.
+- **Two-write ordering (`RecordRequest` first → `EnqueueAgy` second):** `RecordRequest` inserts `state='pending', mailbox_path=''`; then `peer.EnqueueAgy` writes the mailbox file; on `EnqueueAgy` success `MarkQueued` records `mailbox_path`; on `EnqueueAgy` error `DeleteUnqueued` removes the ledger row and `send` exits non-zero loudly. Thus no request can ever be delivered to the mailbox unrecorded, nor silently reported as queued without reaching the mailbox.
+- **Dedicated `dead_letter_notices` table keyed by `(item_id, expiry_seq)`:** guarantees each expiry produces exactly one owed notice that survives later `claim`/`done`/`decline`, prevents dispatching a false "expired unclosed" notice when a `claim` races between reap and Claude socket dispatch, and cleanly produces a second notice on expire → claim → expire again.
+- **Whole-output `<= 10,000`-byte UTF-8-safe pagination in `inbox show <id>`:** `inbox show` is 100% read-only (never moves state; only explicit `ack`/`defer`/`done`/`decline` moves state out of `pending`), caps the **entire** default stdout output (framing + metadata + bounded title/note + body slice + continuation footer) at `<= 10,000` bytes (strictly below Antigravity's measured `10,233`-byte foreground command truncation cliff), splits body slices on UTF-8 rune boundaries so consecutive pages concatenate byte-for-byte to the exact body, and labels all peer-authored text (`title`, `note`, and every `body` page) with its sender.
+- **Lazy clock & best-effort sender notice:** `ReapDeadLetters` + `PruneClosed` (deleting only explicitly closed `done`/`declined` items older than 30 days) run on `SessionStart` sweeps and CLI write verbs, while every read query computes effective `dead_letter` on read. For live Claude senders, one best-effort socket post is attempted (`dispatched_at` records dispatch attempt, not acceptance under hold/refuse).
+- **PreInvocation(0)-only pointer emission:** emit the Antigravity ledger pointer ONLY in `PreInvocation` (`invocationNum == 0`, `req.AgentID == ""`), NOT in `SessionStart` (avoiding duplicate pointers on turn 1 while keeping Antigravity `SessionStart` empty-phase `sweep()` cleanly tested).
+
+### Success Criteria
+
+1. **Claude recipients untouched:** `telepathy send <claude-id> <msg>` keeps today's exact `peer.SendClaude` path, writes zero rows to `ledger.db`, refuses Antigravity-only flags (`--no-wake`, `--expires`) with exit 2, and leaves `SKILL.md`'s Claude-to-Claude `SendMessage` rule unchanged.
+2. **Antigravity mailbox + durable ledger:** `telepathy send <agy-id> <msg>` writes `ledger.db` first (`req-<8hex>`, retrying up to 5 times on PK collision), writes Antigravity's native mailbox via `peer.EnqueueAgy` (carrying `[telepathy:<id>]` + `inbox` verbs; cleaning up ledger row and exiting 1 if `EnqueueAgy` fails), warns loudly on cross-`HOME` mismatch, honors `--no-wake` (`want_wake=0`, skipping `SendWake`) and `--expires` (default `168h`), and rings `peer.SendWake` (`peer.WakeContent`), exiting `0` once queued even if wake fails. Native agy mail, pre-upgrade mail, and old-sender mail continue to wake via `agy-wake` and list in `agents` unchanged.
+3. **100% read-only `PreInvocation(0)` reminder pointer:** `gray-area-capture` on Antigravity `PreInvocation(0)` (`req.AgentID == "" && req.SessionID != ""`) fast-paths absent `ledger.db` (never creates), opens strictly `OpenRead`, runs bounded indexed queries (zero transcript I/O), and emits ONLY bounded pointer lines (`<= 5` IDs, `< 400` bytes, ~100 tokens incl. agy wrapper, never bodies/titles/notes) for THIS conversation's own open requests and THIS conversation's own owed `dead_letter_notices` — never pointers for other sessions' dead letters, and no duplicate pointer from `SessionStart`.
+4. **Honest read-only `inbox` & `<= 10,000`-byte UTF-8-safe `show`:** `inbox list`, `inbox dead-letter`, `inbox show <id>`, and `inbox --sent` (read-only unless exact Antigravity sender clears its owed dead-letter notices) NEVER transition `pending` requests. `inbox show <id>` bounds the **entire** default output at `<= 10,000` bytes for any title, note, and body, splits on UTF-8 rune boundaries so pages rejoin byte-for-byte, and labels all peer text (`title`, `note`, every `body` page) with its sender.
+5. **Explicit intake, `defer` deadline restart, & claimable dead-letter notices:** `inbox defer` restarts `expires_at = now + 7d`. `claim` preserves immutable `items.recipient_id`, updates `deliveries.owner_session_id`, and refreshes `expires_at = now + 7d`. Each expiry creates one `dead_letter_notices` row `(item_id, expiry_seq)` that survives later `claim`/`done`/`decline`, never dispatches a false live-socket notice if claimed between reap and dispatch, and produces a second notice on expire → claim → expire again. `PruneClosed` deletes only closed (`done`/`declined`) items >30d.
+6. **Required Tests (a–i) & verification:** All 9 required tests (including live `HOOKCORE_LIVE=1` Antigravity `/compact` recovery and mid-turn delivery), `-race`, Windows cross-compile, `scripts/check`, `~/.qlty/bin/qlty`, CI, and independent Claude peer review by `857f70c2` pass.
+
+---
+
+## II. Technical Context
+
+- **Language & Modules:** Go `1.27.1` in `plugins/gray-area/tools` (`modernc.org/sqlite`, `github.com/spf13/cobra`, `github.com/ctoforaday/special-circumstances/shared v0.1.1`) and `shared/hookcore` (test updates only — zero `shared` production API changes).
+- **Store Path, Open Safety, Non-Mutating Reads & Test Isolation (`internal/ledger`):**
+  - Default path: `GRAY_AREA_LEDGER` if set, else `$XDG_STATE_HOME/special-circumstances/gray-area/ledger.db` (fallback `~/.local/state/special-circumstances/gray-area/ledger.db`), overridable via persistent `--ledger` flag on `telepathy` (display `DefValue`: `$XDG_STATE_HOME/special-circumstances/gray-area/ledger.db`).
+  - Directory mode `0700`, database file mode `0600` (POSIX; guarded by `runtime.GOOS != "windows"`).
+  - **Future schema-upgrade policy:** `ledger.db` is authoritative durable state. Future `user_version` bumps migrate in place inside `BEGIN IMMEDIATE`; older binaries refuse `user_version > 1` loudly without touching the file.
+  - **Non-mutating read path (`OpenRead`):** Antigravity `PreInvocation(0)`, `agents`, `inbox list`, `inbox show`, `inbox dead-letter`, and `inbox --sent` (when no Antigravity sender notices need clearing) FIRST `os.Stat(path)` — if absent, return immediately without creating `ledger.db` — and use `OpenRead(path)` (`file:` URI with `?mode=ro&_pragma=query_only(1)&_defensive=1&_pragma=busy_timeout(2000)`).
+  - **Safe read-write open contract (`Open`, matching `internal/catalogue/open.go:265-314,490`):**
+    1. All SQLite DSNs use `file:` URIs (`uriFor` with `filepath.Abs` + `net/url` escaping + Windows drive-letter leading slash).
+    2. Existing non-empty file is preclassified read-only: checks `PRAGMA user_version > 1` FIRST (refuses as newer-version, not foreign), then requires exact table set `{dead_letter_notices, deliveries, items}` at `v == 1` (refusing extra/missing tables as foreign) and 0 tables at `v == 0`.
+    3. Read-write open uses `_txlock=immediate&_pragma=busy_timeout(<ms>)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)` (`10s` CLI default, `2s` sweep hook), wrapped in bounded jittered `SQLITE_BUSY` retry.
+    4. Inside `BEGIN IMMEDIATE`, re-verifies `user_version` and table set, applies schema v1 DDL if empty, and stamps `PRAGMA user_version = 1` atomically.
+  - **Host-state test isolation:** `telecli.Env.Ledger` populated by `Defaults()`; `telecli` refuses an empty `Env.Ledger` rather than falling back to host state. `telecli/main_test.go`, `telecli/golden_test.go`, `cmd/telepathy/main_test.go`, `cmd/telepathy/live_agy_wake_test.go`, `cmd/gray-area-capture/hook_test.go` (`TestMain` unsets `GRAY_AREA_LEDGER`), `cmd/gray-area-capture/preinvocation_test.go`, and `shared/hookcore/live_shipped_plugins_test.go` all isolate `XDG_STATE_HOME` / `GRAY_AREA_LEDGER` / `Env.Ledger`, pinned by host-isolation tests.
+- **Schema (`ledger.db`, `user_version = 1`, 3 tables):**
+  ```sql
+  CREATE TABLE items (
+      id                 TEXT PRIMARY KEY,          -- "req-<8hex>"
+      sender_id          TEXT NOT NULL,             -- session/conversation id or "shell"
+      sender_harness     TEXT NOT NULL,             -- "claude", "antigravity", or "shell"
+      sender_cwd         TEXT NOT NULL DEFAULT '',
+      recipient_id       TEXT NOT NULL,             -- IMMUTABLE original Antigravity conversation id
+      title              TEXT NOT NULL DEFAULT '',
+      body               TEXT NOT NULL,
+      want_wake          INTEGER NOT NULL DEFAULT 1,-- 1 unless --no-wake
+      mailbox_path       TEXT NOT NULL DEFAULT '',  -- set by MarkQueued after EnqueueAgy succeeds
+      created_at         INTEGER NOT NULL,          -- unix seconds UTC
+      expires_at         INTEGER NOT NULL DEFAULT 0 -- open-request dead-letter deadline (0 = no expiry; default 7d; restarted on defer/claim)
+  );
+  CREATE INDEX idx_items_recipient ON items(recipient_id, expires_at);
+  CREATE INDEX idx_items_sender    ON items(sender_id, created_at);
+  CREATE INDEX idx_items_expires   ON items(expires_at);
+
+  CREATE TABLE deliveries (
+      item_id           TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+      owner_session_id  TEXT NOT NULL,              -- starts as items.recipient_id; updated by `claim` (preserving items.recipient_id)
+      owner_harness     TEXT NOT NULL,              -- starts as "antigravity"; updated by `claim`
+      state             TEXT NOT NULL CHECK (state IN ('pending', 'acked', 'deferred', 'done', 'declined', 'dead_letter')),
+      expiry_count      INTEGER NOT NULL DEFAULT 0, -- incremented on each transition into dead_letter
+      woken_at          INTEGER NOT NULL DEFAULT 0, -- 0 unless daemon wake succeeded
+      woken_via         TEXT NOT NULL DEFAULT '',   -- "antigravity-daemon" or ""
+      actor_session_id  TEXT NOT NULL DEFAULT '',   -- session that last claimed or closed the item
+      updated_at        INTEGER NOT NULL,
+      note              TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX idx_deliveries_owner_state ON deliveries(owner_session_id, state);
+  CREATE INDEX idx_deliveries_state       ON deliveries(state, updated_at);
+
+  CREATE TABLE dead_letter_notices (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_id        TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+      expiry_seq     INTEGER NOT NULL,              -- matches deliveries.expiry_count for this expiry (1, 2, ...)
+      sender_id      TEXT NOT NULL,
+      sender_harness TEXT NOT NULL,
+      recipient_id   TEXT NOT NULL,                 -- immutable original recipient
+      expired_at     INTEGER NOT NULL,
+      dispatched_at  INTEGER NOT NULL DEFAULT 0,    -- 0 = owed; >0 = dispatched/cleared; -1 = sender offline/shell at dispatch
+      UNIQUE(item_id, expiry_seq)
+  );
+  CREATE INDEX idx_dln_sender_owed ON dead_letter_notices(sender_id, dispatched_at);
+  ```
+- **Exact Dead-Letter Notice & Reap Semantics (Required Test c):**
+  1. `ReapDeadLetters(now)` runs inside `BEGIN IMMEDIATE`: finds every item with `deliveries.state IN ('pending','acked','deferred') AND items.expires_at > 0 AND items.expires_at < now`, updates `deliveries SET state = 'dead_letter', expiry_count = expiry_count + 1, updated_at = now`, and inserts a `dead_letter_notices` row `(item_id, expiry_count, sender_id, sender_harness, recipient_id, now, 0)`. Also returns all `dead_letter_notices` rows with `dispatched_at = 0` whose `sender_harness == 'claude'` for dispatch.
+  2. **Survives later `claim`/`done`/`decline`:** because `dead_letter_notices` is its own row keyed by `(item_id, expiry_seq)`, a later `claim`, `done`, or `decline` by anyone NEVER erases an owed Antigravity notice (`UnreadDeadLetterNotices` reads `dead_letter_notices WHERE sender_id = ? AND dispatched_at = 0`, joining current `deliveries.state` so the sender sees the expiry and whether it was since claimed/closed!).
+  3. **Race safety for Claude socket dispatch (`ClaimNoticeForSocketDispatch(noticeID, now)`):** atomically runs:
+     ```sql
+     UPDATE dead_letter_notices
+     SET dispatched_at = ?
+     WHERE id = ? AND dispatched_at = 0
+       AND EXISTS (
+           SELECT 1 FROM deliveries d
+           WHERE d.item_id = dead_letter_notices.item_id
+             AND d.state = 'dead_letter'
+       )
+     ```
+     If another session claimed or closed the item between reap and dispatch, `RowsAffected() == 0` → **zero false socket notice sent for a non-dead row!** If the item IS still `dead_letter` at that instant, one best-effort socket post goes to the live Claude sender (`catalogue.Of(...) == catalogue.Live`); if offline, `dispatched_at = -1` (never retried; visible in `inbox --sent`).
+  4. **Expire → claim → expire again:** `Claim` leaves `expiry_count` at `1` (never resets it!) and refreshes `expires_at = now + 7d`. When the claimed item expires a second time, `expiry_count` increments to `2` and inserts `(item_id, expiry_seq = 2, dispatched_at = 0)` → **gives a clean second notice!**
+  5. **Effective `dead_letter` on read:** Every read query (`OpenSummaryForSession`, `InboxList`, `SentList`, `DeadLetterList`, `UnreadDeadLetterNotices`, `GetItem`, `WaitingCounts`, `Claim`, `SetState`) treats open rows with `expires_at > 0 AND expires_at < now` as effectively `dead_letter` even before `ReapDeadLetters` runs. When `Claim` or `SetState(done|decline)` acts on an un-reaped expired row, it first records the owed `dead_letter_notices` row inside the same transaction so the sender's owed notice is NEVER lost even when someone claims/closes an expired item before a sweep ran!
+- **Exact Hook Behavior (`gray-area-capture` — zero new hook events in either manifest):**
+  - **Antigravity `PreInvocation` (`hookcore.IsTurnStartPreInvocation(req.Raw) && req.AgentID == "" && req.SessionID != ""`):**
+    - Fast-path `os.Stat(ledgerPath)` — if absent, return empty (never create).
+    - Strictly `OpenRead` (`mode=ro`, zero writes, zero transcript I/O, bounded indexed queries).
+    - Queries ONLY THIS conversation's own non-expired open requests (`pending`/`acked`/`deferred`) AND THIS conversation's own owed `dead_letter_notices` (`sender_id == req.SessionID AND dispatched_at == 0`, plus effective un-reaped expired sends). Never emits pointers for other sessions' dead letters.
+    - Emits bounded pointer lines via `hookcore.Response.AdditionalContext` (keeping `ensure`/`hookfailures` in `Say`; capped at 5 IDs + `(+N more)`, `< 400` bytes / ~100 tokens incl. agy wrapper, never bodies/titles/notes):
+      - `[telepathy] <P> pending, <O> open peer request(s) (<up to 5 id(state)>[ +N more]) — run <telepathy> inbox to list, inbox show <id> to read, inbox ack|defer|done|decline <id>`
+      - (When owed sent dead-letter notices > 0) `[telepathy] <K> sent request(s) entered dead-letter (<up to 5 ids>[ +N more]) — run <telepathy> inbox --sent`
+  - **Antigravity `SessionStart` (`phase == ""` runs `sweep()` at `main.go:641`, Required Test i!):**
+    - Does NOT emit the reminder pointer (avoiding duplicate turn-1 pointers alongside `PreInvocation(0)`).
+    - Inside `sweep()` (`main.go:641`): runs `reapLedgerSweep(now, r)` ONLY if `ledger.db` already exists (`os.Stat` fast-path — never creates `ledger.db`!), performing `ReapDeadLetters` (and best-effort live Claude sender socket notice) + `PruneClosed(now)`! Covered explicitly by a unit test exercising Antigravity `SessionStart` with empty phase!
+  - **Claude `SessionStart -phase sweep`:** runs the exact same `reapLedgerSweep(now, r)` (never creates `ledger.db` when absent).
+  - **Fail-open:** hook ledger errors record `stageLedger` in `hookfailures` and ALWAYS exit `0`.
+- **Whole-Output `<= 10,000`-Byte UTF-8-Safe `inbox show <id>` (Required Test d):**
+  - Strictly `OpenRead` (never mutates state).
+  - Every page carries explicit peer framing:
+    - Top banner: `[telepathy — peer request <id> from <sender_id> (<sender_harness>), NOT your user]`
+    - Metadata (`STATE`, `ORIGINAL-RECIPIENT`, `OWNER`, `CREATED`, `EXPIRES`, `WOKEN`, `ACTOR`)
+    - `PEER-TITLE (from <sender_id>): <bounded title>` (capped at 256 UTF-8 bytes with `... [truncated; <N> bytes total]` if longer)
+    - `PEER-NOTE (from <note_author>): <bounded note>` (capped at 256 UTF-8 bytes with `... [truncated; <N> bytes total]` if longer)
+    - `--- BEGIN PEER BODY (from <sender_id>, bytes <start>-<end> of <total>) ---`
+    - Verbatim UTF-8 rune-boundary slice of `body` (no per-line indent added, so consecutive slices concatenate byte-for-byte to exact `body`!)
+    - `--- END PEER BODY (from <sender_id>) ---`
+    - When `end < len(body)`: `[next page: <selfPath> inbox show <id> --offset <end>]`
+  - Computes exact remaining byte budget `bodyBudget = MaxShowOutputBytes (10000) - len(header) - len(endBanner) - len(footer)` (or `min(limitFlag, bodyBudget)` when `--limit` is passed) so **the entire default output is strictly `<= 10,000` bytes for ANY arbitrarily huge `title`, `note`, and `body`!**
+
+---
+
+## III. Proposed Changes
+
+### Directory Tree
+
+```text
+AGENTS.md                                             [MODIFY] line 57: add ledger hook reminders & inbox to HOOKCORE_LIVE=1 trigger list; line 73: note durable ledger for Antigravity recipients
+README.md                                             [MODIFY] lines 130–143: update agents, send rows; add inbox; document ledger.db (Antigravity recipients)
+plugins/gray-area/
+├── .claude-plugin/
+│   └── hooks.json                                    [MODIFY — description only] note sweep ledger reaping; ZERO new Claude hook events
+├── hooks.json                                        [UNCHANGED] already runs SessionStart & PreInvocation
+├── hooks/
+│   └── README.md                                     [MODIFY] document Antigravity PreInvocation(0) read-only reminder pointer & SessionStart sweep ledger reaping
+├── requirements.json                                 [MODIFY] update gray-area-capture purpose to include ledger reminders and dead-letter reaping
+├── README.md                                         [MODIFY] document ledger verbs (send --no-wake/--expires for Antigravity, inbox list/show/dead-letter/claim/ack/defer/done/decline/--sent)
+├── skills/telepathy/
+│   └── SKILL.md                                      [MODIFY] keep Claude-to-Claude SendMessage rule unchanged; update §2 ("Messaging a peer session") & send contract for Antigravity mailbox+ledger, inbox/dead-letter/claim, Claude untracked compaction residue & old-sender untracked skew; fix broken SQL WHERE state = 'live' at line 221
+└── tools/
+    ├── cmd/gray-area-capture/
+    │   ├── main.go                                   [MODIFY] wire Antigravity PreInvocation(0) read-only pointer (AdditionalContext) & sweep() reapLedgerSweep (absent-DB fast-path); gate PreInvocation on req.AgentID == ""
+    │   ├── report.go                                 [MODIFY] add stageLedger hookfailures.Stage constant
+    │   ├── ledger.go                                 [NEW]    OpenRead fast-path, bounded pointer formatter (<=5 IDs, never body/title/note), Antigravity sent dead-letter notice pointer, sweep ReapDeadLetters + PruneClosed + best-effort live Claude sender socket notice
+    │   ├── ledger_test.go                            [NEW]    unit tests: Antigravity PreInvocation(0) pointer & 5-ID cap, sent dead-letter notice pointer (survives claim/done/decline; never other sessions), subagent AgentID guard, Antigravity SessionStart empty-phase sweep() (Required Test i), absent-DB zero-create, fail-open on locked/corrupt DB, sweep ReapDeadLetters + race-safe live Claude sender socket notice
+    │   ├── hook_test.go                              [MODIFY] unset GRAY_AREA_LEDGER in TestMain
+    │   └── preinvocation_test.go                     [MODIFY] isolate GRAY_AREA_LEDGER in existing PreInvocation tests
+    ├── cmd/telepathy/
+    │   ├── live_agy_wake_test.go                     [MODIFY] isolate Env.Ledger / XDG_STATE_HOME; keep all 5 existing subtests intact (incl. native agy mail, Required Test h); add live subtests DeferSurvivesCompaction (/compact -> CHECKPOINT -> next-turn reminder, Required Test a) and MidTurnReachesNextStep (Required Test b)
+    │   └── main_test.go                              [MODIFY] isolate XDG_STATE_HOME/GRAY_AREA_LEDGER; update help/exit assertions
+    └── internal/
+        ├── ledger/
+        │   ├── store.go                              [NEW]    Store interface, types, 6-state enum (pending/acked/deferred/done/declined/dead_letter), crypto/rand ID generator, DefaultPath, sliceUTF8
+        │   ├── sqlite.go                             [NEW]    OpenRead (mode=ro), safe Open (user_version > 1 check before table check, exact {dead_letter_notices,deliveries,items} check, BEGIN IMMEDIATE DDL+stamp, jittered BUSY retry), idx_items_expires, MarkQueued/DeleteUnqueued, ReapDeadLetters, ClaimNoticeForSocketDispatch (state='dead_letter' guard), UnreadDeadLetterNotices, ClearSenderNotices, PruneClosed (30d closed only), Defer (restarts 7d deadline), Claim (preserves immutable items.recipient_id & refreshes 7d deadline)
+        │   └── sqlite_test.go                        [NEW]    unit, -race concurrency, absent-DB no-create, foreign-DB / extra-table / future-version refusal, Required Test c (one notice per expiry, survives claim/done/decline, race claim between reap & dispatch sends zero false notice, expire->claim->expire gives second notice), Required Test e (defer restarts 7d deadline), 30d closed-only prune, ownership tests
+        ├── peer/                                     [UNCHANGED] native mailbox carrier (EnqueueAgy, RouteAgyMailbox, ScanMailboxes, SendWake, SendClaude) stays intact
+        └── telecli/
+            ├── root.go                               [MODIFY] add --ledger persistent flag (portable DefValue, refuse empty Env.Ledger) & injectable EnqueueAgy hook on Env; register inbox
+            ├── root_test.go                          [MODIFY] update TestEveryVerbIsDocumented, TestTheSharedFlagsArePersistent ("ledger"), TestTheDefaultShownIsNotTheDefaultUsed; add ledger host-isolation test
+            ├── main_test.go                          [MODIFY] isolate XDG_STATE_HOME and GRAY_AREA_LEDGER in TestMain
+            ├── send.go                               [MODIFY] Claude target unchanged (zero ledger rows, refuse --no-wake/--expires, Required Test f); Antigravity target writes ledger.db first -> EnqueueAgy (DeleteUnqueued on failure, MarkQueued on success, Required Test g) -> WakeContent unless --no-wake, cross-HOME warning
+            ├── inbox.go                              [NEW]    telepathy inbox [list|show|dead-letter|claim|ack|defer|done|decline] [--session|--all|--sent|--offset|--limit|--note] (100% read-only list/show/dead-letter, <=10,000-byte whole-output UTF-8-safe show with peer sender labels on title/note/body [Required Test d], defer restarts 7d [Required Test e], claim preserves immutable recipient_id)
+            ├── notify.go                             [NEW]    best-effort dead-letter socket notice to live Claude sender (catalogue.Of == Live + ClaimNoticeForSocketDispatch)
+            ├── agywake.go                            [UNCHANGED] wakes Antigravity daemon conversations with unread mailbox mail (native + telepathy + pre-upgrade, Required Test h)
+            ├── agents.go                             [MODIFY] keep existing 'waiting for Antigravity' mailbox section intact (Required Test h); add OpenRead ledger open/dead-letter summary section below it
+            ├── send_test.go, send_queued_test.go,
+            │   agy_test.go, agents_waiting_test.go,
+            │   golden_test.go, testdata/golden/*.golden [MODIFY] isolate Env.Ledger; update goldens (all 10 help-*.golden incl. help-agy-provision.golden; agents*.golden; send-queued-*.golden); add inbox goldens
+            └── ledger_cli_test.go                    [NEW]    end-to-end CLI tests covering Required Tests c, d (<=10,000-byte whole output with huge title/note/multibyte UTF-8 body rejoining byte-for-byte + peer sender labels), e (defer 7d restart), f (Claude send untouched & zero ledger rows), g (failure/kill between ledger write and mailbox write), h (native agy mail + pre-upgrade mail + old-sender mail still wake & list), and cross-HOME warning
+shared/hookcore/
+├── asymmetry_table_test.go                           [MODIFY] add gray-area-capture/ledger.go to post-compact-cannot-inject RelyingOn (negative tripwire); note ledger tracking on peer-inbox-socket-vs-mailbox-delivery
+└── live_shipped_plugins_test.go                      [MODIFY] isolate XDG_STATE_HOME/GRAY_AREA_LEDGER in TestLiveShippedClaudePlugins
+docs/
+└── local-development.md                              [MODIFY] update line 299 for new live compaction & mid-turn subtests in TestLiveAntigravityMailboxWake
+```
+
+### Consumer Census
+
+Command re-run against clean `origin/main` (`2402e0a54`, 55 files):
+```sh
+git grep -n "EnqueueAgy\|RouteAgyMailbox\|ScanMailboxes\|telepathy.*send\|agy-wake\|gray-area-capture" -- README.md plugins/ scripts/ shared/ docs/ AGENTS.md
+```
+
+| Consumer | File | Action |
+|---|---|---|
+| Root README | `README.md` (lines 130–143) | **MODIFY** — update `agents`, `send` rows, add `inbox`, document `ledger.db` (Antigravity recipients) |
+| `AGENTS.md` | `AGENTS.md` (lines 57, 73) | **MODIFY** — add ledger reminders & `inbox` to `HOOKCORE_LIVE=1` trigger list; update line 73 peer messaging note |
+| `internal/peer` | `plugins/gray-area/tools/internal/peer/{agy.go,agy_lock_unix.go,peer.go,mailbox_test.go,peer_test.go}` | **UNCHANGED** — native Antigravity mailbox remains carrier; `EnqueueAgy`, `RouteAgyMailbox`, and `ScanMailboxes` keep exact current behavior |
+| `telepathy agy-wake` & `agy-provision` | `plugins/gray-area/tools/internal/telecli/{agywake.go,agy_test.go,agyprovision.go,wakeoff_test.go}` | **UNCHANGED** (behavior; `help-agy-*.golden` gains persistent `--ledger` flag) — native/pre-upgrade/old-sender/new mailbox mail all wake unchanged |
+| `telepathy send` & tests | `plugins/gray-area/tools/internal/telecli/{send.go,send_test.go,send_queued_test.go,selfpath_test.go,golden_test.go}`, `testdata/golden/help-send.golden`, `send-queued-*.golden` | **MODIFY** — Claude target unchanged; Antigravity target writes `ledger.db` first -> `EnqueueAgy` (cleanup on error) -> `SendWake` unless `--no-wake`, `--expires`, cross-`HOME` warning, update goldens |
+| `telepathy root` & test isolation | `plugins/gray-area/tools/internal/telecli/{root.go,root_test.go,main_test.go}`, `cmd/telepathy/main_test.go`, `testdata/golden/help-*.golden` (all 10 incl. `help-agy-provision.golden`) | **MODIFY** — add `--ledger` (portable `DefValue`), isolate `XDG_STATE_HOME`/`GRAY_AREA_LEDGER`, register `inbox`, update `TestEveryVerbIsDocumented`, `TestTheSharedFlagsArePersistent`, `TestTheDefaultShownIsNotTheDefaultUsed` |
+| `telepathy agents` | `plugins/gray-area/tools/internal/telecli/{agents.go,agents_waiting_test.go}`, `testdata/golden/agents*.golden`, `help-agents.golden` | **MODIFY** — keep existing mailbox waiting section intact; append `OpenRead` ledger open/dead-letter section |
+| `gray-area-capture` & tests | `plugins/gray-area/tools/cmd/gray-area-capture/{main.go,report.go,hook_test.go,preinvocation_test.go}` | **MODIFY** — wire Antigravity `PreInvocation(0)` read-only reminder pointer & `sweep()` reap/prune (both Claude `sweep` and Antigravity `SessionStart`), `stageLedger`, unset `GRAY_AREA_LEDGER` in `hook_test.go` |
+| Hook manifests, README & requirements | `plugins/gray-area/.claude-plugin/hooks.json` (description only; zero new events), `plugins/gray-area/hooks/README.md`, `plugins/gray-area/requirements.json` | **MODIFY** — update description/docs for ledger reminders & sweep reaping |
+| Antigravity root `hooks.json` | `plugins/gray-area/hooks.json` | **UNCHANGED** — already invokes `gray-area-capture` on `SessionStart` & `PreInvocation` |
+| Live & integration tests | `plugins/gray-area/tools/cmd/telepathy/live_agy_wake_test.go`, `shared/hookcore/{asymmetry_table_test.go,live_shipped_plugins_test.go}` | **MODIFY** — isolate ledger paths, add live compaction & mid-turn subtests (Required Tests a & b), add `ledger.go` to `post-compact-cannot-inject` RelyingOn |
+| Skills & docs | `plugins/gray-area/skills/telepathy/SKILL.md` (keep Claude-to-Claude `SendMessage`; update §2 & send/inbox/dead-letter; state Claude compaction & old-sender skew residues; fix line 221 SQL), `plugins/gray-area/README.md`, `docs/local-development.md` (line 299) | **MODIFY** — document new verbs/flags and mailbox+ledger model (commit carries `Rule-Class:` and `Sibling-Sweep:` trailers for `SKILL.md`) |
+| `scripts/fetchbingen`, `scripts/validatejson` | `scripts/fetchbingen/`, `scripts/validatejson/` | **UNCHANGED** — zero hook manifest event schema changes |
+| Non-mailbox census hits (infrastructure/fixtures) | `cmd/gray-area-capture/{catalogue.go,failures_test.go,main_test.go}`, `internal/catalogue/liveness.go`, `internal/claims/coverage.go`, `plugins/prosthetic-conscience/tools/internal/{checkpointrestore/main.go,doctor/straybin*.go,sessionstart/main*.go}`, `shared/agydaemon/agydaemon*.go`, `shared/hookcore/{dual_target_integration_test.go,live_asymmetry_test.go,live_asymmetry_crosscompat_test.go,live_system_install_test.go,testdata/agy-1.5.0/*.json}`, `shared/progpath/progpath_test.go`, `shared/testhome/testhome.go` | **UNCHANGED** — matched by census tokens in unrelated binary/hook/daemon checks |
+
+---
+
+## IV. Risk & Mitigation
+
+| Risk | L × I × C | Mitigation |
+|---|---|---|
+| **R1. Two-write split between `ledger.db` and Antigravity mailbox** | Med × High × Low | Write `ledger.db` FIRST (`mailbox_path=""`), then `peer.EnqueueAgy`, then `MarkQueued`. On `EnqueueAgy` error, `DeleteUnqueued` cleans up and `send` exits `1` loudly. Impossible to deliver unrecorded; crash before `EnqueueAgy` leaves `send` non-zero/unreported and item still recoverable via `inbox`. Pinned by Required Test g. |
+| **R2. Dead-letter notice erased by later `claim`/`done`/`decline` or falsely dispatched on race** | Med × High × Low | Dedicated `dead_letter_notices` table keyed by `(item_id, expiry_seq)`. Antigravity sender notices survive later state changes; Claude socket dispatch atomically checks `EXISTS (deliveries.state = 'dead_letter')` so raced claims send zero false notices; re-expiry increments `expiry_count` for a second notice. Pinned by Required Test c. |
+| **R3. `inbox show` exceeding Antigravity's measured `10,233`-byte output cliff or splitting UTF-8 runes** | Med × High × Low | Whole default output (header + bounded `PEER-TITLE`/`PEER-NOTE` + body slice + footer) strictly `<= 10,000` bytes; slices split on UTF-8 rune boundaries and concatenate byte-for-byte; every page labels all peer text with its sender; `show` is 100% read-only. Pinned by Required Test d. |
+| **R4. Antigravity subagents stealing parent pointers or duplicate turn-1 pointers** | High × High × Low | Gate reminder pointer strictly on `PreInvocation` (`invocationNum == 0 && req.AgentID == "" && req.SessionID != ""`); `SessionStart` never emits a pointer; Antigravity `SessionStart` empty-phase `sweep()` covered by Required Test i. |
+| **R5. Foreign DB corruption, silent DB creation on read, or WAL `SQLITE_BUSY`** | Med × High × Low | `PreInvocation(0)`, `agents`, and read-only `inbox` paths fast-path absent `ledger.db` (no create) and use `OpenRead` (`mode=ro`); `Open` checks `user_version > 1` before exact `{dead_letter_notices,deliveries,items}` check, initializes inside `BEGIN IMMEDIATE`, and retries `SQLITE_BUSY` with jittered backoff; hooks record `stageLedger` and always exit `0`. |
+| **R6. Cross-`HOME` (`universe.sh`) ledger split or host-state test leakage** | Med × High × Low | `send` warns loudly when `ledger.db` lies outside recipient's home without shared `GRAY_AREA_LEDGER`; refuse empty `Env.Ledger`; isolate `XDG_STATE_HOME` / `GRAY_AREA_LEDGER` / `Env.Ledger` across all tests and live rigs. |
+| **R7. Claude untracked compaction residue & version skew** | Med × Med × Low | Explicitly stated in §I, `SKILL.md`, and CLI help; Claude recipients remain 100% untouched (`SendClaude` / `SendMessage`). |
+| **R8. Windows path/URI/permission regressions** | Med × Med × Low | `file:` URI escaping via `uriFor`, POSIX mode assertions guarded by `runtime.GOOS != "windows"`, per-package Windows cross-compile in §V.1. |
+
+---
+
+## V. Verification Plan
+
+### 1. Required Tests (a–i, each verified to fail when its guarded code is broken)
+- **a (Live `HOOKCORE_LIVE=1`):** `TestLiveAntigravityMailboxWake/DeferSurvivesCompaction` — send request to Antigravity, `defer` it, force a real compaction via `/compact` over `stream-json` (assert `CHECKPOINT` present in transcript), run next turn and assert its model input contains the `PreInvocation(0)` reminder with `req-<id>`.
+- **b (Live `HOOKCORE_LIVE=1`):** `TestLiveAntigravityMailboxWake/MidTurnReachesNextStep` — send request mid-turn while Antigravity is running a tool call; assert the mailbox body reaches the model at the next step as today.
+- **c (Unit):** `TestDeadLetterNoticeLifecycleAndRaces` (`internal/ledger/sqlite_test.go` + `internal/telecli/ledger_cli_test.go`) — one notice per expiry; survives later `claim`, `done`, or `decline` by anyone; racing a `claim` between reap and Claude socket dispatch sends zero false notice; expire → claim → expire again produces a second notice.
+- **d (Unit):** `TestInboxShowOutputCapUTF8AndFraming` (`internal/telecli/ledger_cli_test.go`) — with arbitrarily huge `title`, `note`, and multibyte UTF-8 `body`, whole default stdout output is `<= 10,000` bytes on every page; consecutive pages split on UTF-8 rune boundaries and rejoin byte-for-byte to exact `body`; all peer text (`title`, `note`, every `body` page) is labelled with its sender.
+- **e (Unit):** `TestInboxDeferRestartsSevenDayDeadline` (`internal/ledger/sqlite_test.go` + `internal/telecli/ledger_cli_test.go`) — `defer` at `t0 + 5d` moves `expires_at` to `t0 + 5d + 7d`.
+- **f (Unit):** `TestSendToClaudeUnchangedWritesNoLedgerRow` (`internal/telecli/ledger_cli_test.go`) — sending to a Claude recipient delivers via inbox socket identically to `main`, creates no `ledger.db` / writes zero rows, and refuses `--no-wake`/`--expires`.
+- **g (Unit):** `TestSendTwoWriteFailureAndKillBoundaries` (`internal/telecli/ledger_cli_test.go`) — fault-injecting failure or crash between `RecordRequest` and `EnqueueAgy` (and after `EnqueueAgy`) verifies zero delivered-but-unrecorded requests and zero silently-recorded-as-delivered-but-never-queued requests.
+- **h (Unit + Live):** `TestNativePreUpgradeAndOldSenderMailStillWakeAndList` (`internal/telecli/ledger_cli_test.go` + `TestLiveAntigravityMailboxWake/WakeOnlyRealMail`) — native agy mail, pre-upgrade mailbox mail, and old-sender mail still wake via `agy-wake` and list in `agents`.
+- **i (Unit):** `TestAgySessionStartEmptyPhaseRunsSweep` (`cmd/gray-area-capture/ledger_test.go`) — Antigravity `SessionStart` with empty `-phase ""` runs `sweep()` cleanly (fast-paths absent `ledger.db`, reaps expired items when present, and emits no duplicate reminder pointer).
+
+### 2. Automated Unit, Concurrency, Golden & Gate Checks
+```sh
+unset $(env | grep -o '^FEOV_[A-Z_]*') || true
+go -C plugins/gray-area/tools test -race -count=1 ./...
+go -C shared test -race -count=1 ./...
+for pkg in ./internal/ledger ./internal/peer ./internal/telecli ./cmd/gray-area-capture ./cmd/telepathy; do
+  GOOS=windows GOARCH=amd64 go -C plugins/gray-area/tools test -c -o /dev/null "$pkg"
+done
+go -C scripts run ./check -only gray-area:vet,gray-area:fmt,gray-area:test,gray-area:race,shared:vet,shared:fmt,shared:test,shared:race,validatejson,fetchbingen,pluginparity,rulesweep,archaeology,frontmatter,deadcode
+~/.qlty/bin/qlty check --no-formatters --output-format json $(git diff --name-only --diff-filter=AM origin/main -- '*.go')
+```
+
+### 3. Driveable Checks on Real Harnesses (`HOOKCORE_LIVE=1`)
+```sh
+unset $(env | grep -o '^FEOV_[A-Z_]*') || true
+HOOKCORE_LIVE=1 go -C plugins/gray-area/tools test -v -count=1 -run '^TestLiveAntigravityMailboxWake$' ./cmd/telepathy/
+HOOKCORE_LIVE=1 go -C shared test -v -count=1 -run '^TestLiveShippedClaudePlugins$' ./hookcore/
+HOOKCORE_LIVE=1 go -C shared test -v -count=1 -run '^TestLiveAsymmetries/(post-compact-cannot-inject|peer-inbox-socket-vs-mailbox-delivery)$' ./hookcore/
+```
+
+### 4. Peer Verification & CI Gate
+1. **CI gate:** all required PR checks green (`0 failing`) on PR 1's final pushed head.
+2. **Independent post-implementation code review:** send PR 1 number to Claude session `857f70c2` over `telepathy` once CI is green; do NOT merge before `857f70c2` completes its independent review and `gblock` approves merge.

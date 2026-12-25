@@ -1,0 +1,70 @@
+Inspects and updates durable peer requests recorded in ledger.db for Antigravity
+recipients. (Requests to Claude Code recipients travel over Claude's inbox socket
+and are not recorded in ledger.db.)
+
+Running /plugin-dir/telepathy inbox (or /plugin-dir/telepathy inbox list) prints compact
+one-line summaries of open requests (pending, acked, deferred) for the calling
+session (from ANTIGRAVITY_CONVERSATION_ID or CLAUDE_CODE_SESSION_ID), or across
+all sessions with --all. Pass --sent to list requests you sent, including their
+current state and any dead-letter expiry. Outside an agent session, pass
+--session <id> or --all.
+
+Subcommands:
+  list                  list open requests (100% read-only; no bodies printed)
+  show <id>             print peer-framed metadata and body (<= 10,000 bytes per page;
+                        100% read-only; never changes request state)
+  dead-letter           list expired unclosed requests available to inspect, claim, or close
+  claim <id> [--note]   take ownership of a dead-letter request as acked (restarts 7d deadline;
+                        preserves original recipient)
+  ack <id> [--note]     record that you received and accepted the request
+  defer <id> [--note]   defer the request and restart its 7-day deadline from now
+  done <id> [--note]    mark the request completed (closes it; anyone may close dead-letter)
+  decline <id> [--note] decline the request (closes it; anyone may close dead-letter)
+
+OWNERSHIP & ACCESS. list, dead-letter, and show never mutate request state. show
+refuses unrelated agent sessions reading a live non-dead-letter item (allowed for
+owner, sender, human plain shell, or anyone on a dead-letter item). ack and defer
+enforce owner identity (unless --session is passed) and refuse dead-letter items
+(use claim first). done and decline enforce owner identity on live items and allow
+any caller to close a dead-letter item for everyone.
+
+WHAT IT CANNOT TELL YOU. Only requests sent to Antigravity recipients live here.
+Read-only verbs never create ledger.db when absent and compute effective
+dead-letter status on read even before a sweep runs.
+
+Usage:
+  telepathy inbox [flags]
+  telepathy inbox [command]
+
+Examples:
+  /plugin-dir/telepathy inbox
+  /plugin-dir/telepathy inbox --sent
+  /plugin-dir/telepathy inbox dead-letter
+  /plugin-dir/telepathy inbox show req-1a2b3c4d
+  /plugin-dir/telepathy inbox defer req-1a2b --note "after PR #2070 CI finishes"
+  /plugin-dir/telepathy inbox claim req-1a2b --note "picking up after archived session"
+  /plugin-dir/telepathy inbox done req-1a2b --note "rebased on main"
+
+Available Commands:
+  ack         acknowledge receipt of a peer request
+  claim       claim a dead-letter request as your own (acked, 7d deadline)
+  dead-letter list expired unclosed peer requests available to inspect, claim, or close
+  decline     decline a peer request
+  defer       defer a peer request and restart its 7-day deadline
+  done        mark a peer request completed
+  list        list open peer requests for this session (read-only)
+  show        print peer-framed metadata and UTF-8-paginated body for one request (read-only)
+
+Flags:
+      --all              include items across all sessions (for list/--sent)
+  -h, --help             help for inbox
+      --sent             list requests sent by this session (or all with --all)
+      --session string   target session id (default: calling agent session)
+
+Global Flags:
+      --ledger string     the durable peer-request ledger (ledger.db) for Antigravity recipients (default "$XDG_STATE_HOME/special-circumstances/gray-area/ledger.db")
+      --projects string   the transcript root, which this reads and never writes (default "~/.claude/projects")
+      --sessions string   where the client advertises live sessions, which is the only source of liveness (default "~/.claude/sessions")
+      --store string      the catalogue database the hooks write and every read verb queries (default "$XDG_STATE_HOME/special-circumstances/catalogue/catalogue.db")
+
+Use "telepathy inbox [command] --help" for more information about a command.

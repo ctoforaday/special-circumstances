@@ -296,7 +296,7 @@ credentials for either, so it skips them; a run here is the check.
 | Test | Module | What it holds |
 |---|---|---|
 | `TestLiveAntigravityEventContract` | `shared/hookcore` | agy's SessionStart fires once per new conversation and not on resume; PreInvocation fires every model step, `invocationNum` from 0 each turn; an injected ephemeral message is acted on; hooks never receive the language server's address or token, the agent's shell does |
-| `TestLiveAntigravityMailboxWake` (`ChosenTokenIsHonoured`, `SendWakesIdle`, `SendHeldElsewhere`, `WakeOnlyRealMail`, `SessionRowOnce`) | `plugins/gray-area/tools` (`./cmd/telepathy`) | a language server started with `ANTIGRAVITY_SERVER_CSRF_TOKEN` takes that token and refuses another; `send` queues a message and its wake makes an idle conversation answer it; a conversation another server holds gets no wake and no second holder; `agy-wake` wakes only for real mail; gray-area's hooks, built from the checkout, write one session row per conversation and none on resume |
+| `TestLiveAntigravityMailboxWake` (`ChosenTokenIsHonoured`, `SendWakesIdle`, `SendHeldElsewhere`, `WakeOnlyRealMail`, `SessionRowOnce`, `DeferSurvivesCompaction`, `MidTurnReachesNextStep`) | `plugins/gray-area/tools` (`./cmd/telepathy`) | a language server started with `ANTIGRAVITY_SERVER_CSRF_TOKEN` takes that token and refuses another; `send` queues a message and its wake makes an idle conversation answer it; a conversation another server holds gets no wake and no second holder; `agy-wake` wakes only for real mail; gray-area's hooks, built from the checkout, write one session row per conversation and none on resume; a deferred ledger request survives real `/compact` (`CHECKPOINT`) via `PreInvocation(0)` reminder; a mid-turn send reaches the model at the next step |
 | `TestLiveAntigravityContract`, `TestLiveClaudeContract`, `TestLiveShipped*` | `shared/hookcore` | the PreToolUse block and rewrite and the shipped plugins under each client |
 
 ```sh
@@ -318,8 +318,8 @@ waits down to `4m55s` before renewing when within 90 seconds (`(4m55s, 6m25s]`),
 Claude with `claude auth login` or `claude -p "Reply with the single word ok" --model haiku --max-turns 1`
 in your real HOME). Under `HOOKCORE_LIVE=1`, missing binaries and missing or unrenewable
 credentials fail closed rather than skipping. Run them on `gemini-4-hydrogen-low`, a few turns at a
-time. Run them after a change to hookcore's Antigravity paths, to a plugin's root `hooks.json`, or
-to `telepathy send`/`agy-provision`/`agy-wake`, and after an agy upgrade. A model-driven assertion can miss on one run,
+time. Run them after a change to hookcore's Antigravity paths, to a plugin's root `hooks.json`, to
+`gray-area-capture` ledger reminders, or to `telepathy send`/`inbox`/`agy-provision`/`agy-wake`, and after an agy upgrade. A model-driven assertion can miss on one run,
 so a single red is a reason to read the test's log before it is a verdict.
 
 ## Environment that will bite you

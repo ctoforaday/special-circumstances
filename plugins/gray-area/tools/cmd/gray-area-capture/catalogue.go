@@ -204,7 +204,8 @@ func ingestInto(db *sql.DB, root string, brainDirs []string, sessionID string, r
 // THIS SESSION REGISTERS FIRST AND COUNTS ITSELF LIVE. Registration reopens a resumed session that
 // closure had settled; the closure pass right after it must then not settle it again, and the
 // session's own file is not proof of that — so the payload's id joins the live set directly.
-func sweep(in hookInput, r *report) {
+func sweep(in hookInput, sweepNow time.Time, r *report) {
+	reapLedgerSweep(sweepNow, r)
 	root := projectsRoot()
 	if root == "" {
 		return

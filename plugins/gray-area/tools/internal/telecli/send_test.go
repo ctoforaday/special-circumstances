@@ -138,7 +138,7 @@ func TestSendQueuesAndWakesTheIdleConversation(t *testing.T) {
 	w := newSendWorld(t)
 	addr, got := w.provisioned(t, http.StatusOK)
 	out := w.sendFromClaude(t)
-	if !strings.Contains(out, "QUEUED for antigravity conversation "+agyPeer) || !strings.Contains(out, "woken: the daemon's language server at "+addr) {
+	if !strings.Contains(out, "QUEUED req-") || !strings.Contains(out, " for antigravity conversation "+agyPeer) || !strings.Contains(out, "woken: the daemon's language server at "+addr) {
 		t.Errorf("stdout = %q", out)
 	}
 	wake := <-got
@@ -345,7 +345,7 @@ func TestSendShowsAgyTitleInReportAndRejectsTitleAsTarget(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
-	if !strings.Contains(out, `QUEUED for antigravity conversation `+agyPeer+` ("Cross Platform Plugin Configuration") in its mailbox`) {
+	if !strings.Contains(out, "QUEUED req-") || !strings.Contains(out, ` for antigravity conversation `+agyPeer+` ("Cross Platform Plugin Configuration") in its mailbox`) {
 		t.Errorf("stdout = %q", out)
 	}
 	// Display only: a title is never accepted as a target.

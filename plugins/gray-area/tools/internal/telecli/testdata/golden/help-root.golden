@@ -36,6 +36,7 @@ Examples:
   /plugin-dir/telepathy agents --lost
   /plugin-dir/telepathy search 1024
   /plugin-dir/telepathy send 8a3d5199 "your branch conflicts with mine"
+  /plugin-dir/telepathy inbox
   /plugin-dir/telepathy touched internal/catalogue/schema.go
   /plugin-dir/telepathy sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"
 
@@ -46,6 +47,7 @@ Available Commands:
   backfill      read the existing corpus into the store
   completion    Generate the autocompletion script for the specified shell
   help          Help about any command
+  inbox         inspect and acknowledge durable peer requests to Antigravity in ledger.db
   search        search every local transcript (ripgrep, no index)
   send          deliver a message to another agent session, Claude Code or Antigravity
   session       one session's shape: calls and errors by tool
@@ -54,6 +56,7 @@ Available Commands:
 
 Flags:
   -h, --help              help for telepathy
+      --ledger string     the durable peer-request ledger (ledger.db) for Antigravity recipients (default "$XDG_STATE_HOME/special-circumstances/gray-area/ledger.db")
       --projects string   the transcript root, which this reads and never writes (default "~/.claude/projects")
       --sessions string   where the client advertises live sessions, which is the only source of liveness (default "~/.claude/sessions")
       --store string      the catalogue database the hooks write and every read verb queries (default "$XDG_STATE_HOME/special-circumstances/catalogue/catalogue.db")

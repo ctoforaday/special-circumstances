@@ -426,6 +426,7 @@ var harnessAsymmetries = []asymmetryRow{
 			"plugins/prosthetic-conscience/tools/internal/postcompactobserve/main.go",
 			"plugins/prosthetic-conscience/requirements.json",
 			"plugins/prosthetic-conscience/README.md",
+			"plugins/gray-area/tools/cmd/gray-area-capture/ledger.go",
 		},
 		Claude: asymPostCompactCannotInjectClaude,
 		Agy:    asymPostCompactCannotInjectAgy,
@@ -613,7 +614,9 @@ var harnessAsymmetries = []asymmetryRow{
 		RelyingOn: []string{
 			"plugins/gray-area/tools/internal/peer/claude.go",
 			"plugins/gray-area/tools/internal/peer/agy.go",
+			"plugins/gray-area/tools/internal/ledger/sqlite.go",
 			"plugins/gray-area/tools/internal/telecli/send.go",
+			"plugins/gray-area/tools/internal/telecli/inbox.go",
 		},
 		Claude: asymPeerInboxSocketDeliveryClaude,
 		Agy:    asymPeerMailboxDeliveryAgy,
