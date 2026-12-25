@@ -510,9 +510,9 @@ option wording is the agent's.
     - Six other linux-amd64 legs drew AVX-512 parts (EPYC 9V74, Xeon 6975P-C).
   - **The result (2026-12-25):** 0.9 × 5.57 is 5.0, the bar arm64 and AVX-512 parts are held to, so S6 keeps one bar
     (`s6ChunksPerS`, `vecembed/realhelper_test.go`) and nothing reads the CPU class.
-  - windows-amd64 is reported and not held. Its one AVX2-only figure is the bench's static build, 4.83 on an EPYC 7763
-    (run 47494023929); ONNX Runtime's helper did 7.1 on that CPU. The 5.4–5.6 in `embed-bench2/RESULT.md` is the PyPI
-    wheel's (ai-edge-litert 2.3.0).
+  - windows-amd64 is reported and not held. Without AVX-512 it is under 5.0: 4.41 and 4.45 for the shipped helper (AMD
+    Family 25 Model 17, run 51723231271) and 4.83 for the bench's static build (EPYC 7763, run 47494023929), where ONNX
+    Runtime's helper did 7.1. The 5.4–5.6 in `embed-bench2/RESULT.md` is the PyPI wheel's (ai-edge-litert 2.3.0).
   - `TestEmbedSpeedMeetsS6` returns to `NATIVE_RUN_MUST_PASS` (B.7).
   - Residue: the margin on an AVX2-only draw is about 10%, from two CPU models, so a slower machine of the class can go
     red with nothing changed. The S6 log line names the CPU (`cpuDesc`), so such a red is diagnosable. The bar moves
