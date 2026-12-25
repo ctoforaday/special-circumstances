@@ -148,8 +148,8 @@ func TestThePartyOraclesCountAPlantedDefect(t *testing.T) {
 	works := func(b proto.Message, at int) plant { return plant{"blue-respond", b, at} }
 	ends := plant{"harness", &recordpb.Outcome{}, 1}
 	wording := closing(&recordpb.Closing{Problem: s("p")})
-	takes := func(accepted bool) plant {
-		return plant{plantA, &recordpb.Regrade{GapId: s("G1"), Severity: low.Enum(), Answers: s("G2"), Accepted: proto.Bool(accepted)}, 1}
+	takes := func(seat string, accepted bool) plant {
+		return plant{seat, &recordpb.Regrade{GapId: s("G1"), Severity: low.Enum(), Answers: s("G2"), Accepted: proto.Bool(accepted)}, 1}
 	}
 	moved := plant{"red-chair", plantDocketing("D1", "G1", recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, ""), 1}
 	held := plant{"red-chair", plantDocketing("D2", "G2", proposal, "M"), 1}
@@ -177,8 +177,11 @@ func TestThePartyOraclesCountAPlantedDefect(t *testing.T) {
 			[]plant{{plantA, plantMotion("M", "G2", low), 1}, held, d1, rule("D2", raiser), ends},
 			[]plant{{plantA, plantMotion("M", "G2"), 1}, held, d1, rule("D2", raiser), ends}},
 		{"docketing_without_landing_answer", 0, nil, // the author's accept, by a regrade alone
-			[]plant{d2, d1, takes(false), rule("D2", author), ends},
-			[]plant{d2, d1, takes(true), ends}},
+			[]plant{d2, d1, takes(plantA, false), rule("D2", author), ends},
+			[]plant{d2, d1, takes(plantA, true), ends}},
+		{"docketing_without_landing_answer", 0, nil, // and by no seat but G1's minter
+			[]plant{d2, d1, takes("red-lens-voice", true), ends},
+			[]plant{d2, d1, takes(plantA, true), ends}},
 		{"statement_applied_no_lens_after", 0, nil,
 			[]plant{d1, stated, {"judge", &recordpb.Register{Occasion: recordpb.Occasion_OCCASION_TERMINAL.Enum()}, 1}, edit("judge", "G1", "b"), rule("D1", raiser)},
 			[]plant{d1, stated, {"judge", &recordpb.Register{Occasion: recordpb.Occasion_OCCASION_DOCKET.Enum()}, 1}, edit("judge", "G1", "b"), rule("D1", raiser)}},
@@ -260,6 +263,15 @@ func TestThePartyOraclesCountAPlantedDefect(t *testing.T) {
 		{"late_gap_waited_epoch", 6, nil,
 			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks, works(&recordpb.Closing{GapId: s("G3")}, 5)},
 			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.Closing{GapId: s("G3")}, 4)}},
+		{"late_gap_waited_epoch", 6, nil,
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.Computation{ComputationId: s("P1")}, 4)},
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.Computation{ComputationId: s("P1"), Answers: s("G3")}, 4)}},
+		{"late_gap_waited_epoch", 6, nil,
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.Inquiry{InquiryId: s("I1")}, 4)},
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.Inquiry{InquiryId: s("I1"), Answers: s("G3")}, 4)}},
+		{"late_gap_waited_epoch", 6, nil,
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.QuestionPart{PartId: s("Q1")}, 4)},
+			[]plant{blueRow("red-chair", 4, "G1"), late, works(&recordpb.QuestionPart{PartId: s("Q1"), Answers: s("G3")}, 4)}},
 		{"late_gap_waited_epoch", 6, nil,
 			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks},
 			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks, blueRow("harness", 4, "G3")}},

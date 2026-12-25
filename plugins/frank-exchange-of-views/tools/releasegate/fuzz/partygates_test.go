@@ -295,8 +295,8 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 		}
 		run.named(oracle, fmt.Sprintf("%s; since then: %s", what, cmp.Or(strings.Join(held, ", "), "nothing on it")))
 	}
-	// accepting is the author's accept of the raiser's statement: it ends the author's proposal, the
-	// docketing standing on the gap, its concession, and what stands on the gap that gap is about.
+	// accepting is the author's accept of the raiser's statement: it ends the author's proposal, and the
+	// docketing standing on the gap, its concession.
 	accepting := func(seat, kind, gap string, accepted bool) {
 		if !accepted || gap == "" || seatclass.RoleOfSeat(seat) == "bench" {
 			return
@@ -308,7 +308,6 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 			out["conceded:author:"+kind]++
 			out["conceded:author:"+recordpb.Word(d.cause)]++
 		}
-		applied(gap)
 	}
 	for i, e := range evs {
 		seat := e.GetSeatId()
@@ -448,6 +447,10 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 			}
 			answering(i, seat, "regrade", b.GetAnswers())
 			accepting(seat, "regrade", b.GetAnswers(), b.GetAccepted())
+			// THE AUTHOR'S ACCEPT ON A GAP ABOUT ITS GAP is its minter's regrade of that gap.
+			if a := gaps[b.GetAnswers()]; b.GetAccepted() && a != nil && a.ref == b.GetGapId() && isAuthor(seat, b.GetAnswers()) {
+				applied(b.GetAnswers())
+			}
 			if m := motions[b.GetAccepts()]; m != nil {
 				out["raiser_accept:"+map[bool]string{true: "gog:", false: ""}[onGap(m.gap)]+"regrade"]++
 				if m.waived || m.answer != "" {
