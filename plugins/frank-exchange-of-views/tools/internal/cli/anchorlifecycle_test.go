@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -96,6 +97,14 @@ func TestAnEvidenceAnchorLivesOneLifecycle(t *testing.T) {
 				t.Errorf("show evidence's lists do not hold the live %s %s", kind, id)
 			}
 
+			// THE BASIS TABLE SAYS WHERE THE GAP ABOUT IT STANDS: the sentence its marker is in.
+			basisRow := func(place string) string {
+				return "| **Open defect** | spec_underspecification · " + place + " · not material · "
+			}
+			if rep := set[report.FileReport]; !strings.Contains(rep, basisRow(sentence)) {
+				t.Errorf("the basis table does not place the gap about %s %s at its sentence:\n%s", kind, id, rep)
+			}
+
 			// RETIRED ALONE, ITS SENTENCE KEPT.
 			out, err := run(t, "retire", "--run", runDir, "--seat-id", blueSeat, "--anchor", id, "--answers", aboutLive, "--reason", "it does not hold")
 			if err != nil {
@@ -119,6 +128,10 @@ func TestAnEvidenceAnchorLivesOneLifecycle(t *testing.T) {
 				if strings.Contains(set[file], id) || strings.Contains(set[file], shows) {
 					t.Errorf("%s still holds the retired %s %s:\n%s", file, kind, id, set[file])
 				}
+			}
+			// THE GAP ABOUT IT IS STILL OPEN, and its place is a stated state once the marker is out.
+			if rep := set[report.FileReport]; !strings.Contains(rep, basisRow(record.LocationGone)) {
+				t.Errorf("the basis table does not say the retired %s %s is gone:\n%s", kind, id, rep)
 			}
 			// An anchor-only retire changes no text, so it renders in no CHANGELOG section (lead call
 			// 11-26): anchors belong to the work lists, text to the changes set.
@@ -367,5 +380,33 @@ func TestARetireRacingAnActOnItsAnchorRefusesTheAct(t *testing.T) {
 				t.Errorf("the refused compute recorded %d event(s)", n)
 			}
 		})
+	}
+}
+
+// A GAP ABOUT AN INQUIRY OR A QUESTION PART IS PLACED BY ITS WORDS in the basis table of the assembled
+// report: the question blue proposed and the part blue split, never the record id the mint named.
+func TestTheBasisTablePlacesAGapAboutAnInquiryAndAQuestionPartByTheirWords(t *testing.T) {
+	runDir := citedRun(t, "https://sky/1")
+	registerLensOnce(t, runDir)
+	for _, c := range []struct{ kind, text, id string }{
+		{"inquiry", "whether the sky is blue at dusk", `Q-[0-9a-f]{8}`},
+		{"question", "what colour the grass is", `S-[0-9a-f]{8}`},
+	} {
+		act := []string{"inquiry", "propose", "--question", c.text}
+		if c.kind == "question" {
+			act = []string{"question", "split", "--text", c.text}
+		}
+		out, err := run(t, append(act, "--run", runDir, "--seat-id", blueSeat)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", act, err, out)
+		}
+		id := regexp.MustCompile(c.id).FindString(out)
+		if out, err := mintWith(t, runDir, "--key", c.kind, "--about-kind", c.kind, "--about", id); err != nil {
+			t.Fatalf("a gap about %s: %v\n%s", id, err, out)
+		}
+		row := "· " + c.kind + ": " + c.text + " · not material ·"
+		if rep := assembled(t, runDir); !strings.Contains(rep, row) {
+			t.Errorf("the basis table does not hold %q:\n%s", row, rep)
+		}
 	}
 }

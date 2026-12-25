@@ -711,7 +711,7 @@ func viewGroup(inquest bool, role string) *cobra.Command {
 		}
 		if v.name == "evidence" {
 			sub.Flags().Var(flags.AnchorID(), flags.Anchor,
-				"read the ONE entry at this anchor `id` rather than the table — a computation's (K-…) with its bundle's files and recorded output, or a source's (C-…); one out of the report with the act that took it out (`retired.by`: blue's `retire` or `edit`, or the bench's ruling for the raiser applying one; `retired.seat`: the seat that recorded it)")
+				"read the ONE entry at this anchor `id` rather than the table — a computation's (K-…) with its bundle's files (a file that is not text by its size and sha256 alone) and recorded output, or a source's (C-…); one out of the report with the act that took it out (`retired.by`: blue's `retire` or `edit`, or the bench's ruling for the raiser applying one; `retired.seat`: the seat that recorded it)")
 		}
 		c.AddCommand(sub)
 	}
@@ -725,7 +725,8 @@ func atAnchorShapeSuffix(name string) string {
 	if name != "evidence" {
 		return ""
 	}
-	return "\n\nOUTPUT WITH --anchor (JSON — `source` or `computation`, whichever the anchor names): " + jsonshape.Tree(record.EvidenceAtJSON{})
+	return "\n\nOUTPUT WITH --anchor (JSON — `source` or `computation`, whichever the anchor names): " + jsonshape.Tree(record.EvidenceAtJSON{}) +
+		"\n\nEach of a computation's `files` carries its `body`, the file as stored, or, where it is not text (an archive, an image: not UTF-8, or holding a NUL), `withheld` in the body's place: its size in `bytes` and its `sha256`."
 }
 
 // reportSelectorBound closes --match and --quote on the report's page with what each combines
@@ -735,6 +736,9 @@ const reportSelectorBound = ". Refused beside --anchor and --search"
 // markdownSelectorBound qualifies what --match and --quote select on a view whose bare form is
 // markdown: the markdown has no entries, so the selection is printed in the --json form.
 const markdownSelectorBound = " (printed in the --json form, with or without --json: the bare markdown has no entries)"
+
+// notTextWhy is why a bundle's file is printed without its body, on the file itself.
+const notTextWhy = "not text, so its body is withheld"
 
 // evidenceAt reads the one evidence entry at an anchor, and for a computation joins the artifact the
 // record addresses: the bundle's files and this act's output, from the store.
@@ -753,7 +757,14 @@ func evidenceAt(run record.Run, id string) ([]byte, error) {
 			return nil, err
 		}
 		for _, f := range files {
-			at.Computation.Files = append(at.Computation.Files, record.EvidenceFileJSON{Path: f.Path, Body: string(f.Body)})
+			file := record.EvidenceFileJSON{Path: f.Path}
+			if f.IsText() {
+				body := string(f.Body)
+				file.Body = &body
+			} else {
+				file.Withheld = &record.EvidenceWithheldJSON{Why: notTextWhy, Bytes: len(f.Body), Sha256: f.Sum().Sha256}
+			}
+			at.Computation.Files = append(at.Computation.Files, file)
 		}
 		at.Computation.Output = string(output)
 	}

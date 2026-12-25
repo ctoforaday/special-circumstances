@@ -17,6 +17,13 @@ const m31Fermat = "If one wants to test whether p is prime, then we can pick ran
 	"a n − 1 ≡ 1 ( mod n ) {\\displaystyle a^{n-1}\\equiv 1{\\pmod {n}}}\n\n" +
 	"when n is composite is known as a Fermat liar. In this case n is called Fermat pseudoprime to base a.\n"
 
+// p247Findings is the extraction universe-p247's blue quoted (a paper's PDF text layer, at a page's
+// foot): the footnote's number is set flush against the sentence's stop.
+const p247Findings = "5.2 Policy Interventions\nRed teaming entails working with inherently controversial subject matter, and most organizations that red\n" +
+	"team systems have strong counter-incentives to share their findings.13 This is a problem; if we cannot publicly\n" +
+	"13Red team datasets include offensive content, and may potentially reveal embarrassing or sensitive details about an\n" +
+	"institution’s AI system if released publicly.\n"
+
 // EACH ROW IS A SPAN AND WHETHER THE BOUNDARY RULE ADMITS IT, found in its text by the rule's own
 // locator so the start is the byte the span starts at.
 func TestASpanStartsWhereTheSourceStartsASentenceOrAClause(t *testing.T) {
@@ -55,6 +62,16 @@ func TestASpanStartsWhereTheSourceStartsASentenceOrAClause(t *testing.T) {
 		{"a digit after a terminator", "It is composite. 91 is 7 times 13.", "91 is 7 times 13", true},
 		{"after a terminator and a reference mark", "It grows exponentially.[127] However, it is used.", "However", true},
 		{"after an ellipsis, uppercase", "It holds for 10 bases… After that it fails.", "After that it fails", true},
+		{"p247: after a terminator and a footnote number", p247Findings, "This is a problem", true},
+		{"after a footnote number set over a quote's closer", "It may expire.”11 However, it is used.", "However", true},
+		{"after a footnote number following a bracket", "We follow Brown et al. (2020).3\nWe examine it.", "We examine it", true},
+		{"after a footnote number following a reference mark", "It lists GPT-4o[5], and o1[6].4 The order governs it.", "The order governs it", true},
+		{"after a footnote number following a rule's paragraph", "It is under 10(b).5 Rules apply.", "Rules apply", false},
+		{"after an exclamation mark and a footnote number", "This is the proof!1 It is short.", "It is short", true},
+		{"after a section number", "5.2 Policy Interventions\nRed teaming entails it.", "Policy Interventions", false},
+		{"after an appendix label", "See C.2 Principles for RL-CAI.", "Principles for RL-CAI", false},
+		{"after a numbered paragraph", "GAGAS.\n3.31 Auditors should conclude.", "Auditors should conclude", false},
+		{"after a figure's abbreviation and number", "It is shown in Fig.4 The curve rises.", "The curve rises", false},
 		{"after a bracketed word that is no reference mark", "It is prime [as shown] and odd.", "and odd", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -213,6 +230,34 @@ func TestASpanEndsWhereTheSourceEndsASentenceOrAClause(t *testing.T) {
 		{"a label-shaped word on the same line is no label", "It holds for 7. b. It fails for 91.", "It holds for 7.", false},
 		{"a label-shaped line after no terminator is a wrap", "It is the case of Roe\nv. Wade that settles it.", "It is the case of Roe", false},
 		{"before a greater-than sign", "It holds when a > b and fails else.", "It holds when a", false},
+		{"p247: before the stop a footnote number follows", p247Findings, "and most organizations that red team systems have strong counter-incentives to share their findings", true},
+		{"p247: with the stop a footnote number follows", p247Findings, "and most organizations that red team systems have strong counter-incentives to share their findings.", true},
+		{"p247: with the footnote number", p247Findings, "and most organizations that red team systems have strong counter-incentives to share their findings.13", true},
+		{"inside the footnote number", p247Findings, "and most organizations that red team systems have strong counter-incentives to share their findings.1", false},
+		{"p247 GAO: a footnote number at a line's end", "It affects the \nsignificance of such threats.19\nApplication Guidance: Prep", "It affects the significance of such threats", true},
+		{"a footnote number at the text's end", "It holds for every base.7", "It holds for every base", true},
+		{"a footnote number before a lettered item", "There is an equivalent \nterm.5\na. Attestation engagements", "There is an equivalent term", true},
+		{"a footnote number after a quote's closer", "It says when it “may expire.”11 However, it is used.", "It says when it “may expire.”", true},
+		{"a footnote number after a bracket", "We follow Brown (2020).3\nWe examine it.", "We follow Brown (2020)", true},
+		{"a footnote number before a lowercase word is no sentence end", "It is a term.5 and it holds.", "It is a term", false},
+		{"a decimal before a capital", "It grew 5.2 Policy points.", "It grew 5", false},
+		{"a paragraph number", "As 3.31 Auditors should conclude.", "As 3", false},
+		{"an amount before a capital", "It cost $4.13 Billion in all.", "It cost $4", false},
+		{"an amount", "It cost $4.13 billion in all.", "It cost $4", false},
+		{"a decimal at the text's end", "It grew by 5.2", "It grew by 5", false},
+		{"a year is no footnote number", "It follows the code.2018 Edition text.", "It follows the code", false},
+		{"a section of a year", "It is in 2019.4 The next holds.", "It is in 2019", false},
+		{"a number with a leading zero", "It is version.05 Beta.", "It is version", false},
+		{"p247: an appendix label", "It is in C.2 Principles for RL-CAI.", "It is in C", false},
+		{"p247: a table's row label", "It lists RL.35 If you could.", "It lists RL", false},
+		{"p247 GAO: a note on an acronym reads as an identifier's number", "It follows GAGAS.43 For audits it holds.", "It follows GAGAS", false},
+		{"an identifier", "It is NIST.100 The next holds.", "It is NIST", false},
+		{"a roman section", "It is in Section III.3 Of Hungerford.", "It is in Section III", false},
+		{"a figure's abbreviation", "It is shown in Fig.4 The curve rises.", "It is shown in Fig", false},
+		{"a number's abbreviation", "He flew the No.6 Airship.", "He flew the No", false},
+		{"a factorial", "It divides n!2 The next holds.", "It divides n", false},
+		{"a table of contents' leader", "Fundamentals of the Standards.....5\nGlossary", "Fundamentals of the Standards", false},
+		{"a dotted name", "It is at example.com.3 The next holds.", "It is at example.com", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := fold(c.text, hyphenAsIs)
@@ -254,6 +299,31 @@ func TestASpanCutBeforeItsClauseEndsIsRefusedWithTheSentence(t *testing.T) {
 	}
 	if _, err := LocateSourceSpan(run, e, "by each integer from 2 up to the square root of"); !errors.Is(err, ErrSpanMidClause) || !strings.Contains(err.Error(), "starts and ends inside one") {
 		t.Errorf("cut on both sides: %v", err)
+	}
+}
+
+// THROUGH THE VERB'S LOCATOR, the spans universe-p247's blue quoted from a sentence with a footnote
+// number are placed as the source holds them, and the refusal of one that starts mid-line shows the
+// sentence without running it into the next.
+func TestASpanOfASentenceWithAFootnoteNumberIsPlaced(t *testing.T) {
+	run := runtest.New(t, t.TempDir())
+	yes := true
+	e, err := Store(run, Entry{FetchedAt: storedAt, URL: "https://ex/red-team", ContentType: "text/html", TextExtracted: &yes, Extractor: htmlExtractorID}, []byte("<html>"+p247Findings+"</html>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.TextSha, err = StoreText(run, e.Sha, []byte(p247Findings)); err != nil {
+		t.Fatal(err)
+	}
+	const clause = "and most organizations that red team systems have strong counter-incentives to share their findings"
+	for _, span := range []string{clause, clause + ".", clause + ".13", "This is a problem"} {
+		if loc, err := LocateSourceSpan(run, e, span); err != nil || strings.ReplaceAll(loc.Matched, "\n", " ") != span {
+			t.Errorf("%q: %+v, %v", span, loc, err)
+		}
+	}
+	_, err = LocateSourceSpan(run, e, "strong counter-incentives to share their findings.")
+	if !errors.Is(err, ErrSpanMidClause) || !strings.Contains(err.Error(), "to share their findings.13»") {
+		t.Errorf("a span that starts mid-clause = %v; want it refused showing the sentence up to its footnote number", err)
 	}
 }
 

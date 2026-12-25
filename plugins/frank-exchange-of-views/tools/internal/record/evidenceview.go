@@ -671,9 +671,9 @@ type EvidenceAtJSON struct {
 // and not on the table's rows because every seat pulls the table, and a run's programs in every
 // context is a cost the read at one anchor does not impose.
 //
-// PLAIN STRINGS, ALWAYS PRESENT. An artifact the store does not hold is refused before this type
-// is filled (compute.Stored), so "" here means the stored bytes are empty and never that nobody
-// could find them.
+// NOTHING MISSING READS AS EMPTY. An artifact the store does not hold is refused before this type
+// is filled (compute.Stored), so an "" output or body means the stored bytes are empty. A file that
+// is not text has no body, and says so in its withheld field.
 type EvidenceComputationAtJSON struct {
 	EvidenceComputationJSON
 	// Files is the bundle, each file by its path in the bundle.
@@ -682,10 +682,26 @@ type EvidenceComputationAtJSON struct {
 	Output string `json:"output"`
 }
 
-// EvidenceFileJSON is one file of a computation's bundle.
+// EvidenceFileJSON is one file of a computation's bundle, with exactly one of Body and Withheld.
+//
+// A FILE THAT IS NOT TEXT IS NAMED, NOT PRINTED. A JSON string holds UTF-8, so an archive printed in
+// one is not the archive's bytes: each invalid byte becomes a replacement character, and a bundle
+// near its 1 MB limit filled a reading seat's context with three times that. universe-p247's bundles
+// carried a seats.tgz, and at least five seats reported the read.
 type EvidenceFileJSON struct {
 	Path string `json:"path"`
-	Body string `json:"body"`
+	// Body is the file as stored, for a text file; absent for one that is not text.
+	Body *string `json:"body,omitempty"`
+	// Withheld stands where the body would, on a file that is not text.
+	Withheld *EvidenceWithheldJSON `json:"withheld,omitempty"`
+}
+
+// EvidenceWithheldJSON is a bundle file whose body the read does not print: why, and what identifies
+// the bytes.
+type EvidenceWithheldJSON struct {
+	Why    string `json:"why"`
+	Bytes  int    `json:"bytes"`
+	Sha256 string `json:"sha256"`
 }
 
 // EvidenceAt resolves one document anchor to the evidence entry it names. A computation comes back

@@ -113,6 +113,8 @@ type assembly struct {
 	// parts is the question parts on the record (record.QuestionParts), in proposal order.
 	parts []record.QuestionPartRow
 	blue  blueText
+	// about is what the report prints for the thing each open gap is about (aboutTexts).
+	about map[string]string
 	rd    readers // what the assembly parses with
 }
 
@@ -154,7 +156,7 @@ var layout = []Section{
 		From: "the record's fields, one row each and no sentence: the outcome, linking to " + verdictBasisHeading + " in run.md; each open gap that is not material — its class, where it stands and `" + notMaterial + "` — linking to " + boardHeading + " in docket.md; at a ceiling or a halt, each open material gap the same way; and, where the bench certified, a link to " + benchDisposition + " in debate.md",
 		Path: "No act writes it as text. The bench records the outcome with `outcome` and a certification with `certify`; a lens's `mint` opens a gap and its `close` takes it out.",
 		compose: func(a *assembly, _ Section) string {
-			return basisTable(a.outcome, a.bj.Open, certifiedOf(a.fam.Events))
+			return basisTable(a.outcome, a.bj.Open, a.about, certifiedOf(a.fam.Events))
 		}},
 	{File: FileReport, Heading: "Question", Line: questionLine, Composer: Blue,
 		From:    fmt.Sprintf("the Title in full, when it runs past %d characters", titleLimit),

@@ -8808,7 +8808,13 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 			}
 			same := len(at.Computation.Files) == len(files) && at.Computation.Output == string(output)
 			for i := 0; same && i < len(files); i++ {
-				same = at.Computation.Files[i].Path == files[i].Path && at.Computation.Files[i].Body == string(files[i].Body)
+				got := at.Computation.Files[i]
+				same = got.Path == files[i].Path
+				if files[i].IsText() {
+					same = same && got.Withheld == nil && got.Body != nil && *got.Body == string(files[i].Body)
+				} else {
+					same = same && got.Body == nil && got.Withheld != nil && got.Withheld.Bytes == len(files[i].Body) && got.Withheld.Sha256 == files[i].Sum().Sha256
+				}
 			}
 			if !same {
 				res.err = fmt.Sprintf("%s returned a bundle or output that is not the computation store's:\n%s", strings.Join(args, " "), truncate(string(out)))
