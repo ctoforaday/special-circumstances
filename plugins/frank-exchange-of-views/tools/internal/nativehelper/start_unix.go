@@ -58,11 +58,8 @@ func (s *shared) tryStart(judge func() error) (bool, error) {
 	if err := judge(); err != nil {
 		return false, err
 	}
-	// The name may have been given to another between opening the file and locking it.
-	if !isFileAt(lock, s.lock()) {
-		return false, nil
-	}
-	// A dup of lock would keep the lock held; this is an open file of its own.
+	// Opened a second time and not dup'd, which would keep the lock held. It is the locked file unless the
+	// name was given to another between opening that and locking it.
 	held, err := os.Open(s.lock())
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil

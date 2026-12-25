@@ -190,7 +190,8 @@ func TestAHungStartEnds(t *testing.T) {
 }
 
 // TestAStuckTurnEnds: a turn that does not end is ended by the helper's own timer, after the command it
-// serves has reported its deadline; a command that waited is answered by the next helper.
+// serves has reported its deadline and with nobody waiting to take its name; the next command is answered
+// by another helper.
 func TestAStuckTurnEnds(t *testing.T) {
 	bin := standIn(t)
 	const turn = time.Second
@@ -204,8 +205,6 @@ func TestAStuckTurnEnds(t *testing.T) {
 	go func() { stuck <- sleepOp(sharer(t, bin), time.Minute) }()
 	inATurn(t, lock, before)
 	begun := time.Now()
-	waiting := make(chan error, 1)
-	go func() { waiting <- embedOne(sharer(t, bin), "a text") }()
 	if err := <-stuck; !errors.Is(err, nativehelper.ErrDeadline) {
 		t.Errorf("the stuck command: %v; want helper-deadline", err)
 	}
@@ -216,8 +215,8 @@ func TestAStuckTurnEnds(t *testing.T) {
 	if d := time.Since(begun); d < turn {
 		t.Errorf("the helper left its turn after %s, before its bound", d)
 	}
-	if err := <-waiting; err != nil {
-		t.Errorf("the command that waited: %v", err)
+	if err := embedOne(sharer(t, bin), "a text"); err != nil {
+		t.Errorf("the next command: %v", err)
 	}
 	oneIsUp(t, h)
 }
@@ -505,6 +504,31 @@ func TestOnlyAnAnswerKeepsAHelper(t *testing.T) {
 	}
 }
 
+// TestASilentConnectionIsDropped: a client that connects and says nothing holds the helper for 5 s. The
+// command behind it is then answered, by the same helper.
+func TestASilentConnectionIsDropped(t *testing.T) {
+	bin := standIn(t)
+	h := sharetest.Home(t, sharetest.Limits{})
+	if err := embedOne(sharer(t, bin), "a text"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := net.Dial("unix", strings.TrimSuffix(h.Locks()[0], ".lock")+".sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	begun := time.Now()
+	if err := embedOne(sharer(t, bin), "a text"); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(begun); d < 4*time.Second || d > 12*time.Second {
+		t.Errorf("the command behind the silent one was answered after %s, want about 5 s", d)
+	}
+	if n := len(h.Started()); n != 1 {
+		t.Errorf("%d helpers were started, want 1", n)
+	}
+}
+
 // TestALongQueueIsNotFrozen: 16 commands wait up to three times longer than a helper without progress gets.
 // Turns begin all the while, so nobody takes the name from it, and all are answered.
 func TestALongQueueIsNotFrozen(t *testing.T) {
@@ -547,18 +571,19 @@ func TestAHelperKilledWhileLoading(t *testing.T) {
 	oneIsUp(t, h)
 }
 
-// TestAHelperKilledWhileServing: a helper is killed in one command's turn, with 16 waiting. All 17 are
-// answered.
+// TestAHelperKilledWhileServing: a helper is killed in the turn of the command that started it, with 16
+// waiting. All 17 are answered.
 func TestAHelperKilledWhileServing(t *testing.T) {
 	bin := standIn(t)
 	h := sharetest.Home(t, sharetest.Limits{})
-	if err := embedOne(sharer(t, bin), "a text"); err != nil {
+	starter := sharer(t, bin)
+	if err := embedOne(starter, "a text"); err != nil {
 		t.Fatal(err)
 	}
 	lock := h.Locks()[0]
 	before := turnAt(t, lock)
 	served := make(chan error, 1)
-	go func() { served <- sleepOp(sharer(t, bin), time.Second) }()
+	go func() { served <- sleepOp(starter, time.Second) }()
 	inATurn(t, lock, before)
 	time.AfterFunc(300*time.Millisecond, h.Started()[0].Kill)
 	noneFailed(t, "waiting command", together(16, func(int) error { return embedOne(sharer(t, bin), "a text") }))

@@ -477,7 +477,9 @@ jobs:
         TestANameTakenBeforeTheFirstLook
         TestAnotherBuildLeaves
         TestOnlyAnAnswerKeepsAHelper
+        TestASilentConnectionIsDropped
         TestALongQueueIsNotFrozen
+        TestTheHelperWritesToTheCommandsFile
         TestAHelperKilledWhileLoading
         TestAHelperKilledWhileServing
         TestTheStarterTakesItsHelperWithIt

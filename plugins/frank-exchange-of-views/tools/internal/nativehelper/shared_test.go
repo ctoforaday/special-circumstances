@@ -736,12 +736,14 @@ func TestTheNameMovesWithEachInput(t *testing.T) {
 }
 
 // TestTheHelperEnvironment: a helper serves commands of every session, so it gets nothing of the
-// environment of the one that starts it, and runs in the root directory.
+// environment of the one that starts it, and runs in the root directory and a session of its own.
 func TestTheHelperEnvironment(t *testing.T) {
 	st := newStage(t)
 	t.Setenv("FEOV_RUN", "/a/run")
 	t.Setenv("A_TOKEN", "sekrit")
-	st.willStart("env >&2; echo dir=`pwd` >&2; exit 1")
+	st.willStart("env >&2; echo group=`ps -o pgid= -p $$` >&2; echo dir=`pwd` >&2; exit 1")
+	var pid int
+	st.knobs.Started = func(_ *Client, p *os.Process, _ <-chan struct{}) { pid = p.Pid }
 	_, _, err := st.ask(1)
 	e := wantError(t, err, ErrCrashed, true)
 	env := string(e.Stderr)
@@ -753,8 +755,66 @@ func TestTheHelperEnvironment(t *testing.T) {
 	if want := envServe + "=" + st.serveEnv() + "\n"; !strings.Contains(env, want) {
 		t.Errorf("the helper's environment lacks %q:\n%s", want, env)
 	}
+	if want := fmt.Sprintf("group=%d\n", pid); !strings.Contains(env, want) {
+		t.Errorf("the helper does not lead a process group of its own, %q, so it ends with its starter's:\n%s", want, env)
+	}
 	if !strings.HasSuffix(env, "dir=/\n") {
 		t.Errorf("the helper does not run in /:\n%s", env)
+	}
+}
+
+// TestTheHelperWritesToTheCommandsFile: the built helper's output during a request goes to the file whose
+// descriptor the command passed, so a command whose request ends the helper has its own words.
+func TestTheHelperWritesToTheCommandsFile(t *testing.T) {
+	c := Require(t, "feov-embed")
+	path, err := c.Locate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := newStage(t)
+	st.c, st.path = c, path
+	if st.args, err = c.assetArgs(path); err != nil {
+		t.Fatal(err)
+	}
+	st.Turn = 15 * time.Second
+	ended := make(chan (<-chan struct{}), 1)
+	st.knobs.Started = func(_ *Client, p *os.Process, e <-chan struct{}) {
+		t.Cleanup(func() { _ = p.Kill() })
+		ended <- e
+	}
+	if _, err := st.call(OpHandshake, nil); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: st.sock()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	capture, err := unlinkedTemp("capture-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer capture.Close()
+	req, err := EncodeFrame(Frame{Version: ProtocolVersion, Op: OpSelftestStdout, ID: requestID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newWatcher(st.shared.lock(), time.Now)
+	defer w.close()
+	f, how, err := st.exchange(conn, OpSelftestStdout, req, capture, w)
+	if err != nil || how != answered {
+		t.Fatalf("selftest-stdout: %v, %v", how, err)
+	}
+	if b, _ := tailOf(capture); len(b) == 0 || !bytes.Equal(b, f.Fields[1]) {
+		t.Errorf("the command's file holds %q, and the helper reports that it wrote %q", b, f.Fields[1])
+	}
+	if err := os.RemoveAll(filepath.Dir(st.base)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-<-ended:
+	case <-time.After(5 * time.Second):
+		t.Error("the helper outlived its directory by 5 s")
 	}
 }
 
