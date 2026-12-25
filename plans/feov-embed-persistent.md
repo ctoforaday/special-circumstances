@@ -1,9 +1,9 @@
 # Native helpers are shared between commands: `feov-embed` first
 
-> STATUS: draft for gblock, 2026-12-25 (#2007). He has ruled that it is built, that commands wait their turn on one
-> helper (P1), that an unused one stays 10 minutes (P2), and that the two residues of P6 are accepted as stated. **P3,
-> P4 and P5 are open and are his.** The text is written to their recommendations. No code moves until he rules on
-> them. Every other choice is the author's, reversible, and disclosed in §I.5.
+> STATUS: every fork is ruled by gblock (#2007): 2026-12-25, that it is built, P1 (commands wait their turn on one
+> helper), P2 (an unused one stays 10 minutes) and P6 (both residues accepted as stated); 2026-12-25, P3(a), P4(a), P5(a)
+> and the number of cores (§I.5). Every other choice is the author's, reversible, and disclosed in §I.5. Parts, in
+> order: A (`feov-embed` on Linux and macOS), B (`feov-ocr`), C (Windows). None is started.
 > **Base.** Line numbers and censuses are against main at `8b5828494`, which holds #2068 (LiteRT) and #2075.
 > **What it replaces.** The lifecycle half of `eb64207ba:plans/feov-embed-litert.md` (§I.4 L1–L7, §II.5–II.6,
 > §III.B.9–B.11, §V 9–12) and the lifecycle gaps its audit found (#2007). It amends `plans/native-helpers.md` §II: a
@@ -118,9 +118,9 @@ released model in `native-run` on linux-amd64, linux-arm64 and darwin-arm64.
 - **E9. The bytes do not depend on the number of cores**, on each of the three targets.
 - **E10. No answer is lost where a helper cannot be shared** (§II.4).
 
-### 4. Open forks for gblock
+### 4. The forks, ruled by gblock
 
-- **P3. An update or a rebuild leaves the old helper running beside the new one. For how long?** Under every option
+- **P3. An update or a rebuild leaves the old helper running beside the new one. For how long? RULED (2026-12-25): (a).** Under every option
   new commands never reach the old one, because the name changes with the files (§II.2). The question is about the
   commands and sessions of the old build that go on.
   - Facts: Claude Code installs each version in its own directory, so the old helper's files stay as they were and it
@@ -128,24 +128,24 @@ released model in `native-run` on linux-amd64, linux-arm64 and darwin-arm64.
     they start it again from their own files. Antigravity updates and local rebuilds overwrite the files in place. A
     helper could notice that; and an old command that loses its helper there finds only the new build, whose digest it
     does not accept, and fails.
-  - **(a) Its ordinary 10 minutes after the last use, whatever happened to its files. Recommended.** No code. Cost:
+  - **(a) Its ordinary 10 minutes after the last use, whatever happened to its files.** No code. Cost:
     for up to 10 minutes after the last old command, two helpers are loaded (about 500 MB).
   - (b) One minute, once it sees that its own executable was overwritten. Cost: one more rule in its timer, which does
     nothing for Claude Code; (a)'s cost there.
   - (c) The installer ends it at once, by deleting the directory of §II.2. Cost: every shared helper of the user ends
     with it, and each command then using one restarts it, about 0.4 s. After an update in place, a command of the old
     build that is in the middle of a document fails.
-- **P4. Which environment variables does the shared helper receive?** One command starts it and commands of other
+- **P4. Which environment variables does the shared helper receive? RULED (2026-12-25): (a).** One command starts it and commands of other
   seats, sessions and projects use it, for as long as it lives. A shell can hold tokens, and a process's environment
   can be read by the same user.
   - Facts: `feov-embed`'s own code reads only `NATIVE_HELPER_*` variables. Its libraries look up time-zone and trace
     variables. The prototype ran on one variable, the one that carries its settings.
-  - **(a) Only what the client sets for it. Recommended.** `NATIVE_HELPER_SERVE`, plus `SystemRoot`, `TEMP` and `TMP`
+  - **(a) Only what the client sets for it.** `NATIVE_HELPER_SERVE`, plus `SystemRoot`, `TEMP` and `TMP`
     on Windows. Cost: a library that one day needs another variable fails until it is added in code.
   - (b) Everything except `FEOV_*`. Cost: the first command's tokens stay in a process that serves everybody, and a
     variable that changes behaviour in one shell changes it for all.
   - (c) Everything, as today. Cost: (b)'s, and the first seat's identity variables too.
-- **P5. Windows: when, and how does an update replace a running helper?** No Windows machine is available to this
+- **P5. Windows: when, and how does an update replace a running helper? RULED (2026-12-25): (a).** No Windows machine is available to this
   work, and nothing about sockets, handing them over, detaching or job objects there has been observed.
   - Facts:
     - Go cannot pass open files to a child on Windows the way it does elsewhere (`exec.Cmd.ExtraFiles` is documented
@@ -157,18 +157,18 @@ released model in `native-run` on linux-amd64, linux-arm64 and darwin-arm64.
       retry, five minutes later at the earliest (`:359`), succeeds. Claude Code installs each version in its own
       directory and is not affected; Antigravity updates in place.
   - **(a) Linux and macOS first; Windows keeps a helper per command until Part C, whose first step is to observe it.
-    There, `fetch-bin.sh` moves a running program aside to `<name>~` and installs beside it. Recommended.** #2075's
+    There, `fetch-bin.sh` moves a running program aside to `<name>~` and installs beside it.** #2075's
     prune already keeps `<name>~`. Cost: Windows waits, with today's speed and memory; one leftover file until the
     next install.
   - (b) All at once. Cost: Linux and macOS wait for Windows runners, and a wrong guess about Windows blocks both.
   - (c) Never on Windows. Cost: searches there stay at about 0.5 s and a burst at a helper per command.
 
-**Ruled.** P1: commands wait their turn on one helper. P2: 10 minutes idle. P6: both residues accepted, stated in
+**Ruled on 2026-12-25.** P1: commands wait their turn on one helper. P2: 10 minutes idle. P6: both residues accepted, stated in
 §II.5. Declined under P1: each command starting its own when the helper is busy; the same with a cap.
 
 ### 5. Decided here, and what would reverse each
 
-- **Up to 8 cores per text**: `min(8, GOMAXPROCS/2)`, at least 1. A text of 400 tokens takes 243, 126, 65 and 39 ms on
+- **Up to 8 cores per text** (ruled by gblock, 2026-12-25): `min(8, GOMAXPROCS/2)`, at least 1. A text of 400 tokens takes 243, 126, 65 and 39 ms on
   1, 2, 4 and 8 cores, and the total CPU time is nearly flat (0.27–0.31 s). With every CPU already busy with other
   work, 8 is no slower than 1 (287 against 330 ms). 150 texts gave the same bytes at each of 1 to 8 cores. Half of the
   CPUs leaves room for the rest of the machine. Reversed by: E9 failing on a target, which then gets 1. It is not in
@@ -671,8 +671,8 @@ L × I is likelihood × impact; the last column is the cost to mitigate.
    is green. Re-armed by: `native/frame/**`.
 7. **Release fuzz.** The four parts and the tally on the PR's final head, never locally. Re-armed by: any push.
 8. **Part C's first step** before any other Windows code. Re-armed by: the Windows runner images.
-9. **Plan gate.** `/prosthetic-conscience:plan-audit plans/feov-embed-persistent.md`, again after gblock rules on
-   P3–P5.
+9. **Plan gate.** `/prosthetic-conscience:plan-audit plans/feov-embed-persistent.md`, again on any change to
+   the design.
 
 **Unverified when written:** everything §II.6 lists; a second local user (§II.5); the bytes across cores on arm64
 (E9); the speed on 2 or 3 CPUs (§I.2, computed); the number of texts a run embeds and its real OCR use (§I.2). Each is
