@@ -315,9 +315,7 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 		role := seatclass.RoleOfSeat(seat)
 		body, _ := recordpb.Body(e)
 		if seat == "blue-respond" {
-			switch body.(type) {
-			case *recordpb.Register, *recordpb.Dispatch:
-			default:
+			if _, ok := body.(*recordpb.Register); !ok {
 				lastBlue[run.epoch(e)] = i
 			}
 		}
