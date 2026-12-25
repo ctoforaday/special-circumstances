@@ -52,6 +52,7 @@
 package testbuild
 
 import (
+	"errors"
 	"fmt"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/nonet"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatenv"
@@ -223,13 +224,40 @@ func ClearDispatch() {
 	}
 }
 
+// THE USER CACHE IS MOVED BY NAME AS WELL: os.UserCacheDir reads XDG_CACHE_HOME before HOME on Linux, and
+// LocalAppData alone on Windows, so a machine that sets either would have a built feov-record write its
+// mirrors, its pacing locks and its shared helper's socket into the developer's own cache.
 func sandboxHome() (func() error, error) {
 	// testhome also pins GOMODCACHE and GOCACHE before HOME moves, for every `go` a test starts
 	// (nativehelpertest builds its fake helper with the inherited environment): unpinned, such a
 	// build downloaded the module graph, read-only, into the sandbox, which then could not be
 	// removed. buildEnv states the same principle for the builds this package runs.
-	_, undo, err := testhome.New("sc-testhome-", homeKey())
-	return undo, err
+	dir, undo, err := testhome.New("sc-testhome-", homeKey())
+	if err != nil {
+		return nil, err
+	}
+	key, to := cacheKey(dir)
+	was, had := os.LookupEnv(key)
+	if err := os.Setenv(key, to); err != nil {
+		return nil, errors.Join(err, undo())
+	}
+	return func() error {
+		if had {
+			_ = os.Setenv(key, was)
+		} else {
+			_ = os.Unsetenv(key)
+		}
+		return undo()
+	}, nil
+}
+
+// cacheKey is the variable that moves the user cache directory by itself, and where that directory is by
+// default under the home directory home.
+func cacheKey(home string) (key, dir string) {
+	if runtime.GOOS == "windows" {
+		return "LocalAppData", filepath.Join(home, "AppData", "Local")
+	}
+	return "XDG_CACHE_HOME", filepath.Join(home, ".cache")
 }
 
 // buildEnv is the environment for `go build`: this process's, with HOME put back to the real

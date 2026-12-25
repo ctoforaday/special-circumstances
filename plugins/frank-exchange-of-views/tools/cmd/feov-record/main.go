@@ -7,10 +7,12 @@ package main
 
 import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/nativehelper"
 	"github.com/ctoforaday/special-circumstances/shared/gcpolicy"
 )
 
 func main() {
 	gcpolicy.Short()
+	nativehelper.ShareHelpers()
 	cli.Execute()
 }

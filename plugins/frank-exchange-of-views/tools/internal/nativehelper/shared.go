@@ -97,13 +97,6 @@ var (
 // its one caller in the product, so no test binary and no developer tool shares by accident.
 func ShareHelpers() { shareOn = true }
 
-// SetShareKnobs sets the knobs of the clients that decide to share from now on, and returns what puts
-// them back and turns sharing off.
-func SetShareKnobs(k ShareKnobs) (undo func()) {
-	shareKnobs = k
-	return func() { shareOn, shareKnobs = false, ShareKnobs{} }
-}
-
 // shared is one client's use of a shared helper: its name, and the helper this client started, if any.
 type shared struct {
 	sharing
@@ -296,11 +289,6 @@ func (s *shared) close() {
 func (s *shared) displace() {
 	_ = os.Remove(s.sock())
 	_ = os.Remove(s.lock())
-}
-
-// serveEnv is envServe's value (native/frame/frame.h's share).
-func (s *shared) serveEnv() string {
-	return fmt.Sprintf("%d %d %d %s\n%s\n%s", s.Idle.Milliseconds(), (s.Turn + turnMargin).Milliseconds(), s.Cores, s.c.pins.Digest, s.path, s.lock())
 }
 
 // outcome is how one connection ended without an error to report.

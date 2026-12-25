@@ -4,6 +4,7 @@ package nativehelper
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -17,6 +18,18 @@ const platformRefusal = ""
 
 // maxSocketPath is the longest path a socket can have here: 107 bytes on Linux, 103 on macOS.
 const maxSocketPath = len(syscall.RawSockaddrUnix{}.Path) - 1
+
+// SetShareKnobs sets the knobs of the clients that decide to share from now on, and returns what puts
+// them back and turns sharing off.
+func SetShareKnobs(k ShareKnobs) (undo func()) {
+	shareKnobs = k
+	return func() { shareOn, shareKnobs = false, ShareKnobs{} }
+}
+
+// serveEnv is envServe's value (native/frame/frame.h's share).
+func (s *shared) serveEnv() string {
+	return fmt.Sprintf("%d %d %d %s\n%s\n%s", s.Idle.Milliseconds(), (s.Turn + turnMargin).Milliseconds(), s.Cores, s.c.pins.Digest, s.path, s.lock())
+}
 
 // tryStart starts the helper when no process holds its name, and reports whether it did. judge is asked
 // first about the last helper this client started, and its error is returned. Every error of making the
