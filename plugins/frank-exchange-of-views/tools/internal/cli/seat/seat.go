@@ -317,8 +317,15 @@ func autoRegisters(cmd *cobra.Command) bool {
 //
 // IT CALLS THE VERB'S OWN HANDLER rather than the record write, so whatever a register does, the
 // silent one does too, and the two cannot drift apart.
+//
+// A SIBLING MAY HAVE REGISTERED IT FIRST. requireBound asks whether the agent is registered outside
+// any write, so a seat whose first acts run in parallel has several of them ask before any registers.
+// One register lands and the others are refused as repeats, and that refusal says what this act
+// needed to know: the agent is registered as this seat, in this sitting, so the act proceeds.
+// Measured on universe-p247: five of a lens's six parallel verify calls were refused here. The
+// seat's own register is the verb, not this, and a repeat of it stays refused.
 func autoRegister(cmd *cobra.Command, s Context) error {
-	if _, err := register(s, cmd); err != nil {
+	if _, err := register(s, cmd); err != nil && !errors.Is(err, record.ErrAlreadyRegistered) {
 		return fmt.Errorf("registering %s for its first act: %w", s.SeatID, err)
 	}
 	return nil
