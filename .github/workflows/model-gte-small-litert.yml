@@ -59,7 +59,7 @@ jobs:
       # The pattern is a pattern because that account varies per run, and it admits more than GitHub's: any Azure storage
       # account whose name starts with productionresultssa, whoever registered it.
       # Harden-Runner's agent allows GitHub's own Actions hosts whether or not a list names them.
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -103,7 +103,7 @@ jobs:
       #   registry-1.docker.io, auth.docker.io, production.cloudfront.docker.com   the base image
       #   docker-images-prod.s3.dualstack.us-east-1.amazonaws.com   the base image, when Docker Hub redirects there
       #   the rest                           the checkout, the artifacts and Harden-Runner's report, as above
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -169,7 +169,7 @@ jobs:
     env:
       LETTER: b
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >
