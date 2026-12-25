@@ -1561,7 +1561,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: A guard hands a missing binary to fetch-bin.sh, returns, and the fetch installs it
+      - name: A guard hands a missing binary to fetch-bin.sh, returns, and the fetch installs it and prunes
         run: |
           set -eu
           work="$(mktemp -d)"; root="$work/plugin"; rel="$work/rel"
@@ -1573,18 +1573,20 @@ jobs:
           ext=""; if [ "$os" = windows ]; then ext=".exe"; fi
           a="alpha_${os}_${arch}${ext}"; b="beta_${os}_${arch}${ext}"
           h="fake-helper_${os}_${arch}${ext}"
-          ed="extra.${arch}.data"
-          if [ "$arch" = amd64 ]; then oarch=arm64; else oarch=amd64; fi
-          od="extra.${oarch}.data"
-          # The host's field last and the line ending CRLF, as a Windows checkout with autocrlf leaves it.
-          printf 'extra.data %s=%s %s=%s\r\n' "$oarch" "$od" "$arch" "$ed" > "$root/native/fake-helper/ASSETS"
+          # CRLF, as a Windows checkout with autocrlf leaves it.
+          printf 'extra.data\r\n' > "$root/native/fake-helper/ASSETS"
           printf 'binary alpha\n' > "$rel/fixture--v1.2.3/$a"
           printf 'binary beta\n' > "$rel/fixture--v1.2.3/$b"
           printf 'binary helper\n' > "$rel/fixture--v1.2.3/$h"
-          printf 'extra asset data for %s\n' "$arch" > "$rel/fixture--v1.2.3/$ed"
-          printf 'extra asset data for the other arch\n' > "$rel/fixture--v1.2.3/$od"
+          printf 'extra asset data\n' > "$rel/fixture--v1.2.3/extra.data"
+          # What an earlier release left in a plugin directory updated in place, and what is not the
+          # prune's to remove: a file in a folder, and where the Go toolchain moves a running .exe.
+          mkdir -p "$root/libexec/folder"
+          printf 'old\n' > "$root/libexec/old-model.data"
+          printf 'theirs\n' > "$root/libexec/folder/old-model.data"
+          printf 'running\n' > "$root/libexec/alpha$ext~"
           if command -v sha256sum >/dev/null 2>&1; then sum="sha256sum"; else sum="shasum -a 256"; fi
-          (cd "$rel/fixture--v1.2.3" && $sum "$a" "$b" "$h" "$ed" "$od" > SHA256SUMS)
+          (cd "$rel/fixture--v1.2.3" && $sum "$a" "$b" "$h" extra.data > SHA256SUMS)
           base="file://$rel"
           if [ "$os" = windows ]; then base="file:///$(cygpath -m "$rel")"; fi
           # cmd is a guard command, so its ${...} must stay unexpanded until the guard's own shell runs it.
@@ -1599,11 +1601,11 @@ jobs:
           if [ "$took" -gt 2 ]; then echo "the guard waited on the fetch"; exit 1; fi
           case "$out" in *'"systemMessage"'*) ;; *) echo "the guard said nothing"; exit 1 ;; esac
           for _ in $(seq 60); do
-            if [ -f "$root/libexec/alpha$ext" ] && [ -f "$root/libexec/beta$ext" ] && [ -f "$root/libexec/fake-helper$ext" ] && [ -f "$root/libexec/extra.data" ]; then break; fi
+            if [ -f "$root/libexec/alpha$ext" ] && [ -f "$root/libexec/beta$ext" ] && [ -f "$root/libexec/fake-helper$ext" ] && [ -f "$root/libexec/extra.data" ] && [ ! -e "$root/libexec/old-model.data" ]; then break; fi
             sleep 1
           done
-          # Each installed file is its release asset byte for byte: extra.data is this arch's export.
-          for pair in "alpha$ext:$a" "beta$ext:$b" "fake-helper$ext:$h" "extra.data:$ed"; do
+          # Each installed file is its release asset byte for byte.
+          for pair in "alpha$ext:$a" "beta$ext:$b" "fake-helper$ext:$h" "extra.data:extra.data"; do
             n="${pair%%:*}"; asset="${pair#*:}"
             if [ ! -f "$root/libexec/$n" ]; then
               echo "$n was not installed"; cat "$root/.fetch/log" 2>/dev/null || true; exit 1
@@ -1612,7 +1614,13 @@ jobs:
               echo "libexec/$n is not the release asset $asset"; cat "$root/.fetch/log" 2>/dev/null || true; exit 1
             fi
           done
-          echo "installed after the guard's shell exited, on $os/$arch"
+          if [ -e "$root/libexec/old-model.data" ] || ! grep -q 'removed .*old-model.data' "$root/.fetch/log"; then
+            echo "the earlier release's file was not removed, or not said"; cat "$root/.fetch/log"; exit 1
+          fi
+          for n in folder/old-model.data "alpha$ext~"; do
+            if [ ! -f "$root/libexec/$n" ]; then echo "the prune removed $n"; cat "$root/.fetch/log"; exit 1; fi
+          done
+          echo "installed and pruned after the guard's shell exited, on $os/$arch"
 
   stackguard:
     # A stacked pull request must not merge into a base that is already in main.

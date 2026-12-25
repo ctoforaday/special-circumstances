@@ -17,7 +17,7 @@ import (
 )
 
 // buildFakeHelper installs nativehelpertest's fake as name in dir, reporting digest and name's asset
-// pins for this GOARCH at its handshake.
+// pins at its handshake.
 func buildFakeHelper(t *testing.T, dir, name, digest string) {
 	t.Helper()
 	nativehelpertest.Install(t, dir, name, nativehelpertest.Spec{Digest: digest, Assets: nativehelper.HelperAssets(name)})
@@ -172,11 +172,11 @@ func TestSetupNamesWhyAHelperRefusedToStart(t *testing.T) {
 }
 
 // TestAnUnpinnedAssetNamesWhatIsMissing: a helper not started because this binary pins no sha256
-// for one of its assets on the arch names the asset, never an empty "reports , built for ".
+// for one of its assets names the asset, never an empty "reports , built for ".
 func TestAnUnpinnedAssetNamesWhatIsMissing(t *testing.T) {
 	got := helperPreflightDetail(&nativehelper.Error{Kind: nativehelper.ErrDigestMismatch, Helper: "h", Path: "/p/h",
-		What: "model.bin sha256 (amd64)", Detail: "d"})
-	if want := "helper-digest-mismatch, h at /p/h: this binary pins no model.bin sha256 (amd64) — d"; got != want {
+		What: "model.bin sha256", Detail: "d"})
+	if want := "helper-digest-mismatch, h at /p/h: this binary pins no model.bin sha256 — d"; got != want {
 		t.Errorf("helperPreflightDetail = %q, want %q", got, want)
 	}
 }

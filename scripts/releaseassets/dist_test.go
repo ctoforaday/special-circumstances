@@ -149,25 +149,38 @@ func TestADistWithoutHelpersNeedsNone(t *testing.T) {
 	}
 }
 
-// TestEveryAssetsExportIsExpected: an ASSETS line's release asset for each published arch is in
-// the dist, and a missing one is refused.
-func TestEveryAssetsExportIsExpected(t *testing.T) {
-	plugin := fixturePlugin(t, []string{"feov-record"}, map[string]string{
-		"feov-embed": "gte-small.int8.ort amd64=gte-small.int8.amd64.ort arm64=gte-small.int8.arm.ort\n",
-	})
+// TestAnAssetIsExpectedOnceUnderItsName: a file an ASSETS line names is in the dist under that name,
+// once however many pairs are published, and a dist without it is refused.
+func TestAnAssetIsExpectedOnceUnderItsName(t *testing.T) {
+	plugin := fixturePlugin(t, []string{"feov-record"}, map[string]string{"feov-embed": "model.bin\n"})
 	want, err := ExpectedDist(plugin, []Target{linuxAMD64, windowsARM64})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"gte-small.int8.amd64.ort", "gte-small.int8.arm.ort"} {
-		if a, ok := want[n]; !ok || a != "" {
-			t.Errorf("ExpectedDist holds %s as %q, %v; want it as a non-executable export", n, a, ok)
-		}
+	if a, ok := want["model.bin"]; !ok || a != "" || len(want) != 5 {
+		t.Errorf("ExpectedDist = %v; want the four executables and model.bin as a non-executable", want)
 	}
-	dist := staticDist(t, "feov-record_linux_amd64", "feov-record_windows_arm64.exe", "feov-embed_linux_amd64", "feov-embed_windows_arm64.exe", "gte-small.int8.amd64.ort")
+	dist := staticDist(t, "feov-record_linux_amd64", "feov-record_windows_arm64.exe", "feov-embed_linux_amd64", "feov-embed_windows_arm64.exe")
 	err = CheckDist(dist, plugin, []Target{linuxAMD64, windowsARM64}, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "gte-small.int8.arm.ort") {
-		t.Fatalf("a dist missing an ASSETS export was not refused naming it: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "missing [model.bin]") {
+		t.Fatalf("a dist missing an ASSETS file was not refused naming it: %v", err)
+	}
+}
+
+// TestAnAssetsLineIsOneFileName: blank lines, comments and CRLF aside, a line that is not one file
+// name is refused naming it, by both readers of the release's assets. nativesrc, fetch-bin.sh and
+// sc-doctor refuse the same lines.
+func TestAnAssetsLineIsOneFileName(t *testing.T) {
+	for _, line := range []string{"model.bin amd64=model.bin", "model.bin other.bin", "sub/model.bin", `sub\model.bin`, "..", "."} {
+		plugin := fixturePlugin(t, []string{"feov-record"}, map[string]string{"feov-embed": "# the model\r\n\r\n" + line + "\r\n"})
+		path := filepath.Join(plugin, "native", "feov-embed", "ASSETS")
+		_, distErr := ExpectedDist(plugin, []Target{linuxAMD64})
+		_, pinErr := AssetPins(plugin)
+		for what, err := range map[string]error{"ExpectedDist": distErr, "AssetPins": pinErr} {
+			if err == nil || !strings.Contains(err.Error(), path+":3:") || !strings.Contains(err.Error(), "not one file name") {
+				t.Errorf("%s over %q = %v; want a refusal naming %s:3", what, line, err, path)
+			}
+		}
 	}
 }
 
@@ -182,43 +195,41 @@ func TestPluginFromRef(t *testing.T) {
 	}
 }
 
-// TestEveryExportMatchesItsPin: an ASSETS export in the dist is held to its sha256 in the helper's
-// PINS.txt, never staticproofed; bytes no pin names are refused naming the export, and an export
-// with no pin is refused.
-func TestEveryExportMatchesItsPin(t *testing.T) {
-	plugin := fixturePlugin(t, []string{"feov-record"}, map[string]string{
-		"feov-embed": "gte-small.int8.ort amd64=gte-small.int8.amd64.ort arm64=gte-small.int8.arm.ort\n",
-	})
-	exports := map[string]string{"gte-small.int8.amd64.ort": "amd64 model", "gte-small.int8.arm.ort": "arm model"}
-	pins := "# <sha256> <file> <url>\r\n"
-	for name, body := range exports {
-		pins += fmt.Sprintf("%x %s https://example.invalid/%s\r\n", sha256.Sum256([]byte(body)), name, name)
+// TestEveryAssetMatchesItsPin: a file an ASSETS line names is held to its sha256 in the helper's
+// PINS.txt, never staticproofed; bytes no pin names are refused naming the file, and a file with no
+// pin is refused.
+func TestEveryAssetMatchesItsPin(t *testing.T) {
+	plugin := fixturePlugin(t, []string{"feov-record"}, map[string]string{"feov-embed": "model.bin\nvocab.txt\n"})
+	assets := map[string]string{"model.bin": "the model", "vocab.txt": "the vocabulary"}
+	pin := func(name string) string {
+		return fmt.Sprintf("%x %s https://example.invalid/%s\r\n", sha256.Sum256([]byte(assets[name])), name, name)
 	}
+	comment := "# <sha256> <file> <url>\r\n"
 	pinsPath := filepath.Join(plugin, "native", "feov-embed", "PINS.txt")
-	if err := os.WriteFile(pinsPath, []byte(pins), 0o644); err != nil {
+	if err := os.WriteFile(pinsPath, []byte(comment+pin("model.bin")+pin("vocab.txt")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	dist := staticDist(t, "feov-record_linux_amd64", "feov-record_windows_arm64.exe", "feov-embed_linux_amd64", "feov-embed_windows_arm64.exe")
-	for name, body := range exports {
+	for name, body := range assets {
 		if err := os.WriteFile(filepath.Join(dist, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	targets := []Target{linuxAMD64, windowsARM64}
 	if err := CheckDist(dist, plugin, targets, &bytes.Buffer{}); err != nil {
-		t.Fatalf("CheckDist refused exports matching their pins: %v", err)
+		t.Fatalf("CheckDist refused assets matching their pins: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dist, "gte-small.int8.arm.ort"), []byte("other bytes"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dist, "vocab.txt"), []byte("other bytes"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckDist(dist, plugin, targets, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "gte-small.int8.arm.ort") {
-		t.Fatalf("an export whose bytes no pin names was not refused naming it: %v", err)
+	if err := CheckDist(dist, plugin, targets, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "vocab.txt") {
+		t.Fatalf("an asset whose bytes no pin names was not refused naming it: %v", err)
 	}
-	if err := os.WriteFile(pinsPath, []byte(strings.Split(pins, "\r\n")[1]+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(pinsPath, []byte(comment+pin("model.bin")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckDist(dist, plugin, targets, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "want exactly one") {
-		t.Fatalf("an export with no pin was not refused: %v", err)
+		t.Fatalf("an asset with no pin was not refused: %v", err)
 	}
 }
 
@@ -246,16 +257,16 @@ func TestTheReleaseExpectsTheRealModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var exports []string
+	var assets []string
 	for name, artifact := range want {
 		if artifact == "" {
-			exports = append(exports, name)
+			assets = append(assets, name)
 		}
 	}
-	if len(exports) != 1 || exports[0] != "gte-small.int8.tflite" {
-		t.Errorf("a FEOV dist expects the non-executables %v, want exactly gte-small.int8.tflite", exports)
+	if len(assets) != 1 || assets[0] != "gte-small.int8.tflite" {
+		t.Errorf("a FEOV dist expects the non-executables %v, want exactly gte-small.int8.tflite", assets)
 	}
-	pins, err := ExportPins(plugin)
+	pins, err := AssetPins(plugin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,15 +281,15 @@ func TestTheReleaseExpectsTheRealModel(t *testing.T) {
 		}
 	}
 	if len(pins) != 1 || sha == "" || pins["gte-small.int8.tflite"] != sha {
-		t.Errorf("the release holds the exports to %v, want gte-small.int8.tflite to PINS.txt's %q", pins, sha)
+		t.Errorf("the release holds its assets to %v, want gte-small.int8.tflite to PINS.txt's %q", pins, sha)
 	}
 }
 
-// TestExportPinsSkipsTheSources: a helper's PINS.txt holds downloads and git source records;
-// ExportPins reads the downloads, skips the sources, and refuses a line of neither shape naming it.
-func TestExportPinsSkipsTheSources(t *testing.T) {
+// TestAssetPinsSkipsTheSources: a helper's PINS.txt holds downloads and git source records;
+// AssetPins reads the downloads, skips the sources, and refuses a line of neither shape naming it.
+func TestAssetPinsSkipsTheSources(t *testing.T) {
 	plugin := fixturePlugin(t, []string{"feov-record"}, map[string]string{
-		"feov-embed": "gte-small.int8.tflite amd64=gte-small.int8.tflite arm64=gte-small.int8.tflite\n",
+		"feov-embed": "gte-small.int8.tflite\n",
 	})
 	sha := fmt.Sprintf("%x", sha256.Sum256([]byte("model")))
 	source := "git  " + strings.Repeat("5", 40) + "  engine  https://example.invalid/engine\n"
@@ -287,15 +298,15 @@ func TestExportPinsSkipsTheSources(t *testing.T) {
 	if err := os.WriteFile(pinsPath, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pins, err := ExportPins(plugin)
+	pins, err := AssetPins(plugin)
 	if err != nil || len(pins) != 1 || pins["gte-small.int8.tflite"] != sha {
-		t.Fatalf("ExportPins read %v, %v; want the one model pin", pins, err)
+		t.Fatalf("AssetPins read %v, %v; want the one model pin", pins, err)
 	}
 	for _, bad := range []string{"git  " + strings.Repeat("5", 40) + "  engine\n", sha + "  a  b  c\n"} {
 		if err := os.WriteFile(pinsPath, []byte(body+bad), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := ExportPins(plugin); err == nil || !strings.Contains(err.Error(), pinsPath+":3:") {
+		if _, err := AssetPins(plugin); err == nil || !strings.Contains(err.Error(), pinsPath+":3:") {
 			t.Errorf("a PINS.txt ending %q reads %v, want a refusal naming line 3", bad, err)
 		}
 	}

@@ -16,27 +16,11 @@ import (
 	"github.com/ctoforaday/special-circumstances/shared/buildid"
 )
 
-// These tests drive the doctor over a plugin that ships native helpers and an ASSETS export, through
+// These tests drive the doctor over a plugin that ships native helpers and a file their ASSETS names, through
 // the shipped fetchRelease and, where the plan says so, through run as Main calls it.
 
-// embedExports is the fixture ASSETS line's per-arch release names. Every expectation reads the
-// host's entry from it at runtime.GOARCH, so the tests hold on arm64, where the export is not named
-// after the arch, as they do on amd64.
-var embedExports = map[string]string{"amd64": "gte-small.int8.amd64.ort", "arm64": "gte-small.int8.arm.ort"}
-
-func embedAssetsLine() string {
-	return "gte-small.int8.ort amd64=" + embedExports["amd64"] + " arm64=" + embedExports["arm64"]
-}
-
-// hostExport is the release name the fixture line gives runtime.GOARCH.
-func hostExport(t *testing.T) string {
-	t.Helper()
-	e, ok := embedExports[runtime.GOARCH]
-	if !ok {
-		t.Skipf("the fixture ASSETS line names no export for %s", runtime.GOARCH)
-	}
-	return e
-}
+// embedModel is the file the fixture's feov-embed ASSETS names.
+const embedModel = "gte-small.int8.tflite"
 
 // fakeGHSource is a gh that serves `gh release download <tag> --pattern … --dir …` from
 // $FAKE_GH_RELEASE/<tag>/, logs each argv to $FAKE_GH_LOG, and exits 1 when $FAKE_GH_FAIL is set.
@@ -120,7 +104,7 @@ func writeRelease(t *testing.T, dir string, assets map[string]string) {
 	mustWrite(t, filepath.Join(dir, "SHA256SUMS"), sums.String())
 }
 
-// neverBuild fails the test if called: a helper or an export is fetched, never built.
+// neverBuild fails the test if called: a helper or its asset is fetched, never built.
 func neverBuild(t *testing.T) func(binStatus) (string, error) {
 	return func(b binStatus) (string, error) {
 		t.Errorf("build called for %s (kind %q): only a Go command is built from source", b.Name, b.Kind)
@@ -146,14 +130,14 @@ func stubBoxWarnings(t *testing.T) {
 	boxWarnings = func() []string { return nil }
 }
 
-// embedPlugin is a frank-exchange-of-views install with an feov-embed helper and its export, and,
+// embedPlugin is a frank-exchange-of-views install with an feov-embed helper and its model, and,
 // with cmds, Go commands. It sits at <cache>/<marketplace>/frank-exchange-of-views/1.0.0/.
 func embedPlugin(t *testing.T, cache string, ocr bool, cmds ...string) string {
 	t.Helper()
 	root := filepath.Join(cache, "special-circumstances", "frank-exchange-of-views", "1.0.0")
 	mustWrite(t, filepath.Join(root, ".claude-plugin", "plugin.json"), `{"name":"frank-exchange-of-views","version":"1.0.0"}`)
 	mustWrite(t, filepath.Join(root, "requirements.json"), `{"tools":[]}`)
-	mustWrite(t, filepath.Join(root, "native", "feov-embed", "ASSETS"), embedAssetsLine()+"\n")
+	mustWrite(t, filepath.Join(root, "native", "feov-embed", "ASSETS"), embedModel+"\n")
 	if ocr {
 		mustWrite(t, filepath.Join(root, "native", "feov-ocr", "ASSETS"), "")
 	}
@@ -168,7 +152,7 @@ func embedPlugin(t *testing.T, cache string, ocr bool, cmds ...string) string {
 
 func TestEveryEntryHasAKind(t *testing.T) {
 	root := embedPlugin(t, t.TempDir(), false, "alpha")
-	want := map[string]string{"alpha": "go", "feov-embed": "helper", "gte-small.int8.ort": "asset"}
+	want := map[string]string{"alpha": "go", "feov-embed": "helper", embedModel: "asset"}
 	bins := binariesOf(root, "frank-exchange-of-views", "1.0.0")
 	if len(bins) != len(want) {
 		t.Fatalf("binariesOf = %+v, want one entry each for %v", bins, want)
@@ -184,7 +168,7 @@ func TestStampWaitsForEveryHelper(t *testing.T) {
 	root := t.TempDir()
 	mustWrite(t, filepath.Join(root, "plugin.json"), `{"name":"fixture","version":"1.0.0"}`)
 	mustWrite(t, filepath.Join(root, "tools", "cmd", "alpha", "main.go"), "package main\nfunc main(){}")
-	mustWrite(t, filepath.Join(root, "native", "fake-helper", "ASSETS"), "model.bin amd64=model.amd64.bin arm64=model.arm64.bin\n")
+	mustWrite(t, filepath.Join(root, "native", "fake-helper", "ASSETS"), "model.bin\n")
 	stamp := filepath.Join(root, ".fetch", "installed")
 	if bins := binariesOf(root, "fixture", "1.0.0"); len(bins) != 3 {
 		t.Fatalf("want alpha, fake-helper and model.bin, got %+v", bins)
@@ -239,7 +223,7 @@ func committedAlpha(t *testing.T) (bin, commit string) {
 func TestStampRecordsTheCommitWithHelpersPresent(t *testing.T) {
 	alpha, commit := committedAlpha(t)
 	// An install outside any git tree, where the Go binary's stamp is the only source of the commit,
-	// and whose last entries are a helper and an export.
+	// and whose last entries are a helper and its model.
 	root := embedPlugin(t, t.TempDir(), true, "alpha")
 	data, err := os.ReadFile(alpha)
 	if err != nil {
@@ -248,7 +232,7 @@ func TestStampRecordsTheCommitWithHelpersPresent(t *testing.T) {
 	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("alpha")), string(data))
 	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("feov-ocr")), "helper")
 	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("feov-embed")), "helper")
-	mustWrite(t, filepath.Join(root, "libexec", "gte-small.int8.ort"), "export")
+	mustWrite(t, filepath.Join(root, "libexec", embedModel), "model")
 	if h := HeadCommit(root); h != "" {
 		t.Fatalf("the fixture install sits in a git tree (HEAD %s); the case needs none", h)
 	}
@@ -259,15 +243,13 @@ func TestStampRecordsTheCommitWithHelpersPresent(t *testing.T) {
 	}
 }
 
-func TestFixFetchesTheExportForItsArch(t *testing.T) {
-	export := hostExport(t)
+func TestFixFetchesAHelperAndItsModel(t *testing.T) {
 	gh := fakeGH(t)
 	rel := t.TempDir()
-	helperAsset := AssetName("feov-embed", runtime.GOOS, runtime.GOARCH)
-	exportBytes := "export for " + runtime.GOARCH + "\n"
+	const modelBytes = "the model\n"
 	writeRelease(t, filepath.Join(rel, "frank-exchange-of-views--v1.0.0"), map[string]string{
-		helperAsset: "helper\n",
-		export:      exportBytes,
+		AssetName("feov-embed", runtime.GOOS, runtime.GOARCH): "helper\n",
+		embedModel: modelBytes,
 	})
 	ghLog := filepath.Join(t.TempDir(), "gh.log")
 	t.Setenv("SC_RELEASE_BASE_URL", "")
@@ -275,27 +257,24 @@ func TestFixFetchesTheExportForItsArch(t *testing.T) {
 	t.Setenv("FAKE_GH_RELEASE", rel)
 	t.Setenv("FAKE_GH_LOG", ghLog)
 
-	t.Run("installs the host arch's export", func(t *testing.T) {
+	t.Run("installs the asset its line names", func(t *testing.T) {
 		root := embedPlugin(t, t.TempDir(), false)
 		report := fixWith(binariesOf(root, "frank-exchange-of-views", "1.0.0"), fetchRelease, neverBuild(t), true)
-		for _, name := range []string{"feov-embed", "gte-small.int8.ort"} {
+		for _, name := range []string{"feov-embed", embedModel} {
 			if l := reportLine(report, name); !strings.Contains(l, "fetched CI-built release asset") {
 				t.Errorf("%s was not fetched; report:\n%s", name, strings.Join(report, "\n"))
 			}
 		}
-		got, err := os.ReadFile(filepath.Join(root, "libexec", "gte-small.int8.ort"))
-		if err != nil || string(got) != exportBytes {
-			t.Fatalf("libexec/gte-small.int8.ort = %q (%v), want the %s export's bytes %q", got, err, runtime.GOARCH, exportBytes)
+		got, err := os.ReadFile(filepath.Join(root, "libexec", embedModel))
+		if err != nil || string(got) != modelBytes {
+			t.Fatalf("libexec/%s = %q (%v), want %q", embedModel, got, err, modelBytes)
 		}
 		logged, err := os.ReadFile(ghLog)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(logged), "--pattern "+export+" ") {
-			t.Errorf("gh was not asked for %s:\n%s", export, logged)
-		}
-		if bad := AssetName("gte-small.int8.ort", runtime.GOOS, runtime.GOARCH); strings.Contains(string(logged), bad) {
-			t.Errorf("gh was asked for %s, an asset no release carries:\n%s", bad, logged)
+		if !strings.Contains(string(logged), "--pattern "+embedModel+" ") {
+			t.Errorf("gh was not asked for %s:\n%s", embedModel, logged)
 		}
 	})
 
@@ -303,25 +282,86 @@ func TestFixFetchesTheExportForItsArch(t *testing.T) {
 		t.Setenv("FAKE_GH_FAIL", "1")
 		root := embedPlugin(t, t.TempDir(), false)
 		report := fixWith(binariesOf(root, "frank-exchange-of-views", "1.0.0"), fetchRelease, neverBuild(t), true)
-		for _, name := range []string{"feov-embed", "gte-small.int8.ort"} {
+		for _, name := range []string{"feov-embed", embedModel} {
 			if l := reportLine(report, name); !strings.Contains(l, "fetch failed") {
 				t.Errorf("the report does not name %s as a fetch failure:\n%s", name, strings.Join(report, "\n"))
 			}
 		}
 	})
+}
 
-	t.Run("a line without the host arch fails naming it", func(t *testing.T) {
+// TestAnUnreadableAssetsFileIsNeverAShorterList: an ASSETS line that is not one file name, or an
+// ASSETS file the doctor cannot read, is an entry that says so: missing in the table and the
+// verdict, fetched for by nothing, and enough to keep the install unstamped, so what the line stands
+// for is neither guessed at nor pruned. Every other file the plugin names is there.
+func TestAnUnreadableAssetsFileIsNeverAShorterList(t *testing.T) {
+	for _, line := range []string{"model.bin amd64=model.bin", "model.bin other.bin", "sub/model.bin", `sub\model.bin`, ".."} {
+		t.Run(line, func(t *testing.T) {
+			root := embedPlugin(t, t.TempDir(), false, "alpha")
+			mustWrite(t, filepath.Join(root, "native", "feov-embed", "ASSETS"), "# the model\n"+line+"\n")
+			for _, n := range []string{"alpha", "feov-embed"} {
+				mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName(n)), n)
+			}
+			bins := binariesOf(root, "frank-exchange-of-views", "1.0.0")
+			if len(bins) != 3 || bins[2].Name != "feov-embed/ASSETS:2" || bins[2].Built || !strings.Contains(bins[2].Unread, "not one file name") {
+				t.Fatalf("binariesOf = %+v, want alpha, feov-embed and an unread entry for line 2", bins)
+			}
+			if v := verdict(nil, bins); v != "DEGRADED" {
+				t.Errorf("the verdict over an unread line is %s, want DEGRADED", v)
+			}
+			if out := table(nil, bins); !strings.Contains(out, "feov-embed/ASSETS:2 ✗ not measured") {
+				t.Errorf("the table does not say the line is not measured:\n%s", out)
+			}
+			never := func(b binStatus) error { t.Errorf("fetch called for %s", b.Name); return nil }
+			report := fixWith(bins, never, neverBuild(t), true)
+			if l := strings.Join(report, "\n"); !strings.Contains(l, "nothing fetched") || !strings.Contains(l, "update the plugin") {
+				t.Errorf("the report does not say nothing was fetched and why:\n%s", l)
+			}
+			if _, err := os.Stat(filepath.Join(root, ".fetch", "installed")); err == nil {
+				t.Error("an install whose files the doctor could not list was stamped complete")
+			}
+		})
+	}
+	t.Run("no permission to read it", func(t *testing.T) {
 		root := embedPlugin(t, t.TempDir(), false)
-		mustWrite(t, filepath.Join(root, "native", "feov-embed", "ASSETS"), "gte-small.int8.ort elsewhere=gte-small.int8.elsewhere.ort\n")
-		report := fixWith(binariesOf(root, "frank-exchange-of-views", "1.0.0"), fetchRelease, neverBuild(t), true)
-		l := reportLine(report, "gte-small.int8.ort")
-		if !strings.Contains(l, "fetch failed") || !strings.Contains(l, "has no asset for "+runtime.GOARCH) {
-			t.Fatalf("the report does not name the file and %s:\n%s", runtime.GOARCH, strings.Join(report, "\n"))
+		path := filepath.Join(root, "native", "feov-embed", "ASSETS")
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := os.Stat(filepath.Join(root, "libexec", "gte-small.int8.ort")); err == nil {
-			t.Fatal("an export was installed for a line that names none for this arch")
+		if _, err := os.ReadFile(path); err == nil {
+			t.Skip("SKIPPED, NOT PASSED: this user reads a file of mode 0")
+		}
+		bins := binariesOf(root, "frank-exchange-of-views", "1.0.0")
+		if len(bins) != 2 || !strings.Contains(bins[1].Unread, "cannot read") {
+			t.Fatalf("binariesOf = %+v, want feov-embed and an unread entry", bins)
 		}
 	})
+}
+
+// TestFixLeavesAnotherReleasesStamp: -fix fetches what is missing and leaves what is there, so a
+// plugin updated in place holds the earlier release's binaries after it. The stamp still names that
+// release, and `ensure` replaces them.
+func TestFixLeavesAnotherReleasesStamp(t *testing.T) {
+	root := embedPlugin(t, t.TempDir(), false, "alpha")
+	stamp := filepath.Join(root, ".fetch", "installed")
+	mustWrite(t, stamp, "frank-exchange-of-views--v0.9.0\n")
+	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("alpha")), "0.9.0's")
+	fetch := func(b binStatus) error { return os.WriteFile(binPath(b), []byte("1.0.0's"), 0o755) }
+	fixWith(binariesOf(root, "frank-exchange-of-views", "1.0.0"), fetch, neverBuild(t), true)
+	if got, err := os.ReadFile(stamp); err != nil || string(got) != "frank-exchange-of-views--v0.9.0\n" {
+		t.Errorf("the stamp reads %q (%v) over a libexec/ still holding 0.9.0's alpha", got, err)
+	}
+	// With nothing of the earlier release left, what -fix installed is this release.
+	if err := os.RemoveAll(filepath.Join(root, "libexec")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "libexec"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fixWith(binariesOf(root, "frank-exchange-of-views", "1.0.0"), fetch, neverBuild(t), true)
+	if got, err := os.ReadFile(stamp); err != nil || string(got) != "frank-exchange-of-views--v1.0.0\n" {
+		t.Errorf("the stamp reads %q (%v) after -fix installed every file", got, err)
+	}
 }
 
 func TestDoctorJudgesHelpersByPresenceOnly(t *testing.T) {
@@ -353,7 +393,7 @@ func TestDoctorJudgesHelpersByPresenceOnly(t *testing.T) {
 		fmt.Sprintf(`{"plugins":{"frank-exchange-of-views@special-circumstances":[{"installPath":%q,"version":"1.0.0","gitCommitSha":%q}]}}`, root, commit))
 	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("feov-ocr")), "not a go binary")
 	mustWrite(t, filepath.Join(root, "libexec", buildid.ExeName("feov-embed")), "not a go binary")
-	mustWrite(t, filepath.Join(root, "libexec", "gte-small.int8.ort"), "ort bytes")
+	mustWrite(t, filepath.Join(root, "libexec", embedModel), "model bytes")
 
 	var out bytes.Buffer
 	if code := run([]string{"-root", root}, &out, "", noExecutable, fix); code != 0 {
@@ -368,10 +408,10 @@ func TestDoctorJudgesHelpersByPresenceOnly(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		"alpha":              "✓ built",
-		"feov-ocr":           "✓ installed",
-		"feov-embed":         "✓ installed",
-		"gte-small.int8.ort": "✓ installed",
+		"alpha":      "✓ built",
+		"feov-ocr":   "✓ installed",
+		"feov-embed": "✓ installed",
+		embedModel:   "✓ installed",
 	} {
 		if marks[name] != want {
 			t.Errorf("%s reads %q, want %q:\n%s", name, marks[name], want, out.String())
@@ -382,9 +422,8 @@ func TestDoctorJudgesHelpersByPresenceOnly(t *testing.T) {
 	}
 }
 
-func TestDoctorNamesTheExportWhenNothingCanProvideIt(t *testing.T) {
+func TestDoctorNamesTheModelWhenNothingCanProvideIt(t *testing.T) {
 	stubBoxWarnings(t)
-	export := hostExport(t)
 	gh := fakeGH(t)
 	root := embedPlugin(t, t.TempDir(), true, "alpha")
 	t.Setenv("SC_RELEASE_BASE_URL", "")
@@ -399,12 +438,12 @@ func TestDoctorNamesTheExportWhenNothingCanProvideIt(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	report := out.String()
-	for _, want := range []string{AssetName("feov-ocr", runtime.GOOS, runtime.GOARCH), export} {
+	for _, want := range []string{AssetName("feov-ocr", runtime.GOOS, runtime.GOARCH), embedModel} {
 		if !strings.Contains(report, "place "+want+" into ") {
 			t.Errorf("the report does not name %s as the file to place:\n%s", want, report)
 		}
 	}
-	if bad := AssetName("gte-small.int8.ort", runtime.GOOS, runtime.GOARCH); strings.Contains(report, bad) {
+	if bad := AssetName(embedModel, runtime.GOOS, runtime.GOARCH); strings.Contains(report, bad) {
 		t.Errorf("the report names %s, an asset no release carries:\n%s", bad, report)
 	}
 }

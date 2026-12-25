@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,7 +26,7 @@ const (
 )
 
 // fixture is a copy of the checkout's native/ with two fixture helpers and the toolchain pins
-// added: feov-ocr with its engine pins, feov-embed with a per-arch model.
+// added: feov-ocr with its engine pins, feov-embed with a model.
 func fixture(t *testing.T) string {
 	t.Helper()
 	src, err := repotree.Plugin("native")
@@ -57,9 +58,9 @@ func fixture(t *testing.T) string {
 		"feov-ocr/ASSETS":     "",
 		"feov-ocr/main.cpp":   "int main() { return 0; }\n",
 		"feov-ocr/PINS.txt":   shaB + "  tesseract-5.5.3.tar.gz  https://example.invalid/t\n" + shaC + "  leptonica-1.87.0.tar.gz  https://example.invalid/l\n" + shaD + "  eng.traineddata  https://example.invalid/e\n",
-		"feov-embed/ASSETS":   "gte-small.int8.ort amd64=gte-small.int8.amd64.ort arm64=gte-small.int8.arm.ort\n",
+		"feov-embed/ASSETS":   "model.bin\n",
 		"feov-embed/main.cpp": "int main() { return 1; }\n",
-		"feov-embed/PINS.txt": shaB + "  gte-small.int8.amd64.ort  https://example.invalid/a\n" + shaC + "  gte-small.int8.arm.ort  https://example.invalid/r\n" + "git  " + commitE + "  engine  https://example.invalid/e\n",
+		"feov-embed/PINS.txt": shaB + "  model.bin  https://example.invalid/m\n" + "git  " + commitE + "  engine  https://example.invalid/e\n",
 	}
 	for rel, body := range files {
 		write(t, dst, rel, body)
@@ -188,21 +189,31 @@ func TestAHelperNeedsItsSharedInputs(t *testing.T) {
 	}
 }
 
-func TestTheAssetPinsAreReadPerArch(t *testing.T) {
+// TestAnAssetsLineIsOnePinnedFile: each ASSETS line is one file name, read with its sha256 from the
+// helper's PINS.txt; blank lines, comments and CRLF aside, a line of any other shape, or a file with
+// no pin, is refused naming the line or the file. fetch-bin.sh, sc-doctor and releaseassets refuse
+// the same lines.
+func TestAnAssetsLineIsOnePinnedFile(t *testing.T) {
 	native := fixture(t)
-	a, err := Assets(native, "feov-embed")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(a) != 1 || a[0].File != "gte-small.int8.ort" || a[0].SHA256["amd64"] != shaB || a[0].SHA256["arm64"] != shaC ||
-		a[0].Export["amd64"] != "gte-small.int8.amd64.ort" || a[0].Export["arm64"] != "gte-small.int8.arm.ort" {
-		t.Fatalf("feov-embed's assets = %+v", a)
+	want := []Asset{{File: "model.bin", SHA256: shaB}}
+	for _, body := range []string{"model.bin\n", "model.bin", "model.bin\r\n", "\n# the model\n  model.bin\n"} {
+		write(t, native, "feov-embed/ASSETS", body)
+		if a, err := Assets(native, "feov-embed"); err != nil || !slices.Equal(a, want) {
+			t.Errorf("%q reads %+v, %v; want %+v", body, a, err, want)
+		}
 	}
 	if a, err := Assets(native, "feov-ocr"); err != nil || len(a) != 0 {
 		t.Errorf("an empty ASSETS file reads %+v, %v", a, err)
 	}
-	write(t, native, "feov-embed/ASSETS", "gte-small.int8.ort amd64=missing.ort\n")
-	if _, err := Assets(native, "feov-embed"); err == nil || !strings.Contains(err.Error(), "missing.ort") {
+	path := filepath.Join(native, "feov-embed", "ASSETS")
+	for _, line := range []string{"model.bin amd64=model.bin", "model.bin other.bin", "sub/model.bin", `sub\model.bin`, "..", "."} {
+		write(t, native, "feov-embed/ASSETS", "\n"+line+"\n")
+		if a, err := Assets(native, "feov-embed"); err == nil || !strings.Contains(err.Error(), path+":2:") || !strings.Contains(err.Error(), "not one file name") {
+			t.Errorf("%q reads %+v, %v; want a refusal naming %s:2", line, a, err, path)
+		}
+	}
+	write(t, native, "feov-embed/ASSETS", "missing.bin\n")
+	if _, err := Assets(native, "feov-embed"); err == nil || !strings.Contains(err.Error(), "missing.bin") {
 		t.Errorf("an unpinned asset reads as %v, want an error naming it", err)
 	}
 }

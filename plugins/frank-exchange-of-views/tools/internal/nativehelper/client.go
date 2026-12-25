@@ -7,8 +7,8 @@
 // so a helper built from other sources is refused, never run.
 //
 // The client starts a helper with two arguments per line of its ASSETS file, in that file's order:
-// the path of the installed file beside the helper, and the sha256 this binary pins for it on
-// runtime.GOARCH. The helper hashes the file's bytes and refuses to start unless they match the
+// the path of the installed file beside the helper, and the sha256 this binary pins for it. The
+// helper hashes the file's bytes and refuses to start unless they match the
 // pin, before it parses them; it is the one check of an asset, and the source digest is what
 // shows the helper running it is one built from the sources that make it.
 package nativehelper
@@ -48,16 +48,15 @@ const (
 )
 
 // Pins is what this binary was built to accept from one helper: its source digest, and the
-// sha256 of each extra asset its ASSETS file names, per GOARCH, which the helper is started with.
+// sha256 of each extra asset its ASSETS file names, which the helper is started with.
 type Pins struct {
 	Digest string
 	Assets []AssetPin
 }
 
-// AssetPin is one ASSETS line: the installed file, and its sha256 per GOARCH.
+// AssetPin is one ASSETS line: the installed file, and its sha256.
 type AssetPin struct {
-	File   string
-	SHA256 map[string]string
+	File, SHA256 string
 }
 
 // EnginePins is feov-ocr's engine identity, read by nativedigest from native/feov-ocr/PINS.txt.
@@ -93,17 +92,11 @@ func HelperDigest(helper string) string {
 	return helpers[helper].Digest
 }
 
-// HelperAssets returns the asset sha256s for helper on the current runtime.GOARCH.
+// HelperAssets returns the asset sha256s for helper, in its ASSETS order.
 func HelperAssets(helper string) []string {
-	pins, ok := helpers[helper]
-	if !ok {
-		return nil
-	}
 	var res []string
-	for _, a := range pins.Assets {
-		if sha := a.SHA256[runtime.GOARCH]; sha != "" {
-			res = append(res, sha)
-		}
+	for _, a := range helpers[helper].Assets {
+		res = append(res, a.SHA256)
 	}
 	return res
 }
@@ -284,17 +277,15 @@ func (c *Client) start() error {
 }
 
 // assetArgs is the helper's arguments: for each asset, its path beside the helper at path and
-// its pin on runtime.GOARCH. An asset this binary pins nothing for on the arch is ErrDigestMismatch,
-// and nothing is spawned.
+// its pin. An asset with no sha256 is ErrDigestMismatch, and nothing is spawned.
 func (c *Client) assetArgs(path string) ([]string, error) {
 	var args []string
 	for _, a := range c.pins.Assets {
-		want := a.SHA256[runtime.GOARCH]
-		if want == "" {
-			return nil, &Error{Kind: ErrDigestMismatch, Helper: c.name, Path: path, What: a.File + " sha256 (" + runtime.GOARCH + ")",
-				Detail: "this binary pins no sha256 for " + a.File + " on " + runtime.GOARCH + ", so the helper is not started", Handshake: true}
+		if a.SHA256 == "" {
+			return nil, &Error{Kind: ErrDigestMismatch, Helper: c.name, Path: path, What: a.File + " sha256",
+				Detail: "this binary pins no sha256 for " + a.File + ", so the helper is not started", Handshake: true}
 		}
-		args = append(args, filepath.Join(filepath.Dir(path), a.File), want)
+		args = append(args, filepath.Join(filepath.Dir(path), a.File), a.SHA256)
 	}
 	return args, nil
 }
