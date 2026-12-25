@@ -1602,7 +1602,7 @@ jobs:
           case "$out" in *'"systemMessage"'*) ;; *) echo "the guard said nothing"; exit 1 ;; esac
           for _ in $(seq 60); do
             if [ -f "$root/libexec/alpha$ext" ] && [ -f "$root/libexec/beta$ext" ] && [ -f "$root/libexec/fake-helper$ext" ] \
-              && [ -f "$root/libexec/extra.data" ] && [ ! -e "$root/libexec/old-model.data" ]; then break; fi
+              && [ -f "$root/libexec/extra.data" ] && grep -qs 'removed .*old-model.data' "$root/.fetch/log"; then break; fi
             sleep 1
           done
           # Each installed file is its release asset byte for byte.

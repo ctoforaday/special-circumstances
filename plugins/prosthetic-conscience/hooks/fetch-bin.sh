@@ -254,9 +254,14 @@ lower() {
 # and without .exe whatever the platform (a Windows `go build -o` writes the name it is given), each
 # of those followed by ~, where the Go toolchain moves a Windows executable that is running, and any
 # spelling of them that differs in case alone, which such a file system may keep from the file it
-# replaced. When the case cannot be folded, the file stays.
+# replaced. A name spelled as FILES spells it stays whatever tr answers, and when the case cannot be
+# folded, every file stays.
 kept() {
-	k=$(lower "${1%\~}")
+	k=${1%\~}
+	if named "$FILES" "0 $k" || named "$FILES" "1 ${k%.exe}"; then
+		return 0
+	fi
+	k=$(lower "$k")
 	folded=$(lower "$FILES")
 	if [ -z "$k" ] || [ -z "$folded" ]; then
 		return 0

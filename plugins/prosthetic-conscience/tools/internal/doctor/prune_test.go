@@ -202,6 +202,23 @@ func TestAPruneWithoutItsToolsRemovesNothingItIsUnsureOf(t *testing.T) {
 	}
 }
 
+// TestAPruneKeepsTheReleasesFilesWhateverTrAnswers: a tr that prints the wrong text must not cost
+// libexec/ a file the release installs.
+func TestAPruneKeepsTheReleasesFilesWhateverTrAnswers(t *testing.T) {
+	f := pruneFixture(t)
+	f.complete(t)
+	kept := []string{"alpha.exe", "alpha~", "model.bin~"}
+	for _, name := range kept {
+		mustWrite(t, f.lib(name), "x")
+	}
+	f.run(t, toolPath(t, nil, map[string]string{"tr": "cat >/dev/null; echo wrong$$"}), "prune")
+	for _, name := range append(kept, pruneInstalled...) {
+		if !exists(f.lib(name)) {
+			t.Errorf("the prune removed %s", name)
+		}
+	}
+}
+
 // TestAFetchPrunesOnlyAfterACompleteInstall: a fetch that fails, or whose release publishes a file for
 // this platform the plugin directory does not name, leaves libexec/'s other files alone.
 func TestAFetchPrunesOnlyAfterACompleteInstall(t *testing.T) {
