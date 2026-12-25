@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,8 +45,12 @@ type binStatus struct {
 	Version string
 	// Kind is "go", "helper" or "asset", set by binariesOf, the only constructor outside tests.
 	// An empty Kind is a programming error: every reader branches on it.
-	Kind   string
-	Export string // for "asset", the line's field for runtime.GOARCH
+	Kind string
+	// Unread says why the entry stands for release files the doctor could not list: an ASSETS file
+	// it cannot read, or a line that is not one file name. Such an entry is never Built, so the
+	// install it belongs to is neither complete nor stamped, and nothing is fetched for it. "" for
+	// every other entry.
+	Unread string
 }
 
 func (b binStatus) file() string {
@@ -57,7 +62,7 @@ func (b binStatus) file() string {
 
 func (b binStatus) asset(goos, goarch string) string {
 	if b.Kind == "asset" {
-		return b.Export
+		return b.Name
 	}
 	return AssetName(b.Name, goos, goarch)
 }
@@ -88,10 +93,19 @@ func AssetName(name, goos, goarch string) string {
 }
 
 // binariesOf lists every command under a plugin root's tools/cmd, native helpers under
-// native/*/ASSETS, and their extra asset lines, plus whether each exists in libexec/.
+// native/*/ASSETS, and the files those ASSETS name, one per line, plus whether each exists in
+// libexec/. What it cannot read is an entry saying so, never a shorter list.
 func binariesOf(root, plugin, version string) []binStatus {
 	var out []binStatus
-	if entries, err := os.ReadDir(filepath.Join(root, "tools", "cmd")); err == nil {
+	unread := func(name, why string) {
+		out = append(out, binStatus{Name: name, Plugin: plugin, Root: root, Version: version, Kind: "asset", Unread: why})
+	}
+	cmdDir := filepath.Join(root, "tools", "cmd")
+	if entries, err := os.ReadDir(cmdDir); err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			unread("tools/cmd", fmt.Sprintf("cannot read %s: %v", cmdDir, err))
+		}
+	} else {
 		for _, e := range entries {
 			if !e.IsDir() {
 				continue
@@ -128,33 +142,24 @@ func binariesOf(root, plugin, version string) []binStatus {
 
 		data, err := os.ReadFile(a)
 		if err != nil {
+			unread(helperName+"/ASSETS", fmt.Sprintf("cannot read %s: %v", a, err))
 			continue
 		}
-		for _, line := range strings.Split(string(data), "\n") {
+		for i, line := range strings.Split(string(data), "\n") {
 			line = strings.TrimSpace(line)
 			if line == "" || strings.HasPrefix(line, "#") {
 				continue
 			}
-			fields := strings.Fields(line)
-			if len(fields) == 0 {
+			if len(strings.Fields(line)) != 1 || strings.ContainsAny(line, `/\`) || line == "." || line == ".." {
+				unread(fmt.Sprintf("%s/ASSETS:%d", helperName, i+1), fmt.Sprintf("%q in %s is not one file name, which is what a line holds", line, a))
 				continue
 			}
-			assetName := fields[0]
-			var export string
-			prefix := runtime.GOARCH + "="
-			for _, f := range fields[1:] {
-				if strings.HasPrefix(f, prefix) {
-					export = strings.TrimPrefix(f, prefix)
-					break
-				}
-			}
 			ab := binStatus{
-				Name:    assetName,
+				Name:    line,
 				Plugin:  plugin,
 				Root:    root,
 				Version: version,
 				Kind:    "asset",
-				Export:  export,
 			}
 			_, err = os.Stat(binPath(ab))
 			ab.Built = (err == nil)
@@ -325,7 +330,9 @@ func table(tools []toolchain.Status, bins []binStatus) string {
 		mark := "✓ built"
 		if b.Kind == "helper" || b.Kind == "asset" {
 			mark = "✓ installed"
-			if !b.Built {
+			if b.Unread != "" {
+				mark = "✗ not measured — " + b.Unread
+			} else if !b.Built {
 				mark = "✗ missing (run -fix)"
 			}
 		} else {
@@ -735,9 +742,6 @@ func fetchRelease(b binStatus) error {
 		return errors.New("gh not on PATH")
 	}
 	asset := b.asset(runtime.GOOS, runtime.GOARCH)
-	if asset == "" {
-		return fmt.Errorf("%s has no asset for %s", b.Name, runtime.GOARCH)
-	}
 	tmp, err := os.MkdirTemp("", "sc-doctor-fetch-")
 	if err != nil {
 		return err
@@ -796,13 +800,22 @@ func fix(bins []binStatus) []string {
 // `ensure` reads. -fix installs the same binaries the release does — by fetching it, or by
 // building the same source when no asset is reachable — so a box the doctor has fixed must not
 // read as out of date and refetch at every session start.
+//
+// bins is what the doctor found before it fixed anything. A root stamped with another release that
+// already held some of them holds that release's binaries, which -fix leaves in place: its stamp
+// stays, so `ensure` still replaces them and prune removes nothing.
 func stampInstalled(bins []binStatus) {
 	roots := map[string]binStatus{}
+	found := map[string]bool{}
 	for _, b := range bins {
 		roots[b.Root] = b
+		found[b.Root] = found[b.Root] || b.Built
 	}
 	for root, b := range roots {
 		if b.Plugin == "" || b.Version == "" {
+			continue
+		}
+		if was, err := os.ReadFile(filepath.Join(root, ".fetch", "installed")); err == nil && found[root] && strings.TrimSpace(string(was)) != releaseTag(b) {
 			continue
 		}
 		// The commit comes from a Go binary's build stamp: a helper or an export carries none, and
@@ -844,6 +857,10 @@ func fixWith(bins []binStatus, fetch func(binStatus) error, build func(binStatus
 		if b.Built {
 			continue
 		}
+		if b.Unread != "" {
+			report = append(report, fmt.Sprintf("%s (%s %s): nothing fetched — %s; update the plugin", b.Name, b.Plugin, b.Version, b.Unread))
+			continue
+		}
 		fetchErr := fetch(b)
 		if fetchErr == nil {
 			report = append(report, fmt.Sprintf("%s (%s): fetched CI-built release asset (checksum verified)", b.Name, b.Plugin))
@@ -857,9 +874,6 @@ func fixWith(bins []binStatus, fetch func(binStatus) error, build func(binStatus
 			}
 		} else {
 			asset := b.asset(runtime.GOOS, runtime.GOARCH)
-			if asset == "" {
-				asset = b.Name
-			}
 			if os.Getenv("SC_RELEASE_BASE_URL") != "" {
 				report = append(report, fmt.Sprintf("%s: fetch failed (%v) — place %s into %s manually",
 					b.Name, fetchErr, asset, filepath.Join(b.Root, execDir)))
@@ -905,7 +919,7 @@ func resolveRoot(rootFlag, envRoot string, executable func() (string, error)) st
 func run(args []string, stdout io.Writer, envRoot string, executable func() (string, error), fixFn func([]binStatus) []string) int {
 	fs := flag.NewFlagSet("sc-doctor", flag.ContinueOnError)
 	fs.SetOutput(stdout)
-	doFix := fs.Bool("fix", false, "build/fetch missing hook binaries, and remove the suite's stray bin/ folders")
+	doFix := fs.Bool("fix", false, "build/fetch missing hook binaries, and remove what the suite's releases no longer install: stray bin/ folders and libexec/ files")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	rootFlag := fs.String("root", "", "plugin root (default: CLAUDE_PLUGIN_ROOT or the binary's parent dir)")
 	if err := fs.Parse(args); err != nil {
@@ -948,6 +962,9 @@ func run(args []string, stdout io.Writer, envRoot string, executable func() (str
 			fmt.Fprintln(stdout, line)
 		}
 		for _, line := range fixFn(bins) {
+			fmt.Fprintln(stdout, line)
+		}
+		for _, line := range pruneLibexec(root) {
 			fmt.Fprintln(stdout, line)
 		}
 		for _, line := range removeStrayBinDirs(root) {

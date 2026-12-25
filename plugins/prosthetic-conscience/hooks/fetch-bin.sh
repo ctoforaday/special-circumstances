@@ -9,7 +9,10 @@
 #                                  human when <Event> is one whose message Claude Code displays
 #   sh fetch-bin.sh ensure <Event> the same, but only when the installed binaries are NOT this
 #                                  plugin's version — silent and free when they are
-#   sh fetch-bin.sh fetch          download, verify and install every missing binary, all or none
+#   sh fetch-bin.sh fetch          download, verify and install every missing binary, all or none,
+#                                  then prune
+#   sh fetch-bin.sh prune          remove from a complete install's libexec/ each file this release
+#                                  does not install, as sc-doctor -fix asks for
 #
 # The release is the tag <name>--v<version>, both read from .claude-plugin/plugin.json — never
 # "latest", which is whichever plugin tagged most recently. Every file is checked against the
@@ -29,16 +32,21 @@ SELF=$0
 # directory, and a universe's staged marketplace has the manifest but no scripts/, so neither is a
 # checkout here.
 if [ -f "$ROOT/../../.claude-plugin/marketplace.json" ] && [ -d "$ROOT/../../scripts" ]; then
-	printf 'fetch-bin.sh: refusing to fetch release binaries into source tree (%s)\n' "$ROOT" >&2
+	if [ "${1:-}" = prune ]; then
+		printf 'fetch-bin.sh: removing nothing from a source tree, whose libexec/ holds its developer'"'"'s builds (%s)\n' "$ROOT" >&2
+	else
+		printf 'fetch-bin.sh: refusing to fetch release binaries into source tree (%s)\n' "$ROOT" >&2
+	fi
 	exit 0
 fi
 
 STATE=
 [ -n "$ROOT" ] && STATE="$ROOT/.fetch"
 BASE_URL=${SC_RELEASE_BASE_URL:-https://github.com/ctoforaday/special-circumstances/releases/download}
-# An ASSETS line read from a CRLF checkout ends in a carriage return; fetch strips it, so the last
-# arch field names the release asset, not the asset plus \r. up_to_date reads only the first field.
+# An ASSETS line read from a CRLF checkout ends in a carriage return, which is no part of the name.
 CR=$(printf '\r')
+NL='
+'
 EVENT=
 DISPLAYING=0
 
@@ -123,6 +131,18 @@ take_lock() {
 	return 1
 }
 
+# own_lock records this process as the holder of the lock it has taken, and cleans up at exit.
+own_lock() {
+	# The lock records its holder, so a later hook can tell a slow fetch from a dead one, and so
+	# this fetch removes only a lock it still owns.
+	printf '%s\n' "$$" >"$STATE/lock/pid" 2>/dev/null || {
+		echo "fetch-bin: lost $STATE/lock before it could record its holder" >&2
+		exit 1
+	}
+	TMP="$STATE/tmp.$$"
+	trap 'rm -rf "$TMP"; [ "$(cat "$STATE/lock/pid" 2>/dev/null)" = "$$" ] && rm -rf "$STATE/lock"' EXIT
+}
+
 # start_fetch runs `fetch` detached, with every stream off the hook's, so the hook returns now.
 start_fetch() {
 	if command -v nohup >/dev/null 2>&1; then
@@ -139,7 +159,54 @@ tag_of() {
 	[ -n "$n" ] && [ -n "$v" ] && printf '%s--v%s' "$n" "$v"
 }
 
-# up_to_date succeeds when every tools/cmd binary is installed AND came from this plugin's own
+# release_files sets FILES to what this plugin's release installs in libexec/, one per line:
+# `1 <name>` for an executable, by its name without .exe, and `0 <file>` for a file an ASSETS line
+# names, whose release asset has the same name. The executables are the directories under tools/cmd,
+# the list the release job builds and the doctor checks, and the helpers, native/*/ holding an
+# ASSETS file. A list it cannot read whole is a failure with the cause in WHY, never a shorter list.
+release_files() {
+	FILES=
+	WHY=
+	for d in "$ROOT"/tools/cmd/*/; do
+		[ -d "$d" ] || continue
+		d=${d%/}
+		FILES="${FILES}1 ${d##*/}$NL"
+	done
+	for a in "$ROOT"/native/*/ASSETS; do
+		[ -e "$a" ] || [ -L "$a" ] || continue
+		if [ ! -f "$a" ] || [ ! -r "$a" ]; then
+			WHY="cannot read $a"
+			return 1
+		fi
+		h=${a%/ASSETS}
+		FILES="${FILES}1 ${h##*/}$NL"
+		while read -r file rest || [ -n "$file" ]; do
+			file=${file%"$CR"} rest=${rest%"$CR"}
+			case "$file" in
+			'' | \#*) continue ;;
+			*/* | *\\* | . | ..) bad=1 ;;
+			*) bad=$rest ;;
+			esac
+			if [ -n "$bad" ]; then
+				WHY="$a: $file${rest:+ $rest} is not one file name, which is what a line holds"
+				return 1
+			fi
+			FILES="${FILES}0 $file$NL"
+		done <"$a"
+	done
+	return 0
+}
+
+# installed <1|0> <name> succeeds when a FILES entry is in libexec/.
+installed() {
+	if [ "$1" = 1 ]; then
+		[ -x "$ROOT/libexec/$2$ext" ]
+	else
+		[ -f "$ROOT/libexec/$2" ]
+	fi
+}
+
+# up_to_date succeeds when every file of the release is installed AND came from this plugin's own
 # release.
 #
 # THE STAMP IS THE TAG, NEVER A COMMIT. sc-doctor's staleness compares a binary's build stamp with
@@ -155,19 +222,115 @@ up_to_date() {
 	[ "$(cat "$STATE/installed" 2>/dev/null)" = "$want" ] || return 1
 	ext=
 	case "$(uname -s 2>/dev/null)" in MINGW* | MSYS* | CYGWIN*) ext=.exe ;; esac
+	release_files || return 1
+	while read -r is_exec n; do
+		[ -n "$n" ] || continue
+		installed "$is_exec" "$n" || return 1
+	done <<EOF
+$FILES
+EOF
+	return 0
+}
+
+# note prints one line of what this script did, stamped with the time.
+note() {
+	printf '%s fetch-bin: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1"
+}
+
+# named succeeds when a list like FILES holds the entry.
+named() { # named <list> <entry>
+	case "$NL$1" in
+	*"$NL$2$NL"*) return 0 ;;
+	esac
+	return 1
+}
+
+# lower folds case, for file systems that match names without it.
+lower() {
+	printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+# kept succeeds when a file of this name stays in libexec/: every name in FILES, an executable with
+# and without .exe whatever the platform (a Windows `go build -o` writes the name it is given), each
+# of those followed by ~, where the Go toolchain moves a Windows executable that is running, and any
+# spelling of them that differs in case alone, which such a file system may keep from the file it
+# replaced. A name spelled as FILES spells it stays whatever tr answers, and when the case cannot be
+# folded, every file stays.
+kept() {
+	k=${1%\~}
+	if named "$FILES" "0 $k" || named "$FILES" "1 ${k%.exe}"; then
+		return 0
+	fi
+	k=$(lower "$k")
+	folded=$(lower "$FILES")
+	if [ -z "$k" ] || [ -z "$folded" ]; then
+		return 0
+	fi
+	named "$folded$NL" "0 $k" || named "$folded$NL" "1 ${k%.exe}"
+}
+
+# prune removes from libexec/ the files this release does not install, which an earlier release left
+# in a plugin directory updated in place. It removes only a regular file directly in this plugin's
+# own libexec/ whose name kept refuses: never a symlink, a directory or anything under one, or a
+# name starting with a dot. It removes nothing, and says why, unless FILES is whole, names a command,
+# and is every file of the release .fetch/installed names, each installed. fetch gives it the
+# release's SHA256SUMS too: a file published for this platform that FILES does not name means the
+# plugin directory is not whole. A file that cannot be removed is reported and left.
+#
+# Its caller holds the lock.
+prune() { # prune [<SHA256SUMS>]
+	lib="$ROOT/libexec"
+	keep="removed nothing from $lib:"
+	if ! release_files; then
+		note "$keep $WHY"
+		return 0
+	fi
+	commands=0
 	for d in "$ROOT"/tools/cmd/*/; do
-		[ -d "$d" ] || continue
-		[ -x "$ROOT/libexec/$(basename "$d")$ext" ] || return 1
+		[ -d "$d" ] && commands=1 && break
 	done
-	for a in "$ROOT"/native/*/ASSETS; do
-		[ -f "$a" ] || continue
-		h=$(basename "$(dirname "$a")")
-		[ -x "$ROOT/libexec/$h$ext" ] || return 1
-		while read -r file rest || [ -n "$file" ]; do
-			[ -n "$file" ] || continue
-			case "$file" in \#*) continue ;; esac
-			[ -f "$ROOT/libexec/$file" ] || return 1
-		done <"$a"
+	if [ "$commands" = 0 ]; then
+		note "$keep no command is listed under $ROOT/tools/cmd"
+		return 0
+	fi
+	for p in "$ROOT"/native/*/PINS.txt; do
+		if [ -e "$p" ] && [ ! -e "${p%/PINS.txt}/ASSETS" ]; then
+			note "$keep ${p%/PINS.txt} has no ASSETS file"
+			return 0
+		fi
+	done
+	if ! up_to_date; then
+		note "$keep it does not hold a complete install of $(tag_of)"
+		return 0
+	fi
+	if [ -L "$lib" ] || [ ! -d "$lib" ]; then
+		note "$keep it is not a directory of this plugin's own"
+		return 0
+	fi
+	if [ -n "${1:-}" ]; then
+		while read -r _ a _; do
+			a=${a#\*}
+			case "$a" in
+			'') continue ;;
+			*"_${os}_${arch}${ext}") entry="1 ${a%"_${os}_${arch}${ext}"}" ;;
+			*_linux_* | *_darwin_* | *_windows_*) continue ;;
+			*) entry="0 $a" ;;
+			esac
+			if ! named "$FILES" "$entry"; then
+				note "$keep the release publishes $a, which nothing under $ROOT names"
+				return 0
+			fi
+		done <"$1"
+	fi
+	for f in "$lib"/*; do
+		if [ -L "$f" ] || [ ! -f "$f" ] || kept "${f##*/}"; then
+			continue
+		fi
+		if rm -f -- "$f" 2>/dev/null && [ ! -e "$f" ]; then
+			note "removed $f, which $(tag_of) does not install"
+		else
+			note "could not remove $f, which $(tag_of) does not install"
+		fi
 	done
 	return 0
 }
@@ -209,7 +372,7 @@ hook() {
 # the temp directory and the lock.
 fail() {
 	printf '%s\n' "$1" | clean >"$STATE/failed.tmp" && mv -f "$STATE/failed.tmp" "$STATE/failed"
-	printf '%s fetch-bin: FAILED: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1"
+	note "FAILED: $1"
 	exit 1
 }
 
@@ -225,14 +388,7 @@ fetch() {
 			exit 1
 		}
 	fi
-	# The lock records its holder, so a later hook can tell a slow fetch from a dead one, and so
-	# this fetch removes only a lock it still owns.
-	printf '%s\n' "$$" >"$STATE/lock/pid" 2>/dev/null || {
-		echo "fetch-bin: lost $STATE/lock before it could record its holder" >&2
-		exit 1
-	}
-	TMP="$STATE/tmp.$$"
-	trap 'rm -rf "$TMP"; [ "$(cat "$STATE/lock/pid" 2>/dev/null)" = "$$" ] && rm -rf "$STATE/lock"' EXIT
+	own_lock
 
 	name=$(field name)
 	version=$(field version)
@@ -262,8 +418,7 @@ fetch() {
 	[ "$os" = windows ] && ext=.exe
 	tag="$name--v$version"
 
-	# The binaries are the directories under tools/cmd — the list the release job builds and the
-	# doctor checks — plus helpers under native/*/ASSETS and extra files in those ASSETS files.
+	release_files || fail "$WHY"
 	# An asset already installed FROM THIS TAG is left alone: a running .exe cannot be replaced
 	# on Windows, and refetching what is already correct is waste. When the stamp names another
 	# release, or none, every binary is fetched: a stale one is as wrong as a missing one, and
@@ -272,41 +427,20 @@ fetch() {
 	[ "$(cat "$STATE/installed" 2>/dev/null)" = "$tag" ] && stale=0
 	mkdir -p "$TMP" || fail "cannot create $TMP"
 	missing=
-	for d in "$ROOT"/tools/cmd/*/; do
-		[ -d "$d" ] || continue
-		n=$(basename "$d")
-		if [ "$stale" = 1 ] || [ ! -x "$ROOT/libexec/$n$ext" ]; then
-			missing="$missing $n"
+	while read -r is_exec n; do
+		[ -n "$n" ] || continue
+		if [ "$stale" = 0 ] && installed "$is_exec" "$n"; then
+			continue
+		fi
+		missing="$missing $n"
+		if [ "$is_exec" = 1 ]; then
 			printf '1 %s %s %s\n' "${n}_${os}_${arch}${ext}" "$n$ext" "$n" >>"$TMP/tasks"
+		else
+			printf '0 %s %s %s\n' "$n" "$n" "$n" >>"$TMP/tasks"
 		fi
-	done
-	for a in "$ROOT"/native/*/ASSETS; do
-		[ -f "$a" ] || continue
-		h=$(basename "$(dirname "$a")")
-		if [ "$stale" = 1 ] || [ ! -x "$ROOT/libexec/$h$ext" ]; then
-			missing="$missing $h"
-			printf '1 %s %s %s\n' "${h}_${os}_${arch}${ext}" "$h$ext" "$h" >>"$TMP/tasks"
-		fi
-		while read -r file rest || [ -n "$file" ]; do
-			file=${file%"$CR"} rest=${rest%"$CR"}
-			[ -n "$file" ] || continue
-			case "$file" in \#*) continue ;; esac
-			arch_asset=
-			for pair in $rest; do
-				case "$pair" in
-				${arch}=*)
-					arch_asset="${pair#"${arch}="}"
-					break
-					;;
-				esac
-			done
-			[ -n "$arch_asset" ] || fail "$file has no asset for $arch"
-			if [ "$stale" = 1 ] || [ ! -f "$ROOT/libexec/$file" ]; then
-				missing="$missing $file"
-				printf '0 %s %s %s\n' "$arch_asset" "$file" "$file" >>"$TMP/tasks"
-			fi
-		done <"$a"
-	done
+	done <<EOF
+$FILES
+EOF
 	if [ -z "$missing" ]; then
 		rm -f "$STATE/failed"
 		return 0
@@ -333,7 +467,22 @@ fetch() {
 	done <"$TMP/tasks"
 	rm -f "$STATE/failed"
 	printf '%s\n' "$tag" >"$STATE/installed"
-	printf '%s fetch-bin: installed%s from %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$missing" "$tag"
+	note "installed$missing from $tag"
+	prune "$TMP/SHA256SUMS"
+}
+
+# prune_only is `prune` on its own: it takes the lock, so no fetch is installing while it looks.
+prune_only() {
+	if [ -z "$ROOT" ] || [ ! -d "$STATE" ]; then
+		note "removed nothing from $ROOT/libexec: no fetch or doctor has installed a release there"
+		return 0
+	fi
+	if ! take_lock; then
+		note "removed nothing from $ROOT/libexec: another fetch holds $STATE/lock"
+		return 0
+	fi
+	own_lock
+	prune
 }
 
 case "${1:-}" in
@@ -355,8 +504,12 @@ fetch)
 	fetch
 	exit 0
 	;;
+prune)
+	prune_only
+	exit 0
+	;;
 *)
-	echo "usage: sh fetch-bin.sh hook <Event> | sh fetch-bin.sh ensure <Event> | sh fetch-bin.sh fetch" >&2
+	echo "usage: sh fetch-bin.sh hook <Event> | sh fetch-bin.sh ensure <Event> | sh fetch-bin.sh fetch | sh fetch-bin.sh prune" >&2
 	exit 2
 	;;
 esac

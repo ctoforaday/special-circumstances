@@ -248,12 +248,12 @@ func TestACrashAfterAFloodKeepsTheHelpersLastWords(t *testing.T) {
 
 // TestTheHelperIsStartedWithEachAssetAndItsPin: the client starts the helper with one <path>
 // <sha256> pair per asset, in ASSETS order: the file beside the helper and this binary's pin for
-// it on its arch, which the helper checks before it parses the file. A helper whose asset is not
+// it, which the helper checks before it parses the file. A helper whose asset is not
 // the pin refuses to start, and the client reports that as a failed handshake carrying its reason.
 func TestTheHelperIsStartedWithEachAssetAndItsPin(t *testing.T) {
 	pins := Pins{Digest: "d1", Assets: []AssetPin{
-		{File: "model.ort", SHA256: map[string]string{runtime.GOARCH: "aaaa"}},
-		{File: "vocab.txt", SHA256: map[string]string{runtime.GOARCH: "cccc"}},
+		{File: "model.bin", SHA256: "aaaa"},
+		{File: "vocab.txt", SHA256: "cccc"},
 	}}
 	dir := fake(t, "d1", ProtocolVersion, "", "aaaa", "cccc")
 	t.Setenv(EnvDir, dir)
@@ -268,7 +268,7 @@ func TestTheHelperIsStartedWithEachAssetAndItsPin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{filepath.Join(dir, "model.ort"), "aaaa", filepath.Join(dir, "vocab.txt"), "cccc"}
+	want := []string{filepath.Join(dir, "model.bin"), "aaaa", filepath.Join(dir, "vocab.txt"), "cccc"}
 	if got := strings.Fields(string(b)); !slices.Equal(got, want) {
 		t.Errorf("the helper was started with %q, want %q", got, want)
 	}
@@ -278,21 +278,21 @@ func TestTheHelperIsStartedWithEachAssetAndItsPin(t *testing.T) {
 	t.Cleanup(func() { _ = refused.Close() })
 	err = refused.Start()
 	e := asError(t, err, ErrCrashed)
-	if !e.Handshake || !strings.Contains(err.Error(), "model.ort has sha256 bbbb, and the client pins aaaa") {
+	if !e.Handshake || !strings.Contains(err.Error(), "model.bin has sha256 bbbb, and the client pins aaaa") {
 		t.Errorf("the refusal is not a failed handshake carrying the helper's reason: %v", err)
 	}
 }
 
-// TestAnAssetWithoutAPinStartsNothing: an asset this binary pins no sha256 for on its arch is a
+// TestAnAssetWithoutAPinStartsNothing: an asset this binary pins no sha256 for is a
 // digest mismatch naming the asset, latched, and no helper is started.
 func TestAnAssetWithoutAPinStartsNothing(t *testing.T) {
 	t.Setenv(EnvDir, fake(t, "d1", ProtocolVersion, "", "aaaa"))
 	pids := startPIDs(t)
-	c := newClient(fakeName, Pins{Digest: "d1", Assets: []AssetPin{{File: "model.ort", SHA256: map[string]string{"no-such-arch": "aaaa"}}}})
+	c := newClient(fakeName, Pins{Digest: "d1", Assets: []AssetPin{{File: "model.bin", SHA256: ""}}})
 	t.Cleanup(func() { _ = c.Close() })
 	err := c.Start()
 	e := asError(t, err, ErrDigestMismatch)
-	if !e.Handshake || !strings.Contains(err.Error(), "no model.ort sha256 ("+runtime.GOARCH+") pinned") {
+	if !e.Handshake || !strings.Contains(err.Error(), "no model.bin sha256 pinned") {
 		t.Errorf("the refusal does not name the unpinned asset: %v", err)
 	}
 	if again := c.Start(); again != err {

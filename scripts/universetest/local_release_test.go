@@ -364,8 +364,8 @@ func (f *testFixture) addFakeHelper(t *testing.T, buildSh, digest string) {
 }
 
 // writeDigest makes the stub nativedigest print d for -print. For -assets it prints the
-// `<installed file> <export>` pairs writeAssets gave it (none by default), or, when writeAssets
-// gave it a refusal, prints that and exits 1, as the real one refuses an unpinned export. For
+// file names writeAssets gave it (none by default), or, when writeAssets gave it a refusal, prints
+// that and exits 1, as the real one refuses an unpinned file. For
 // -verify it logs the -dir to nativedigest.verify.log and passes only when the helper binary
 // there holds d, the stub build.sh's stand-in for the digest a handshake reports.
 func (f *testFixture) writeDigest(t *testing.T, d string) {
@@ -394,11 +394,11 @@ echo "$want"
 	}
 }
 
-// writeAssets sets what the stub nativedigest answers -assets with: pairs, or refusal when it is
+// writeAssets sets what the stub nativedigest answers -assets with: file names, or refusal when it is
 // not empty.
-func (f *testFixture) writeAssets(t *testing.T, pairs, refusal string) {
+func (f *testFixture) writeAssets(t *testing.T, files, refusal string) {
 	t.Helper()
-	for name, content := range map[string]string{"nativedigest.assets": pairs, "nativedigest.refusal": refusal} {
+	for name, content := range map[string]string{"nativedigest.assets": files, "nativedigest.refusal": refusal} {
 		p := filepath.Join(f.binDir, name)
 		if content == "" {
 			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
@@ -1113,30 +1113,29 @@ if [ -n "${STUB_BUILT_FOR:-}" ]; then echo "$STUB_BUILT_FOR"; else nativedigest 
 	}
 }
 
-// TestBuildReleasesTheExportBuildShStaged: the export a helper's ASSETS names for the host arch,
-// as nativedigest -assets resolves it, is what native/build.sh stages beside the binary (fetched
-// from its pin); universe puts it in the cache entry and the local release, and fetch-bin.sh
-// installs it under the ASSETS line's file name. A build.sh that stages no export, or an export
-// nativedigest refuses, fails the build and writes no cache entry.
-func TestBuildReleasesTheExportBuildShStaged(t *testing.T) {
+// TestBuildReleasesTheAssetBuildShStaged: a file a helper's ASSETS names, as nativedigest -assets
+// prints it, is what native/build.sh stages beside the binary (fetched from its pin); universe puts
+// it in the cache entry and the local release, and fetch-bin.sh installs it, under one name
+// throughout. A build.sh that stages no such file, or a file nativedigest refuses, fails the build
+// and writes no cache entry.
+func TestBuildReleasesTheAssetBuildShStaged(t *testing.T) {
 	f := newTestFixture(t)
 	f.addFakeHelper(t, `#!/usr/bin/env bash
 set -e
 target="$2"
 echo "call" >> "$STUB_DIR/helper_build.log"
 nativedigest -print "$1" > "$3/${1}_${target%%-*}_${target##*-}"
-[ -n "${STUB_NO_EXPORT:-}" ] || echo "model weights for ${target##*-}" > "$3/model.${target##*-}.bin"
-`, "digest-export-1")
+[ -n "${STUB_NO_ASSET:-}" ] || echo "model weights" > "$3/model.bin"
+`, "digest-asset-1")
 
-	arch := runtime.GOARCH
-	export := "model." + arch + ".bin"
-	body := "model weights for " + arch + "\n"
+	asset := "model.bin"
+	body := "model weights\n"
 	native := filepath.Join(f.repoDir, "plugins", "prosthetic-conscience", "native", "fake")
-	if err := os.WriteFile(filepath.Join(native, "ASSETS"), []byte("model.bin amd64=model.amd64.bin arm64=model.arm64.bin\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(native, "ASSETS"), []byte(asset+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f.writeAssets(t, "model.bin "+export+"\n", "")
-	f.commit(t, "the fake helper ships an export")
+	f.writeAssets(t, asset+"\n", "")
+	f.commit(t, "the fake helper ships an asset")
 
 	relDir := "wd/"
 	absWorkDir := filepath.Join(f.scratch, "wd")
@@ -1148,38 +1147,38 @@ nativedigest -print "$1" > "$3/${1}_${target%%-*}_${target##*-}"
 		t.Fatalf("build failed (exit %d):\n%s", code, out)
 	}
 	for _, p := range []string{
-		filepath.Join(absWorkDir+".release", "prosthetic-conscience--v1.0.0", export),
-		filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec", "model.bin"),
-		filepath.Join(entry("digest-export-1"), export),
+		filepath.Join(absWorkDir+".release", "prosthetic-conscience--v1.0.0", asset),
+		filepath.Join(absWorkDir+".marketplace", "plugins", "prosthetic-conscience", "libexec", asset),
+		filepath.Join(entry("digest-asset-1"), asset),
 	} {
 		if got, err := os.ReadFile(p); err != nil || string(got) != body {
-			t.Errorf("%s = %q (%v), want the staged export's bytes", p, got, err)
+			t.Errorf("%s = %q (%v), want the staged asset's bytes", p, got, err)
 		}
 	}
 
-	// A build.sh that stages no export fails the build naming it, and writes no cache entry.
-	f.writeDigest(t, "digest-export-2")
-	out, code := f.runUniverse(t, nil, append(cacheEnv, "STUB_NO_EXPORT=1"), "build", "--dir="+relDir)
-	if code == 0 || !strings.Contains(out, "native/build.sh wrote no "+export) {
-		t.Fatalf("expected the build to fail naming the unstaged %s; exit %d:\n%s", export, code, out)
+	// A build.sh that stages no asset fails the build naming it, and writes no cache entry.
+	f.writeDigest(t, "digest-asset-2")
+	out, code := f.runUniverse(t, nil, append(cacheEnv, "STUB_NO_ASSET=1"), "build", "--dir="+relDir)
+	if code == 0 || !strings.Contains(out, "native/build.sh wrote no "+asset) {
+		t.Fatalf("expected the build to fail naming the unstaged %s; exit %d:\n%s", asset, code, out)
 	}
-	if _, err := os.Stat(entry("digest-export-2")); err == nil {
-		t.Fatalf("a cache entry was written without its export: %s", entry("digest-export-2"))
+	if _, err := os.Stat(entry("digest-asset-2")); err == nil {
+		t.Fatalf("a cache entry was written without its asset: %s", entry("digest-asset-2"))
 	}
 
-	// An export nativedigest refuses (no pin) fails the build naming the helper, before build.sh.
-	f.writeDigest(t, "digest-export-3")
-	f.writeAssets(t, "", "the export "+export+" has no pin")
+	// An asset nativedigest refuses (no pin) fails the build naming the helper, before build.sh.
+	f.writeDigest(t, "digest-asset-3")
+	f.writeAssets(t, "", "the asset "+asset+" has no pin")
 	calls := countCalls(t, filepath.Join(f.stubDir, "helper_build.log"))
 	out, code = f.runUniverse(t, nil, cacheEnv, "build", "--dir="+relDir)
-	if code == 0 || !strings.Contains(out, "the export "+export+" has no pin") || !strings.Contains(out, "nativedigest -assets fake") {
+	if code == 0 || !strings.Contains(out, "the asset "+asset+" has no pin") || !strings.Contains(out, "nativedigest -assets fake") {
 		t.Fatalf("expected the build to fail on nativedigest's refusal; exit %d:\n%s", code, out)
 	}
 	if n := countCalls(t, filepath.Join(f.stubDir, "helper_build.log")); n != calls {
-		t.Errorf("build.sh ran after nativedigest refused the export (%d calls, was %d)", n, calls)
+		t.Errorf("build.sh ran after nativedigest refused the asset (%d calls, was %d)", n, calls)
 	}
-	if _, err := os.Stat(entry("digest-export-3")); err == nil {
-		t.Fatalf("a cache entry was written for a refused export: %s", entry("digest-export-3"))
+	if _, err := os.Stat(entry("digest-asset-3")); err == nil {
+		t.Fatalf("a cache entry was written for a refused asset: %s", entry("digest-asset-3"))
 	}
 }
 

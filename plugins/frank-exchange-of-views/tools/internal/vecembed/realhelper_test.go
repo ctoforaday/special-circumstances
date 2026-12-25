@@ -54,7 +54,7 @@ func TestEmbedLoadsThePinnedModel(t *testing.T) {
 	requireEmbed(t)
 	pins := nativehelper.HelperAssets(HelperName)
 	if len(pins) != 1 {
-		t.Fatalf("feov-embed carries %d asset pins for %s, want the one gte-small model", len(pins), runtime.GOARCH)
+		t.Fatalf("feov-embed carries %d asset pins, want the one gte-small model", len(pins))
 	}
 	b, err := os.ReadFile(filepath.Join(os.Getenv(nativehelper.EnvDir), "gte-small.int8.tflite"))
 	if err != nil {

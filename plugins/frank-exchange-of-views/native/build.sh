@@ -99,29 +99,27 @@ J="${CSTACK_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4
 . "$NATIVE_DIR/pins.sh"
 
 # ---- extra assets (native/<helper>/ASSETS) ------------------------------------------
-# nativedigest -assets resolves each ASSETS line to the export pinned for this arch, so the
-# arch -> export mapping is ASSETS', read by one parser, never composed here.
-ASSET_PAIRS=""
+# The files nativedigest -assets prints, one per line: ASSETS is read by one parser, never here.
+ASSET_FILES=""
 if [ -z "$PROBE" ]; then
-	ASSET_PAIRS="$(cd "$TOOLS_DIR" && go run ./devcmd/nativedigest -assets "$HELPER" -arch "$ARCH")" ||
-		die "nativedigest -assets $HELPER -arch $ARCH failed"
+	ASSET_FILES="$(cd "$TOOLS_DIR" && go run ./devcmd/nativedigest -assets "$HELPER")" ||
+		die "nativedigest -assets $HELPER failed"
 fi
 
-fetch_assets() { # fetch each export ASSETS names for $ARCH from the helper's pins
-	local file exported
-	while read -r file exported; do
+fetch_assets() { # fetch each file ASSETS names from the helper's pins
+	local file
+	while read -r file; do
 		[ -n "$file" ] || continue
-		fetch_pinned "$exported" "$NATIVE_DIR/$HELPER/PINS.txt" "$WORK/src"
-	done <<<"$ASSET_PAIRS"
+		fetch_pinned "$file" "$NATIVE_DIR/$HELPER/PINS.txt" "$WORK/src"
+	done <<<"$ASSET_FILES"
 }
 
-ship_assets() { # copy each export into OUTDIR under its release name; install-helpers and
-	# fetch-bin.sh install it under the ASSETS line's file name
-	local file exported
-	while read -r file exported; do
+ship_assets() { # copy each into OUTDIR, where install-helpers and the release find it
+	local file
+	while read -r file; do
 		[ -n "$file" ] || continue
-		cp "$WORK/src/$exported" "$OUTDIR/$exported"
-	done <<<"$ASSET_PAIRS"
+		cp "$WORK/src/$file" "$OUTDIR/$file"
+	done <<<"$ASSET_FILES"
 }
 
 # ---- Toolchain ----------------------------------------------------------------------

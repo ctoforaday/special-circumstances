@@ -605,16 +605,16 @@ PY
 
         local cache_dir="$HOST_XDG_CACHE_HOME/sc-universe/native/$helper/$digest"
         local helper_bin_name="${helper}_${host_os}_${host_arch}${ext}"
-        # The files this helper puts in the release: its binary, and each ASSETS line's pinned
-        # export for this arch, as nativedigest -assets resolves them (the one reader of ASSETS and
-        # PINS.txt); it refuses a line naming no export for this arch, or an export with no pin.
-        local wanted=("$helper_bin_name") pairs installed_name export_name
-        pairs="$("${nd[@]}" -assets "$helper" -arch "$host_arch" -native "$native_root")" \
-          || die "$helper: nativedigest -assets $helper -arch $host_arch failed"
-        while read -r installed_name export_name; do
-          [ -n "$installed_name" ] || continue
-          wanted+=("$export_name")
-        done <<<"$pairs"
+        # The files this helper puts in the release: its binary, and each file its ASSETS names, as
+        # nativedigest -assets prints them (the one reader of ASSETS and PINS.txt); it refuses a line
+        # that is not one file name, or a file with no pin.
+        local wanted=("$helper_bin_name") asset_files asset_file
+        asset_files="$("${nd[@]}" -assets "$helper" -native "$native_root")" \
+          || die "$helper: nativedigest -assets $helper failed"
+        while read -r asset_file; do
+          [ -n "$asset_file" ] || continue
+          wanted+=("$asset_file")
+        done <<<"$asset_files"
 
         # An entry is reused only when its helper passes the handshake for the digest its key names:
         # files that merely exist under a key can be another digest's build, copied there.
@@ -639,8 +639,8 @@ PY
           rm -rf "$tmp_cache"
           mkdir -p "$tmp_cache"
           "$native_root/build.sh" "$helper" "${host_os}-${host_arch}" "$tmp_cache" || die "building helper $helper failed"
-          # build.sh fetches each export from its pin (retried, sha256-checked) and stages it under
-          # its release name beside the binary.
+          # build.sh fetches each asset from its pin (retried, sha256-checked) and stages it beside
+          # the binary.
           for f in "${wanted[@]}"; do
             [ -f "$tmp_cache/$f" ] || die "native/build.sh wrote no $f"
           done

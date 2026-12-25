@@ -300,7 +300,8 @@ func reinstallAgyPluginsFromRepo(root, repo, agyBin string) []string {
 				continue
 			}
 		}
-		if err := archiveAndAgyInstall(repo, wantCommit, pin.Path, destRoot, agyBin); err != nil {
+		fetched, err := archiveAndAgyInstall(repo, wantCommit, pin.Path, destRoot, agyBin)
+		if err != nil {
 			action := "install"
 			if installed {
 				action = "reinstall"
@@ -312,6 +313,9 @@ func reinstallAgyPluginsFromRepo(root, repo, agyBin string) []string {
 			report = append(report, fmt.Sprintf("%s: reinstalled plugin contents from %s (%s)", pin.Name, pin.Ref, short(wantCommit)))
 		} else {
 			report = append(report, fmt.Sprintf("%s: installed plugin from %s (%s)", pin.Name, pin.Ref, short(wantCommit)))
+		}
+		if fetched != "" {
+			report = append(report, strings.Split(fetched, "\n")...)
 		}
 	}
 	return report
@@ -331,25 +335,25 @@ func agyPluginMatchesCommit(plugRoot, repo, relPath, wantCommit string) bool {
 	return true
 }
 
-func archiveAndAgyInstall(repo, commit, relPath, destPluginRoot, agyBin string) error {
+func archiveAndAgyInstall(repo, commit, relPath, destPluginRoot, agyBin string) (fetched string, err error) {
 	work, err := os.MkdirTemp("", "sc-doctor-agy-install-")
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer os.RemoveAll(work)
 
 	tarPath := filepath.Join(work, "plugin.tar")
 	archCmd := exec.Command("git", "-C", repo, "archive", "--format=tar", "-o", tarPath, commit, filepath.ToSlash(relPath))
 	if out, err := archCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git archive %s:%s: %s: %w", short(commit), relPath, strings.TrimSpace(string(out)), err)
+		return "", fmt.Errorf("git archive %s:%s: %s: %w", short(commit), relPath, strings.TrimSpace(string(out)), err)
 	}
 	srcDir := filepath.Join(work, "src")
 	if err := os.MkdirAll(srcDir, 0o755); err != nil {
-		return err
+		return "", err
 	}
 	tarCmd := exec.Command("tar", "-xf", tarPath, "-C", srcDir)
 	if out, err := tarCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("tar extract: %s: %w", strings.TrimSpace(string(out)), err)
+		return "", fmt.Errorf("tar extract: %s: %w", strings.TrimSpace(string(out)), err)
 	}
 	extractedPluginDir := filepath.Join(srcDir, filepath.FromSlash(relPath))
 	instCmd := exec.Command(agyBin, "plugin", "install", extractedPluginDir)
@@ -357,27 +361,25 @@ func archiveAndAgyInstall(repo, commit, relPath, destPluginRoot, agyBin string) 
 		instCmd.Dir = h
 	}
 	if out, err := instCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("agy plugin install: %s: %w", strings.TrimSpace(string(out)), err)
+		return "", fmt.Errorf("agy plugin install: %s: %w", strings.TrimSpace(string(out)), err)
 	}
 	if err := os.WriteFile(filepath.Join(destPluginRoot, agyInstalledRefFile), []byte(commit+"\n"), 0o644); err != nil {
-		return err
+		return "", err
 	}
-	if err := runInstalledFetchBin(destPluginRoot); err != nil {
-		return err
-	}
-	return nil
+	return runInstalledFetchBin(destPluginRoot)
 }
 
 // runInstalledFetchBin synchronously fetches the installed plugin's official release binaries via
 // `hooks/fetch-bin.sh fetch` when the script is present, closing the background-fetch window where
-// hooks (such as the secrets gate) would otherwise do nothing on the first turn (#1792).
-func runInstalledFetchBin(destPluginRoot string) error {
+// hooks (such as the secrets gate) would otherwise do nothing on the first turn (#1792). It returns what
+// the script printed: what it installed, and what it removed from libexec/.
+func runInstalledFetchBin(destPluginRoot string) (said string, err error) {
 	fetchScript := filepath.Join(destPluginRoot, "hooks", "fetch-bin.sh")
 	if _, err := os.Stat(fetchScript); err != nil {
 		if os.IsNotExist(err) {
-			return nil // source-only plugins (e.g. sleeper-service) ship no fetch-bin.sh
+			return "", nil // source-only plugins (e.g. sleeper-service) ship no fetch-bin.sh
 		}
-		return err
+		return "", err
 	}
 	cmd := exec.Command("sh", fetchScript, "fetch")
 	cmd.Dir = destPluginRoot
@@ -391,8 +393,10 @@ func runInstalledFetchBin(destPluginRoot string) error {
 		env = append(env, kv)
 	}
 	cmd.Env = append(env, "PLUGIN_ROOT="+destPluginRoot)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("hooks/fetch-bin.sh fetch: %s: %w", strings.TrimSpace(string(out)), err)
+	out, err := cmd.CombinedOutput()
+	said = strings.TrimSpace(string(out))
+	if err != nil {
+		return "", fmt.Errorf("hooks/fetch-bin.sh fetch: %s: %w", said, err)
 	}
-	return nil
+	return said, nil
 }

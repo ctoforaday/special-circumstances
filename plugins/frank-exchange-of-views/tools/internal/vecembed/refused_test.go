@@ -201,7 +201,7 @@ func TestAModelThatIsNotThePinIsNotParsed(t *testing.T) {
 	exe, _ := builtHelper(t)
 	pins := nativehelper.HelperAssets(HelperName)
 	if len(pins) != 1 {
-		t.Fatalf("feov-embed carries %d asset pins for %s, want one", len(pins), runtime.GOARCH)
+		t.Fatalf("feov-embed carries %d asset pins, want one", len(pins))
 	}
 	b, err := os.ReadFile(filepath.Join(refusedDir, "truncated.tflite"))
 	if err != nil {
