@@ -36,7 +36,7 @@ type RecordRead struct {
 	// (engagedNext, engagementOf). They are the record's and not blue's to state: typed on blue's
 	// envelope, the ids of gaps no row engaged blue on bought seven of universe-p247's eight second
 	// sittings, and each such sitting read a work list that named none of them.
-	Engage      []string        `json:"engage" desc:"the gaps blue-respond engaged its own next sitting on, while no sitting of its has opened since"`
+	Engage      []string        `json:"engage" desc:"the gaps the tool engaged blue-respond's next sitting on, while no sitting of its has opened since"`
 	FoundClosed []string        `json:"found_closed" desc:"while blue-respond's sitting is open, the gaps it was engaged on that were closed before it sat; empty at every other read"`
 	Outcome     RecordedVerdict `json:"outcome,omitempty" desc:"the outcome stamped on the record; absent while none is"`
 }

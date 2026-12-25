@@ -400,10 +400,10 @@ type runner struct {
 	registered map[string]bool
 	// lensSittings is each lens's sittings this run, by seat: the cost the retirement rule bounds.
 	lensSittings map[string]int
-	// blueSittings is blue-respond's sittings this run, and blueAgain those it sat on the gaps it
-	// engaged (X22a): the cost the second sitting adds, and how often it is driven.
+	// blueSittings is blue-respond's sittings this run, and blueAgain those it sat on the gaps
+	// the tool engaged it on (X22a): the cost the second sitting adds, and how often it is driven.
 	blueSittings, blueAgain int
-	// againOn is the gaps blue engaged its next sitting on, which the engine sits it on next:
+	// againOn is the gaps the tool engaged blue's next sitting on, which the engine sits it on next:
 	// the plan's party names the chair's gaps, so the second sitting reads its own here. It is set
 	// from an envelope the ENGINE RECEIVED (envelopeReceived): one the harness gave up on names
 	// nothing debate.js reads, so the engine sits blue on nothing more.
@@ -6970,7 +6970,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		r.againOn = nil
 		r.mu.Unlock()
 		if again != nil {
-			engaged = again // the engine sits blue again on the gaps it engaged, not the plan's gaps
+			engaged = again // the engine sits blue again on the gaps the tool engaged it on, not the plan's
 			r.mu.Lock()
 			r.blueAgain++
 			r.mu.Unlock()
@@ -7062,11 +7062,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		r.blueRespondTo(seatID, open)
 		r.maybePetition(seatID)
 		r.dischargeOwed(seatID)
-		env := map[string]any{}
-		if again == nil {
-			r.engageOwed(seatID)
-		}
-		return env
+		return map[string]any{}
 
 	// THE BENCH IS ONE SEAT ASKED FOUR QUESTIONS, so `seatID` no longer discriminates its sittings:
 	// every bench prompt renders `SEAT_ID: judge`. Routing on the id sent the petition sitting and
@@ -10078,7 +10074,6 @@ func TestFuzzDebate(t *testing.T) {
 	}
 	armed := part.armsSweepDrives()
 	mootPending.Store(armed)
-	engageRefusalPending.Store(armed)
 	mootSpent.Store(false)
 	resetClassDrive(armed)
 	resetBridgeDrive(part)
@@ -11892,33 +11887,6 @@ func TestTheConverseVerdictOracleFiresOnlyOverWorkRedFinished(t *testing.T) {
 	}
 }
 
-// engageOwed is blue's engagement (plans/findings-fold.md X22a): where its work list owes `engage` —
-// in the last epoch blue answers in, on the gaps of blue's minted after its dispatch — it records
-// `engage` on exactly those, and the engine, which reads them off the record at its close, sits it
-// once more this epoch. Before the owed set, once per sweep, it asks with an open gap the sitting does
-// not owe — the refusal the write path holds it to.
-func (r *runner) engageOwed(seatID string) {
-	w, err := record.WorkOfSeat(r.run(), "blue", seatID)
-	if err != nil || w.Engaged == nil {
-		return
-	}
-	owed := w.Engaged.Owed
-	if len(owed) == 0 {
-		return
-	}
-	if engageRefusalPending.CompareAndSwap(true, false) {
-		for _, other := range r.openGaps() {
-			if !slices.Contains(owed, other) {
-				r.refuse(feov.Validation, "engage", "--seat-id", seatID, "--ids", other)
-				break
-			}
-		}
-	}
-	args := []string{"engage", "--seat-id", seatID, "--ids", strings.Join(owed, ",")}
-	_, err = r.exec(args...)
-	noteEither(args, "blue's engagement of the gaps its work list owed when read", err == nil)
-}
-
 // envelopeReceived is what the harness expects of the engine once debate.js receives env: the gaps
 // the record's read engages blue on are the gaps the engine sits it on next (againOn). Called only for
 // an envelope the engine is handed, never for one the harness gave up on (envelopeOutcome). It is read
@@ -11941,6 +11909,3 @@ func (r *runner) envelopeReceived(seatID string, env map[string]any) {
 	r.againOn = succ
 	r.mu.Unlock()
 }
-
-// engageRefusalPending drives the engage refusal once per sweep: in part 0 alone of a split sweep.
-var engageRefusalPending atomic.Bool

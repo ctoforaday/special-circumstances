@@ -346,23 +346,20 @@ func TestAClosingsOnlySittingHoldsEveryPartysAct(t *testing.T) {
 	}
 }
 
-// A PARTY'S DISPATCH ROW IS AN ACT IN A CLOSINGS-ONLY SITTING: blue's engage there owes none, and a row a
-// lens writes at the final sitting is held as any other act of its own.
-func TestAPartysDispatchRowIsHeldInAClosingsOnlySitting(t *testing.T) {
-	const final, owesNone, lens = "this is the final sitting", "this sitting owes none", "red-lens-evidence"
-	for _, limit := range []int{5, 6} {
+// NO PARTY WRITES A DISPATCH ROW, in a closings-only sitting as in any other: the refusal is the writer's,
+// and names it.
+func TestAPartysDispatchRowIsRefused(t *testing.T) {
+	const lens = "red-lens-evidence"
+	for _, limit := range []int{0, 5, 6} {
 		runDir := newRun(t)
 		impasseBoard(t, runDir, 2, 2)
 		writeTerms(t, runDir, 2, limit)
 		asSeat(t, runDir, "red-chair", "dispatch", "next", "--json")
 		asSeat(t, runDir, "blue-respond", "register")
 		asSeat(t, runDir, lens, "register")
-		row := func(seat string) *recordpb.Dispatch {
-			return &recordpb.Dispatch{Pin: proto.Int64(2), SeatId: proto.String(seat), GapIds: []string{boardGap}}
-		}
-		wantRefusal(t, "blue's engage", writes(t, runDir, "blue-respond", row("blue-respond")), owesNone)
-		if limit == 5 {
-			wantRefusal(t, "a lens's dispatch row at the final sitting", writes(t, runDir, lens, row(lens)), final)
+		for _, seat := range []string{"blue-respond", lens} {
+			row := &recordpb.Dispatch{Pin: proto.Int64(2), SeatId: proto.String("blue-respond"), GapIds: []string{boardGap}}
+			wantRefusal(t, "a dispatch row of "+seat+"'s", writes(t, runDir, seat, row), seat+" writes no dispatch row")
 		}
 	}
 }

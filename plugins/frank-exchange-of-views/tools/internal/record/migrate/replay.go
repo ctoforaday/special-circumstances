@@ -49,6 +49,7 @@ type Result struct {
 	QuotelessReadings   []int64                       // source ids of the readings whose quote held only tokens the fold takes out, written as no event (EventSchema 86)
 	SettledEdits        []int64                       // source ids of the edits whose change a finding's token kept from standing, written as no event (EventSchema 86)
 	UnowedEngagements   []int64                       // source ids of the engagements whose sitting owes none on the migrated record, written as no event (EventSchema 86)
+	ToolEngagements     []int64                       // source ids of the engagements of blue's own written under the harness, whose tool engages blue (EventSchema 89)
 	UnchangedAnswers    []int64                       // source ids of the edits, retires, citations and computations written without the answer they named, whose subject they change nothing of (EventSchema 86)
 	ReasonAnswers       []migration.ReasonAnswer      // the edits written answering the gap their reason names and whose subject they change, where they named no answer (EventSchema 86)
 	DocumentChecks      []migration.DocumentCheck     // the mints written with check kind document, no citation or computation answering a gap on their subject (EventSchema 86)
@@ -512,8 +513,16 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 			}
 			// AN ENGAGEMENT THAT OWES NONE IS WRITTEN AS NO EVENT, and counted (UnowedEngagements): the
 			// record as migrated names none for it. A pin naming it names the record before it.
-			if d, ok := body.(*recordpb.Dispatch); ok {
-				if none, err := record.EngagementOwesNone(batch.Querier(), seatID, d); err != nil {
+			//
+			// ONE THAT OWES SOME IS WRITTEN AS THE TOOL'S (EventSchema 89): the archive holds it under
+			// blue's id, and the tool writes it, so the row goes under the harness with its gaps and pin
+			// as they stand, and is listed (ToolEngagements).
+			writer := id
+			_, dispatches := body.(*recordpb.Dispatch)
+			engages := dispatches && seatID == "blue-respond"
+			if engages {
+				writer.SeatID = record.HarnessSeat
+				if none, err := record.EngagementOwesNone(batch.Querier()); err != nil {
 					return nil, err
 				} else if none {
 					res.UnowedEngagements = append(res.UnowedEngagements, old.ID)
@@ -838,7 +847,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 					res.Out[admissionWord]++
 				}
 			}
-			ev, actID, err := batch.Write(id, body, ts)
+			ev, actID, err := batch.Write(writer, body, ts)
 			if err != nil {
 				gap, from, dep, derr := lost.dependsOn(batch.Querier(), body)
 				if derr != nil {
@@ -863,6 +872,9 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 				continue
 			}
 			res.Out[wordOf(ev)]++
+			if engages {
+				res.ToolEngagements = append(res.ToolEngagements, old.ID)
+			}
 			// THE ROWS THE WRITE PATH WROTE BESIDE THE ACT (record.writeTombstones): every event above the
 			// act's own id is one, written in its savepoint.
 			var rows int
@@ -941,7 +953,7 @@ func replay(src Source, fromDir string, reg Registry, batch *record.Replay, dst 
 	res.QuotelessReadings, res.SettledEdits = statedIDs(res.QuotelessReadings), statedIDs(res.SettledEdits)
 	res.UnowedEngagements, res.RekeyedAnchors = statedIDs(res.UnowedEngagements), statedIDs(res.RekeyedAnchors)
 	res.AmendedAncestorActs, res.UnchangedAnswers = statedIDs(res.AmendedAncestorActs), statedIDs(res.UnchangedAnswers)
-	res.ReasonlessPartChecks = statedIDs(res.ReasonlessPartChecks)
+	res.ReasonlessPartChecks, res.ToolEngagements = statedIDs(res.ReasonlessPartChecks), statedIDs(res.ToolEngagements)
 	if res.ReasonAnswers == nil {
 		res.ReasonAnswers = []migration.ReasonAnswer{}
 	}

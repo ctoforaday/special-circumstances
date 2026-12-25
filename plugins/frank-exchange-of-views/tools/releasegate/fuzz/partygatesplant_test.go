@@ -216,7 +216,7 @@ func TestThePartyOraclesCountAPlantedDefect(t *testing.T) {
 			[]plant{{"red-chair", plantDocketing("D1", "G1", recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT, ""), 1}, amendAccept, rule("D1", author)}},
 		{"late_gap_waited_epoch", 6, nil,
 			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks},
-			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks, blueRow("blue-respond", 4, "G3")}},
+			[]plant{blueRow("red-chair", 4, "G1"), late, blueWorks, blueRow("harness", 4, "G3")}},
 	} {
 		key := "oracle:" + c.oracle
 		if got := plantedParty(t, c.limit, c.changes, c.defect...); got[key] == 0 {

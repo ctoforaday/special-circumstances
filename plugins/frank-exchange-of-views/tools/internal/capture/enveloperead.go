@@ -76,5 +76,5 @@ func readWords(r record.RecordRead) string {
 	if r.Outcome != "" {
 		outcome = "outcome " + string(r.Outcome)
 	}
-	return fmt.Sprintf("bench owed %v, blue engaged next on %v, found closed %v, halted %v, %s", r.BenchOwed, r.Engage, r.FoundClosed, r.Halted, outcome)
+	return fmt.Sprintf("bench owed %v, blue's next sitting engaged on %v, found closed %v, halted %v, %s", r.BenchOwed, r.Engage, r.FoundClosed, r.Halted, outcome)
 }
