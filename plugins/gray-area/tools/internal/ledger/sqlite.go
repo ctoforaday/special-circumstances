@@ -175,6 +175,18 @@ type SQLiteStore struct {
 
 var _ Store = (*SQLiteStore)(nil)
 
+// classifySnapshot reads PRAGMA user_version and sqlite_master inside a single read transaction
+// so a concurrent initializer committing DDL + user_version cannot produce a torn (v=0, tables!=nil)
+// read.
+func classifySnapshot(db *sql.DB) (version int, class dbClass, tables []string, err error) {
+	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, classForeign, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return classify(tx)
+}
+
 // OpenRead opens an existing ledger.db strictly read-only (`mode=ro`, `query_only(1)`, `_defensive=1`).
 // If path does not exist, it returns an error wrapping fs.ErrNotExist without creating the file.
 func OpenRead(path string) (*SQLiteStore, error) {
@@ -192,7 +204,7 @@ func OpenRead(path string) (*SQLiteStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ledger: open read-only %s: %w", path, err)
 	}
-	v, class, tables, err := classify(db)
+	v, class, tables, err := classifySnapshot(db)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("ledger: classifying %s: %w", path, err)
@@ -293,7 +305,7 @@ func preclassify(path string) (settled bool, err error) {
 		return false, fmt.Errorf("ledger: open read-only %s: %w", path, err)
 	}
 	defer ro.Close()
-	v, class, tables, err := classify(ro)
+	v, class, tables, err := classifySnapshot(ro)
 	if err != nil {
 		return false, fmt.Errorf("ledger: classifying %s: %w", path, err)
 	}
