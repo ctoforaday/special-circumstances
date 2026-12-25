@@ -1,4 +1,4 @@
-prompt sha256: 1be708667ef6b0941e0b5cec841e447a1b5b2b01f2edf15784229d333a6fe75a
+prompt sha256: 0a98096fe2f47adf666509d68bc7a0841f6a7c09558537a3486f7d70625182e4
 
 Blue response, topic "the seat prompt contract".
 You are engaged on: G-00000002.
@@ -59,5 +59,5 @@ PROPAGATE EVERY CORRECTION TO ALL SITES that state the corrected claim, not only
 A sitting in which you record nothing on a gap you were engaged on is a NULL TURN on it, and null turns count toward its impasse: silence is a turn taken.
 AUDIT YOUR OWN REPAIRS BEFORE YOU SUBMIT THEM (W2b; your constitution carries the full standard): figures recomputed, universals enumerated, consistency sites swept report-wide.
 The gap's lens re-audits each repair.
-A gap you are engaged on that you FOUND CLOSED when you sat — its lens sat before you and closed it — owes no answer: your work list names each one, with the seat that closed it and its fate, and you name it in found_closed from that list.
-Engage your next sitting on each gap your work list owes, and name it in engage.
+A gap you are engaged on that you FOUND CLOSED when you sat — its lens sat before you and closed it — owes no answer: your work list names each one, with the seat that closed it and its fate.
+Engage your next sitting on each gap your work list owes an engagement on.

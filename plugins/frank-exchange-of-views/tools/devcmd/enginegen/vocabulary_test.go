@@ -52,7 +52,6 @@ func TestTheVocabularyRegionStatesEachSetAndThePlanAsDeclared(t *testing.T) {
 	want := `const GRADE = { type: 'string', enum: ['low', 'high'] }
 const RUN_OUTCOME = { type: 'string', enum: ['VERIFIED'] }
 const BENCH_HEARINGS = ['petition']
-const GAP_ID = { type: 'string', pattern: '^(?:G-)[0-9a-f]{8}$' }
 const STANDING_CLAUSES = [{ kind: 'unchecked', clause: 'unchecked' }, { kind: 'reading_debt', clause: 'on a reading debt' }]
 const BENCH_PARTY = {
   type: 'object',

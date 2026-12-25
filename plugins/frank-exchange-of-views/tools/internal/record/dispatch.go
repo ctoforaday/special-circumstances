@@ -1094,6 +1094,15 @@ func firstAfter(xs []int64, at int64) (int64, bool) {
 	return xs[k], true
 }
 
+// lastBefore is the last of an ascending sequence that precedes at, or -1 for none.
+func lastBefore(xs []int64, at int64) int64 {
+	k := sort.Search(len(xs), func(i int) bool { return xs[i] >= at })
+	if k == 0 {
+		return -1
+	}
+	return xs[k-1]
+}
+
 // lastAfter is the last of an ascending sequence that follows at.
 func lastAfter(xs []int64, at int64) (int64, bool) {
 	if len(xs) == 0 || xs[len(xs)-1] <= at {
@@ -1566,14 +1575,41 @@ func owedSitting(evs []*Event, win WindowIndex, seatID string) (dispatchRow, boo
 			continue
 		}
 		_, sat := benchRowSitting(openings[seatID], on, ds[i])
-		// AN ENGAGE ROW IS OWED BY THE SITTING AFTER THE ONE THAT WROTE IT: blue records it in the
-		// sitting it is in, so until a sitting of blue's opens after it, nothing is owed yet.
+		// AN ENGAGE ROW IS OWED ONCE THE SITTING THAT WROTE IT HAS CLOSED: blue records it in the
+		// sitting it is in, which owes nothing on it. The close is what tells the two sittings apart —
+		// the next one reads its list before it registers, so waiting for an opening hands it the
+		// dispatch before (universe-p247, epoch 10: dispatched on six gaps, told of eight).
 		if ds[i].engage && !sat {
-			return ds[i], false
+			writer := lastBefore(openings[seatID], ds[i].at)
+			_, _, closed := sittingCloserOf(evs, seq, win, openings, WhileRunning).bounds(seatID, writer)
+			return ds[i], closed
 		}
 		return ds[i], !sat
 	}
 	return dispatchRow{}, false
+}
+
+// engagedNext is the gaps blue-respond's latest dispatch row engages its next sitting on: the row is
+// its own `engage`, and no sitting of blue's has opened since. Empty where the row is the chair's or
+// blue has sat for it. The engine sits blue again on exactly these (RecordRead.Engage), and once the
+// sitting that wrote the row has closed they are what the next one's work list names (owedSitting):
+// one row, read twice.
+func engagedNext(evs []*Event, win WindowIndex) []string {
+	seq := make([]int64, len(evs))
+	for i := range seq {
+		seq[i] = int64(i)
+	}
+	ds, openings := dispatchLedger(evs, seq, win)
+	for i := len(ds) - 1; i >= 0; i-- {
+		if ds[i].seat != blueRespondSeat {
+			continue
+		}
+		if _, sat := sittingFor(openings[blueRespondSeat], ds[i]); ds[i].engage && !sat {
+			return ds[i].gaps
+		}
+		break
+	}
+	return nil
 }
 
 // occasionPetition and occasionPosition are the Occasion enum's words for the two sittings a filing

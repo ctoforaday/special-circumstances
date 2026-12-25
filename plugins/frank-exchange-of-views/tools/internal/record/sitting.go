@@ -371,8 +371,8 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 			s.Open = append(s.Open, blueQuestionItemsOf(seatID, reads.parts, reads.wholeQuestion)...)
 		}
 		// IN THE LAST EPOCH BLUE ANSWERS IN, A GAP OF ITS MINTED AFTER ITS DISPATCH OWES AN `engage`
-		// (engagementsOwedOnTheWorkList): no later sitting of blue's answers it, so blue sits on it a
-		// second time this epoch.
+		// (engagementsOwedOnTheWorkList), unless blue has acted on it: no later sitting of blue's
+		// answers it, so blue sits on it a second time this epoch.
 		if seatID == blueRespondSeat {
 			if owed := engagementsOwedOnTheWorkList(evs, win, openOf(gaps)); len(owed) > 0 {
 				var named []string
@@ -380,7 +380,7 @@ func sittingOf(evs []*Event, ids []int64, win WindowIndex, gaps []WorkGapState, 
 					named = append(named, o.GapID)
 				}
 				add(ItemEngagementOwed, nil, "gaps of yours were minted after your dispatch, and no later sitting of yours answers them — "+strings.Join(named, ", ")+
-					" — record `engage` on them, then name them in your envelope's engage: you sit on them again this epoch")
+					" — record `engage` on them, and you sit on them again this epoch")
 			}
 		}
 		// BLUE-RESPOND OWES ITS CLOSING ON EACH DOCKETED GAP (closingowed.go): the PASS gate's
@@ -701,13 +701,12 @@ type EngagedJSON struct {
 	GapIDs []string `json:"gap_ids"`
 	// FoundClosed is each of those a close landed on after the dispatch and before this sitting's
 	// register — its lens sat first and closed it — or, where the sitting has not registered yet,
-	// before this read. It is what the sitting's envelope names as found closed. Never omitted: an empty list
-	// is "every engaged gap is open".
+	// before this read. Never omitted: an empty list is "every engaged gap is open".
 	FoundClosed []FoundClosedJSON `json:"found_closed"`
 	// Owed is the gaps this sitting owes an `engage` on (engagementsOwedOnTheWorkList), before its
 	// register as well as after: in the last epoch blue answers in, each open gap blue authors minted
-	// after this sitting's dispatch that no dispatch row of this epoch engages blue on, in mint
-	// order. It is exactly the set the act must name, and it is empty when none is owed and once the
+	// after this sitting's dispatch that no dispatch row of this epoch engages blue on and blue has
+	// not acted on, in mint order. It is exactly the set the act must name, and it is empty when none is owed and once the
 	// act is recorded. Never omitted.
 	Owed []string `json:"owed"`
 }

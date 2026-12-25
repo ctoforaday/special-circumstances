@@ -235,11 +235,16 @@ func TestAnAssemblySatAgainAfterAGiveUpAssemblesOnTheStampedOutcome(t *testing.T
 // whole debate behind it.
 func TestAReceivedEnvelopeReadiesItsEngagedSitting(t *testing.T) {
 	r := &runner{}
-	r.envelopeReceived(map[string]any{})
+	r.envelopeReceived("blue-respond", map[string]any{})
 	if r.againOn != nil {
 		t.Fatalf("an envelope engaging nothing readied %v", r.againOn)
 	}
-	r.envelopeReceived(map[string]any{"engage": []any{"G-00000001"}})
+	engaging := map[string]any{"record_read": map[string]any{"engage": []any{"G-00000001"}}}
+	r.envelopeReceived("judge", engaging)
+	if r.againOn != nil {
+		t.Fatalf("the bench's envelope readied blue on %v", r.againOn)
+	}
+	r.envelopeReceived("blue-respond", engaging)
 	if len(r.againOn) != 1 || r.againOn[0] != "G-00000001" {
 		t.Fatalf("a received envelope's engage readied %v, want G-00000001", r.againOn)
 	}

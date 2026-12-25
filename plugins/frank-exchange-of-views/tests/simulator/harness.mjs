@@ -23,7 +23,7 @@ export function loadDebateScript(path) {
 }
 
 // read is a close's record_read, as the hook writes it; a stub states what differs.
-export const read = (over = {}) => ({ event: 1, bench_owed: [], halted: false, ...over })
+export const read = (over = {}) => ({ event: 1, bench_owed: [], engage: [], found_closed: [], halted: false, ...over })
 // standInRead is the read on a close no stub stated: at the assembly it holds the outcome the prompt
 // told the seat to stamp, which a real assembly seat records.
 export const standInRead = (prompt) => {

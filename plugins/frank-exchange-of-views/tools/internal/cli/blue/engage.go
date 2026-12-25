@@ -64,5 +64,5 @@ type engageResult struct {
 }
 
 func (r engageResult) Human() string {
-	return "engaged your next sitting on " + strings.Join(r.GapIDs, ", ") + " — name them in your envelope's engage"
+	return "engaged your next sitting on " + strings.Join(r.GapIDs, ", ") + " — you sit on them again this epoch"
 }
