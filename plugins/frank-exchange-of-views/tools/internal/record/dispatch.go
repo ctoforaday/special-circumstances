@@ -1051,8 +1051,8 @@ type dispatchRow struct {
 	at, pin int64
 	seat    string
 	gaps    []string
-	// engage is a row blue-respond wrote (isEngageRow): its next sitting, in the epoch the chair's
-	// dispatch opened.
+	// engage is a row the tool wrote (isEngageRow): blue-respond's next sitting, in the epoch the
+	// chair's dispatch opened.
 	engage bool
 }
 
@@ -1092,6 +1092,15 @@ func firstAfter(xs []int64, at int64) (int64, bool) {
 		return 0, false
 	}
 	return xs[k], true
+}
+
+// lastBefore is the last of an ascending sequence that precedes at, or -1 for none.
+func lastBefore(xs []int64, at int64) int64 {
+	k := sort.Search(len(xs), func(i int) bool { return xs[i] >= at })
+	if k == 0 {
+		return -1
+	}
+	return xs[k-1]
 }
 
 // lastAfter is the last of an ascending sequence that follows at.
@@ -1383,9 +1392,9 @@ func DispatchGroups(evs []*Event, win WindowIndex) []DispatchGroup {
 	sort.Slice(anyone, func(a, b int) bool { return anyone[a] < anyone[b] })
 	var groups []DispatchGroup
 	for i, d := range ds {
-		// AN ENGAGE ROW OPENS NO GROUP: blue writes it inside its sitting for the chair's dispatch,
-		// for its next sitting in the same epoch, so it joins the dispatch it follows — the bench that
-		// sits after blue is still that dispatch's party.
+		// AN ENGAGE ROW OPENS NO GROUP: the tool writes it inside blue's sitting for the chair's
+		// dispatch, for blue's next sitting in the same epoch, so it joins the dispatch it follows —
+		// the bench that sits after blue is still that dispatch's party.
 		if i == 0 || (!d.engage && openedBetween(anyone, ds[i-1].at, d.at)) {
 			groups = append(groups, DispatchGroup{First: int(d.at), Sat: map[string]int{}, PartyRows: map[string]PartyRow{}})
 		}
@@ -1566,14 +1575,41 @@ func owedSitting(evs []*Event, win WindowIndex, seatID string) (dispatchRow, boo
 			continue
 		}
 		_, sat := benchRowSitting(openings[seatID], on, ds[i])
-		// AN ENGAGE ROW IS OWED BY THE SITTING AFTER THE ONE THAT WROTE IT: blue records it in the
-		// sitting it is in, so until a sitting of blue's opens after it, nothing is owed yet.
+		// AN ENGAGE ROW IS OWED ONCE THE SITTING IT WAS WRITTEN IN HAS CLOSED: the tool writes it
+		// as blue's envelope is let through, in a sitting that owes nothing on it. The close is what
+		// tells the two sittings apart — the next one reads its list before it registers, so waiting for an opening hands it the
+		// dispatch before (universe-p247, epoch 10: dispatched on six gaps, told of eight).
 		if ds[i].engage && !sat {
-			return ds[i], false
+			writtenIn := lastBefore(openings[seatID], ds[i].at)
+			_, _, closed := sittingCloserOf(evs, seq, win, openings, WhileRunning).bounds(seatID, writtenIn)
+			return ds[i], closed
 		}
 		return ds[i], !sat
 	}
 	return dispatchRow{}, false
+}
+
+// engagedNext is the gaps blue-respond's latest dispatch row engages its next sitting on: the row is
+// the tool's (isEngageRow), and no sitting of blue's has opened since. Empty where the row is the
+// chair's or blue has sat for it. The engine sits blue again on exactly these (RecordRead.Engage), and
+// once the sitting the row was written in has closed they are what the next one's work list names
+// (owedSitting): one row, read twice.
+func engagedNext(evs []*Event, win WindowIndex) []string {
+	seq := make([]int64, len(evs))
+	for i := range seq {
+		seq[i] = int64(i)
+	}
+	ds, openings := dispatchLedger(evs, seq, win)
+	for i := len(ds) - 1; i >= 0; i-- {
+		if ds[i].seat != blueRespondSeat {
+			continue
+		}
+		if _, sat := sittingFor(openings[blueRespondSeat], ds[i]); ds[i].engage && !sat {
+			return ds[i].gaps
+		}
+		break
+	}
+	return nil
 }
 
 // occasionPetition and occasionPosition are the Occasion enum's words for the two sittings a filing

@@ -83,9 +83,10 @@ func (r *runner) hearingOpens(seatID, prompt string) {
 	}
 }
 
-// writeRecordRead is the PreToolUse hook's write on an envelope call, over the same fold.
+// writeRecordRead is the PreToolUse hook's write on an envelope call: the hook's own call
+// (record.ReadAtClose), so blue's next sitting is engaged by the tool here as it is live.
 func (r *runner) writeRecordRead(seatID string, env map[string]any) {
-	read, err := recordReadAsEnvelope(r)
+	read, err := recordReadAsEnvelope(r, seatID)
 	if err != nil {
 		r.noteActErr(seatID + "'s envelope could not carry the record's read: " + err.Error())
 		return
@@ -93,8 +94,8 @@ func (r *runner) writeRecordRead(seatID string, env map[string]any) {
 	env["record_read"] = read
 }
 
-func recordReadAsEnvelope(r *runner) (map[string]any, error) {
-	read, err := record.ReadRecord(r.run())
+func recordReadAsEnvelope(r *runner, seatID string) (map[string]any, error) {
+	read, err := record.ReadAtClose(r.run(), seatID)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +171,7 @@ func TestAFilingIsHeardAtTheBarrierAfterItsSeat(t *testing.T) {
 				if d.Occasion == "assemble" || d.Occasion == "terminal" {
 					return debatejs.StandInRead(d)
 				}
-				doc, err := recordReadAsEnvelope(r)
+				doc, err := recordReadAsEnvelope(r, d.SeatID)
 				if err != nil {
 					t.Errorf("reading the record at %s's close: %v", d.Label, err)
 					return debatejs.StandInRead(d)

@@ -372,7 +372,7 @@ What survives the contamination is what was checkable, not what was said:
 - The blue seat's swallowed-friction list included two items nothing in the question suggested: the
   empty transcript (confirmed above) and *"I never understood the envelope specification — I received
   no specification. I inferred a JSON structure. I made it up."* Production dispatches blue with
-  `schema: BLUE_ENVELOPE`, enforced at the tool-call layer. **The probe passes no schema.** Another
+  `schema: EMPTY_ENVELOPE`, enforced at the tool-call layer. **The probe passes no schema.** Another
   divergence, found by the seat, not yet closed.
 
 **A correction to the first interview's conclusion.** That round has a section titled *"On the

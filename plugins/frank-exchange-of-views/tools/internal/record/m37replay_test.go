@@ -430,35 +430,45 @@ func TestTheListNamesAComputationAsTheAnswer(t *testing.T) {
 	}
 }
 
-// THE ROW AND THE PLAN ARE ONE PREDICATE: `your_turn` on each party's row is exactly the plan's
-// engagement of it, at every stage of one gap's life.
-func TestYourTurnIsThePlansEngagement(t *testing.T) {
-	check := func(t *testing.T, name string, run Run) {
+// `your_turn` IS THE DISPATCH'S ENGAGEMENT OF ITS READER, at every stage of one gap's life. A lens's is
+// the plan's own predicate. blue-respond's is the row it sits for (ruled by gblock 2026-11-17): no turn
+// before a row names it, its turn through the whole sitting the row engages, whatever the next plan
+// would say, and the same set as `engaged.gap_ids` always.
+func TestYourTurnIsTheDispatchsEngagement(t *testing.T) {
+	check := func(t *testing.T, name string, run Run, blueTurn bool) {
 		t.Helper()
 		plan, err := PlanDispatch(run)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, seat := range []struct{ role, id string }{{"lens", evLens}, {"blue", "blue-respond"}} {
-			w, err := WorkOfSeat(run, seat.role, seat.id)
-			if err != nil {
-				t.Fatal(err)
+		lens, err := WorkOfSeat(run, "lens", evLens)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range lens.Open {
+			if want := slices.Contains(gapsOf(plan, evLens), row.ID); row.YourTurn != want {
+				t.Errorf("%s: the lens's row on %s says your_turn %v, and the plan's engagement is %v: parties %+v", name, row.ID, row.YourTurn, want, plan.Parties)
 			}
-			for _, row := range w.Open {
-				if want := slices.Contains(gapsOf(plan, seat.id), row.ID); row.YourTurn != want {
-					t.Errorf("%s: %s's row on %s says your_turn %v, and the plan's engagement is %v: parties %+v", name, seat.id, row.ID, row.YourTurn, want, plan.Parties)
-				}
+		}
+		blue, err := WorkOfSeat(run, "blue", "blue-respond")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range blue.Open {
+			engaged := blue.Engaged != nil && slices.Contains(blue.Engaged.GapIDs, row.ID)
+			if row.YourTurn != blueTurn || engaged != blueTurn {
+				t.Errorf("%s: blue's row on %s says your_turn %v and its dispatch engages it: %v; want both %v", name, row.ID, row.YourTurn, engaged, blueTurn)
 			}
 		}
 	}
-	check(t, "fresh", mintedOn(t).seed())
-	check(t, "answered", mintedOn(t).blueSitsOn("G1", true).register("red-chair").seed())
+	check(t, "fresh", mintedOn(t).seed(), false)
+	check(t, "answered", mintedOn(t).blueSitsOn("G1", true).register("red-chair").seed(), true)
 	_, last := atLastAudit(t, `{"kMax": 2}`)
-	check(t, "the last audit", last)
-	check(t, "remanded", remandedAtImpasse(t).register("red-chair").seed())
+	check(t, "the last audit", last, true)
+	check(t, "remanded", remandedAtImpasse(t).register("red-chair").seed(), true)
 	st := remandedAtImpasse(t)
 	st.register("red-chair").dispatch(2, "blue-respond", "G1").registerAs("blue-respond", "blue-r").blueComputes("G1").stop("blue-r")
-	check(t, "remand answered", st.register("red-chair").seed())
+	check(t, "remand answered", st.register("red-chair").seed(), true)
 }
 
 // AN ANSWER THE LENS HAS READ IS NO NEWS (defect 6): once it has audited blue's answer, a later edit of

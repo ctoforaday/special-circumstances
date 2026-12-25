@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/runlive"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
@@ -110,7 +109,6 @@ func renderPyVocabulary(v vocabulary) ([]byte, error) {
 	writePyJSON(&b, "GRADE", map[string]any{"type": "string", "enum": v.grades})
 	writePyJSON(&b, "RUN_OUTCOME", map[string]any{"type": "string", "enum": v.outcomes})
 	writePyJSON(&b, "BENCH_HEARINGS", v.benchHearings)
-	writePyJSON(&b, "GAP_ID", map[string]any{"type": "string", "pattern": "^" + anchor.IDPattern("gap") + "$"})
 
 	clauses := make([]map[string]string, 0, len(v.standing))
 	for _, c := range v.standing {

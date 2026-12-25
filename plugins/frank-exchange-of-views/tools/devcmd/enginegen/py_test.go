@@ -88,7 +88,10 @@ def make_env(scenario, args_dict, conv_id="lead-conv-sim", agent_conv_id=None):
             return _FakeCompleted()
         if phase_name == "envelope":
             at = agent_types.get(agent_id, "")
-            rr = {"event": 10, "bench_owed": [], "halted": False}
+            rr = {"event": 10, "bench_owed": [], "halted": False, "engage": [], "found_closed": []}
+            # The record engages blue at its every close, and the engine sits it on one of them alone.
+            if scenario == "engage" and at.endswith("blue-researcher"):
+                rr["engage"] = ["G-0000000a"]
             if scenario == "envelope_empty" and at.endswith("red-lens-logic"):
                 return _FakeCompleted(stdout="")
             if scenario == "refusal_cap" and at.endswith("red-lens-logic"):
@@ -180,6 +183,14 @@ journal_file = os.path.join(tmp_run, ".agy-workflow", "journal.jsonl")
 assert os.path.exists(journal_file) and len(open(journal_file).read().splitlines()) >= 6
 sittings_dir = os.path.join(tmp_run, ".agy-sittings")
 assert not os.listdir(sittings_dir), f"leftover sitting files: {os.listdir(sittings_dir)}"
+
+# 2b. Blue sits a second time on the gaps the record's read engages it on, and never a third
+ns, _, calls, _ = make_env("engage", base_args)
+res = asyncio.run(ns["run_debate"]())
+assert res["verdict"] == "PASS", res
+blue = [c["prompt"] for c in calls if c["prompt"].startswith("Blue response")]
+assert len(blue) == 2, [c["type_name"] for c in calls]
+assert "G-0000000a" in blue[1] and "G-0000000a" not in blue[0], blue
 
 # 3. WorkflowError on lens returns None without crashing engine
 ns, _, _, logs = make_env("lens_error", base_args)

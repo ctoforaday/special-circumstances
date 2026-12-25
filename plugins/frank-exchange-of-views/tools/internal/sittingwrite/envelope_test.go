@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordtest"
+	"github.com/ctoforaday/special-circumstances/shared/hookcore"
 )
 
 // THE WRITER PRINTS THE RECORD'S REFUSAL OF THE AGENT'S ENVELOPE AND LOGS IT under the agent's seat:
@@ -133,4 +135,105 @@ func TestTheWriterAnswersTheChairsEnvelopeWithTheStoredPlan(t *testing.T) {
 	if n := logged(); n != before+1 {
 		t.Errorf("the refusal logged %d entries, want one", n-before)
 	}
+}
+
+// THE HOOK ENGAGES BLUE'S NEXT SITTING AS IT LETS BLUE'S ENVELOPE THROUGH (record.ReadAtClose), on either
+// engine: in the last epoch blue answers in, a gap minted after its dispatch leaves one dispatch row, under
+// the harness and never blue's name, and the read on the envelope names it. A close the record refuses
+// writes none; the call made again — the harness handed the envelope back, or it was returned twice —
+// writes no second; and no other seat's close writes one.
+func TestTheWriterEngagesBluesNextSittingOnce(t *testing.T) {
+	const lens, carried, late = "red-lens-evidence", "G-0a000001", "G-0a000002"
+	for _, engine := range []string{"claude", string(hookcore.EngineAntigravity)} {
+		t.Run(engine, func(t *testing.T) {
+			runDir := newRun(t)
+			n := 0
+			at := func(seat string, body proto.Message) *recordpb.Event {
+				n++
+				return recordtest.At(t, seat, fmt.Sprintf("%s:%d", seat, n), body)
+			}
+			mint := func(gap string) *recordpb.Mint {
+				return &recordpb.Mint{GapId: proto.String(gap), Class: recordpb.GapClass_GAP_CLASS_SPEC_UNDERSPECIFICATION.Enum(),
+					Problem: proto.String("p"), AcceptanceCheck: proto.String("c"), CheckKind: recordtest.P(recordpb.CheckKind_CHECK_KIND_DOCUMENT),
+					Severity: recordtest.P(recordpb.Grade_GRADE_HIGH), Likelihood: recordtest.P(recordpb.Grade_GRADE_HIGH), Impact: recordtest.P(recordpb.Grade_GRADE_HIGH)}
+			}
+			dispatch := func(seat string) *recordpb.Dispatch {
+				return &recordpb.Dispatch{Pin: proto.Int64(2), SeatId: proto.String(seat), GapIds: []string{carried}}
+			}
+			recordtest.Seed(t, runDir, append([]*recordpb.Event{
+				at(record.HarnessSeat, &recordpb.Cast{SeatIds: []string{lens, "red-chair", "blue-respond", "judge"}}),
+				at(record.HarnessSeat, &recordpb.ReportPart{Text: proto.String("# report")})},
+				append(recordtest.SettledQuestion(t),
+					at("blue-lane-1", &recordpb.Inquiry{InquiryId: proto.String("Q-0a000001"), Question: proto.String("q"), Status: recordpb.InquiryStatus_INQUIRY_STATUS_PROPOSED.Enum()}),
+					at(lens, &recordpb.Register{AgentId: proto.String("agent-lens-0")}),
+					at(lens, mint(carried)),
+					at("red-chair", &recordpb.Register{AgentId: proto.String("agent-chair")}),
+					at("red-chair", &recordpb.Plan{Printed: proto.String(lastEpochPlan(t))}),
+					at("red-chair", dispatch(lens)),
+					at("red-chair", dispatch("blue-respond")),
+					at(lens, &recordpb.Register{AgentId: proto.String("agent-lens")}),
+					at(lens, mint(late)),
+				)...)...)
+			write(t, Sitting{RunDir: runDir, Phase: Open, AgentID: "agent-blue", AgentType: "frank-exchange-of-views:blue-researcher"})
+
+			rows := func() []string {
+				evs, _, err := record.EventsOf(mustRun(t, runDir), recordpb.EventType_EVENT_TYPE_DISPATCH)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var out []string
+				for _, e := range evs {
+					if d, _ := recordpb.BodyAs[*recordpb.Dispatch](e); e.GetSeatId() != "red-chair" {
+						out = append(out, fmt.Sprintf("%s engages %s on %v", e.GetSeatId(), d.GetSeatId(), d.GetGapIds()))
+					}
+				}
+				return out
+			}
+			ask := func(agent string) (hookgate.EnvelopeAnswer, record.RecordRead) {
+				t.Helper()
+				var out bytes.Buffer
+				if err := WriteEnvelopeAnswer(runDir, agent, engine, []byte(`{}`), &out); err != nil {
+					t.Fatal(err)
+				}
+				var answer hookgate.EnvelopeAnswer
+				var read record.RecordRead
+				if err := json.Unmarshal(out.Bytes(), &answer); err != nil {
+					t.Fatalf("%s's answer does not parse (%v): %q", agent, err, out.String())
+				}
+				if answer.Read != nil {
+					if err := json.Unmarshal(answer.Read, &read); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return answer, read
+			}
+
+			registerAs(t, runDir, "agent-blue", "blue-respond")
+			if answer, _ := ask("agent-blue"); answer.Refusal == "" || len(rows()) != 0 {
+				t.Fatalf("a close over an open inquiry was answered %+v and left the tool's rows %v; want it refused, and none", answer, rows())
+			}
+			recordtest.Seed(t, runDir, at("blue-respond", &recordpb.Inquiry{InquiryId: proto.String("Q-0a000001"), Status: recordpb.InquiryStatus_INQUIRY_STATUS_ABANDONED.Enum(), Reason: proto.String("r")}))
+			for _, other := range []string{"agent-lens", "agent-chair"} {
+				if ask(other); len(rows()) != 0 {
+					t.Fatalf("%s's close engaged blue: %v", other, rows())
+				}
+			}
+			want := []string{fmt.Sprintf("harness engages blue-respond on [%s]", late)}
+			for call := 1; call <= 2; call++ {
+				answer, read := ask("agent-blue")
+				if answer.Refusal != "" || !slices.Equal(read.Engage, []string{late}) {
+					t.Fatalf("call %d of blue's close was answered refusal %q, engaged on %v; want none, and %s", call, answer.Refusal, read.Engage, late)
+				}
+				if got := rows(); !slices.Equal(got, want) {
+					t.Fatalf("after call %d of blue's close the rows beside the chair's are %v, want %v", call, got, want)
+				}
+			}
+		})
+	}
+}
+
+// lastEpochPlan is a stored plan of epoch 4 under a limit of 6, the last epoch blue answers in.
+func lastEpochPlan(t *testing.T) string {
+	t.Helper()
+	return record.Plan{Head: 2, Epoch: 4, MaxEpochs: 6}.WithKey().Printed()
 }

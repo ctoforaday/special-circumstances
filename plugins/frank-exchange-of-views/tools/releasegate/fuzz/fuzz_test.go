@@ -400,10 +400,10 @@ type runner struct {
 	registered map[string]bool
 	// lensSittings is each lens's sittings this run, by seat: the cost the retirement rule bounds.
 	lensSittings map[string]int
-	// blueSittings is blue-respond's sittings this run, and blueAgain those it sat on the gaps it
-	// engaged (X22a): the cost the second sitting adds, and how often it is driven.
+	// blueSittings is blue-respond's sittings this run, and blueAgain those it sat on the gaps
+	// the tool engaged it on (X22a): the cost the second sitting adds, and how often it is driven.
 	blueSittings, blueAgain int
-	// againOn is the gaps blue engaged its next sitting on, which the engine sits it on next:
+	// againOn is the gaps the tool engaged blue's next sitting on, which the engine sits it on next:
 	// the plan's party names the chair's gaps, so the second sitting reads its own here. It is set
 	// from an envelope the ENGINE RECEIVED (envelopeReceived): one the harness gave up on names
 	// nothing debate.js reads, so the engine sits blue on nothing more.
@@ -989,6 +989,8 @@ type runner struct {
 	// run's end — docketings by cause, the bench's answers by cause and side, ruling tombstones by side —
 	// join them in the run's outcome (docketTally).
 	proposalGates map[string]int
+	// partyNamed is what the first defect each party oracle counted is, by its key (partyTally).
+	partyNamed map[string]string
 }
 
 func (r *runner) coin(pct int) bool { return r.rng.Intn(100) < pct }
@@ -2960,8 +2962,13 @@ func (r *runner) endsWithoutEnvelope(seatID string) bool {
 // accept its envelope and the seat returns it; and otherwise gaveUp, the Workflow harness giving up
 // on the envelope call. A schema-refused envelope never reaches the engine live (the tool enforces the
 // schema, and the seat retries until it ends without one), and neither does one the record refuses
-// (the PreToolUse hook denies the call) or one the seat never returns (endsWithoutEnvelope). Nothing
-// from a given-up envelope reaches the record: dispatchReturns writes no admission for it.
+// (the PreToolUse hook denies the call) or one the seat never returns (endsWithoutEnvelope). No
+// admission of a given-up envelope reaches the record (dispatchReturns).
+//
+// THE HOOK ANSWERS BEFORE THE HARNESS GIVES UP, so an envelope the record accepted and the harness then
+// gave up on has had its call: in blue's last epoch the row engaging its next sitting stands, admitted
+// by nothing and sat by nobody. The draw does not drive the other live shape, a seat that ends with no
+// call at all, which leaves no row.
 func (r *runner) envelopeOutcome(seatID string, schema any, env map[string]any) (admitted, gaveUp bool) {
 	if env == nil || schema == nil {
 		return false, false
@@ -6970,7 +6977,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		r.againOn = nil
 		r.mu.Unlock()
 		if again != nil {
-			engaged = again // the engine sits blue again on the gaps it engaged, not the plan's gaps
+			engaged = again // the engine sits blue again on the gaps the tool engaged it on, not the plan's
 			r.mu.Lock()
 			r.blueAgain++
 			r.mu.Unlock()
@@ -7062,11 +7069,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		r.blueRespondTo(seatID, open)
 		r.maybePetition(seatID)
 		r.dischargeOwed(seatID)
-		env := map[string]any{}
-		if again == nil {
-			r.engageOwed(seatID, env)
-		}
-		return env
+		return map[string]any{}
 
 	// THE BENCH IS ONE SEAT ASKED FOUR QUESTIONS, so `seatID` no longer discriminates its sittings:
 	// every bench prompt renders `SEAT_ID: judge`. Routing on the id sent the petition sitting and
@@ -7948,7 +7951,7 @@ func (r *runner) installAgent(loop *eventloop.EventLoop, vm *goja.Runtime) {
 			r.dispatchReturns(seatID, admitted)
 			r.partyReturned(seatID)
 			if env != nil && !gaveUp {
-				r.envelopeReceived(env)
+				r.envelopeReceived(seatID, env)
 			}
 			loop.RunOnLoop(func(vm *goja.Runtime) {
 				if env == nil {
@@ -9303,6 +9306,9 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 	for _, o := range partyOracles {
 		if n := res.proposalGates[o.key]; n > 0 && res.err == "" {
 			res.err = fmt.Sprintf("the record holds %d of %s (%s)", n, o.what, o.key)
+			if what := r.partyNamed[o.key]; what != "" {
+				res.err += ": " + what
+			}
 		}
 	}
 	if msg := r.partyForcedErr(res.proposalGates); msg != "" && res.err == "" {
@@ -9522,7 +9528,8 @@ var verbsWithEvents = []string{
 	// The question's parts and their checks (record/questionparts_test.go drives split, cover and check).
 	"question_part", "question_part_check",
 	// The cast and the dispatch (plans/roundless.md §III.B.1). `cast` is written by setup, before
-	// any seat sits; `dispatch` by the chair's `dispatch next`. Exempted below until the workflow
+	// any seat sits; `dispatch` by the chair's `dispatch next`, and by the tool as blue's close is let
+	// through, for blue's next sitting (record.ReadAtClose). Exempted below until the workflow
 	// the fuzz drives runs the dispatch loop (roundless B-iii), when `dispatch` joins the sweep. `plan`
 	// is the plan `dispatch next` stores beside its rows.
 	"cast", "dispatch", "plan",
@@ -9689,11 +9696,11 @@ var reportExemptions = map[string]string{
 	"blue_edit":   "mutates blue/report.md, which assembly ships as written; the edit's effect IS in the report, and rendering the old/new spans again would duplicate the document",
 	"report_part": "a lane's part of the report — its text IS blue's report as the lanes recorded it, which every projection renders from and assembly ships as written; rendering it as an entry of its own would duplicate the document",
 	// THE DISPATCH MACHINERY (plans/roundless.md §III.B.1). A cast names who may sit; a dispatch
-	// records who the chair relayed for one epoch. Both are attribution and routing, and both
+	// records who the chair relayed for one epoch, or the tool's engagement of blue's next sitting. Both are attribution and routing, and both
 	// reach the reader through what the dispatched seats then record — never as entries of
 	// their own; capture's dispatch-parity audit is their reader.
 	"cast":        "the run's roster of seats — routing, read by the register refusal and the dispatch plan, never rendered",
-	"dispatch":    "who the chair relayed for one epoch — routing, audited by capture against who sat, never rendered",
+	"dispatch":    "who the chair relayed for one epoch, or whom the tool engaged again — routing, audited by capture against who sat, never rendered",
 	"plan":        "the plan the chair's dispatch printed, stored whole — routing, the original capture compares each relay with, never rendered",
 	"stale":       "the read point a refusal moved a seat to on a gap that changed under its sitting — the write path's own gate, carrying no prose; the act re-filed carries the seat's",
 	"report_read": "the whole report the tool served a lens, at a head — the lens's pin, carrying no prose; the transcript renders it as a served line, and the reader gets the report itself",
@@ -10078,7 +10085,6 @@ func TestFuzzDebate(t *testing.T) {
 	}
 	armed := part.armsSweepDrives()
 	mootPending.Store(armed)
-	engageRefusalPending.Store(armed)
 	mootSpent.Store(false)
 	resetClassDrive(armed)
 	resetBridgeDrive(part)
@@ -11892,50 +11898,17 @@ func TestTheConverseVerdictOracleFiresOnlyOverWorkRedFinished(t *testing.T) {
 	}
 }
 
-// engageOwed is blue's engagement (plans/findings-fold.md X22a): where its work list owes `engage` —
-// in the last epoch blue answers in, on the gaps of blue's minted after its dispatch — it records
-// `engage` on exactly those and relays them in its envelope, and the engine sits it once more this
-// epoch. It relays the gaps it found closed either way. Before the owed set, once per sweep, it asks
-// with an open gap the sitting does not owe — the refusal the write path holds it to.
-func (r *runner) engageOwed(seatID string, env map[string]any) {
-	w, err := record.WorkOfSeat(r.run(), "blue", seatID)
-	if err != nil || w.Engaged == nil {
-		return
-	}
-	if len(w.Engaged.FoundClosed) > 0 {
-		found := []any{}
-		for _, f := range w.Engaged.FoundClosed {
-			found = append(found, f.ID)
-		}
-		env["found_closed"] = found
-	}
-	owed := w.Engaged.Owed
-	if len(owed) == 0 {
-		return
-	}
-	if engageRefusalPending.CompareAndSwap(true, false) {
-		for _, other := range r.openGaps() {
-			if !slices.Contains(owed, other) {
-				r.refuse(feov.Validation, "engage", "--seat-id", seatID, "--ids", other)
-				break
-			}
-		}
-	}
-	if _, err := r.exec("engage", "--seat-id", seatID, "--ids", strings.Join(owed, ",")); err != nil {
-		return
-	}
-	out := []any{}
-	for _, g := range owed {
-		out = append(out, g)
-	}
-	env["engage"] = out
-}
-
 // envelopeReceived is what the harness expects of the engine once debate.js receives env: the gaps
-// blue engaged are the gaps the engine sits it on next (againOn). Called only for an envelope the
-// engine is handed, never for one the harness gave up on (envelopeOutcome).
-func (r *runner) envelopeReceived(env map[string]any) {
-	named, _ := env["engage"].([]any)
+// the record's read engages blue on are the gaps the engine sits it on next (againOn). Called only for
+// an envelope the engine is handed, never for one the harness gave up on (envelopeOutcome). It is read
+// off blue-respond's envelope alone, as debate.js reads it: every seat's read names a standing
+// engagement until blue sits, and one the engine never sat blue on readies nothing.
+func (r *runner) envelopeReceived(seatID string, env map[string]any) {
+	if seatID != "blue-respond" {
+		return
+	}
+	read, _ := env["record_read"].(map[string]any)
+	named, _ := read["engage"].([]any)
 	if len(named) == 0 {
 		return
 	}
@@ -11947,6 +11920,3 @@ func (r *runner) envelopeReceived(env map[string]any) {
 	r.againOn = succ
 	r.mu.Unlock()
 }
-
-// engageRefusalPending drives the engage refusal once per sweep: in part 0 alone of a split sweep.
-var engageRefusalPending atomic.Bool

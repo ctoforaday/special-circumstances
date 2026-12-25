@@ -306,7 +306,7 @@ enum EventType {
   EVENT_TYPE_SITTING_OPEN = 34 [(means) = "the harness dispatching an agent — one end of a sitting's span, observed by a hook rather than claimed by a seat"];
   EVENT_TYPE_SITTING_CLOSE = 35 [(means) = "the harness's agent returning — the other end of that span"];
   EVENT_TYPE_CAST = 36 [(means) = "the run's admissible seats, written once by setup before any seat registers — what register and the dispatch verb check a seat id against"];
-  EVENT_TYPE_DISPATCH = 37 [(means) = "the chair engaging one party — a seat and the gaps it is engaged on — pinned to the report head it audits; the parties of one chair sitting are one dispatch"];
+  EVENT_TYPE_DISPATCH = 37 [(means) = "the chair engaging one party — a seat and the gaps it is engaged on — pinned to the report head it audits, the parties of one chair sitting being one dispatch; or, written by the harness as blue's sitting closes, the tool engaging blue's next sitting of the epoch on the gaps minted since its dispatch"];
   // 38 was EVENT_TYPE_SITTING_LIMIT: a sitting's length is bounded by the client's maxTurns on the
   // agent definition, and a seat stopped there is a failed sitting like any other.
   reserved 38;
@@ -2654,6 +2654,9 @@ message Cast {
 // head it is to audit (plans/roundless.md §III.B.1). The chair's `dispatch next` writes one of
 // these per ready party in one sitting, so "dispatch D" — the unit the parity audit and the
 // exchange counter reason about — is the set written in one chair sitting, read off events.epoch.
+//
+// THE TOOL WRITES ONE ROW OF ITS OWN, under the harness: in the last epoch blue answers in, blue's next
+// sitting, on the gaps minted after the chair's dispatch (record.ReadAtClose). It opens no dispatch.
 //
 // ONE EVENT PER PARTY rather than one event carrying a list of parties, because a body's lists
 // are lists of scalars in this schema (schemagen's list tables) and the per-(seat, gap) row is

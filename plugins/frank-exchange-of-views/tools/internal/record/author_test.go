@@ -56,8 +56,9 @@ func TestTheAuthorIsTheSubjectsAuthor(t *testing.T) {
 			if p, ok := partyOf(plan, c.outsider); ok && slices.Contains(p.GapIDs, c.gap) {
 				t.Errorf("the plan engages %s, no party to %s, on it: %+v", c.outsider, c.gap, plan.Parties)
 			}
-			// AND ITS ROW SAYS IT IS THE AUTHOR'S TURN, on the author's list and on nobody else's.
-			run := authorStage(t).register("red-chair").seed()
+			// AND ITS ROW SAYS IT IS THE AUTHOR'S TURN once the chair's row engages it on the gap, on the
+			// author's list and on nobody else's.
+			run := authorStage(t).register("red-chair").dispatch(2, c.author, c.gap).seed()
 			for seat, want := range map[string]bool{c.author: true, c.outsider: false} {
 				role := "blue"
 				if seat != "blue-respond" {

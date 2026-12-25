@@ -44,10 +44,9 @@ func validateAct(w writeView, seatID string, typ recordpb.EventType, body proto.
 // closings alone (L44′): every party seat's — blue's and the lenses' — once the record is at the run's
 // final epoch (isFinalEpoch), and blue's in the epoch that holds it out (blueHeldOut). No lens audits an
 // act there, so a party sits for the closings it owes on a docketed gap and nothing else. A seat's
-// bookkeeping (recordsql.NotActs) is no act and lands; a dispatch row a party writes is held here as
-// any other act (blue's engage is refused first by validate, which owes it none in these epochs:
-// blueSittingLast); the chair's verdict and the bench's rulings are no party's acts. Keyed on the
-// epoch the record has reached and the run's terms, the two the plan reads (HeardInTime reads the same).
+// bookkeeping (recordsql.NotActs) is no act and lands; the chair's verdict and the bench's
+// rulings are no party's acts. Keyed on the epoch the record has reached and the run's terms, the two the
+// plan reads (HeardInTime reads the same).
 func requireClosingsOnlySitting(w writeView, seatID string, typ recordpb.EventType) error {
 	role := seatclass.RoleOfSeat(seatID)
 	if !closingsParty(role) {
@@ -131,10 +130,6 @@ func judgeAct(w writeView, seatID string, body proto.Message) error {
 		// A CLOSE OVER A FAILED CHECK STILL STANDING says the defect left the report when it did not;
 		// an archived close is what a seat did under the checks of its day.
 		return requireFailedCheckAnswered(q, b)
-	case *recordpb.Dispatch:
-		if r := seatclass.RoleOfSeat(seatID); r == "blue" || r == seatclass.Lane.Role {
-			return requireEngageNamesEveryOwed(q, b)
-		}
 	case *recordpb.Regrade:
 		// THE RAISER'S REGRADE meets what stands on its gap; the bench's is a ruling's statement, written
 		// in the ruling's transaction under its docketing (requireRegradeWithinBenchLock).
