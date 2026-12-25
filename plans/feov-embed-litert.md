@@ -59,8 +59,8 @@ against `ref_gte.npy` on all five targets, against ONNX Runtime's 0.98443 on x64
    pinned files on a GitHub-hosted runner whose egress is blocked to an allowlist by StepSecurity Harden-Runner, and
    the conversion runs inside a gVisor (`runsc`) container with no network (§I.4 K2, §III.A.1).
 6. **K4, S5's bar is raised to mean ≥ 0.999, min ≥ 0.995 (gblock, 2026-12-15).**
-7. **K5, S6 has a bar per CPU class (gblock, 2026-12-15):** 5.0 chunks/s where `cpu.X86.HasAVX512F` holds and on
-   arm64; on AVX2-only x64, about 0.9× the figure §V.4 measures there.
+7. **K5, S6's bar on AVX2-only x64 is about 0.9× the figure §V.4 measures there (gblock, 2026-12-15).** That gives
+   5.0 chunks/s, the bar on every other CPU, so S6 has one bar (gblock, 2026-12-25).
 8. **K11, the release job's gate is a protected `model-release` environment whose required reviewer is gblock
    (gblock, 2026-12-15).** He creates it before any push carries the release job.
 9. **The rest of §I.4, ruled by gblock on 2026-12-15:** K1 (the pause mechanism is deleted), F-d (the preflight's
@@ -125,7 +125,7 @@ The naive alternatives, and what this plan beats each by:
 | Work | none | a one-time release, `PINS.txt` records, and the six archives in the mirror directory | an engine swap | an engine swap (this plan) |
 | Warm report search | 424.8 ms (measured) | same | not measured | ≈ 507 ms (projected, §I.2 below) |
 | Fidelity, mean / min (S5 on main is ≥ 0.984 / ≥ 0.966; K4 raises it to ≥ 0.999 / ≥ 0.995) | 0.98443 / 0.9656 on x64: at the S5 line (`embed-bench2/RESULT.md`) | same | 0.99966 / 0.9979 | **0.99958 / 0.9964** worst target |
-| S6 on one thread (5 chunks/s on main; per CPU class under K5) | met (7.1 EPYC 7763; 5.9 N2; 5.9 M1) | same | **fails on all three S6 targets**: 4.57, 4.53, 4.98 (`embed-static/RESULT.md`, Final) | met on the CPUs drawn: 27.21 Xeon 6975P-C, 7.80 Neoverse-N2, 9.11 M1 (8-file form); 14.90 EPYC 9V74, 7.79 N2, 8.57 M1 (the one-file form). **Not met on AVX2-only x64**: 4.83 on an EPYC 7763 (static build, windows-amd64) |
+| S6 on one thread (5 chunks/s; K5) | met (7.1 EPYC 7763; 5.9 N2; 5.9 M1) | same | **fails on all three S6 targets**: 4.57, 4.53, 4.98 (`embed-static/RESULT.md`, Final) | met on the CPUs drawn: 27.21 Xeon 6975P-C, 7.80 Neoverse-N2, 9.11 M1 (8-file form); 14.90 EPYC 9V74, 7.79 N2, 8.57 M1 (the one-file form). On AVX2-only x64: 5.57 and 5.63 on linux-amd64 (EPYC 7763, the Part B helper); 4.83 on windows-amd64, which S6 does not hold (EPYC 7763, the bench's static build) |
 | Static on all five targets under main's unchanged `Check("feov-embed")` | yes | yes | yes | **yes**, 3.6–6.5 MB against the 8 MiB bound |
 | Model bytes | 33,844,232 per arch, two exports | same | 34,309,153 | **36,159,384, one file for every arch** |
 
@@ -142,15 +142,16 @@ The naive alternatives, and what this plan beats each by:
   supply-chain incident whose scope is not established here (R3, K2 ruled). ONNX Runtime's exports needed the same class of toolchain once;
   this plan pins it by hash, downloads it as wheels behind an egress allowlist, and runs it only inside a gVisor
   container with no network.
-- **A speed regression on x64 without AVX-512, below S6's bar.**
-  - The static build, the form that ships, measured **4.83 chunks/s** on an EPYC 7763 (windows-amd64,
+- **A speed regression on x64 without AVX-512.**
+  - The Part B helper measured 5.57 and 5.63 chunks/s on linux-amd64 (EPYC 7763, runs 51309398105 and 51297378691).
+  - The bench's static build measured **4.83 chunks/s** on an EPYC 7763 (windows-amd64,
     `embed-static/RESULT.md`, grid, run 47494023929). ONNX Runtime's helper did 7.1 on that CPU
     (`plans/native-helpers.md` S6).
   - The 5.4–5.6 that `embed-bench2/RESULT.md` reports on an EPYC 7763, and on an EPYC 9V74 with AVX-512 hidden (debug
     run 47102259872), came from the PyPI wheel `ai-edge-litert` 2.3.0, not from the static build (that file's "Limit"
     note: "Every new arm ran from a Python wheel").
-  - GitHub's x64 runners do draw AVX2-only parts, so `TestEmbedSpeedMeetsS6` on linux-amd64 is expected to be red
-    whenever one is drawn under a single 5.0 bar (R1); K5's ruled per-class bar answers it. The static one-file model on linux-amd64 AVX2-only is unmeasured (U8).
+  - GitHub's x64 runners do draw AVX2-only parts, so `TestEmbedSpeedMeetsS6` on linux-amd64 runs with about
+    10% over its 5.0 bar whenever one is drawn (R1, K5).
 - Peak RSS of the one-file model with all 8 signatures allocated: 257 MB linux-amd64, 258 MB linux-arm64, 303 MB
   darwin-arm64 (`litert-shrink/runs/47553435758/tally/summary.md`). The ONNX Runtime helper's RSS was never measured,
   so this is a figure, not a comparison. Under the per-call shape it is held once per concurrent command (F-b, R12).
@@ -195,7 +196,7 @@ continues (ruling 4) with ONNX Runtime public again; K10 set the hosted-tarball 
 gblock ruled the swap.
 
 Its price:
-- speed on AVX2-only x64, under 5.0 (4.83) and about 0.68× of ONNX Runtime: K5 ruled a bar per CPU class;
+- speed on AVX2-only x64: 5.57 on linux-amd64, about 0.78× of ONNX Runtime's 7.1 (K5);
 - a warm search about 82 ms slower under the per-call shape, accepted by gblock (ruling 1);
 - 16 upstream sources in place of ONNX Runtime's, none of them Microsoft's, mirrored later (K6, #2009);
 - a one-time model conversion on a PyPI toolchain, run as K2 ruled (download behind an allowlist, convert in gVisor).
@@ -204,8 +205,7 @@ Because nothing waits on it, every fork below was ruled for the better design ra
 
 ### 3. Success criteria
 
-S1–S10 of `plans/native-helpers.md` stand, except S5's values and S6's single bar, which K4 and K5 replace (E3,
-E4). This plan holds `feov-embed` to them on the new engine, and adds:
+S1–S10 of `plans/native-helpers.md` stand, except S5's values, which K4 replaces (E3). This plan holds `feov-embed` to them on the new engine, and adds:
 
 - **E1.** No pinned source, download or toolchain fetch in `feov-embed`'s build names `github.com/microsoft`;
   `TestNoPinNamesMicrosoft` (new, `nativesrc`) reads every `PINS.txt` record under `native/` and fails on one.
@@ -213,8 +213,7 @@ E4). This plan holds `feov-embed` to them on the new engine, and adds:
   per-artifact allowlist narrowed to what LiteRT imports (§III.B.6).
 - **E3.** S5 on every target, measured in `native-run` on the helper and the one model the release publishes. The bar
   is K4's ruling: mean ≥ 0.999, min ≥ 0.995.
-- **E4.** S6 on linux-amd64, linux-arm64 and darwin-arm64 in `native-run`: K5's per-class bar (5 chunks/s with AVX-512 and on arm64,
-  about 0.9× §V.4's measurement on AVX2-only x64) on `len200.jsonl` and a cold
+- **E4.** S6 on linux-amd64, linux-arm64 and darwin-arm64 in `native-run`: 5 chunks/s on every CPU (K5) on `len200.jsonl` and a cold
   query within 1.5 s (`vecembed/realhelper_test.go:28-33`). Under the per-call shape every query is cold: it pays
   spawn, the model's hash, load, allocation of 8 signatures and one embed. The cold query on the one-file model is
   **unmeasured** (R2).
@@ -501,50 +500,25 @@ option wording is the agent's.
     either bar is a finding, not a flake: S5 is deterministic on one target's helper and model.
   - Kept at 0.984 / 0.966 (the option not taken), it would have passed a LiteRT build whose mean error (1 − mean)
     grew about 38× (0.00042 to 0.016), and whose worst error (1 − min) grew about 9× (0.0036 to 0.034).
-- **K5. S6 on x64 without AVX-512. RULED (gblock, 2026-12-15): a bar per CPU class.**
-  - **The facts:**
-    - The static build, the form that ships, did **4.83** chunks/s on an EPYC 7763 (windows-amd64, run 47494023929).
-      That is under 5.0; ONNX Runtime's helper did 7.1 there.
-    - The 5.4–5.6 in `embed-bench2/RESULT.md` on AVX2-only x64 is the PyPI wheel's (ai-edge-litert 2.3.0), not the
-      static build's.
-    - GitHub's x64 pool serves EPYC 7763 parts. The static one-file model on linux-amd64 with AVX2 only is
-      unmeasured (U8).
-    - `TestEmbedSpeedMeetsS6` returns to `NATIVE_RUN_MUST_PASS` (B.7).
-  - **The ruling.** S6 stays 5.0 chunks/s on arm64 and on amd64 where `cpu.X86.HasAVX512F` holds (already read by
-    `cpuDesc`, `vecembed/cpu_test.go:75`). Where it does not hold, the bar is about 0.9× §V.4's measurement of the
-    static one-file model on a linux-amd64 AVX2-only draw, rounded down to one decimal. That number does not exist
-    yet: §V.4 measures it, and Part B commits it with the run id that measured it. The regression is then a
-    documented bar, and a release does not turn on which CPU the runner drew.
-    - If §V.4 draws no AVX2-only part in its five runs, there is no figure to set the bar from; Part B does not
-      leave draft, and gblock gets the drawn CPUs and windows-amd64's static 4.83.
-    - **Set (gblock, 2026-12-23): 4.3.** §V.4 drew no AVX2-only linux-amd64 part in six runs (EPYC 9V74, Xeon
-      6975P-C); the final head's run 51297378691 then drew an AVX2-only EPYC 7763, at 5.63, above the bar, so under
-      the re-measure rule the bar stays (0.9 × 5.63 would be 5.0; moving it is gblock's ruling). The bar is 0.9 × 4.83, the static helper's rate on an AVX2-only EPYC 7763 (windows-amd64, run
-      47494023929), rounded down to one decimal (`s6AVX2ChunksPerS`, `vecembed/realhelper_test.go`). The Part B
-      helper on an AVX2-only EPYC 7B13 (linux-amd64, a development machine) measured 5.52–5.56 in three quiet runs;
-      the bar's comment names all three.
-    - Residue: `HasAVX512F` stands in for what XNNPACK's int8 kernels dispatch on (VNNI and similar). Every AVX-512
-      CPU measured also had VNNI; an AVX512F part without VNNI would be held to 5.0 unmeasured. The S6 log line names
-      the CPU, so such a red is diagnosable.
-    - What it changes in the tree (B.8): `vecembed/realhelper_test.go`'s single `s6ChunksPerS = 5.0` (`:31`) becomes
-      a function of the CPU class, keyed on `cpu.X86.HasAVX512F` on amd64 and 5.0 on arm64; its uses, the log line
-      (`:124-125`, which then prints the class beside the bar) and the comparison (`:129-130`), read it; and
-      `TestEmbedSpeedMeetsS6`'s doc comment (`:100-103`) states both bars and this plan. That is a logic change to a
-      must-pass test, not a constant edit.
-    - **The AVX2-only bar rests on one measurement.** `TestEmbedSpeedMeetsS6` embeds the 100 chunks once and divides
-      (`vecembed/realhelper_test.go:111-123`), so the figure the bar comes from is one pass on one drawn machine. The
-      only static AVX2-only figure that exists, 4.83, is one job as well (rounds 4.82, 4.83, 4.83 on one EPYC 7763,
-      windows-amd64): it shows the spread within a machine, not between machines. A 10% margin is a guess at the
-      second, so a slower machine of the same class can go red with nothing changed.
-    - **Part B re-measures it on the runs it makes anyway.** After the bar is committed, native-run runs again (for
-      it and for K9's goldens), and §V.4 reads the rate from every linux-amd64 leg of the PR that drew an AVX2-only
-      part. A later figure under the bar resets the bar to 0.9× the lowest of them, with every run id named. The
-      comment beside the bar states how many measurements it rests on and their run ids; if no second AVX2-only part
-      is drawn, it says one. Once Part B merges, the bar moves only by gblock's ruling: a red is then a finding, read
-      against the logged figures.
-  - Not taken: 5.0 on every draw, under which a must-pass red on linux-amd64 is expected whenever an AVX2-only CPU
-    is drawn; and a faster engine path on AVX2 (more threads, another quantization), a design change needing new
-    measurement.
+- **K5. S6 on x64 without AVX-512. RULED (gblock, 2026-12-15 and 2026-12-25): 5.0 chunks/s, the bar on every CPU.**
+  - **The rule (2026-12-15):** the bar on AVX2-only x64 is about 0.9× §V.4's measurement of the shipped helper on a
+    linux-amd64 AVX2-only draw, rounded down to one decimal.
+  - **The measurements** of the Part B helper on AVX2-only linux-amd64:
+    - 5.63 chunks/s on an AMD EPYC 7763 (native-run, run 51297378691);
+    - 5.57 on an AMD EPYC 7763 (native-run, run 51309398105);
+    - 5.52–5.56 on an AMD EPYC 7B13 (a development machine, three quiet runs).
+    - Six other linux-amd64 legs drew AVX-512 parts (EPYC 9V74, Xeon 6975P-C).
+  - **The result (2026-12-25):** 0.9 × 5.57 is 5.0, the bar arm64 and AVX-512 parts are held to, so S6 keeps one bar
+    (`s6ChunksPerS`, `vecembed/realhelper_test.go`) and nothing reads the CPU class.
+  - windows-amd64 is reported and not held. Its one AVX2-only figure is the bench's static build, 4.83 on an EPYC 7763
+    (run 47494023929); ONNX Runtime's helper did 7.1 on that CPU. The 5.4–5.6 in `embed-bench2/RESULT.md` is the PyPI
+    wheel's (ai-edge-litert 2.3.0).
+  - `TestEmbedSpeedMeetsS6` returns to `NATIVE_RUN_MUST_PASS` (B.7).
+  - Residue: the margin on an AVX2-only draw is about 10%, from two CPU models, so a slower machine of the class can go
+    red with nothing changed. The S6 log line names the CPU (`cpuDesc`), so such a red is diagnosable. The bar moves
+    only by gblock's ruling.
+  - Not taken: a separate lower bar for AVX2-only x64, under which a slowdown there passes unnoticed; and a faster
+    engine path on AVX2 (more threads, another quantization), a design change needing new measurement.
 - **K6. Upstream availability of the 16 sources. RULED (gblock, 2026-12-15): accept now, mirror later, tracked in
   #2009.**
   - The 16 sources are the 12 commit-pinned repositories and up to 4 configure-time downloads (§II.1); FP16 is in
@@ -1601,14 +1575,11 @@ Lines are at `878ccf883`.
       as S6's; and
       `TestEmbedFidelityMeetsS5`'s doc comment (`:67-68`) states 0.999 and 0.995 instead of 0.984 and 0.966.
       `vecembed/testdata/README.md:14` gains the new bar and this plan beside the history it records.
-    - S6 follows K5's ruling (mitigates R1), a logic change: `s6ChunksPerS` (`:31`) becomes a per-class bar keyed on
-      `cpu.X86.HasAVX512F` (read today only by `cpuDesc`, `cpu_test.go:75`): 5.0 on arm64 and on amd64 with it, and
-      on amd64 without it 4.3 (K5, set by gblock on 2026-12-23: 0.9× the static helper's 4.83 on an AVX2-only part,
-      rounded down to one decimal), with a comment naming the measurement it rests on (K5). The log line (`:124-125`) prints the class beside the bar,
-      and the comparison (`:129-130`) reads it. `TestEmbedSpeedMeetsS6`'s doc comment (`:100-103`) states both bars
-      and this plan, and its "handshake with the model's hash and session" names LiteRT's interpreter. The same phrase
-      in `TestEveryEmbedOpFitsTheDeadline`'s doc comment (`:138-139`, "the model's hash and the session included")
-      names the interpreter's load and allocation. The sweep that finds both is the census's `session` command.
+    - S6's bar stays `s6ChunksPerS = 5.0` (K5), and the constant's comment names the AVX2-only measurements. The doc
+      comment of `TestEmbedSpeedMeetsS6` names this plan, and its "handshake with the model's hash and session" names
+      LiteRT's interpreter. The same phrase in `TestEveryEmbedOpFitsTheDeadline`'s doc comment (`:138-139`, "the
+      model's hash and the session included") names the interpreter's load and allocation. The sweep that finds both
+      is the census's `session` command.
 - **New tests:**
   - `TestNoPinNamesMicrosoft` (E1).
   - `TestEveryRefusedModelNamesItsReason` (E5, in `internal/vecembed`, run by `native-run`). One fixture per property
@@ -1694,8 +1665,7 @@ Lines are at `878ccf883`.
     per-arch line and of #2010's one-name line.
   - `plans/README.md:28-29`: rows.
   - `plans/native-helpers.md`: a status line naming this plan as superseding Part 3's engine, F3's `feov-embed`
-    extras, F10's two exports, L2, S5's values (`:78`, by K4's ruling) and S6's single bar (`:82`, by K5's
-    per-class bar). Its body is not rewritten (`plans/README.md`: a plan is the record of what
+    extras, F10's two exports, L2, and S5's values (`:78`, by K4's ruling). Its body is not rewritten (`plans/README.md`: a plan is the record of what
     changed).
   - `plans/vector-search.md` is shipped and stays as written.
 - **Residue, stated (F-f):** an in-place plugin directory (Antigravity's `~/.gemini/config/plugins/<plugin>/`) that
@@ -1901,7 +1871,7 @@ plugins/frank-exchange-of-views/tools/internal/vecembed/testdata/README.md:14:un
 ```
 
 - MODIFY under K4 (B.8): `realhelper_test.go:27`, `:29-30`, `:67-68`; `testdata/README.md:14`.
-- MODIFY under K5's ruling (B.8): `realhelper_test.go:31`, `:124-125`, `:129-130`, and the doc comment `:100-103`. `cpu_test.go:75` is read, not changed.
+- MODIFY (K5, B.8): `realhelper_test.go`'s `s6ChunksPerS` comment and the doc comment of `TestEmbedSpeedMeetsS6`; the bar's value stays.
 - MODIFY as text (B.8): `cpu_test.go:15` ("ONNX Runtime's kernels"); `realhelper_test.go:100` and `:139` ("session",
   ONNX Runtime's term for the loaded model), found by the command below.
 
@@ -1924,7 +1894,7 @@ mitigates a risk names its row.
 
 | # | Risk | L × I × C | Mitigation |
 |---|---|---|---|
-| R1 | **S6 goes red on linux-amd64 whenever the runner draws an AVX2-only CPU** (EPYC 7763), which GitHub's pool serves. The static build measured 4.83 there (windows-amd64), under 5.0; the 5.4–5.6 in bench2 was the PyPI wheel's. S6 is must-pass, so a single 5.0 bar would block a release on a draw. Users on such CPUs get about 0.68× the ONNX helper's 7.1 | H × M × L | K5's ruling: a bar per CPU class, the AVX2-only one 4.3 (gblock, 2026-12-23), 0.9× the static helper's 4.83 on an AVX2-only EPYC 7763, set before any linux-amd64 leg drew an AVX2-only part; one then did (EPYC 7763, 5.63, run 51297378691), and an AVX2-only EPYC 7B13 measured 5.52–5.56. That bar rests on three measurements on two CPU models, so a slower machine of the class may still go red; the drawn CPU is in every S6 log line (`cpuDesc`) |
+| R1 | **S6 goes red on linux-amd64 when the runner draws a slow AVX2-only CPU**, which GitHub's pool serves (EPYC 7763). S6 is must-pass, so such a red blocks a release on a draw. Users on such CPUs get about 0.78× the ONNX helper's 7.1 | M × M × L | The Part B helper measured 5.57 and 5.63 there against the 5.0 bar, about 10% over it (K5). The drawn CPU is in every S6 log line (`cpuDesc`); a red is read against those figures, and the bar moves only by gblock's ruling |
 | R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query. Under the per-call shape every query is cold; projected about 0.5 s from the parts (§I.2), never measured whole | M × M × M | §V.3 measures it before Part B leaves draft; F-b's ruling: eager ships, and lazy per-signature delegation returns to gblock only if §V.3 fails |
 | R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H × H | K2's ruling (A.0, A.1): the inputs are downloaded as wheels, with no install, on a runner whose egress Harden-Runner blocks to an allowlist; the conversion runs inside a `runsc` container with `--network=none`, its inputs mounted read-only, so an input's code runs with no network behind gVisor's syscall boundary; read-only `contents` token, no secrets, `persist-credentials: false`; the release is created by a separate job that runs no Python and checks the file's sha256 against the conversion and every probe leg; Harden-Runner, `runsc` and the base image are themselves third-party inputs pinned by commit sha, sha512 and digest; the two hash locks and HF sha256 pin every input to the bytes the indexes serve when the locks are written (that these are the bench's bytes is an inference); `fence.py` holds every locked file to an upload before 2026-11-16, torch's own wheel by the PyTorch index's date and every other by PyPI's, and refuses on a failed lookup or a missing date (K2, X3, X5); a committed test drives its refusals and `tally.py`'s (X6); the verifying flatbuffer load refuses a structurally malformed file, and checks no tensor sizes or op semantics (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2. A crafted file is R16 |
 | R4 | One of 16 upstream sources disappears, as onnxruntime did: 12 commit-pinned repositories, plus pthreadpool, FP16, OouraFFT and ARM_NEON_2_x86_SSE fetched at configure (§II.1) | L × H × L | Fetch by commit or hash, so content cannot be swapped; K6's ruled mirror, later, covers all 16 (#2009), and two of them already come from Google's TensorFlow mirror; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
@@ -2052,18 +2022,10 @@ Each check names what re-arms it.
      `TestEveryRefusedModelNamesItsReason` and `TestTheDelegateKnobIsRefused`. The setup preflight test builds the
      fake, so it runs in §V.2, not here.
    - U8, the static one-file model on linux-amd64 with AVX2 only:
-     - Read the drawn CPU from each linux-amd64 S6 log line (`cpuDesc` lacks `avx512f`).
-     - Until one linux-amd64 leg has drawn such a part, re-run native-run on the PR's head, at most 5 runs. If none
-       draws one, U8 stays unmeasured, K5's AVX2-only bar cannot be set, Part B does not leave draft, and that goes
-       to gblock with the drawn CPUs and windows-amd64's static figure.
-     - Record that leg's chunks/s and cold query. K5's AVX2-only bar is about 0.9× that chunks/s, rounded down to
-       one decimal, committed with the run id; native-run is then re-run, and the leg passes under it.
-     - Outcome: six runs drew EPYC 9V74 and Xeon 6975P-C, none AVX2-only; gblock set the bar at 4.3 (K5). The
-       final head's run 51297378691 drew an AVX2-only EPYC 7763: 5.63 chunks/s, cold query 369 ms, above the bar.
-     - Re-measure (K5): read the same line from every later native-run of the PR whose linux-amd64 leg drew an
-       AVX2-only part. A rate under the bar resets it to 0.9× the lowest logged, rounded down to one decimal, with every
-       run id; native-run is re-run. The bar's comment states the number of measurements and their run ids. The
-       windows-amd64 leg's S6 line, reported and not held, is recorded beside them when it draws one.
+     - Read the drawn CPU from each linux-amd64 S6 log line (`cpuDesc` lacks `avx512f`), with its chunks/s and cold query.
+     - Outcome: runs 51297378691 and 51309398105 drew an AVX2-only EPYC 7763: 5.63 and 5.57 chunks/s, cold query 369
+       and 375 ms. Six earlier runs drew EPYC 9V74 and Xeon 6975P-C. 0.9 × 5.57 gives K5's 5.0.
+     - A later run of the PR that draws an AVX2-only part is held to the same bar.
    - What it proves: S5 on 300 real texts against `ref_gte.npy`; S6 on 100 real 200-word chunks; the deadline at
      16 × 512 ids; the helper refusing, before it parses it, a model that is not its pin
      (`TestAModelThatIsNotThePinIsNotParsed`), and its SHA-256 agreeing with Go's (`TestTheModelIsHashedAsSHA256`).
@@ -2139,8 +2101,7 @@ Each check names what re-arms it.
   nothing is unmeasured. Covered by §V.6.
 - **U7.** The recipe change to named signature inputs and the probe's ids read from `hf_tokens_400.json` (A.1) are
   unmeasured. Covered by §V.1.
-- **U8.** The static one-file model's speed on linux-amd64 with an AVX2-only CPU was never measured. The static 8-file
-  build did 4.83 on windows-amd64 (EPYC 7763); the PyPI wheel did 5.4–5.6. Covered by §V.4 (K5).
+- **U8.** Resolved: the Part B helper on linux-amd64 with an AVX2-only CPU measured 5.57 and 5.63 chunks/s (K5, §V.4).
 - **U9.** `VerifyAndBuildFromBuffer` has never run on the merged file; the bench used `BuildFromFile`. Nor has that file been
   read for data stored outside the flatbuffer: only the form before the merge has (X4). Covered by §V.1.
 - **U10.** The helper binary's size and darwin local-symbol count: only the bench probe was measured. Covered by §V.6.

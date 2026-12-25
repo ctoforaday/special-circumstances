@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/cpu"
-
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/nativehelper"
 )
 
@@ -27,34 +25,15 @@ import (
 const requestBound = nativehelper.DefaultDeadline / 4
 
 // The S5 and S6 bars (plans/vector-search.md §I.4, G2 and G3), at the values plans/feov-embed-litert.md
-// rules for feov-embed on LiteRT: S5's by its K4, S6's speed bar per CPU class by its K5.
+// rules for feov-embed on LiteRT: S5's by its K4, S6's speed bar, one for every CPU, by its K5. On
+// linux-amd64 without AVX-512, the slowest x64 class the runners draw, the helper measured 5.63 and
+// 5.57 chunks a second (AMD EPYC 7763, native-run of runs 51297378691 and 51309398105).
 const (
 	s5MeanCosine = 0.999
 	s5MinCosine  = 0.995
+	s6ChunksPerS = 5.0
 	s6ColdQuery  = 1500 * time.Millisecond
 )
-
-// s6AVX2ChunksPerS is S6's speed bar on amd64 without AVX-512 (K5, set by gblock on 2026-12-23):
-// 0.9 times 4.83, rounded down to one decimal. 4.83 chunks a second is the static LiteRT helper's
-// rate on an AVX2-only AMD EPYC 7763 (windows-amd64, run 47494023929), the lowest AVX2-only figure
-// measured. The other AVX2-only measurements: 5.63 on an AMD EPYC 7763 (linux-amd64, native-run of
-// run 51297378691, the one AVX2-only draw among the linux-amd64 legs read for K5) and 5.52-5.56 on an
-// AMD EPYC 7B13 (linux-amd64, three quiet runs on a development machine, 2026-12-23).
-const s6AVX2ChunksPerS = 4.3
-
-// s6Bar is S6's speed bar for the CPU this runs on, and that CPU's class: 5.0 chunks a second on
-// arm64 and on amd64 with AVX-512, and s6AVX2ChunksPerS on amd64 without it. AVX-512F stands in for
-// the int8 extensions XNNPACK's kernels dispatch on; the S6 line names the CPU and its extensions.
-func s6Bar() (class string, chunksPerS float64) {
-	switch {
-	case runtime.GOARCH != "amd64":
-		return runtime.GOARCH, 5.0
-	case cpu.X86.HasAVX512F:
-		return "amd64-avx512", 5.0
-	default:
-		return "amd64-avx2", s6AVX2ChunksPerS
-	}
-}
 
 // s6Targets are the targets S6 holds to its bars; the others report their speed.
 var s6Targets = map[string]bool{"linux-amd64": true, "linux-arm64": true, "darwin-arm64": true}
@@ -123,10 +102,9 @@ func TestEmbedFidelityMeetsS5(t *testing.T) {
 
 // TestEmbedSpeedMeetsS6: a cold query (spawn, handshake with the model's hash and the interpreter's
 // load and allocation, one embed) takes at most 1.5 s, and the 100 chunks of len200.jsonl embed on
-// one thread at the CPU class's bar or better (s6Bar: 5 chunks a second on arm64 and on amd64 with
-// AVX-512, s6AVX2ChunksPerS on amd64 without it; plans/feov-embed-litert.md K5).
-// linux-amd64, linux-arm64 and darwin-arm64 are held to the bars; every other target reports its
-// numbers and passes.
+// one thread at 5 chunks a second or better (plans/feov-embed-litert.md K5). linux-amd64,
+// linux-arm64 and darwin-arm64 are held to the bars; every other target reports its numbers and
+// passes.
 func TestEmbedSpeedMeetsS6(t *testing.T) {
 	measured(t)
 	chunks := len200Texts(t)
@@ -147,14 +125,13 @@ func TestEmbedSpeedMeetsS6(t *testing.T) {
 	}
 	rate := float64(len(chunks)) / d.Seconds()
 	held := s6Targets[target()]
-	class, bar := s6Bar()
-	t.Logf("S6 target=%s chunks=%d secs=%.2f chunks_per_s=%.2f cold_query_ms=%d held=%v class=%s bar_chunks_per_s=%.1f bar_cold_ms=%d %s",
-		target(), len(chunks), d.Seconds(), rate, cold.Milliseconds(), held, class, bar, s6ColdQuery.Milliseconds(), cpuDesc())
+	t.Logf("S6 target=%s chunks=%d secs=%.2f chunks_per_s=%.2f cold_query_ms=%d held=%v bar_chunks_per_s=%.1f bar_cold_ms=%d %s",
+		target(), len(chunks), d.Seconds(), rate, cold.Milliseconds(), held, s6ChunksPerS, s6ColdQuery.Milliseconds(), cpuDesc())
 	if !held {
 		return
 	}
-	if rate < bar {
-		t.Errorf("%.2f chunks/s, under %s's %.1f", rate, class, bar)
+	if rate < s6ChunksPerS {
+		t.Errorf("%.2f chunks/s, under %.1f", rate, s6ChunksPerS)
 	}
 	if cold > s6ColdQuery {
 		t.Errorf("a cold query took %s, over %s", cold.Round(time.Millisecond), s6ColdQuery)

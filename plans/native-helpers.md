@@ -1,8 +1,8 @@
 # Native code leaves `feov-record`: the `feov-ocr` and `feov-embed` helpers
 
 > SUPERSEDED IN PART by `plans/feov-embed-litert.md` (Part B): `feov-embed`'s engine (Part 3's ONNX Runtime, now LiteRT),
-> F3's `feov-embed` extras, F10's two per-arch exports (now one `gte-small.int8.tflite`), L2, S5's values (by its K4:
-> mean ≥ 0.999, min ≥ 0.995) and S6's single bar (by its K5: a bar per CPU class). The rest stands; the body below is the
+> F3's `feov-embed` extras, F10's two per-arch exports (now one `gte-small.int8.tflite`), L2, and S5's values (by its K4:
+> mean ≥ 0.999, min ≥ 0.995). The rest stands; the body below is the
 > record of the plan as approved.
 > STATUS: approved by gblock 2026-11-06, not started. Audit rounds 1–10 (`~/.claude/scratch/vecplan/audit/round1/` …
 > `round10/`); the final round failed on one local gap, fixed in the text and carried with its notes as required tests
