@@ -301,8 +301,10 @@ func TestAFrozenHelperIsReplaced(t *testing.T) {
 }
 
 // TestCoresDoNotChangeTheBytes: every text of testdata gives the same bytes on 1 to 8 cores. Each count has
-// a helper of its own, in a home of its own: the count is not part of a helper's name.
+// a helper of its own, in a home of its own: the count is not part of a helper's name. It is minutes
+// of work for every core, so it runs where the helper is measured.
 func TestCoresDoNotChangeTheBytes(t *testing.T) {
+	measured(t)
 	bin := standIn(t)
 	texts := append(len200Texts(t), speedTexts(t)...)
 	var want [][]float32
@@ -319,10 +321,11 @@ func TestCoresDoNotChangeTheBytes(t *testing.T) {
 			if len(up) != 1 {
 				t.Fatalf("%d helpers run, want 1", len(up))
 			}
-			threads := threadsOf(up[0].PID)
-			t.Logf("shared target=%s cores=%d threads=%d texts=%d ms=%d", target(), cores, threads, len(texts), took.Milliseconds())
+			t.Logf("shared target=%s cores=%d texts=%d ms=%d", target(), cores, len(texts), took.Milliseconds())
 			// The serving thread is one of the cores' threads; the timer is one more.
-			if threads != 0 && threads != cores+1 {
+			if runtime.GOOS != "linux" {
+				t.Log("threads not counted: /proc is Linux's")
+			} else if threads := threadsOf(up[0].PID); threads != cores+1 {
 				t.Errorf("a helper given %d cores runs %d threads, want %d", cores, threads, cores+1)
 			}
 			if want == nil {

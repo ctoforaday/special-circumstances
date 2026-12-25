@@ -597,22 +597,40 @@ func TestAHelperKilledWhileServing(t *testing.T) {
 }
 
 // TestTheStarterTakesItsHelperWithIt: where a harness ends everything a command started when the command
-// ends, each of 16 commands is answered all the same.
+// ends, each of 16 commands is answered all the same. The first ends with the others waiting on its helper.
 func TestTheStarterTakesItsHelperWithIt(t *testing.T) {
 	bin := standIn(t)
 	h := sharetest.Home(t, sharetest.Limits{})
 	begun := time.Now()
-	noneFailed(t, "command", together(16, func(int) error {
-		e := sharer(t, bin)
-		err := embedOne(e, "a text")
+	end := func(e *ClientEmbedder) {
 		_ = e.Close()
 		for _, c := range h.Started() {
 			if c.By == e.client {
 				c.Kill()
 			}
 		}
-		return err
+	}
+	first := sharer(t, bin)
+	if err := embedOne(first, "a text"); err != nil {
+		t.Fatal(err)
+	}
+	lock := h.Locks()[0]
+	before := turnAt(t, lock)
+	served := make(chan error, 1)
+	go func() {
+		err := sleepOp(first, time.Second)
+		end(first)
+		served <- err
+	}()
+	inATurn(t, lock, before)
+	noneFailed(t, "waiting command", together(15, func(int) error {
+		e := sharer(t, bin)
+		defer end(e)
+		return embedOne(e, "a text")
 	}))
+	if err := <-served; err != nil {
+		t.Errorf("the first command: %v", err)
+	}
 	n := len(h.Started())
 	if n < 2 {
 		t.Errorf("%d helpers were started, so no command lost one", n)
