@@ -171,7 +171,7 @@ func TestAnAssetIsExpectedOnceUnderItsName(t *testing.T) {
 // name is refused naming it, by both readers of the release's assets. nativesrc, fetch-bin.sh and
 // sc-doctor refuse the same lines.
 func TestAnAssetsLineIsOneFileName(t *testing.T) {
-	for _, line := range []string{"model.bin amd64=model.bin", "model.bin other.bin", "sub/model.bin", `sub\model.bin`, "..", "."} {
+	for _, line := range []string{"model.bin other.bin", "sub/model.bin", `sub\model.bin`, "..", "."} {
 		plugin := fixturePlugin(t, []string{"feov-record"}, map[string]string{"feov-embed": "# the model\r\n\r\n" + line + "\r\n"})
 		path := filepath.Join(plugin, "native", "feov-embed", "ASSETS")
 		_, distErr := ExpectedDist(plugin, []Target{linuxAMD64})

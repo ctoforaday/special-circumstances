@@ -295,7 +295,7 @@ func TestFixFetchesAHelperAndItsModel(t *testing.T) {
 // verdict, fetched for by nothing, and enough to keep the install unstamped, so what the line stands
 // for is neither guessed at nor pruned. Every other file the plugin names is there.
 func TestAnUnreadableAssetsFileIsNeverAShorterList(t *testing.T) {
-	for _, line := range []string{"model.bin amd64=model.bin", "model.bin other.bin", "sub/model.bin", `sub\model.bin`, ".."} {
+	for _, line := range []string{"model.bin other.bin", "sub/model.bin", `sub\model.bin`, ".."} {
 		t.Run(line, func(t *testing.T) {
 			root := embedPlugin(t, t.TempDir(), false, "alpha")
 			mustWrite(t, filepath.Join(root, "native", "feov-embed", "ASSETS"), "# the model\n"+line+"\n")

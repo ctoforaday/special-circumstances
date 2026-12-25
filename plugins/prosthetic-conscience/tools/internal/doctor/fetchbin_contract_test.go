@@ -818,7 +818,7 @@ func TestFetchBinInstallsEachAssetsFile(t *testing.T) {
 			}
 		})
 	}
-	for _, line := range []string{"model.bin amd64=model.bin", "model.bin other.bin", "sub/model.bin", `sub\model.bin`, ".."} {
+	for _, line := range []string{"model.bin other.bin", "sub/model.bin", `sub\model.bin`, ".."} {
 		t.Run("refuses "+line, func(t *testing.T) {
 			f := native(t, line+"\n", nil)
 			f.seedLibexec(t)

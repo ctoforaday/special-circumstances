@@ -149,7 +149,7 @@ func TestPruneRemovesNothingItCannotJudge(t *testing.T) {
 		{"a helper missing", "complete install", func(t *testing.T, f fetchFixture) { must(t, os.Remove(f.lib("fake-helper"))) }},
 		{"an asset missing", "complete install", func(t *testing.T, f fetchFixture) { must(t, os.Remove(f.lib("model.bin"))) }},
 		{"an ASSETS line of two names", "is not one file name", func(t *testing.T, f fetchFixture) {
-			mustWrite(t, assets(f), "model.bin amd64=model.bin\n")
+			mustWrite(t, assets(f), "model.bin other.bin\n")
 		}},
 		{"an ASSETS that is no file", "cannot read", func(t *testing.T, f fetchFixture) {
 			must(t, os.Remove(assets(f)))

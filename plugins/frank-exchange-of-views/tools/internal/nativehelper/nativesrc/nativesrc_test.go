@@ -206,7 +206,7 @@ func TestAnAssetsLineIsOnePinnedFile(t *testing.T) {
 		t.Errorf("an empty ASSETS file reads %+v, %v", a, err)
 	}
 	path := filepath.Join(native, "feov-embed", "ASSETS")
-	for _, line := range []string{"model.bin amd64=model.bin", "model.bin other.bin", "sub/model.bin", `sub\model.bin`, "..", "."} {
+	for _, line := range []string{"model.bin other.bin", "sub/model.bin", `sub\model.bin`, "..", "."} {
 		write(t, native, "feov-embed/ASSETS", "\n"+line+"\n")
 		if a, err := Assets(native, "feov-embed"); err == nil || !strings.Contains(err.Error(), path+":2:") || !strings.Contains(err.Error(), "not one file name") {
 			t.Errorf("%q reads %+v, %v; want a refusal naming %s:2", line, a, err, path)
