@@ -3,6 +3,8 @@
 > STATUS: draft for gblock, 2026-12-25 (#2007). No code moves until he approves it. The forks P1–P6 in §I.4 are open
 > and are his; the text below is written to their recommendations. Every other choice is the author's, reversible, and
 > disclosed.
+> **Audit.** Three rounds, each FAIL (6, 3 and 2 blocking gaps). Every gap is fixed in this text; the fixes to
+> round 3's have not been audited.
 > **Base.** Line numbers and censuses are against `9a74780c7`, the head of #2075 (`ASSETS` as one name per line,
 > `AssetPin.SHA256` as a string, `fetch-bin.sh`'s prune), which holds main at `2402e0a54`. #2075 merges first.
 > **What it replaces.** The lifecycle half of `eb64207ba:plans/feov-embed-litert.md` (§I.4 L1–L7, §II.5–II.6,
@@ -98,13 +100,14 @@ darwin-arm64 in `native-run` unless marked *Go*, which runs in every `go test` w
 - **P2. How long does an unused helper stay?** It holds about 251 MB and uses no measurable CPU (0 ticks in 20 s).
   - Facts, from the gaps between those calls in the same 12 runs (§I.2): the share of calls that would have found a
     helper still there is 44–91% at 2 minutes, 71–93% at 5, 88–100% at 10 and 100% at 30.
-  - **(a) 10 minutes. Recommended.** (b) 5 minutes: up to a quarter of a run's calls are cold. (c) 30 minutes: the
-    memory stays for half an hour after the last call, for the last few percent.
+  - **(a) 10 minutes. Recommended.** (b) 5 minutes: 7–29% of a run's calls are cold, against 0–12% at 10. (c) 30
+    minutes: the memory stays for half an hour after the last call, to save those 0–12%.
   - Under each, a user turns it off by setting `NATIVE_HELPER_LINGER=off` (§III.A.3).
 - **P3. A running helper whose files have been replaced (an update, a rebuild).** Under every option new commands
   never reach it: its name no longer matches (§II.2). The question is only how long it keeps its memory.
   - **(a) It leaves by itself within about a second. Recommended.** Its half-second check, which it needs anyway
-    (§II.3), also looks at its own executable. Cost: a command using it at that moment starts its own instead.
+    (§II.3), also looks at its own executable whenever no command is connected. A command using it at that moment
+    finishes first, as one does today. Cost: one more condition in the timer.
   - (b) It leaves at the idle limit. One line less; up to 10 minutes of 251 MB, and on Windows a locked file.
   - (c) The installer stops it. Cost: `fetch-bin.sh` and `sc-doctor`, which every plugin shares, learn where FEOV
     keeps its sockets.
@@ -138,15 +141,15 @@ darwin-arm64 in `native-run` unless marked *Go*, which runs in every `go test` w
   - What the pin check closes: the helper hashes the model's bytes and compares them with the sha256 compiled into
     `feov-record` before anything parses them, and parses those same bytes (`main.cpp:75-89`). A model swapped on
     disk is refused, and a lingering helper never reads the file again.
-  - What it leaves: a model that was crafted before it was published and pinned. That was so before; what is new is
-    time and reach. Such code would run for up to the idle limit after the command, outside the process group a
-    cancelled tool call kills, and would see the token ids of later commands' texts and could return false vectors for
-    them. It has the user's own rights, as before; it holds none of the caller's variables under P4(a).
+  - What it leaves: a model that was crafted before it was published and pinned. That was so before; such code has the
+    user's own rights and could already outlive its command. What is new is reach: with no further effort it sees the
+    token ids of later commands' texts and can return false vectors for them. The idle limit and the removal of the
+    directory end a helper that runs its own code; code that has taken the helper over can ignore both. Under P4(a) it
+    holds none of the caller's variables.
   - A second, smaller residue belongs with it: another process of the same user, such as a command a harness has
     sandboxed but let write the user's cache, can answer in the helper's place and give false vectors, which callers
     then keep in the run's vector cache (§II.5).
-  - **(a) Accept both, stated. Recommended.** The model's route in is unchanged: the published model. Deleting
-    `feov/helpers` in the user's cache directory ends every lingering helper within a second.
+  - **(a) Accept both, stated. Recommended.** The model's route in is unchanged: the published model.
   - (b) Confine the helper once it has loaded (a system-call filter on Linux, a sandbox profile on macOS). Cost: a
     mechanism per platform, none for Windows, each able to break a kernel the CI machines never draw.
   - (c) Do not linger. Cost: this plan.
@@ -200,7 +203,7 @@ helper's name. The environment is not in it, because under P4(a) every lingering
 | Refused its model, or answered another digest | no | itself on refusal; its command kills it on a bad handshake. Neither is ever published | at once |
 | Serving its own command | yes | the command: EOF, deadline, or its exit | as today |
 | Answered another digest, and its command died before refusing it | no: every command refuses its handshake and starts its own | its own timer; a handshake does not extend it (A.1) | idle limit |
-| Its command was killed | — | killed with the command's process group; or, if only the command died, stdin EOF: it exits before a handshake, lingers after one | at once |
+| Its command was killed | — | killed with the command's process group; or, if only the command died, stdin EOF: it exits before a handshake, lingers after one; with a request running, the write of its answer fails and it exits | at once; within the request's bound |
 | Publishing while a socket under the name accepts, or has a full queue | — | itself: it exits | at once |
 | Publishing at a path too long for a socket | unreachable | itself: it exits before binding | at once |
 | Lingering | yes, for its name | its own timer | idle limit |
@@ -209,15 +212,17 @@ helper's name. The environment is not in it, because under P4(a) every lingering
 | Lingering, a client connected and silent | yes | its own timer, as idle time; meanwhile other commands start their own | idle limit |
 | Its socket is not the one at its path (displaced, or the directory deleted) | unreachable | itself | 1 s |
 | Its executable changed on disk (P3a) while its own command uses it | yes, for that command | the command, as today; once published, itself | 1 s after publishing |
-| Its executable changed on disk (P3a), lingering | unreachable by name | itself | 1 s |
+| Its executable changed on disk (P3a), a client connected | yes, for that client | itself | 1 s after the connection closes; its deadline at the latest |
+| Its executable changed on disk (P3a), lingering with no client | unreachable by name | itself | 1 s |
 | Only its model file changed | unreachable by name | its own timer | idle limit |
 | Stopped, swapped out, or its disk does not answer (a stalled network home) | no | nobody until it runs again, then its own timer. **Residue:** each command meanwhile costs 0.1 s more than a cold start; one already past its handshake waits out its 120 s deadline first | none |
 
 The timer is one thread in the helper that wakes every 0.5 s. It exits the process when the deadline has passed and,
-**once the helper is published and not before**, when the socket at its path is not its own or its executable has
-changed. So an update never ends a command's own helper: until it publishes, only its deadline, its own refusal, EOF
-or its command ends it. It looks at the deadline before it looks at the disk. The deadline is always finite except
-while a living command holds the helper's stdin:
+**once the helper is published and not before**, when the socket at its path is not its own, or when **no client is
+connected** and its executable has changed. So an update never takes a helper from a command that is using it, its own
+or a borrowed one: that command's own start would find the new build, whose digest it does not accept. Until it
+publishes, only its deadline, its own refusal, EOF or its command ends a helper. It looks at the deadline before it
+looks at the disk. The deadline is always finite except while a living command holds the helper's stdin:
 
 | Moment | Deadline |
 |---|---|
@@ -324,7 +329,7 @@ docs/local-development.md                        [MODIFY] see, turn off and end 
      anonymous temporary file;
   3. bind `.<pid>` in the same directory, a name shorter than the final one, listen with a backlog of 64, `stat` it,
      and rename it onto the path. Binding first and renaming means the path never names a socket that does not listen,
-     and the helper knows which inode is its own;
+     and the helper knows which inode is its own. A rename that fails removes `.<pid>`;
   4. point descriptors 0, 1 and 2 at the null device and **close the frame descriptor last**: its EOF tells the spawner
      the helper has let go.
 - Per connection: `greeted` starts false, so a first request that is not the handshake, another protocol version, a
@@ -347,6 +352,7 @@ docs/local-development.md                        [MODIFY] see, turn off and end 
   a client neither connects nor offers.
 - The offer is made to `feov-embed` alone, the one helper that calls `linger()`: a table in `linger.go`, held true by
   E1.
+- No offer is made when a path in it holds a newline, which the variable could not carry.
 - The offer is off when any `NATIVE_HELPER_*` variable is set in the environment. `NATIVE_HELPER_DIR` names a
   developer's or a test's helper, and the others change what a helper does. So `NATIVE_HELPER_LINGER=off` is the off
   switch, with no code of its own.
@@ -385,8 +391,9 @@ offer off besides. (3) A test that lingers calls `lingertest.Home(t, idle)`, the
 makes a short directory (a macOS `t.TempDir()` is over the socket limit), points `HOME` and `XDG_CACHE_HOME` at it, so
 a client in the test and a built binary use the same path, unsets every `NATIVE_HELPER_*`, and turns lingering on. Its
 cleanup is the leak check: it renames `feov/helpers`, then connects to every socket in it until each is refused,
-failing by name after 5 s. It also fails when the test never published a socket, unless the test says none may appear,
-so a check that would match nothing is red. It uses no process name and no signal.
+failing by name after 5 s. It also fails when no socket was seen at the path during the test (the helper removes its
+own when it leaves, so `Home` watches from the start), unless the test says none may appear, so a check that would
+match nothing is red. It uses no process name and no signal.
 
 In `native-run` (real helper; Linux and macOS; `NATIVE_RUN_MUST_PASS_LINUX` gains a sibling
 `NATIVE_RUN_MUST_PASS_UNIX`, applied on both). Each finds the built helper with `Require`, copies it and its model
@@ -403,14 +410,16 @@ already runs, unless the table says otherwise:
 | `TestOnlyASuccessfulAnswerKeepsAHelper` | §II.3's table, idle limit 6 s over a request bound of 3 s: published after a handshake alone; then handshakes, refused embeds and a silent open connection, each repeated: gone between 6 and 8 s, never sooner or later |
 | `TestPublishingWaitsForNobody` | §II.3: EOF against a listener whose queue is full and which never accepts: the command's `Close` returns in under 1 s, half of `closeGrace`. On Linux the helper is gone and the listener's socket is still at the path; macOS refuses such a connect, so there it publishes instead |
 | `TestAPathTooLongIsNeverPublished` | §II.2: a directory whose final socket path is over the limit while `.<pid>` in it is not: no file appears and the helper is gone at once |
-| `TestAnUpdateSparesTheOwnHelper` | §II.3: the executable is replaced by rename during a request, held open for longer than two timer ticks, of the command's own helper: it answers `ok`, and the helper is gone 2 s after publishing |
+| `TestAnUpdateSparesTheOwnHelper` | §II.3: the executable is replaced by rename during a request, held open for longer than two timer ticks, of the command's own helper: it answers `ok`, and the helper is gone 2 s after publishing. Again with a borrowed helper and two requests on one connection, the file replaced between them by one of another digest: both answer `ok`, from the same process, which is gone 2 s after the connection closes |
 | `TestNothingInheritedIsHeld` | a command started with an extra inheritable pipe: the pipe reads EOF when the command returns, while its helper lingers |
 | `TestAHelperKilledMidRequestCostsOneColdStart` | E4: the test kills the child it started itself |
 | `TestABusyHelperIsNotWaitedFor` | P1(a): a second client has its own helper after the 0.1 s wait |
 | `TestSixteenColdStartsLeaveOne` | E9 |
 | `TestVectorsDoNotDependOnWhoAsked` | the same text gives the same bytes from an own and a borrowed helper, after other texts |
 
-*Go*, with a listener in the test speaking `frame.go`'s codec, so no fake helper learns to linger:
+*Go*, with a listener in the test speaking `frame.go`'s codec, so no fake helper learns to linger. An own child in
+these tests is offered lingering, so it is the fake built under the name `feov-embed`; it inherits none of the
+`FAKEHELPER_*` variables, and what a test needs to know of it comes back in an answer or on its stderr:
 `TestABorrowedFailureIsNeverReported` (E5: the borrowed side answers a wrong digest, garbage, an op's refusal,
 silence, or closes mid-request; each is retried on the own helper; the own helper then crashes; `Stderr` is the own
 helper's alone), `TestTheNameMovesWithEachInput`, `TestAnOverrideTurnsLingeringOff` (`NATIVE_HELPER_LINGER=off`
@@ -424,8 +433,10 @@ one: `client.go:1-14`, `:46`, `:77`, `:226` (`Start`), `:314` (`Do`), `:342` (`C
 `errors.go`'s `ErrCrashed` and `ErrDeadline` comments, and the printed "over the deadline; killed", which stays true
 because a borrowed helper's deadline is never reported; `frame.h:12-15`, `:83` (`read_frame`), `:90` (`Capture`),
 `:111` (`serve`); `main.cpp:1-6`; `vecembed.go:89`. `docs/local-development.md` gains how to see, turn off and end a
-lingering helper (delete `feov/helpers` in the user cache) and that systems other than Linux are unmeasured until §V.5
-is done there. Also `plans/native-helpers.md`'s status note, and `plans/README.md`'s row.
+lingering helper (delete `feov/helpers` in the user cache), that a rebuild over a live install must rename the helper
+into place because Linux refuses to overwrite a running program (`native/build.sh:345` copies), and that systems other
+than Linux are unmeasured until §V.5 is done there. Also `plans/native-helpers.md`'s status note, and
+`plans/README.md`'s row.
 
 ### Part B: Windows (its own PR, after Part A; P5)
 
