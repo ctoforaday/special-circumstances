@@ -295,6 +295,9 @@ func TestAFrozenHelperIsReplaced(t *testing.T) {
 	}
 	if n := len(h.Started()); n != 2 {
 		t.Errorf("%d helpers were started, want the first and one replacement", n)
+		for i, c := range h.Started() {
+			t.Logf("helper %d, process %d, has ended: %v", i, c.PID, c.Ended(0))
+		}
 	}
 	// The wait is the turn's bound and 2 s; a second one would double it.
 	if wait := turn + 2*time.Second; took > 2*wait {

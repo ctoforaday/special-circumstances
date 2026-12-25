@@ -685,6 +685,49 @@ func TestTheCommandsOwnFailures(t *testing.T) {
 	})
 }
 
+// TestALateCommandLeavesTheReplacement: two commands see the same helper not running. The first takes its
+// name and starts another; the second, which had looked before that, leaves the new one's files. While
+// another command is replacing a helper, one that would does nothing.
+func TestALateCommandLeavesTheReplacement(t *testing.T) {
+	st := newStage(t)
+	stands := func(want bool, when string) {
+		t.Helper()
+		for _, p := range []string{st.sock(), st.shared.lock()} {
+			if _, err := os.Lstat(p); (err == nil) != want {
+				t.Errorf("%s: %s is there: %v, want %v", when, filepath.Base(p), err == nil, want)
+			}
+		}
+	}
+	frozen := st.lockName(t)
+	st.listen(t, frozen, nil)
+	first, late := newWatcher(st.shared.lock(), time.Now), newWatcher(st.shared.lock(), time.Now)
+	defer first.close()
+	defer late.close()
+	first.look()
+	late.look()
+
+	dir, err := os.Open(filepath.Dir(st.base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := flock(dir); err != nil {
+		t.Fatal(err)
+	}
+	st.displace(first.held)
+	stands(true, "while another command is replacing it")
+	dir.Close()
+
+	st.displace(first.held)
+	stands(false, "after the first command took the name")
+	st.listen(t, st.lockName(t), nil)
+	st.displace(late.held)
+	stands(true, "after the late command")
+
+	os.Remove(st.shared.lock())
+	st.displace(nil)
+	stands(false, "after a command that found a socket and no lock file")
+}
+
 // TestTheNameMovesWithEachInput: whatever the helper is started from is in its name, and nothing else is.
 func TestTheNameMovesWithEachInput(t *testing.T) {
 	t.Setenv("HOME", shortDir(t, os.TempDir()))

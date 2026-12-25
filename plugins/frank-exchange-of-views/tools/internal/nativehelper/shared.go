@@ -293,13 +293,6 @@ func (s *shared) close() {
 	}
 }
 
-// displace takes the name from a helper that is not running, so that the next command to find no
-// listener starts another. The old one leaves when it runs again and finds the name gone.
-func (s *shared) displace() {
-	_ = os.Remove(s.sock())
-	_ = os.Remove(s.lock())
-}
-
 // outcome is how one connection ended without an error to report.
 type outcome int
 
@@ -349,7 +342,7 @@ func (s *shared) call(op Op, fields [][]byte) (Frame, error) {
 				Detail: "no helper has begun a command's turn", Handshake: true}
 		}
 		if w.sinceProgress() > s.frozenAfter() {
-			s.displace()
+			s.displace(w.held)
 			w.restart()
 		}
 		conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: s.sock()})

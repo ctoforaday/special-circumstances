@@ -85,6 +85,30 @@ func (s *shared) tryStart(judge func() error) (bool, error) {
 	return true, nil
 }
 
+// displace takes the name from a helper that is not running, so that the next command to find no listener
+// starts another. The old one leaves when it runs again and finds the name gone. held is the lock file as
+// this command last saw it, nil for none. Every command that waited judges the helper at about the same moment, so the
+// name may have gone to a new helper since: a file that is not held stays. The look and the removal are
+// one step among commands, under a lock on the directory; one that finds it taken leaves the name to the
+// command that has it.
+func (s *shared) displace(held *os.File) {
+	dir, err := os.Open(filepath.Dir(s.base))
+	if err != nil {
+		return
+	}
+	defer dir.Close()
+	// A file system that locks no directory leaves the look alone, which at worst costs one more start.
+	if err := flock(dir); errors.Is(err, syscall.EWOULDBLOCK) {
+		return
+	}
+	// Without a lock file, somebody deleted it, and the socket alone is left to remove.
+	if _, err := os.Lstat(s.lock()); err == nil && (held == nil || !isFileAt(held, s.lock())) {
+		return
+	}
+	_ = os.Remove(s.sock())
+	_ = os.Remove(s.lock())
+}
+
 // startWith listens on the name whose lock is held and starts the helper with both. The helper runs in a
 // session of its own, so what ends the command's process group does not end it, with nothing of the
 // command's environment and no descriptor but its own.
