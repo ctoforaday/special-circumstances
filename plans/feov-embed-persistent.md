@@ -11,10 +11,12 @@
 > **Measurements** are from a working prototype on this machine (linux-amd64, 16 CPUs on 8 cores), with #2068's LiteRT
 > libraries and the released model, 2026-12-25: `~/.claude/scratch/persistent-2007/RESULTS.md`, prototype in `q/`.
 > macOS and Windows are unmeasured everywhere below.
-> **Audit.** of this design: round 1 FAIL, four gaps (a shared start-failure file, unbounded or undefined client
-> outcomes, the command served by a frozen helper, P3's facts), closed. Round 2 FAIL, three gaps (a helper that lost
-> its name reported as a failed start, a holder that could not tell it had lost its name, P3's costs), all closed here
-> and re-measured; round 3 pending. The design it replaces (a helper per busy command) was audited three times.
+> **Audit.** Round 1 FAIL, four gaps (a shared start-failure file, unbounded or undefined client outcomes, the command
+> served by a frozen helper, P3's facts), closed. Round 2 FAIL, three gaps (a helper that lost its name reported as a
+> failed start, a holder that could not tell it had lost its name, P3's costs), all closed. Round 3 PASS at
+> `277deed02`. Its nine non-blocking notes are folded in since, and those that change behaviour are in the prototype
+> and measured, except the second descriptor of §II.3's rule 3; no audit has read these last edits. The design it
+> replaces (a helper per busy command) was audited three times.
 
 ## I. Summary & Goals
 
@@ -54,8 +56,8 @@ There is no process id, no state record, no log and no signal between processes.
 | No helper running | 485–515 | 389–419 |
 | Another command embedding a long document | 485–515 (its own helper) | 42 |
 | 15 other commands embedding long documents | not measured | 430; 1,300 with 4 CPUs; 2,504 with all 16 CPUs busy with other work |
-| 16 searches at once, none running: time for all / memory | 1,108–1,958 / 16 helpers, about 4 GB | 532–577 / **1 helper, 251–264 MB** |
-| 16 searches at once, one running: time for all | the same | 166–192 |
+| 16 searches at once, none running: time for all / memory | 1,108–1,958 / 16 helpers, about 4 GB | 524–577 / **1 helper, 251–264 MB** |
+| 16 searches at once, one running: time for all | the same | 162–192 |
 | One search, every CPU busy with other work | 891 | 136 |
 
 **The speed has two causes, and the plan needs both.** Sharing removes the start. The rest comes from letting the one
@@ -99,7 +101,8 @@ For a helper that starts in S seconds and is called N times within its idle limi
 Each names its test in §III.A.6. Tests marked *Go* run in every `go test`; the others run the real helper and the
 released model in `native-run` on linux-amd64, linux-arm64 and darwin-arm64.
 
-- **E1. One helper per name at every moment**, a burst of 16 commands with none running included.
+- **E1. One helper per name at every moment**, a burst of 16 commands with none running included. The exceptions are
+  those §II.3's memory bound lists.
 - **E2. Identity.** The first command after the helper or model file changes is answered by a helper started from the
   files now on disk, or refused by it with the reason.
 - **E3. Every state ends.** Each bound in §II.3 is tested.
@@ -230,9 +233,10 @@ ends a helper; the `helper-socket` error, since §II.4 answers; the `LIFETIME` f
 
 The helper has one timer thread, started before the hash and the load. Every 0.5 s it exits the process when: a load
 or a turn has run past its bound (15 s for `feov-embed`, plus 1 s so that the command's own deadline comes first); it
-is idle and has answered no op for 10 minutes; or the lock it was given is not the file at `.lock`'s path. It compares
-the lock before it loads as well. It looks at the clock before it looks at the disk. A handshake alone, a refused op,
-a closed connection or a silent one never extends the idle time. A turn runs from the handshake's answer to the op's
+is idle and has answered no op for 10 minutes; or the lock it was given is not the file at `.lock`'s path. The bounds
+count only the time the process was running: a gap over one second between two looks extends them. It compares the
+lock before it loads as well. It looks at the clock before it looks at the disk. A handshake alone, a refused op, a
+closed connection or a silent one never extends the idle time. A turn runs from the handshake's answer to the op's
 answer.
 
 | State of the helper | Ended by | Bound | The command being served | Commands waiting |
@@ -251,7 +255,7 @@ answer.
 | Directory or lock file deleted, or replaced by another command | its timer | 0.5 s | is lost, sends once more | reconnect at once; a new one is started |
 | Socket file alone deleted | as frozen | 17 s | is answered | find no listener and a held lock; then as frozen |
 | Frozen (stopped, a frozen cgroup, a stalled disk) | a waiting command removes the socket and the lock file; the old helper exits when it runs again | 17 s without a turn | reports `helper-deadline` at 15 s | the first starts a new one, the others move to it at once |
-| Frozen, nobody waiting | itself: when it runs again it goes on | — | — | a later command waits 17 s, then as above |
+| Frozen, nobody waiting | itself: when it runs again it goes on, or leaves if its idle time has passed | — | is answered, if it was frozen with it | a later command waits 17 s, then as above |
 
 The served command cannot tell a frozen helper from a text that takes for ever, so it does not repeat either.
 
@@ -263,21 +267,24 @@ the helper for its own absence. Sending never holds up looking: a request larger
 beside it.
 
 1. *No listener:* try the lock. Taken, and still the file at the path: remove the old socket, listen, start the
-   helper. Otherwise: try again in 3 ms.
+   helper. Otherwise: try again in 3 ms. A command whose own helper has ended applies rule 3 to it before it starts
+   another.
 2. *Queue full* (over the system's limit: 4,096 on Linux, 128 on macOS, where it reads as "no listener" with the lock
    held): try again.
 3. *Connection closed before the turn:* if it is this command's own helper that ended (its exit is waited for up to
-   100 ms), before it had loaded, and while the lock it was given was still the file at the path, the start failed:
-   report `helper-crashed` with its exit and stderr, at once if it exited, at the second time if a signal ended it (an
-   outside kill during a load is no reason to fail). In every other case it is another command's crash, or a helper
-   that left because the name was taken from it: wait 25 ms, so that a command whose request was lost starts first,
-   and reconnect.
+   100 ms), before it had loaded, and while the lock it was given was still the file at the path (the command keeps
+   its own second open descriptor of that file, which holds no lock, so its number cannot be reused), the start
+   failed: report `helper-crashed` with its exit and stderr, at once if it exited, at the second time if a signal
+   ended it (an outside kill during a load is no reason to fail). In every other case it is another command's crash,
+   or a helper that left because the name was taken from it: wait 25 ms, so that a command whose request was lost
+   starts first, and reconnect.
 4. *Closed during the turn:* send once more. Report `helper-crashed`, with this command's own capture, when it is lost
    again on a helper this command started, or a third time on any. A helper that another command started can die for
    that command's reasons (§II.6); one's own cannot.
 5. *17 s without progress:* the helper is not running, since its own timer would have ended it. Remove `.sock` and
-   `.lock` and start again. The 17 s start again when a connection of its own is closed, since that helper has gone.
-   *`.lock` is gone or is another file:* another command has just done that; reconnect at once.
+   `.lock` and start again. The 17 s, not the 40, start again when a connection of its own is closed, since that
+   helper has gone, and when it starts a helper itself. *`.lock` is gone or is another file:* another command has just
+   done that; reconnect at once.
 6. *40 s without any command's turn beginning:* report `helper-deadline`, "no helper has begun a command's turn". A
    new `.lock` file is not a turn. This bounds every retry above, because the retries themselves are not progress.
    While turns go on there is no limit on waiting; one would fail the last of a long queue.
@@ -391,6 +398,7 @@ then stays (214 MB at its highest). A second pass, and a fresh process, give the
 plugins/frank-exchange-of-views/
   native/frame/frame.h, frame.cpp                [MODIFY] share(), the shared serving loop, the timer
   native/feov-embed/main.cpp, signatures.h       [MODIFY] one call; the interpreter's core count
+  native/feov-embed/convert/probe.cpp            [MODIFY] passes one core
   tools/cmd/feov-record/main.go                  [MODIFY] one call
   tools/internal/nativehelper/shared.go          [NEW] the table, the name, §II.3's rules
   tools/internal/nativehelper/start_unix.go      [NEW] lock, listen, start
@@ -433,10 +441,11 @@ docs/local-development.md                        [MODIFY] see, turn off and end 
 
 #### A.2 `feov-embed`
 
-- `frame::share` after `claim`, and `SetNumThreads(frame::cores())` in `signatures.h`. The model check, the refusals
+- `frame::share` after `claim`. `signatures.h` takes the core count as a parameter: `main.cpp` passes
+  `frame::cores()`, and `convert/probe.cpp`, which links without `frame.cpp`, passes 1. The model check, the refusals
   and the arguments do not change: a refusal still writes its reason and exits 1, and the reason lands in its
   starter's file.
-- `native/feov-embed/convert/probe.cpp` keeps one thread: it measures a conversion.
+
 
 #### A.3 The Go client
 
@@ -488,9 +497,9 @@ waits for each of them to end. It fails when it saw no `.lock`, unless the test 
 would match nothing is red.
 
 In `native-run` (`NATIVE_RUN_MUST_PASS_LINUX` gains a sibling `NATIVE_RUN_MUST_PASS_UNIX`, applied on both systems).
-Each finds the built helper with `Require`, copies it and its model beside a stand-in executable, and calls
-`sharetest.Home`. In `vecembed` unless the table says otherwise. A client's own child is the only process a test
-signals.
+The tests are in files that do not compile on Windows until Part C. Each finds the built helper with `Require`, copies
+it and its model beside a stand-in executable, and calls `sharetest.Home`. In `vecembed` unless the table says
+otherwise. A client's own child is the only process a test signals.
 
 | Test | Holds |
 |---|---|
@@ -501,6 +510,7 @@ signals.
 | `TestAHungStartEnds` | E3: a start whose model is a FIFO nobody writes, 8 clients waiting: its starter reports what the timer wrote, and all have reported within the 40 s rule's (shortened) time |
 | `TestAStuckTurnEnds`, `TestAnIdleHelperEnds` | E3, with short limits |
 | `TestALostNameEndsAStart` | E1, E3, E4: during a load held past the timer's first look (a FIFO fed late), the directory is deleted, and in a second case the helper is stopped, displaced and continued: each time the starter answers and one listed child is left |
+| `TestAFreezeIsNotAHang` | §II.3: helper and starter are both stopped during a held load for longer than the bound, then continued: the same helper answers |
 | `TestANameTakenBeforeTheFirstLook` | E1: the files are replaced between listening and starting the child, and in a second case between taking the lock and listening (two hooks in `start_unix.go` the test sets): all clients answer and one listed child is left |
 | `TestAnotherBuildLeaves` | E2, E3: a client with another compiled digest reports `helper-digest-mismatch`, and its child has ended |
 | `TestOnlyAnAnswerKeepsAHelper` | §II.3: handshakes, refused embeds and a silent connection, each repeated, do not carry it past the idle limit |
@@ -517,10 +527,11 @@ signals.
 *Go*, with a listener and a lock held by the test, speaking `frame.go`'s codec: `TestTheWaitingRules` (the seven rules
 of §II.3: among them a queue closed while another command's start is under way; a helper that closes every connection
 before its handshake, which must end at rule 6 and not loop; `.lock` replaced under a waiting client; a request larger
-than the socket's buffer and a listener that never reads; a client whose clock jumps), `TestTheCommandsOwnFailures`
-(every row of §II.3's second table), `TestTheNameMovesWithEachInput`, `TestWhereAHelperCannotBeShared` (E10: each row
-of §II.4 ends in a private child that answers, and in `setup`'s words), `TestTheHelperEnvironment` (a caller with
-`FEOV_RUN` and a token starts a child that has neither), `TestTheUsersDirectoryIsPrivate`.
+than the socket's buffer and a listener that never reads; a client whose clock jumps; a child that has ended before
+its starter connects), `TestTheCommandsOwnFailures` (every row of §II.3's second table),
+`TestTheNameMovesWithEachInput`, `TestWhereAHelperCannotBeShared` (E10: each row of §II.4 ends in a private child that
+answers, and in `setup`'s words), `TestTheHelperEnvironment` (a caller with `FEOV_RUN` and a token starts a child that
+has neither), `TestTheUsersDirectoryIsPrivate`.
 
 #### A.7 Text
 
@@ -605,9 +616,9 @@ git grep -niE 'shared helper|ShareHelpers|NATIVE_HELPER_S(ERVE|HARE)|sharetest' 
 - **C7, what the digests move.** `feov-embed`'s and `feov-ocr`'s in `digest_gen.go`, the second because `native/frame`
   is among its sources; 65 goldens, line 1 only.
 - **C8, batches and threads.** `vecembed.go`, `vecembed_test.go:327-374` and `realhelper_test.go`'s largest-request
-  case change (A.4); `signatures.h` changes (A.2). `TestEmbedSpeedMeetsS6` keeps its one-thread bar, since a test's
-  client has a private child. `convert/probe.cpp`, `convert/test_recipe.py` and `testdata/README.md` stay on one
-  thread.
+  case change (A.4); `signatures.h` changes and `convert/probe.cpp` passes 1 (A.2). `TestEmbedSpeedMeetsS6` keeps its
+  one-thread bar, since a test's client has a private child. `convert/test_recipe.py` and `testdata/README.md` stay as
+  they are.
 - **C9, new names.** 0 hits: the names are free.
 
 ## IV. Risk & Mitigation
@@ -638,9 +649,9 @@ L × I is likelihood × impact; the last column is the cost to mitigate.
    plugin's path. Re-armed by: `native/frame/**`, `native/feov-embed/**`, `nativehelper/*.go`.
 3. **Every target.** `native-run` on the PR's head: A.6's names pass on linux-amd64, linux-arm64 and darwin-arm64;
    both Windows legs and servercore stay green on their present names. **macOS is first observed here:** open the
-   draft with A.1, `start_unix.go`, `TestAnIdleHelperEnds`, `TestSixteenColdStartsMakeOne` and
-   `TestCoresDoNotChangeTheBytes` alone, and read that leg before writing the rest. Re-armed by: `native/**`,
-   `nativehelper/**`, `vecembed/**`, `hooks.yml`.
+   draft with A.1, `start_unix.go`, `TestAnIdleHelperEnds`, `TestSixteenColdStartsMakeOne`,
+   `TestABadRequestFailsAlone`, `TestAFrozenHelperIsReplaced` and `TestCoresDoNotChangeTheBytes` alone, and read that
+   leg before writing the rest. Re-armed by: `native/**`, `nativehelper/**`, `vecembed/**`, `hooks.yml`.
 4. **Real data, the driveable check.** `persistent-2007/q/b1.py` and `b2.py`, which drive `feov-record` alone, with
    Part A's release-form binaries against #2068's, and `b3.py` and `b5.py` (long documents) with a throwaway
    `embedmany` built in a scratch copy of the branch, on the archived run
