@@ -22,8 +22,14 @@ import (
 // blue-respond on those gaps, written by blue — and the engine sits it once more that epoch.
 //
 // THE SET IS THE RECORD'S, NEVER BLUE'S: every open gap blue authors (authorOf) minted after the
-// dispatch row engaging the sitting and engaged by no dispatch row of this epoch. The bound is one
-// more sitting an epoch: once blue's own `engage` row stands this epoch, nothing more is owed.
+// dispatch row engaging the sitting, engaged by no dispatch row of this epoch, and not yet acted on
+// by blue. The bound is one more sitting an epoch: once blue's own `engage` row stands this epoch,
+// nothing more is owed.
+//
+// A GAP BLUE HAS ALREADY ACTED ON OWES NO SITTING (ruled by gblock 2026-11-17): the act that names it
+// (gapActsOf) is its answer, and its lens audits that answer in the next epoch. On universe-p247 blue
+// answered six late gaps in the sitting they landed in, was owed an engagement on all six, and sat
+// again on gaps it had already answered.
 
 // OwedEngagement is one gap blue's sitting owes an `engage` on.
 type OwedEngagement struct {
@@ -33,7 +39,10 @@ type OwedEngagement struct {
 // owedEngagements is what a blue sitting owes an `engage` on, and where it owes none, why.
 type owedEngagements struct {
 	owed []OwedEngagement
-	none string // the reason nothing is owed, in words; "" where something is
+	// acted is the gaps that would be owed had blue not acted on them: a live `engage` may name none
+	// of them, and an archived one names what its sitting owed under the rule of its day.
+	acted []string
+	none  string // the reason nothing is owed, in words; "" where something is
 }
 
 // engagementsOwed is what blue-respond's current sitting owes an `engage` on (owedEngagementsOf). ok
@@ -66,7 +75,7 @@ func engagementsOwedOnTheWorkList(evs []*Event, win WindowIndex, open func(strin
 // owedEngagementsOf is what blue-respond's sitting s owes an `engage` on: where blue sits again in no
 // later epoch but answers in this one (blueSittingLast), and blue has written no `engage` this
 // epoch, each open gap blue authors minted after s's dispatch row that no dispatch row naming
-// blue-respond in this epoch engages, in mint order.
+// blue-respond in this epoch engages and blue has not acted on, in mint order.
 //
 // THE BOUND IS THE EPOCH'S ROWS. The chair's row engages blue on its gaps, and blue's own `engage`
 // row on the rest; a gap either names is engaged this epoch and owed no further sitting, and blue's
@@ -82,8 +91,10 @@ func owedEngagementsOf(evs []*Event, win WindowIndex, s BlueSitting, open func(s
 		}
 	}
 	engaged := blueEngagedThisEpoch(evs, win)
+	ids := win.IDs(evs)
+	acts := gapActsOf(evs, ids)
 	minter := map[string]string{}
-	var out []OwedEngagement
+	var out owedEngagements
 	for i, e := range evs {
 		m, ok := recordpb.BodyAs[*recordpb.Mint](e)
 		if !ok {
@@ -94,14 +105,23 @@ func owedEngagementsOf(evs []*Event, win WindowIndex, s BlueSitting, open func(s
 		if int64(i) <= s.dispatched || engaged[g] || !open(g) {
 			continue
 		}
-		if authorOf(m.GetAboutKind(), m.GetAboutRef(), func(gap string) string { return minter[gap] }) == blueRespondSeat {
-			out = append(out, OwedEngagement{GapID: g})
+		if authorOf(m.GetAboutKind(), m.GetAboutRef(), func(gap string) string { return minter[gap] }) != blueRespondSeat {
+			continue
+		}
+		if seatActedSince(acts[g], blueRespondSeat, ids[i]) {
+			out.acted = append(out.acted, g)
+		} else {
+			out.owed = append(out.owed, OwedEngagement{GapID: g})
 		}
 	}
-	if len(out) == 0 {
-		return owedEngagements{none: "no open gap of yours was minted after your dispatch that this epoch's dispatch rows do not already engage you on"}
+	switch {
+	case len(out.owed) > 0:
+	case len(out.acted) > 0:
+		out.none = "you have already acted on each gap of yours minted after your dispatch, and its lens audits what you did"
+	default:
+		out.none = "no open gap of yours was minted after your dispatch that this epoch's dispatch rows do not already engage you on"
 	}
-	return owedEngagements{owed: out}
+	return out
 }
 
 // blueSittingLast reports whether the latest stored plan's epoch is the last blue answers in: blue is
@@ -188,14 +208,15 @@ func engagementsOwedAt(q recordsql.Querier) (owedEngagements, bool, []*Event, Wi
 }
 
 // EngagementOwesNone reports whether b, written by writer, is blue's engagement in a sitting that
-// owes none: requireEngage's "owes none" refusal, and that refusal alone. Migrate writes no event for
+// owes none: requireEngage's "owes none" refusal, and that refusal alone — a gap blue had acted on is
+// refused by an act judgement, which no archived engagement is asked. Migrate writes no event for
 // an archived engagement its sitting owes none of under the rule of this record (X22a).
 func EngagementOwesNone(q recordsql.Querier, writer string, b *recordpb.Dispatch) (bool, error) {
 	if writer != blueRespondSeat || b.GetSeatId() != blueRespondSeat {
 		return false, nil
 	}
 	owed, sitting, _, _, err := engagementsOwedAt(q)
-	return sitting && len(owed.owed) == 0, err
+	return sitting && len(owed.owed)+len(owed.acted) == 0, err
 }
 
 // isEngageRow reports whether e is a dispatch row blue-respond wrote — an `engage`, which engages
@@ -206,10 +227,10 @@ func isEngageRow(e *Event) bool {
 	return ok && e.GetSeatId() == blueRespondSeat
 }
 
-// requireEngage is the write path's check of blue's `engage`: its row names blue-respond, and its
-// gaps are exactly the set blue's current sitting owes (engagementsOwed) — none it does not owe, none
-// left out. An act naming part of the set is refused rather than completed: the seat states the set,
-// the record holds it to the set.
+// requireEngage is the write path's check of blue's `engage`: its row names blue-respond, and each gap
+// is one of blue's minted after the dispatch its current sitting answers and engaged by no row since
+// (engagementsOwed). requireEngageNamesTheOwed holds a live row to exactly the set owed. An act naming
+// part of the set is refused rather than completed: the seat states the set, the record holds it to it.
 func requireEngage(q recordsql.Querier, writer string, b *recordpb.Dispatch) error {
 	if writer != blueRespondSeat {
 		return feov.Errorf(feov.Validation, "only %s engages a next sitting — it is the blue seat dispatched onto gaps; %s is dispatched by no row", blueRespondSeat, writer)
@@ -224,20 +245,17 @@ func requireEngage(q recordsql.Querier, writer string, b *recordpb.Dispatch) err
 	if !sitting {
 		return feov.Errorf(feov.Validation, "you are not sitting a sitting for a dispatch in this epoch — an engagement follows from the sitting you are in")
 	}
-	if len(owed.owed) == 0 {
-		return feov.Errorf(feov.Validation, "this sitting owes none: %s — your work list's engaged.owed is empty", owed.none)
+	if len(owed.owed)+len(owed.acted) == 0 {
+		return owed.owesNone()
 	}
-	want := make([]string, len(owed.owed))
-	for i, o := range owed.owed {
-		want[i] = o.GapID
-	}
+	want := owed.names()
 	var problems []string
 	seen := map[string]bool{}
 	for _, g := range b.GetGapIds() {
 		switch {
 		case seen[g]:
 			problems = append(problems, fmt.Sprintf("%s is named twice", g))
-		case slices.Contains(want, g):
+		case slices.Contains(want, g), slices.Contains(owed.acted, g):
 		default:
 			problems = append(problems, fmt.Sprintf("%s is not owed: it is closed, not yours, minted before your dispatch, or already engaged this epoch", g))
 		}
@@ -250,19 +268,45 @@ func requireEngage(q recordsql.Querier, writer string, b *recordpb.Dispatch) err
 	return nil
 }
 
-// requireEngageNamesEveryOwed refuses an engagement that leaves out a gap its sitting owes: one
-// `engage` names the whole set (requireEngage holds each name to it). An act judgement (judgeAct):
-// an archived blue engaged what its sitting owed under the rule of its day.
-func requireEngageNamesEveryOwed(q recordsql.Querier, b *recordpb.Dispatch) error {
+// owesNone is the refusal of an engagement by a sitting that owes none, with the reason.
+func (o owedEngagements) owesNone() error {
+	return feov.Errorf(feov.Validation, "this sitting owes none: %s — your work list's engaged.owed is empty", o.none)
+}
+
+// names is the gap ids owed, in mint order.
+func (o owedEngagements) names() []string {
+	out := make([]string, len(o.owed))
+	for i, g := range o.owed {
+		out[i] = g.GapID
+	}
+	return out
+}
+
+// requireEngageNamesTheOwed refuses an engagement that names a gap blue has already acted on, or that
+// leaves out a gap its sitting owes: one `engage` names the whole set and nothing else. An act
+// judgement (judgeAct): an archived blue engaged what its sitting owed under the rule of its day.
+func requireEngageNamesTheOwed(q recordsql.Querier, b *recordpb.Dispatch) error {
 	owed, _, _, _, err := engagementsOwedAt(q)
 	if err != nil {
 		return err
 	}
-	var missing, want []string
-	for _, o := range owed.owed {
-		want = append(want, o.GapID)
-		if !slices.Contains(b.GetGapIds(), o.GapID) {
-			missing = append(missing, o.GapID)
+	if len(owed.owed) == 0 {
+		return owed.owesNone()
+	}
+	want := owed.names()
+	var acted, missing []string
+	for _, g := range b.GetGapIds() {
+		if slices.Contains(owed.acted, g) {
+			acted = append(acted, g)
+		}
+	}
+	if len(acted) > 0 {
+		return feov.Errorf(feov.Validation, "you have already acted on %s, and its lens audits what you did, so no sitting is owed on it. This sitting owes exactly %s — your work list's engaged.owed",
+			strings.Join(acted, ", "), strings.Join(want, ","))
+	}
+	for _, g := range want {
+		if !slices.Contains(b.GetGapIds(), g) {
+			missing = append(missing, g)
 		}
 	}
 	if len(missing) > 0 {

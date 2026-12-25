@@ -29,10 +29,16 @@ import (
 // under a dead hook clears the floor and the engine's check; capture's envelope-read audit reads that
 // case, after the run.
 type RecordRead struct {
-	Event     int64           `json:"event" min:"1" desc:"the events.id the record was read at"`
-	BenchOwed []BenchHearing  `json:"bench_owed" desc:"each sitting of the bench that a filing on the record is owed and has not had"`
-	Halted    bool            `json:"halted" desc:"the bench has halted the run"`
-	Outcome   RecordedVerdict `json:"outcome,omitempty" desc:"the outcome stamped on the record; absent while none is"`
+	Event     int64          `json:"event" min:"1" desc:"the events.id the record was read at"`
+	BenchOwed []BenchHearing `json:"bench_owed" desc:"each sitting of the bench that a filing on the record is owed and has not had"`
+	Halted    bool           `json:"halted" desc:"the bench has halted the run"`
+	// Engage and FoundClosed are blue's, read off its dispatch rows and the closes between them
+	// (engagedNext, engagementOf). They are the record's and not blue's to state: typed on blue's
+	// envelope, the ids of gaps no row engaged blue on bought seven of universe-p247's eight second
+	// sittings, and each such sitting read a work list that named none of them.
+	Engage      []string        `json:"engage" desc:"the gaps blue-respond engaged its own next sitting on, while no sitting of its has opened since"`
+	FoundClosed []string        `json:"found_closed" desc:"while blue-respond's sitting is open, the gaps it was engaged on that were closed before it sat; empty at every other read"`
+	Outcome     RecordedVerdict `json:"outcome,omitempty" desc:"the outcome stamped on the record; absent while none is"`
 }
 
 // BenchHearing is a bench occasion a filing convenes: petition or position.
@@ -98,7 +104,12 @@ func BenchOwedBefore(evs []*Event, win WindowIndex, pos int) []string {
 // readOf is the read over evs, whose last event is the one it names. Its callers hold at least one.
 func readOf(evs []*Event, win WindowIndex) RecordRead {
 	ids := win.IDs(evs)
-	read := RecordRead{Event: ids[len(ids)-1], BenchOwed: benchOwedOf(evs, ids, win)}
+	read := RecordRead{Event: ids[len(ids)-1], BenchOwed: benchOwedOf(evs, ids, win), Engage: strs(engagedNext(evs, win)), FoundClosed: []string{}}
+	if ss := BlueSittings(evs, win, WhileRunning); len(ss) > 0 && ss[len(ss)-1].Unresolved {
+		for _, f := range ss[len(ss)-1].FoundClosed {
+			read.FoundClosed = append(read.FoundClosed, f.GapID)
+		}
+	}
 	for _, e := range evs {
 		switch b := mustBodyOf(e).(type) {
 		case *recordpb.Halt:

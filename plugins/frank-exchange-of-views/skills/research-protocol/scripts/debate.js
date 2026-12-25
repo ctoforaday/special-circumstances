@@ -375,7 +375,6 @@ YOUR ARGUMENT IS PART OF EVERY ACT, and the RECORD renders it — what you argue
 const GRADE = { type: 'string', enum: ['trivial', 'low', 'low_medium', 'medium', 'medium_high', 'high', 'certain', 'realized'] }
 const RUN_OUTCOME = { type: 'string', enum: ['VERIFIED', 'CEILING', 'HALTED', 'UNVERIFIED', 'QUALIFIED'] }
 const BENCH_HEARINGS = ['petition', 'position']
-const GAP_ID = { type: 'string', pattern: '^(?:G-)[0-9a-f]{8}$' }
 const STANDING_CLAUSES = [{ kind: 'unchecked', clause: 'unchecked' }, { kind: 'failed_check', clause: 'on a failed check' }, { kind: 'reading_debt', clause: 'on a reading debt' }, { kind: 'open_inquiry', clause: 'inquiries open' }, { kind: 'unchecked_inquiry', clause: 'inquiries unchecked' }, { kind: 'whole_report_owed', clause: 'the whole report not delivered to' }, { kind: 'question_unsplit', clause: 'the question with no part split out' }, { kind: 'open_part', clause: 'question parts with no coverage' }, { kind: 'unchecked_part', clause: 'question parts unchecked' }]
 const BENCH_PARTY = {
   type: 'object',
@@ -431,12 +430,14 @@ const PLAN_ITEM_TYPES = {
 }
 const RECORD_READ = {
   type: 'object',
-  required: ['event', 'bench_owed', 'halted'],
+  required: ['event', 'bench_owed', 'halted', 'engage', 'found_closed'],
   additionalProperties: false,
   properties: {
     event: { type: 'integer', minimum: 1, description: 'the events.id the record was read at' },
     bench_owed: { type: 'array', items: { type: 'string', enum: ['petition', 'position'] }, description: 'each sitting of the bench that a filing on the record is owed and has not had' },
     halted: { type: 'boolean', description: 'the bench has halted the run' },
+    engage: { type: 'array', items: { type: 'string' }, description: 'the gaps blue-respond engaged its own next sitting on, while no sitting of its has opened since' },
+    found_closed: { type: 'array', items: { type: 'string' }, description: "while blue-respond's sitting is open, the gaps it was engaged on that were closed before it sat; empty at every other read" },
     outcome: { type: 'string', enum: ['VERIFIED', 'CEILING', 'HALTED', 'UNVERIFIED', 'QUALIFIED'], description: 'the outcome stamped on the record; absent while none is' },
   },
   description: "written by the record's hook; leave it out",
@@ -515,32 +516,9 @@ const declareClause = ''
 // its sitting through the call the record refuses while its owed work stands.
 const EMPTY_ENVELOPE = { type: 'object', additionalProperties: false, properties: { record_read: RECORD_READ } }
 
-const BLUE_ENVELOPE = {
-  type: 'object',
-  additionalProperties: false,
-  // ENVELOPE → REFS (move (a)): `tldr` and `open_questions` are AUTHORED into the report and
-  // ship from it as written — never consumed by the sandboxed engine, so they are
-  // not round-tripped here. `path` was a constant the script already knows. Dropped: the report is
-  // the source, the envelope carries only what the engine threads (the routing refs).
-  // A FACT THE RECORD CAN COMPUTE IS COMPUTED BY THE READER THAT WANTS IT: the report's claim count
-  // is counted from the report, and what a sitting put on the record is read off the record — no
-  // seat relays the one or attests the other here (TestNoEnvelopeRestatesARecordFact).
-  properties: {
-    // THE ENGAGED GAPS BLUE FOUND ALREADY CLOSED WHEN IT SAT (#868). The lenses sit before blue,
-    // so a lens can close a gap blue was dispatched onto; blue then has nothing to answer on it.
-    // This engine reads no record, and a lens's envelope carries nothing, so blue's reading of its
-    // work list (engaged.found_closed) is the only word of it that reaches here. It is trusted for
-    // what this engine does with it — the log line naming the gaps — and for nothing that scores.
-    found_closed: { type: 'array', items: GAP_ID, description: 'the id of each gap you were engaged on that was already closed when you sat — ids only' },
-    // THE GAPS BLUE ENGAGED ITS NEXT SITTING ON (plans/findings-fold.md X22a). In the last epoch blue
-    // answers in, a gap of blue's minted after its dispatch has no later sitting to answer it; blue's
-    // work list names it off the record, blue records the engagement (a dispatch row the write path
-    // holds to exactly the set the sitting owes), and relays the ids here. The engine sits blue once
-    // more this epoch on them; the record, not this list, is what capture and the next plan read.
-    engage: { type: 'array', items: GAP_ID, description: 'the id of each gap you engaged your next sitting on this sitting — ids only; empty when you engaged none' },
-    record_read: RECORD_READ,
-  },
-}
+// BLUE'S IS THE SAME. The gaps its next sitting is engaged on and the ones it found closed are on the
+// record, and the hook's read carries both (record.RecordRead's engage and found_closed); a gap id a
+// seat types is not one the record engaged it on. The report is the source of what blue wrote.
 
 // The chair's envelope IS THE PLAN (plans/roundless.md §III.B.1): its fields are the JSON `dispatch
 // next` printed — the verb computed it from the board and stored it as printed, and the PreToolUse
@@ -928,7 +906,7 @@ AN OPEN INQUIRY HOLDS THE PASS. Every inquiry still proposed or underway owes a 
 WHERE RED PROPOSED EXACT TEXT you have THREE paths and you are not obliged to take the first: apply it verbatim, counter-edit with your own fix, or dispute it. Say plainly which path you took and why. A sitting in which you never decline is not agreement, it is capitulation. Applying red's exact text ESTOPS the lens that prescribed it from re-raising that text as a fresh gap, so verbatim application is a real settlement, not a surrender; another lens audits that text as it audits any of yours.
 OWNERSHIP BINDS, AS IT DID AT SYNTHESIS: you write ONLY your own surfaces — TL;DR, Catechism, the report's own sections, open questions, your citations. THEIR ORDER BINDS TOO: \`## TL;DR\` first, \`## The Catechism\` second, the report's own sections after them, \`## Open questions\` last. The report ships in the order it is written, so an edit that puts one of them out of place — a section added after the open questions, say — is refused. You MUST NOT introduce a \`**Outcome:**\` line, a \`**Coverage:**\` line, a \`| Basis |\` table or any tool-owned section (${TOOL_COMPOSED}, a \`## Blue team report\` wrapper): assembly composes those from the record, and an edit that would leave one in the report is refused; the refusal says how content reaches that section and lists every section assembly composes.${NO_LIST_OF_APPROACHES} AND WHICH MODEL IS ANSWERING THIS RUN IS NOT A FACT YOU HOLD: you can see what was REQUESTED, never what replied; if your argument turns on the models used, say that the record's measurement decides it. GRADING SEMANTICS (mapping ${MASS_MAPPING_VERSION}): likelihood and impact are CONSEQUENCE axes — how likely the harm lands and how much it costs when it does — and severity is red's overall grade; they multiply into mass, and materiality is the class's default: always, never, or by grade from medium.
 ANSWER EVERY GAP YOU ARE ENGAGED ON, ADDITIVELY, in the report through \`edit\` — expand and repair where red is right (an edit answers only the gap whose subject it changes, and names it), REBUT IN WRITING WITH EVIDENCE where red is wrong, and argue risk-acceptance where the fix's complexity exceeds its likelihood x impact — or, where the gap changes no reader decision or asks for complexity that does not pay, argue \`defect_accepted\` with that reason. DISPUTE RED'S GRADING WHERE YOU DISAGREE WITH IT, once the gap has had an exchange, by proposing the regrade you hold right, with your evidence: the gap's lens may accept it in its window, and otherwise the record dockets it for the bench, where your closing argues it. Compact and reorganize prose as clarity demands — but a CLAIM leaves only through an edit on the record, whose reason says why it goes and what replaces it. PROPAGATE EVERY CORRECTION TO ALL SITES that state the corrected claim, not only the flagged sentence — a bare corrected FIGURE needs a report-wide sweep of its own; an edit at another site answers no gap. A sitting in which you record nothing on a gap you were engaged on is a NULL TURN on it, and null turns count toward its impasse: silence is a turn taken.
-AUDIT YOUR OWN REPAIRS BEFORE YOU SUBMIT THEM (W2b; your constitution carries the full standard): figures recomputed, universals enumerated, consistency sites swept report-wide. The gap's lens re-audits each repair. A gap you are engaged on that you FOUND CLOSED when you sat — its lens sat before you and closed it — owes no answer: your work list names each one, with the seat that closed it and its fate, and you name it in found_closed from that list. Engage your next sitting on each gap your work list owes, and name it in engage.`
+AUDIT YOUR OWN REPAIRS BEFORE YOU SUBMIT THEM (W2b; your constitution carries the full standard): figures recomputed, universals enumerated, consistency sites swept report-wide. The gap's lens re-audits each repair. A gap you are engaged on that you FOUND CLOSED when you sat — its lens sat before you and closed it — owes no answer: your work list names each one, with the seat that closed it and its fate. Engage your next sitting on each gap your work list owes an engagement on.`
 const benchPrompt = () => `Adjudication, topic "${topic}". YOUR WORK LIST NAMES THE DOCKETINGS BEFORE YOU: the record wrote each, and its cause and basis say why.${oneItemClause} THE DOCKET IS A ROUTING LIST, NOT THE EVIDENCE. It carries ids; a gap's problem text and its acceptance check live on the board, and you read them FRESH before ruling. Re-run each document-probe acceptance check against the artifact AS IT NOW STANDS, and rule on what you find rather than on what any snapshot asserts.
 YOUR RULING BASIS IS CONFINED TO THREE THINGS: the two parties' recorded closings, the full transcript, and the final state of the artifacts — the board and the report as the record now renders them.${lawClause}${declareClause}${inspectionClause}
 RULE THE DOCKET IN ORDER, RUN-WIDE: only its first may be ruled. Every docketing on your list — one a party conceded is off it — gets a written ruling — the docket ruling: your side, the principle you applied, the values in tension (where none pulled, the ruling's weakest point: what a party would argue against the rule you applied), what a human should look at again (where nothing needs a human, what on the record already settles it), your reasoning, and TWO THINGS THE FATE CANNOT SAY — the proposition you are barring as settled, and, for a ruling that closes the gap, what would reopen it or that nothing would (final). EACH SIDE STATES WHAT IT HOLDS, AND YOU CHOOSE: the raiser's closing what the gap's subject should become, the author's the word it stands under; a held proposal is its filer's statement, and at grade movement the moved grades face the recorded ones. The record applies the side you choose, writing nothing of yours; a side that stated nothing cannot win. A REMAND closes nothing and is never final — it goes back to the debate for ONE more exchange between its raiser and its author, on the research direction you state, which the record refuses blank — if that exchange leaves it at impasse it comes back to you, for a side: a second remand at impasse is refused, and grade movement takes none. Rule every docketing and motion your work list names as the bench's. A bench sitting that rules nothing is a workflow error: the run cannot end in a verdict while a docketed gap stands unruled.${speedClause}${recordClause('judge', OCCASION.docket)} Return your envelope.`
@@ -1016,17 +994,16 @@ while (!stopped() && !seatStop) {
       { ...dispatchAs(p.seat_id), label: labelFor(p.seat_id), phase: 'Red', schema: LENS_ENVELOPE })))
     if (await hearOwed(lensEnvs.flatMap((env, i) => (env ? [readOf(lenses[i].seat_id, env)] : [])))) break
   }
-  // BLUE SITS AGAIN WHERE THE RECORD OWES IT (plans/findings-fold.md X22a): in the last epoch blue
-  // answers in, a gap of blue's minted after its dispatch engages blue's next sitting, and blue
-  // relays the ids. THE BOUND: one more sitting this epoch, on gaps no sitting of blue's this epoch
-  // was engaged on. The record refuses an engagement on a gap the sitting does not owe, so a relayed
-  // id the record does not hold reaches no dispatch row.
+  // BLUE SITS AGAIN WHERE THE RECORD ENGAGED IT AGAIN (plans/findings-fold.md X22a): in the last epoch
+  // blue answers in, blue records an `engage` on each gap of its minted after its dispatch that it has
+  // not acted on, and the read at its close names them. The prompt and blue's work list state that one
+  // row, so they name one set. THE BOUND: one more sitting an epoch, which the record holds too — it
+  // refuses a second `engage` in an epoch.
   const blueSittings = blues.map((p) => ({ gap_ids: p.gap_ids, again: false }))
-  const blueEngaged = new Set(blues.flatMap((p) => p.gap_ids))
   for (const p of blueSittings) {
     if (stopped()) break
     phase('Debate')
-    const blueEnv2 = await sit((o) => agent(bluePrompt(p.gap_ids, !p.again && owesClosing(plan, 'blue-respond'), closingsOnly(plan, 'blue-respond')), o), { ...dispatchAs('blue-respond'), label: labelFor('blue-respond'), phase: 'Debate', schema: BLUE_ENVELOPE })
+    const blueEnv2 = await sit((o) => agent(bluePrompt(p.gap_ids, !p.again && owesClosing(plan, 'blue-respond'), closingsOnly(plan, 'blue-respond')), o), { ...dispatchAs('blue-respond'), label: labelFor('blue-respond'), phase: 'Debate', schema: EMPTY_ENVELOPE })
     // A FAILED BLUE SITTING ANSWERED NOTHING the engine can read; what it owes stays on its work list,
     // and the plan readies it again in the next epoch.
     if (!blueEnv2) {
@@ -1040,26 +1017,21 @@ while (!stopped() && !seatStop) {
       continue
     }
     blueFailures = 0
-    const foundClosed = new Set((Array.isArray(blueEnv2.found_closed) ? blueEnv2.found_closed : []).filter((g) => p.gap_ids.includes(g)))
-    const open = p.gap_ids.filter((g) => !foundClosed.has(g))
-    const engaged = [...new Set(Array.isArray(blueEnv2.engage) ? blueEnv2.engage : [])]
-    const again = !p.again ? engaged.filter((g) => !blueEngaged.has(g)) : []
-    if (again.length) {
-      again.forEach((g) => blueEngaged.add(g))
-      blueSittings.push({ gap_ids: again, again: true })
-      log(`epoch ${epoch}: blue engaged its next sitting on ${again.join(', ')} — blue sits again this epoch`)
+    const read = readOf('blue-respond', blueEnv2)
+    if (!read) break
+    if (!p.again && read.engage.length) {
+      blueSittings.push({ gap_ids: read.engage, again: true })
+      log(`epoch ${epoch}: blue engaged its next sitting on ${read.engage.join(', ')} — blue sits again this epoch`)
     }
-    const unsat = engaged.filter((g) => !again.includes(g))
-    if (unsat.length) log(`epoch ${epoch}: blue named ${unsat.join(', ')} it does not sit again on — ${p.again ? 'this was its second sitting this epoch' : 'already engaged this epoch'}`)
     // A SITTING THAT FOUND EVERY ENGAGED GAP CLOSED HAD NOTHING TO ANSWER. This engine reads no
     // record and re-prompts no seat: the seat's own work list blocks on what it owes — its closings
     // among them (record.closingBlockersOf) — and capture's record-parity audit reads the record.
-    if (p.gap_ids.length && !open.length) {
+    if (p.gap_ids.length && read.found_closed.length === p.gap_ids.length) {
       log(`epoch ${epoch}: blue found every engaged gap (${p.gap_ids.join(', ')}) closed before it sat — nothing to answer`)
     }
-    if (foundClosed.size) log(`epoch ${epoch}: blue found ${[...foundClosed].join(', ')} closed before it sat — nothing owed on them`)
+    if (read.found_closed.length) log(`epoch ${epoch}: blue found ${read.found_closed.join(', ')} closed before it sat — nothing owed on them`)
     log(`epoch ${epoch}: blue responded${p.gap_ids.length ? ` on ${p.gap_ids.join(', ')}` : ''}`)
-    await hearOwed([readOf('blue-respond', blueEnv2)])
+    await hearOwed([read])
   }
   // A STOP ON BLUE'S FAILURES STILL SEATS THIS EPOCH'S BENCH: the plan that readied blue docketed it, and
   // a docketing left standing is one `bench outcome` refuses. The loop's condition ends the debate.

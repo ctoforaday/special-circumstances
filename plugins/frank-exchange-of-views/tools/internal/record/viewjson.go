@@ -800,8 +800,10 @@ type WorkGapJSON struct {
 	// regrade this gap. requireOriginator refuses any other seat, so a reader that has to derive
 	// this is deriving a refusal it could have been handed.
 	YoursToClose bool `json:"yours_to_close"`
-	// YourTurn is whether the dispatch engages THIS reader on this gap (partiesOnRoute), the plan's own
-	// predicate: a row beside a dispatch naming another gap says nothing is asked of its reader here.
+	// YourTurn is whether the dispatch engages THIS reader on this gap. A lens's is the plan's own
+	// predicate (partiesOnRoute). blue-respond's is the dispatch row it sits for — `engaged.gap_ids`,
+	// ruled by gblock 2026-11-17 — because the plan's predicate holds of every gap in the debate while
+	// blue sits on the gaps one row names, and a second sitting is engaged on fewer than the first.
 	YourTurn bool `json:"your_turn"`
 	// CheckKind rides the work list too, though nothing else about the acceptance check does.
 	// The comment above says required_fix and acceptance_check belong to the seat that OPENS
@@ -1310,14 +1312,24 @@ func gapBacking(g WorkGapState, verified map[string]GapBackingJSON) []GapBacking
 	return out
 }
 
+// authorTurn is whether the dispatch engages reader, the author of the gap's subject, on the gap:
+// blue-respond on the gaps its dispatch row names (engaged), a lens where the plan's route does.
+func (g WorkGapState) authorTurn(reader string, engaged *EngagedJSON) bool {
+	if reader != blueRespondSeat {
+		return g.blueDue
+	}
+	return engaged != nil && slices.Contains(engaged.GapIDs, g.ID)
+}
+
 // ONE ASSEMBLER, AND THE BACKING IS AN ARGUMENT TO IT RATHER THAN A SECOND FUNCTION. There was a
 // thin wrapper here that passed nil, and the only live caller of it was WorkJSONBytes — the SEAT's
 // read. So the gap backing reached the consistency oracle and no seat: the feature's own test drove
 // WorkJSONOfRun and passed. A test of the function is not a test of the call, and a convenience
 // overload of a widened signature is where that gets to hide.
 // reader is the seat this list is FOR, so `yours_to_close` can be answered rather than derived. It
-// is empty for the oracle's run-wide read (WorkJSONOfRun), which is addressed to nobody.
-func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBackingJSON, reader string) WorkJSON {
+// is empty for the oracle's run-wide read (WorkJSONOfRun), which is addressed to nobody. engaged is
+// the block that list carries (engagedOf), nil for every reader but blue-respond.
+func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBackingJSON, reader string, engaged *EngagedJSON) WorkJSON {
 	// Sitting carries its own list, and it is initialised HERE as well as in sittingOf: a WorkJSON
 	// built without a sitting still marshals one, and a nil there renders `"open": null` — "not
 	// computed" where the truth is "nothing open".
@@ -1344,7 +1356,7 @@ func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBacki
 				// answers by taking it; under a docketing it is the raiser's concession
 				// (requireRaiserActOnGap).
 				YoursToClose: reader != "" && g.MintedBy == reader && (g.docketed || !g.unruledDocket),
-				YourTurn:     (reader != "" && g.MintedBy == reader && g.lensDue) || (reader != "" && reader == g.author && g.blueDue),
+				YourTurn:     reader != "" && (g.MintedBy == reader && g.lensDue || reader == g.author && g.authorTurn(reader, engaged)),
 				CheckKind:    g.CheckKind, AwaitingEvidence: g.AwaitingEvidence, AnswerKind: AnswerKindOf(g.CheckKind),
 				Remanded: g.Remanded, DocketDirection: g.DocketDirection, DocketSettled: g.DocketSettled, RemandStage: remandStageWords[g.remand],
 				Material:        g.Material,
@@ -1390,7 +1402,7 @@ func WorkJSONOfRun(run Run) (WorkJSON, error) {
 	if err != nil {
 		return WorkJSON{}, err
 	}
-	return workJSONOfGaps(gaps, 0, backingOf(r.evs, r.win), ""), nil
+	return workJSONOfGaps(gaps, 0, backingOf(r.evs, r.win), "", nil), nil
 }
 
 // frozenIn says which standing statement of the raiser's text the freeze holds an evidence anchor's remedy
@@ -1558,7 +1570,9 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 	}
 	evs, win := r.evs, r.win
 	epoch := epochOfSeatOnBoard(evs, win, seatID)
-	w := workJSONOfGaps(gaps, epoch-1, backingOf(evs, win), seatID)
+	engaged := engagedOf(evs, win, gaps, seatID)
+	w := workJSONOfGaps(gaps, epoch-1, backingOf(evs, win), seatID, engaged)
+	w.Engaged = engaged
 	if role == "lens" || role == "blue" {
 		w.keepClosingsOf(evs, win, r.sat, gaps, seatID)
 	}
@@ -1582,7 +1596,6 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 		w.Sitting.Open = append(w.Sitting.Open, Item{What: lawLine(run), Kind: ItemLaw})
 	}
 	w.Counterparty = counterpartyOf(evs, win, role, epoch)
-	w.Engaged = engagedOf(evs, win, gaps, seatID)
 	if w.Declarations, err = declarationsOf(evs, win, gaps); err != nil {
 		return WorkJSON{}, err
 	}

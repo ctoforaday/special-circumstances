@@ -67,7 +67,8 @@ func EnvelopeReadAudit(run record.Run, results []map[string]any, journalPresent 
 }
 
 func sameRead(a, b record.RecordRead) bool {
-	return a.Event == b.Event && a.Halted == b.Halted && a.Outcome == b.Outcome && slices.Equal(a.BenchOwed, b.BenchOwed)
+	return a.Event == b.Event && a.Halted == b.Halted && a.Outcome == b.Outcome && slices.Equal(a.BenchOwed, b.BenchOwed) &&
+		slices.Equal(a.Engage, b.Engage) && slices.Equal(a.FoundClosed, b.FoundClosed)
 }
 
 func readWords(r record.RecordRead) string {
@@ -75,5 +76,5 @@ func readWords(r record.RecordRead) string {
 	if r.Outcome != "" {
 		outcome = "outcome " + string(r.Outcome)
 	}
-	return fmt.Sprintf("bench owed %v, halted %v, %s", r.BenchOwed, r.Halted, outcome)
+	return fmt.Sprintf("bench owed %v, blue engaged next on %v, found closed %v, halted %v, %s", r.BenchOwed, r.Engage, r.FoundClosed, r.Halted, outcome)
 }

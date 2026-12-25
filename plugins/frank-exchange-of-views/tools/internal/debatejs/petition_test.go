@@ -70,7 +70,7 @@ func occasions(ds []Dispatch) []string {
 
 // owing is a plan whose chair's close reports these hearings owed, as the hook writes it.
 func owing(plan map[string]any, occasions ...any) map[string]any {
-	plan["record_read"] = map[string]any{"event": 1, "bench_owed": occasions, "halted": false}
+	plan["record_read"] = map[string]any{"event": 1, "bench_owed": occasions, "engage": []any{}, "found_closed": []any{}, "halted": false}
 	return plan
 }
 

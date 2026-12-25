@@ -7064,7 +7064,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		r.dischargeOwed(seatID)
 		env := map[string]any{}
 		if again == nil {
-			r.engageOwed(seatID, env)
+			r.engageOwed(seatID)
 		}
 		return env
 
@@ -7948,7 +7948,7 @@ func (r *runner) installAgent(loop *eventloop.EventLoop, vm *goja.Runtime) {
 			r.dispatchReturns(seatID, admitted)
 			r.partyReturned(seatID)
 			if env != nil && !gaveUp {
-				r.envelopeReceived(env)
+				r.envelopeReceived(seatID, env)
 			}
 			loop.RunOnLoop(func(vm *goja.Runtime) {
 				if env == nil {
@@ -11888,20 +11888,13 @@ func TestTheConverseVerdictOracleFiresOnlyOverWorkRedFinished(t *testing.T) {
 
 // engageOwed is blue's engagement (plans/findings-fold.md X22a): where its work list owes `engage` —
 // in the last epoch blue answers in, on the gaps of blue's minted after its dispatch — it records
-// `engage` on exactly those and relays them in its envelope, and the engine sits it once more this
-// epoch. It relays the gaps it found closed either way. Before the owed set, once per sweep, it asks
-// with an open gap the sitting does not owe — the refusal the write path holds it to.
-func (r *runner) engageOwed(seatID string, env map[string]any) {
+// `engage` on exactly those, and the engine, which reads them off the record at its close, sits it
+// once more this epoch. Before the owed set, once per sweep, it asks with an open gap the sitting does
+// not owe — the refusal the write path holds it to.
+func (r *runner) engageOwed(seatID string) {
 	w, err := record.WorkOfSeat(r.run(), "blue", seatID)
 	if err != nil || w.Engaged == nil {
 		return
-	}
-	if len(w.Engaged.FoundClosed) > 0 {
-		found := []any{}
-		for _, f := range w.Engaged.FoundClosed {
-			found = append(found, f.ID)
-		}
-		env["found_closed"] = found
 	}
 	owed := w.Engaged.Owed
 	if len(owed) == 0 {
@@ -11915,21 +11908,22 @@ func (r *runner) engageOwed(seatID string, env map[string]any) {
 			}
 		}
 	}
-	if _, err := r.exec("engage", "--seat-id", seatID, "--ids", strings.Join(owed, ",")); err != nil {
-		return
-	}
-	out := []any{}
-	for _, g := range owed {
-		out = append(out, g)
-	}
-	env["engage"] = out
+	args := []string{"engage", "--seat-id", seatID, "--ids", strings.Join(owed, ",")}
+	_, err = r.exec(args...)
+	noteEither(args, "blue's engagement of the gaps its work list owed when read", err == nil)
 }
 
 // envelopeReceived is what the harness expects of the engine once debate.js receives env: the gaps
-// blue engaged are the gaps the engine sits it on next (againOn). Called only for an envelope the
-// engine is handed, never for one the harness gave up on (envelopeOutcome).
-func (r *runner) envelopeReceived(env map[string]any) {
-	named, _ := env["engage"].([]any)
+// the record's read engages blue on are the gaps the engine sits it on next (againOn). Called only for
+// an envelope the engine is handed, never for one the harness gave up on (envelopeOutcome). It is read
+// off blue-respond's envelope alone, as debate.js reads it: every seat's read names a standing
+// engagement until blue sits, and one the engine never sat blue on readies nothing.
+func (r *runner) envelopeReceived(seatID string, env map[string]any) {
+	if seatID != "blue-respond" {
+		return
+	}
+	read, _ := env["record_read"].(map[string]any)
+	named, _ := read["engage"].([]any)
 	if len(named) == 0 {
 		return
 	}

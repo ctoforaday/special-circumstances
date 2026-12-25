@@ -57,7 +57,6 @@ MASS_MAPPING_VERSION = json.loads("\"v2\"")
 GRADE = json.loads("{\"enum\":[\"trivial\",\"low\",\"low_medium\",\"medium\",\"medium_high\",\"high\",\"certain\",\"realized\"],\"type\":\"string\"}")
 RUN_OUTCOME = json.loads("{\"enum\":[\"VERIFIED\",\"CEILING\",\"HALTED\",\"UNVERIFIED\",\"QUALIFIED\"],\"type\":\"string\"}")
 BENCH_HEARINGS = json.loads("[\"petition\",\"position\"]")
-GAP_ID = json.loads("{\"pattern\":\"^(?:G-)[0-9a-f]{8}$\",\"type\":\"string\"}")
 STANDING_CLAUSES = json.loads("[{\"clause\":\"unchecked\",\"kind\":\"unchecked\"},{\"clause\":\"on a failed check\",\"kind\":\"failed_check\"},{\"clause\":\"on a reading debt\",\"kind\":\"reading_debt\"},{\"clause\":\"inquiries open\",\"kind\":\"open_inquiry\"},{\"clause\":\"inquiries unchecked\",\"kind\":\"unchecked_inquiry\"},{\"clause\":\"the whole report not delivered to\",\"kind\":\"whole_report_owed\"},{\"clause\":\"the question with no part split out\",\"kind\":\"question_unsplit\"},{\"clause\":\"question parts with no coverage\",\"kind\":\"open_part\"},{\"clause\":\"question parts unchecked\",\"kind\":\"unchecked_part\"}]")
 BENCH_PARTY = json.loads("{\"additionalProperties\":false,\"properties\":{\"gap_ids\":{\"items\":{\"type\":\"string\"},\"minItems\":1,\"type\":\"array\"},\"seat_id\":{\"enum\":[\"judge\"],\"type\":\"string\"}},\"required\":[\"seat_id\",\"gap_ids\"],\"type\":\"object\"}")
 LENS_OR_BLUE_PARTY = json.loads("{\"additionalProperties\":false,\"properties\":{\"gap_ids\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"seat_id\":{\"enum\":[\"blue-respond\",\"red-lens-adversary\",\"red-lens-architecture\",\"red-lens-computation\",\"red-lens-dark-side\",\"red-lens-evidence\",\"red-lens-logic\",\"red-lens-voice\"],\"type\":\"string\"}},\"required\":[\"seat_id\",\"gap_ids\"],\"type\":\"object\"}")
@@ -65,8 +64,8 @@ PLAN = json.loads("{\"additionalProperties\":false,\"properties\":{\"blockers\":
 PLAN_FIELD_TYPES = json.loads("{\"blockers\":\"array\",\"ceiling\":\"boolean\",\"docket\":\"array\",\"epoch\":\"integer\",\"epoch_limit_reached\":\"boolean\",\"exchanges\":\"array\",\"final_sitting\":\"boolean\",\"head\":\"integer\",\"key\":\"string\",\"max_epochs\":\"integer\",\"parties\":\"array\",\"pass_permitted\":\"boolean\",\"remand_owed\":\"array\",\"stale_areas\":\"array\",\"why\":\"array\"}")
 PLAN_EMPTY_ONLY_WITH = json.loads("{\"blockers\":\"pass_permitted\"}")
 PLAN_ITEM_TYPES = json.loads("{\"blockers\":{\"kind\":\"string\",\"owner\":\"string\",\"subject\":\"string\"},\"exchanges\":{\"count\":\"integer\",\"gap_id\":\"string\",\"unresolved\":\"integer\"},\"parties\":{\"gap_ids\":\"array\",\"seat_id\":\"string\"},\"remand_owed\":{\"direction\":\"string\",\"gap_id\":\"string\"},\"stale_areas\":{\"pin\":\"integer\",\"seat_id\":\"string\"}}")
-RECORD_READ = json.loads("{\"additionalProperties\":false,\"properties\":{\"bench_owed\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"event\":{\"description\":\"the events.id the record was read at\",\"type\":\"integer\"},\"halted\":{\"description\":\"the bench has halted the run\",\"type\":\"boolean\"},\"outcome\":{\"description\":\"the outcome stamped on the record; absent while none is\",\"enum\":[\"VERIFIED\",\"CEILING\",\"HALTED\",\"UNVERIFIED\",\"QUALIFIED\"],\"type\":\"string\"}},\"required\":[\"event\",\"bench_owed\",\"halted\"],\"type\":\"object\"}")
-LENS_ENVELOPE = json.loads("{\"additionalProperties\":false,\"properties\":{\"record_read\":{\"additionalProperties\":false,\"properties\":{\"bench_owed\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"event\":{\"description\":\"the events.id the record was read at\",\"type\":\"integer\"},\"halted\":{\"description\":\"the bench has halted the run\",\"type\":\"boolean\"},\"outcome\":{\"description\":\"the outcome stamped on the record; absent while none is\",\"enum\":[\"VERIFIED\",\"CEILING\",\"HALTED\",\"UNVERIFIED\",\"QUALIFIED\"],\"type\":\"string\"}},\"required\":[\"event\",\"bench_owed\",\"halted\"],\"type\":\"object\"}},\"required\":[],\"type\":\"object\"}")
+RECORD_READ = json.loads("{\"additionalProperties\":false,\"properties\":{\"bench_owed\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"engage\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"event\":{\"description\":\"the events.id the record was read at\",\"type\":\"integer\"},\"found_closed\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"halted\":{\"description\":\"the bench has halted the run\",\"type\":\"boolean\"},\"outcome\":{\"description\":\"the outcome stamped on the record; absent while none is\",\"enum\":[\"VERIFIED\",\"CEILING\",\"HALTED\",\"UNVERIFIED\",\"QUALIFIED\"],\"type\":\"string\"}},\"required\":[\"event\",\"bench_owed\",\"halted\",\"engage\",\"found_closed\"],\"type\":\"object\"}")
+LENS_ENVELOPE = json.loads("{\"additionalProperties\":false,\"properties\":{\"record_read\":{\"additionalProperties\":false,\"properties\":{\"bench_owed\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"engage\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"event\":{\"description\":\"the events.id the record was read at\",\"type\":\"integer\"},\"found_closed\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"halted\":{\"description\":\"the bench has halted the run\",\"type\":\"boolean\"},\"outcome\":{\"description\":\"the outcome stamped on the record; absent while none is\",\"enum\":[\"VERIFIED\",\"CEILING\",\"HALTED\",\"UNVERIFIED\",\"QUALIFIED\"],\"type\":\"string\"}},\"required\":[\"event\",\"bench_owed\",\"halted\",\"engage\",\"found_closed\"],\"type\":\"object\"}},\"required\":[],\"type\":\"object\"}")
 # END GENERATED ENVELOPE VOCABULARY
 
 EMPTY_ENVELOPE = {
@@ -520,9 +519,10 @@ async def run_debate():
             if halted or read_stop:
                 break
 
-        for bp in blue_parties:
-            sid = bp["seat_id"]
-            gaps = bp.get("gap_ids") or []
+        # Blue sits again on the gaps its own `engage` names, read off its close as debate.js reads
+        # them: at most one more sitting an epoch.
+        blue_sittings = [(bp["seat_id"], bp.get("gap_ids") or [], False) for bp in blue_parties]
+        for sid, gaps, again in blue_sittings:
             prompt = (
                 f"Blue response, topic: \"{topic}\" (epoch {epoch}). "
                 f"Address gaps: {', '.join(gaps) if gaps else 'per work list'}.{record_clause(sid)} "
@@ -530,6 +530,9 @@ async def run_debate():
             )
             env = await sit(sid, prompt, BLUE_ENVELOPE, f"{sid} · ep{epoch}")
             rr = read_of(sid, env) if env is not None else None
+            if rr and not again and rr["engage"]:
+                blue_sittings.append((sid, rr["engage"], True))
+                log(f"epoch {epoch}: blue engaged its next sitting on {', '.join(rr['engage'])} — blue sits again this epoch")
             await hear_owed([rr])
             if halted or read_stop:
                 break

@@ -7,6 +7,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordsql"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordtest"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
@@ -157,5 +158,116 @@ func TestEngageFollowsOnlyFromTheSittingBlueIsIn(t *testing.T) {
 	recordtest.Seed(t, run2.Dir(), next.stop("chair-b").evs...)
 	if err := engage(t, run2, engLate); err == nil || !strings.Contains(err.Error(), "not sitting a sitting for a dispatch in this epoch") {
 		t.Errorf("engage after the chair sat again = %v, want refused", err)
+	}
+}
+
+// readOfBlue is the read the hook writes on an envelope returned now.
+func readOfBlue(t *testing.T, run Run) RecordRead {
+	t.Helper()
+	read, err := ReadRecord(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return read
+}
+
+// THE GAPS BLUE IS DISPATCHED ON AND THE GAPS ITS WORK LIST NAMES ARE ONE DISPATCH ROW, read twice: the
+// read at blue's close, which the engine sits it again on, and `engaged.gap_ids`. Two sittings of
+// universe-p247 read them apart, and each case is one of them.
+func TestBluesSecondSittingAndItsWorkListNameOneSet(t *testing.T) {
+	// EPOCH 10, six gaps against eight. The epoch is the last blue answers in, so blue records its
+	// `engage`, and its next sitting reads the list before it registers. It read the chair's row, every
+	// gap of which its lenses had closed.
+	t.Run("the list read before the second sitting registers", func(t *testing.T) {
+		b, run := lateGapEpoch(t, 4, 6, true)
+		if got := readOfBlue(t, run); len(got.Engage) != 0 || strings.Join(got.FoundClosed, ",") != engCarried {
+			t.Errorf("before the engage the read says engage %v, found closed %v; want none and %s", got.Engage, got.FoundClosed, engCarried)
+		}
+		if err := engage(t, run, engLate, engLate2); err != nil {
+			t.Fatal(err)
+		}
+		want := engLate + "," + engLate2
+		if got := readOfBlue(t, run); strings.Join(got.Engage, ",") != want {
+			t.Errorf("at blue's close the read says engage %v, want %s", got.Engage, want)
+		}
+		// The sitting that wrote the row still sits for the chair's.
+		if w := workOfBlue(t, run); strings.Join(w.Engaged.GapIDs, ",") != engCarried {
+			t.Errorf("the sitting that recorded the engage is told it is engaged on %v, want %s", w.Engaged.GapIDs, engCarried)
+		}
+		after := b.more().stop("blue-a")
+		recordtest.Seed(t, run.Dir(), after.evs...)
+		check := func(when string) {
+			t.Helper()
+			w := workOfBlue(t, run)
+			if strings.Join(w.Engaged.GapIDs, ",") != want || len(w.Engaged.FoundClosed) != 0 || len(w.Engaged.Owed) != 0 {
+				t.Errorf("%s: engaged = %+v, want exactly the gaps blue engaged, %s, none closed and none owed", when, w.Engaged, want)
+			}
+			for _, row := range w.Open {
+				if row.YourTurn != strings.Contains(want, row.ID) {
+					t.Errorf("%s: %s says your_turn %v", when, row.ID, row.YourTurn)
+				}
+			}
+		}
+		check("before the register")
+		if !blocking(workOfBlue(t, run), "register for this sitting") {
+			t.Error("the second sitting is not told it has not registered")
+		}
+		next := after.more().bracket(blueSeatID, "blue-b")
+		recordtest.Seed(t, run.Dir(), next.evs...)
+		check("after the register")
+		if got := readOfBlue(t, run); len(got.Engage) != 0 || len(got.FoundClosed) != 0 {
+			t.Errorf("once blue sat for its engage the read says engage %v, found closed %v; want none", got.Engage, got.FoundClosed)
+		}
+	})
+	// EPOCH 7, one gap against sixteen. A later sitting of blue's answers its late gap, so blue is owed
+	// no second sitting and the record holds no `engage`: the read engages it on nothing, whatever ids
+	// blue types, and the list keeps naming the chair's row.
+	t.Run("no engage on the record", func(t *testing.T) {
+		b, run := lateGapEpoch(t, 3, 6, false)
+		if got := readOfBlue(t, run); len(got.Engage) != 0 {
+			t.Errorf("the read engages blue on %v with no engage row of its on the record", got.Engage)
+		}
+		recordtest.Seed(t, run.Dir(), b.more().stop("blue-a").evs...)
+		if w := workOfBlue(t, run); strings.Join(w.Engaged.GapIDs, ",") != engCarried {
+			t.Errorf("engaged = %+v, want the chair's row, %s", w.Engaged, engCarried)
+		}
+	})
+}
+
+// A GAP THE SITTING HAS ACTED ON IS OWED NO SECOND SITTING (ruled by gblock 2026-11-17): the act that
+// names it is its answer. It leaves the owed set, `engage` may not name it, and with every late gap
+// acted on the sitting owes none.
+func TestAGapBlueActedOnIsOwedNoEngagement(t *testing.T) {
+	answer := func(gap, key string) *recordpb.BlueEdit {
+		return &recordpb.BlueEdit{Answers: proto.String(gap), Old: proto.String("x"), New: proto.String("y"), EditKey: proto.String(key)}
+	}
+	b, run := lateGapEpoch(t, 4, 6, false)
+	b = b.more().add(blueSeatID, answer(engLate, "E-1"))
+	recordtest.Seed(t, run.Dir(), b.evs...)
+	if w := workOfBlue(t, run); strings.Join(w.Engaged.Owed, ",") != engLate2 {
+		t.Errorf("owed = %v, want %s alone: blue acted on %s", w.Engaged.Owed, engLate2, engLate)
+	}
+	if err := engage(t, run, engLate, engLate2); err == nil || !strings.Contains(err.Error(), "already acted on "+engLate) {
+		t.Errorf("engage naming a gap blue acted on = %v, want refused naming it", err)
+	}
+	b = b.more().add(blueSeatID, answer(engLate2, "E-2"))
+	recordtest.Seed(t, run.Dir(), b.evs...)
+	if w := workOfBlue(t, run); len(w.Engaged.Owed) != 0 || blocking(w, "record `engage`") {
+		t.Errorf("owed = %v with every late gap acted on, want none", w.Engaged.Owed)
+	}
+	if err := engage(t, run, engLate2); err == nil || !strings.Contains(err.Error(), "owes none") || !strings.Contains(err.Error(), "already acted on each gap") {
+		t.Errorf("engage with every late gap acted on = %v, want refused: owes none", err)
+	}
+	// An archived engagement on such gaps is one its sitting owed under the rule of its day: migrate
+	// keeps it (EngagementOwesNone).
+	err := readSnapshot(run, func(q recordsql.Querier) error {
+		none, err := EngagementOwesNone(q, blueSeatID, &recordpb.Dispatch{SeatId: proto.String(blueSeatID), GapIds: []string{engLate2}})
+		if none {
+			t.Error("migrate would drop an engagement on a gap blue had acted on")
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

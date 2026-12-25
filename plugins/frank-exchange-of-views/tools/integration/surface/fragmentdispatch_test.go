@@ -278,7 +278,7 @@ func everySiteBackend(agentTypes []string) debatejs.Backend {
 			if chair == 1 {
 				e.Relay(plan(parties, []any{gap}, debatejs.HeldBy(parties), false))
 				// THE CHAIR'S CLOSE OWES BOTH HEARINGS, as the hook writes it, so the drive reaches their sites.
-				e["record_read"] = map[string]any{"event": 1, "bench_owed": []any{"petition", "position"}, "halted": false}
+				e["record_read"] = map[string]any{"event": 1, "bench_owed": []any{"petition", "position"}, "engage": []any{}, "found_closed": []any{}, "halted": false}
 			} else {
 				e.Relay(plan([]any{}, []any{}, []any{map[string]any{"kind": "unruled_motion", "subject": "M-1", "owner": "judge"}}, true))
 				e["passed"] = true

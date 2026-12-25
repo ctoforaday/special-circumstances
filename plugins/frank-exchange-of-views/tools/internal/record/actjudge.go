@@ -133,7 +133,7 @@ func judgeAct(w writeView, seatID string, body proto.Message) error {
 		return requireFailedCheckAnswered(q, b)
 	case *recordpb.Dispatch:
 		if r := seatclass.RoleOfSeat(seatID); r == "blue" || r == seatclass.Lane.Role {
-			return requireEngageNamesEveryOwed(q, b)
+			return requireEngageNamesTheOwed(q, b)
 		}
 	case *recordpb.Regrade:
 		// THE RAISER'S REGRADE meets what stands on its gap; the bench's is a ruling's statement, written

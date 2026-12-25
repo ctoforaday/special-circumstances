@@ -709,7 +709,7 @@ test('blue is engaged on named gaps, works from the report and its work list, an
   const [first, second] = labelsOf(world, 'blue-respond').map((c) => c.prompt)
   assert.ok(/You are engaged on: G-00000001\./.test(first))
   for (const want of ['READ YOUR MANUAL FIRST', 'together, in one message', 'the report and your work list', 'YOUR WORK LIST CARRIES YOUR GAPS, EACH AS ONE WORK ITEM', 'that text beside the span it replaces',
-    'the work items carry it, and the record is authoritative', 'the gaps the bench has ruled closed are on the list too', 'you name it in found_closed from that list',
+    'the work items carry it, and the record is authoritative', 'the gaps the bench has ruled closed are on the list too', 'your work list names each one, with the seat that closed it and its fate', 'Engage your next sitting on each gap your work list owes an engagement on',
     'REMANDED comes with a stated research direction you owe', 'YOU MAY COMPUTE AN ANSWER', 'DOCUMENT-PROBE', 'deferred acceptance test',
     'AN OPEN INQUIRY HOLDS THE PASS', 'owes a fate that settles it', 'checked by the logic lens against its latest fate', 're-opens that check', 'THREE paths', 'ESTOPS', 'OWNERSHIP BINDS, AS IT DID AT SYNTHESIS', "TL;DR, Catechism, the report's own sections, open questions, your citations", 'and the report carries no list of them', 'an edit answers only the gap whose subject it changes', 'an edit at another site answers no gap', 'by proposing the regrade you hold right', 'Compact and reorganize prose', 'through an edit on the record',
     'PROPAGATE EVERY CORRECTION TO ALL SITES', 'NULL TURN', 'AUDIT YOUR OWN REPAIRS BEFORE YOU SUBMIT THEM', 'lens re-audits each repair',
@@ -1104,8 +1104,7 @@ test('blue\'s filing is heard after its sitting and before the docket bench; a h
 })
 
 test('a halt on the hearing after blue stops its second sitting', async () => {
-  const blueRespond = [blueEnv({ engage: ['G-1ac85c33'] })]
-  const world = makeWorld(readsAt(makeResponder({ chair: [chairEnv({ plan: plan([party('blue-respond', 'G-77cc033b')]) })], blueRespond, petition: [{ record_read: read({ halted: true }) }] }), { 'blue-respond': read({ bench_owed: ['petition'] }) }))
+  const world = makeWorld(readsAt(makeResponder({ chair: [chairEnv({ plan: plan([party('blue-respond', 'G-77cc033b')]) })], petition: [{ record_read: read({ halted: true }) }] }), { 'blue-respond': read({ bench_owed: ['petition'], engage: ['G-1ac85c33'] }) }))
   assert.equal((await world.run(script, ARGS)).verdict, 'HALTED')
   assert.equal(world.calls.filter((c) => /^blue-respond /.test(c.opts.label)).length, 1, 'blue sat again past the halt')
 })
@@ -1371,8 +1370,8 @@ test('the engine re-prompts no seat for its sitting record and reads no relayed 
   for (const key of ['sitting_record_unresolved', 'blue_claims']) assert.ok(!(key in out2), `the workflow returns ${key}`)
   assert.ok(!/sitting[_ -]record|re-prompt|did not attest/i.test(firstPrompt(stale, 'judge · assemble')), 'the assembly dispatch carries an unresolved-sitting list')
   assert.ok(!stale.logs.some((l) => /claims|attest/.test(l)), stale.logs.join(' | '))
-  // blue's "found every engaged gap closed" path needs no attestation: it is the envelope's own list.
-  const closed = makeWorld(makeResponder({ chair: chair(), blueRespond: [blueEnv({ found_closed: ['G-00000001'] })] }))
+  // blue's "found every engaged gap closed" path needs no attestation: the record's read names them.
+  const closed = makeWorld(makeResponder({ chair: chair(), blueRespond: [blueReads({ found_closed: ['G-00000001'] })] }))
   assert.equal((await closed.run(script, ARGS)).verdict, 'VERIFIED')
   assert.ok(closed.logs.some((l) => l.includes('blue found every engaged gap (G-00000001) closed before it sat — nothing to answer')), closed.logs.join(' | '))
 })
@@ -1381,34 +1380,44 @@ test('the engine re-prompts no seat for its sitting record and reads no relayed 
 // engaged the lenses and blue on G-00000001 and G-00000002, the lenses sat first and closed both, and
 // blue correctly found nothing to answer. The engine checked blue against the plan and threw, killing
 // the run.
+// blueReads is a respond close whose read of the record says over.
+const blueReads = (over) => blueEnv({ record_read: read(over) })
 const engagedOn = (...gaps) => [chairEnv({ plan: plan([party('red-lens-logic', ...gaps), party('blue-respond', ...gaps)]) }), passChair()]
 test('W2b: the B4 ordering — lenses close G-00000001 and G-00000002 first — continues and logs the gaps found closed', async () => {
-  const world = makeWorld(makeResponder({ chair: engagedOn('G-00000001', 'G-00000002'), blueRespond: [blueEnv({ found_closed: ['G-00000001', 'G-00000002'] })] }))
+  const world = makeWorld(makeResponder({ chair: engagedOn('G-00000001', 'G-00000002'), blueRespond: [blueReads({ found_closed: ['G-00000001', 'G-00000002'] })] }))
   const out = await world.run(script, ARGS)
   assert.equal(out.verdict, 'VERIFIED')
   assert.ok(world.logs.some((l) => l.includes('blue found G-00000001, G-00000002 closed before it sat')))
 })
-// A FOUND_CLOSED ID IS A GAP ID, AND PROSE IS REFUSED AT THE RETURN. GAP_ID is generated from
-// anchor's matcher.
-test('a respond envelope takes gap ids in found_closed, and refuses prose there', async () => {
-  const w = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('blue-respond', 'G-00000001')]) }), passChair()] }))
-  await w.run(script, ARGS)
-  const respond = w.calls.find((c) => /^blue-respond /.test(c.opts.label))
-  assert.ok(respond, 'blue-respond was never dispatched')
-  const schema = respond.opts.schema
-  assert.ok(schemaAccepts(schema, { found_closed: ['G-0a1b2c3d'] }), 'gap ids are refused')
-  assert.ok(!schemaAccepts(schema, { found_closed: ['the evidence gap'] }), 'a prose found_closed entry is accepted')
+
+// THE GAPS BLUE SITS AGAIN ON ARE THE RECORD'S, NEVER BLUE'S. On universe-p247 the respond envelope
+// declared `engage` and `found_closed`, blue typed gap ids there that no dispatch row engaged it on, and
+// the engine sat it again on them seven times in eight; each time its work list named another set. In
+// epoch 7 the plan engaged blue on sixteen gaps, blue typed fifteen of those and G-9e6f7236, and the
+// engine sat it on the one left.
+test('a gap id blue types buys no sitting, and its envelope declares the read alone', async () => {
+  const planned = ['G-a61ea238', 'G-63cbf14b', 'G-10e0e466']
+  const world = makeWorld(makeResponder({
+    chair: [chairEnv({ plan: plan([party('blue-respond', ...planned)]) }), passChair()],
+    blueRespond: [blueEnv({ engage: ['G-a61ea238', 'G-9e6f7236', 'G-63cbf14b'], found_closed: ['G-10e0e466'] })],
+  }))
+  assert.equal((await world.run(script, ARGS)).verdict, 'VERIFIED')
+  const blues = world.calls.filter((c) => /^blue-respond /.test(c.opts.label))
+  assert.equal(blues.length, 1, `blue sat again on a gap it typed: ${world.logs.join(' | ')}`)
+  assert.deepEqual(Object.keys(blues[0].opts.schema.properties), ['record_read'], 'the respond envelope declares a field beside the read')
+  assert.ok(!schemaAccepts(blues[0].opts.schema, { engage: ['G-9e6f7236'] }), 'a typed engage is accepted')
+  assert.ok(!world.logs.some((l) => /G-9e6f7236|closed before it sat/.test(l)), world.logs.join(' | '))
 })
 
-// T-B55 (plans/findings-fold.md X22a): BLUE SITS AGAIN WHERE THE RECORD OWES IT. In the last epoch blue
-// answers in, a gap of blue's minted after its dispatch has no later sitting to answer it; blue engages its
-// next sitting on it and relays the ids, and the engine sits it once more, with or without a gap found
-// closed, and no more: a second sitting's engage, and a gap already engaged this epoch, are not sat.
-test('T-B55: blue sits a second time on the gaps it engaged, with or without a gap found closed, and never a third time', async () => {
+// T-B55 (plans/findings-fold.md X22a): BLUE SITS AGAIN WHERE THE RECORD ENGAGED IT AGAIN. In the last
+// epoch blue answers in, a gap of blue's minted after its dispatch has no later sitting to answer it; blue
+// records its next sitting's engagement, the read at its close names the gaps, and the engine sits it once
+// more on exactly those, with or without a gap found closed, and no more.
+test('T-B55: blue sits a second time on the gaps the record engaged it on, with or without a gap found closed, and never a third time', async () => {
   for (const found of [[], ['G-77cc033b']]) {
     const blueRespond = [
-      blueEnv({ found_closed: found, engage: ['G-1ac85c33'] }),
-      blueEnv({ engage: ['G-00000003'] }),
+      blueReads({ found_closed: found, engage: ['G-1ac85c33'] }),
+      blueReads({ engage: ['G-00000003'] }),
     ]
     const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('red-lens-logic', 'G-77cc033b'), party('blue-respond', 'G-77cc033b')]) }), passChair()], blueRespond }))
     assert.equal((await world.run(script, ARGS)).verdict, 'VERIFIED')
@@ -1417,56 +1426,23 @@ test('T-B55: blue sits a second time on the gaps it engaged, with or without a g
     assert.ok(blues[0].prompt.includes('You are engaged on: G-77cc033b.'), blues[0].prompt.slice(0, 200))
     assert.ok(blues[1].prompt.includes('You are engaged on: G-1ac85c33.'), blues[1].prompt.slice(0, 200))
     assert.ok(world.logs.some((l) => l.includes('engaged its next sitting on G-1ac85c33 — blue sits again this epoch')), world.logs.join(' | '))
-    assert.ok(world.logs.some((l) => l.includes('G-00000003 it does not sit again on — this was its second sitting this epoch')), world.logs.join(' | '))
   }
 })
 // THE CLOSING DUTY IS STATED ONCE AN EPOCH, at the sitting the plan dispatched, and not to blue's second
 // sitting: that sitting is engaged on the gaps it engaged alone.
 test('T-B55: the closing duty is stated to the sitting the plan dispatched, and not to the second sitting', async () => {
   const blockers = [{ kind: 'closing_owed', subject: 'G-00000002', owner: 'blue-respond' }]
-  const blueRespond = [blueEnv({ engage: ['G-1ac85c33'] }), blueEnv()]
+  const blueRespond = [blueReads({ engage: ['G-1ac85c33'] }), blueEnv()]
   const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('blue-respond', 'G-77cc033b')], { blockers }) }), passChair()], blueRespond }))
   await world.run(script, ARGS)
   const [first, second] = world.calls.filter((c) => /^blue-respond /.test(c.opts.label)).map((c) => c.prompt)
   assert.ok(first.includes('WHERE YOUR WORK LIST SAYS A CLOSING ARGUMENT IS OWED FROM YOU'), 'the dispatched sitting is not sent to its list for its closing')
   assert.ok(second && !second.includes('A CLOSING ARGUMENT IS OWED'), 'the second sitting is told of a closing')
 })
-test('T-B55: no second sitting without an engage, or on a gap this epoch already engaged blue on', async () => {
-  const sittings = async (env, ...gaps) => {
-    const w = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('blue-respond', ...gaps)]) }), passChair()], blueRespond: [env] }))
-    await w.run(script, ARGS)
-    return w.calls.filter((c) => /^blue-respond /.test(c.opts.label)).length
-  }
-  assert.equal(await sittings(blueEnv({ engage: ['G-00000002'] }), 'G-00000001', 'G-00000002'), 1, 'a gap the plan already engaged blue on was sat twice')
-  assert.equal(await sittings(blueEnv({ found_closed: ['G-00000001'] }), 'G-00000001'), 1, 'a gap found closed with no engage sat blue again')
-})
-// A GAP TWO OF BLUE'S SITTINGS ENGAGE IS SAT ONCE MORE, and a gap one envelope names twice is named once
-// to the sitting it buys: the set of engaged gaps grows as blue engages, not at the plan alone.
-test('T-B55: a gap two sittings engage, or one names twice, is sat once', async () => {
-  const run = async (parties, blueRespond) => {
-    const w = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan(parties) }), passChair()], blueRespond }))
-    await w.run(script, ARGS)
-    return w.calls.filter((c) => /^blue-respond /.test(c.opts.label))
-  }
-  const two = await run([party('blue-respond', 'G-00000001'), party('blue-respond', 'G-00000002')],
-    [blueEnv({ engage: ['G-00000003'] }), blueEnv({ engage: ['G-00000003'] }), blueEnv()])
-  assert.equal(two.length, 3, 'a gap two sittings engaged was sat twice')
-  const twice = await run([party('blue-respond', 'G-00000001')], [blueEnv({ engage: ['G-00000003', 'G-00000003'] }), blueEnv()])
-  assert.ok(twice[1].prompt.includes('You are engaged on: G-00000003.'), 'a gap named twice is told twice')
-})
-test('a respond envelope takes gap ids in engage, and refuses prose there', async () => {
-  const w = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('blue-respond', 'G-00000001')]) }), passChair()] }))
+test('T-B55: a gap found closed with no engagement on the record sits blue once', async () => {
+  const w = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('blue-respond', 'G-00000001')]) }), passChair()], blueRespond: [blueReads({ found_closed: ['G-00000001'] })] }))
   await w.run(script, ARGS)
-  const schema = w.calls.find((c) => /^blue-respond /.test(c.opts.label)).opts.schema
-  assert.ok(schemaAccepts(schema, { engage: ['G-0a1b2c3d'] }), 'a gap id is refused')
-  assert.ok(!schemaAccepts(schema, { engage: ['the gap'] }), 'a prose engage entry is accepted')
-})
-
-test('W2b: a found_closed id blue was not engaged on is ignored', async () => {
-  const partial = makeWorld(makeResponder({ chair: engagedOn('G-00000001', 'G-00000002'), blueRespond: [blueEnv({ found_closed: ['G-00000009'] })] }))
-  const out = await partial.run(script, ARGS)
-  assert.equal(out.verdict, 'VERIFIED')
-  assert.ok(!partial.logs.some((l) => l.includes('G-00000009')), 'a claimed closure outside the engagement excuses nothing')
+  assert.equal(w.calls.filter((c) => /^blue-respond /.test(c.opts.label)).length, 1)
 })
 
 test('a log a seat returns in its envelope reaches nothing: not the workflow return, not assembly', async () => {
