@@ -15,24 +15,23 @@ WHICH ROUTE CARRIED IT IS PRINTED, because the routes promise different things:
                        crossSessionInbound "refuse" drops it unseen). Requests
                        to Claude Code recipients can still be lost at compaction.
   antigravity-mailbox  recorded FIRST in ledger.db (state: pending, id req-<8hex>,
-                       default 7d expiry) and then queued in the conversation's
-                       on-disk mailbox. The mailbox delivers the body at the
-                       conversation's next turn (or next model step if running);
-                       the ledger preserves explicit intake state (ack, defer,
-                       done, decline) and drives a ~100-token turn-start
-                       reminder pointer across compactions via /plugin-dir/telepathy inbox.
+                       7-day expiry) and then queued in the conversation's on-disk
+                       mailbox. The mailbox delivers the body at the conversation's
+                       next turn (or next model step if running); the ledger
+                       preserves explicit intake state (ack, defer, done, decline)
+                       and drives a ~100-token turn-start reminder pointer across
+                       compactions for top-level conversations via /plugin-dir/telepathy inbox.
+                       If ledger.db cannot be opened or written (locked >1s, newer
+                       schema, corrupt, or unwritable), send still queues the
+                       message in the mailbox, prints NOT RECORDED with the cause,
+                       and exits 0.
 
-A QUEUED Antigravity message is then WOKEN unless --no-wake is passed: send asks
-Antigravity's remote-control daemon to start the conversation's turn now, with a
-fixed wake message ("You have queued messages.") that asks for nothing; the turn
-it starts reads the mailbox first. The text itself never travels live, so it
-cannot arrive twice. Printed under QUEUED: "woken" and the daemon's address, or
-"not woken" and why, with when the daemon started and when the conversation last
-recorded a step. Passing --no-wake records want_wake=0 and skips the daemon wake
-so the message waits for the conversation's next turn. Passing --expires sets
-how long until an unclosed Antigravity request moves to the dead-letter list
-(default 168h; 0 for no expiry; /plugin-dir/telepathy inbox defer restarts the 7-day
-deadline). Both flags apply to Antigravity recipients only.
+A QUEUED Antigravity message is then WOKEN: send asks Antigravity's remote-control
+daemon to start the conversation's turn now, with a fixed wake message ("You have
+queued messages.") that asks for nothing; the turn it starts reads the mailbox
+first. The text itself never travels live, so it cannot arrive twice. Printed
+under QUEUED: "woken" and the daemon's address, or "not woken" and why, with when
+the daemon started and when the conversation last recorded a step.
 
 A wake needs, in this order: Linux; a conversation under the CLI daemon root
 (~/.gemini/antigravity-cli); the daemon's token in
@@ -56,30 +55,29 @@ WHAT IT CANNOT TELL YOU. Delivery is not acting: a wake that answered 200 does
 not say the turn ran, and the Claude Code socket does not report a hold or a
 drop. Requests to Claude Code recipients are untracked and can still be lost at
 compaction. For Antigravity recipients, inspect intake state with /plugin-dir/telepathy inbox --sent.
-The holder check sees only the processes of send's own pid namespace and the
-locks of this host, and not a server that has resumed the conversation without
-yet opening its database. A process outside the namespace that has the
-conversation open is invisible, and so is a lock taken on another host through a
-FUSE client of a distributed filesystem: from a container that shares
-Antigravity's data with the host, or over such a filesystem, a wake can create a
-second writer. A Claude Code session that is not running has no inbox and is
-refused; /plugin-dir/telepathy agents shows which are. On native Windows a Claude Code
-inbox takes posts only from its own session, so sending to one is refused there.
-Retrying send manually creates a new request row (no idempotency key).
+Turn-start reminder pointers run on top-level Antigravity conversations only (not
+subagents or run_workflow child conversations). The holder check sees only the
+processes of send's own pid namespace and the locks of this host, and not a server
+that has resumed the conversation without yet opening its database. A process
+outside the namespace that has the conversation open is invisible, and so is a
+lock taken on another host through a FUSE client of a distributed filesystem: from
+a container that shares Antigravity's data with the host, or over such a
+filesystem, a wake can create a second writer. A Claude Code session that is not
+running has no inbox and is refused; /plugin-dir/telepathy agents shows which are. On
+native Windows a Claude Code inbox takes posts only from its own session, so
+sending to one is refused there. Retrying send manually creates a new request row
+(no idempotency key).
 
 Usage:
   telepathy send <session-id> <message|-> [flags]
 
 Examples:
   /plugin-dir/telepathy send 8a3d5199 "PR #1730 conflicts with mine; rebase after it merges"
-  /plugin-dir/telepathy send --no-wake f13f9d4f "FYI: review when convenient"
   git diff --stat | /plugin-dir/telepathy send f13f9d4f -
 
 Flags:
-      --expires duration   how long until an unclosed Antigravity request enters dead-letter (0 for no expiry; Antigravity recipients only) (default 168h0m0s)
-  -h, --help               help for send
-      --no-wake            queue for Antigravity without ringing the daemon wake (Antigravity recipients only)
-      --title string       the title an Antigravity conversation shows above the message (default "Message from <sender>")
+  -h, --help           help for send
+      --title string   the title an Antigravity conversation shows above the message (default "Message from <sender>")
 
 Global Flags:
       --ledger string     the durable peer-request ledger (ledger.db) for Antigravity recipients (default "$XDG_STATE_HOME/special-circumstances/gray-area/ledger.db")

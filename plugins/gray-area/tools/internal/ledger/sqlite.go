@@ -21,17 +21,15 @@ import (
 
 const schemaDDL = `
 CREATE TABLE IF NOT EXISTS items (
-    id                TEXT PRIMARY KEY,
-    sender_id         TEXT NOT NULL,
-    sender_harness    TEXT NOT NULL,
-    sender_cwd        TEXT NOT NULL DEFAULT '',
-    recipient_id      TEXT NOT NULL,
-    title             TEXT NOT NULL DEFAULT '',
-    body              TEXT NOT NULL,
-    want_wake         INTEGER NOT NULL DEFAULT 1,
-    mailbox_path      TEXT NOT NULL DEFAULT '',
-    created_at        INTEGER NOT NULL,
-    expires_at        INTEGER NOT NULL DEFAULT 0
+    id             TEXT PRIMARY KEY,
+    sender_id      TEXT NOT NULL,
+    sender_harness TEXT NOT NULL,
+    recipient_id   TEXT NOT NULL,
+    title          TEXT NOT NULL DEFAULT '',
+    body           TEXT NOT NULL,
+    mailbox_path   TEXT NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL,
+    expires_at     INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_items_recipient ON items(recipient_id, expires_at);
 CREATE INDEX IF NOT EXISTS idx_items_sender    ON items(sender_id, created_at);
@@ -43,11 +41,10 @@ CREATE TABLE IF NOT EXISTS deliveries (
     owner_harness    TEXT NOT NULL,
     state            TEXT NOT NULL CHECK (state IN ('pending', 'acked', 'deferred', 'done', 'declined', 'dead_letter')),
     expiry_count     INTEGER NOT NULL DEFAULT 0,
-    woken_at         INTEGER NOT NULL DEFAULT 0,
-    woken_via        TEXT NOT NULL DEFAULT '',
     actor_session_id TEXT NOT NULL DEFAULT '',
     updated_at       INTEGER NOT NULL,
-    note             TEXT NOT NULL DEFAULT ''
+    note             TEXT NOT NULL DEFAULT '',
+    note_author      TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_deliveries_owner_state ON deliveries(owner_session_id, state);
 CREATE INDEX IF NOT EXISTS idx_deliveries_state       ON deliveries(state, updated_at);
@@ -68,7 +65,7 @@ CREATE INDEX IF NOT EXISTS idx_dln_sender_owed ON dead_letter_notices(sender_id,
 
 var expectedTables = []string{"dead_letter_notices", "deliveries", "items"}
 
-const readQuery = "mode=ro&_pragma=query_only(1)&_defensive=1&_pragma=busy_timeout(2000)"
+const readQuery = "mode=ro&_pragma=query_only(1)&_defensive=1&_pragma=busy_timeout(250)"
 
 func writeQuery(busyTimeout time.Duration) string {
 	return fmt.Sprintf("_txlock=immediate"+
@@ -141,6 +138,18 @@ func classify(q querier) (version int, class dbClass, tables []string, err error
 	}
 }
 
+// classifySnapshot reads PRAGMA user_version and sqlite_master inside a single read transaction
+// so a concurrent initializer committing DDL + user_version cannot produce a torn (v=0, tables!=nil)
+// read.
+func classifySnapshot(db *sql.DB) (version int, class dbClass, tables []string, err error) {
+	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, classForeign, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return classify(tx)
+}
+
 func newerRefusal(path string, v int) error {
 	return fmt.Errorf("ledger: %s has schema version %d, newer than supported version %d — usually a newer gray-area wrote it while this session still runs an older binary; do not delete the ledger", path, v, SchemaVersion)
 }
@@ -167,28 +176,16 @@ func busyBackoff(attempt int) time.Duration {
 	return base + rand.N(base)
 }
 
-// SQLiteStore implements Store backed by a single SQLite database file (`ledger.db`).
+// SQLiteStore is the SQLite-backed durable peer-request ledger (`ledger.db`).
 type SQLiteStore struct {
 	db   *sql.DB
 	path string
 }
 
-var _ Store = (*SQLiteStore)(nil)
-
-// classifySnapshot reads PRAGMA user_version and sqlite_master inside a single read transaction
-// so a concurrent initializer committing DDL + user_version cannot produce a torn (v=0, tables!=nil)
-// read.
-func classifySnapshot(db *sql.DB) (version int, class dbClass, tables []string, err error) {
-	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return 0, classForeign, nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	return classify(tx)
-}
-
 // OpenRead opens an existing ledger.db strictly read-only (`mode=ro`, `query_only(1)`, `_defensive=1`).
 // If path does not exist, it returns an error wrapping fs.ErrNotExist without creating the file.
+// Note: SQLite WAL mode may still map/create a transient `-shm` index file alongside the DB when no
+// writer currently holds it, while leaving `ledger.db` itself strictly read-only.
 func OpenRead(path string) (*SQLiteStore, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, errors.New("ledger: empty ledger path")
@@ -380,85 +377,127 @@ func effectiveState(st State, expiresAt, nowUnix int64) State {
 	return st
 }
 
-// RecordRequest writes a durable peer request to an Antigravity conversation and its initial
-// `pending` delivery atomically (before EnqueueAgy writes the mailbox file). Retries ID generation
-// up to 5 times on PK constraint collision.
+// materializeExpiredInTx transitions every open item whose expires_at < nowUnix into dead_letter,
+// increments expiry_count, and inserts its unique (item_id, expiry_seq) dead_letter_notices row.
+// Shared across ReapDeadLetters, Claim, and SetState so expiry materialization has a single home.
+func materializeExpiredInTx(ctx context.Context, tx *sql.Tx, nowUnix int64) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT i.id, i.sender_id, i.sender_harness, i.recipient_id, d.expiry_count
+		FROM items i
+		JOIN deliveries d ON d.item_id = i.id
+		WHERE d.state IN ('pending', 'acked', 'deferred')
+		  AND i.expires_at > 0
+		  AND i.expires_at < ?
+		ORDER BY i.created_at, i.id`, nowUnix)
+	if err != nil {
+		return fmt.Errorf("ledger: scanning expired items: %w", err)
+	}
+	type expRow struct {
+		id, senderID, senderHarness, recipientID string
+		expiryCount                              int
+	}
+	var expired []expRow
+	for rows.Next() {
+		var er expRow
+		if err := rows.Scan(&er.id, &er.senderID, &er.senderHarness, &er.recipientID, &er.expiryCount); err != nil {
+			rows.Close()
+			return fmt.Errorf("ledger: scanning expired row: %w", err)
+		}
+		expired = append(expired, er)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	for _, er := range expired {
+		seq := er.expiryCount + 1
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE deliveries
+			SET state = 'dead_letter', expiry_count = ?, updated_at = ?
+			WHERE item_id = ?`, seq, nowUnix, er.id); err != nil {
+			return fmt.Errorf("ledger: marking dead_letter %s: %w", er.id, err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT OR IGNORE INTO dead_letter_notices (
+				item_id, expiry_seq, sender_id, sender_harness, recipient_id, expired_at, dispatched_at
+			) VALUES (?, ?, ?, ?, ?, ?, 0)`,
+			er.id, seq, er.senderID, er.senderHarness, er.recipientID, nowUnix); err != nil {
+			return fmt.Errorf("ledger: inserting dead-letter notice %s: %w", er.id, err)
+		}
+	}
+	return nil
+}
+
+// RecordRequest inserts a new Antigravity peer request (`state = pending`, `mailbox_path = ""`,
+// fixed 7-day expiry), retrying up to 5 times on primary-key collision.
 func (s *SQLiteStore) RecordRequest(ctx context.Context, in RequestInput) (Item, error) {
-	if in.RecipientID == "" {
-		return Item{}, errors.New("ledger: recipient_id is required")
-	}
-	if in.Body == "" {
-		return Item{}, errors.New("ledger: body is required")
-	}
 	now := in.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
 	nowUnix := now.UTC().Unix()
-	var expiresUnix int64
-	if !in.ExpiresAt.IsZero() {
-		expiresUnix = in.ExpiresAt.UTC().Unix()
+	expUnix := now.Add(DefaultRequestTTL).UTC().Unix()
+	senderID := in.SenderID
+	if senderID == "" {
+		senderID = "shell"
 	}
-	wantWakeInt := 0
-	if in.WantWake {
-		wantWakeInt = 1
+	senderHarness := in.SenderHarness
+	if senderHarness == "" {
+		senderHarness = "shell"
 	}
 
-	var lastErr error
-	for attempt := 0; attempt < 5; attempt++ {
+	const maxAttempts = 5
+	for attempt := 0; attempt < maxAttempts; attempt++ {
 		id, err := NewItemID()
 		if err != nil {
 			return Item{}, err
 		}
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
-			return Item{}, fmt.Errorf("ledger: begin record request: %w", err)
+			return Item{}, fmt.Errorf("ledger: begin record: %w", err)
 		}
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO items (
-				id, sender_id, sender_harness, sender_cwd, recipient_id,
-				title, body, want_wake, mailbox_path, created_at, expires_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`,
-			id, in.SenderID, in.SenderHarness, in.SenderCWD, in.RecipientID,
-			in.Title, in.Body, wantWakeInt, nowUnix, expiresUnix,
-		)
+				id, sender_id, sender_harness, recipient_id, title, body, mailbox_path, created_at, expires_at
+			) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)`,
+			id, senderID, senderHarness, in.RecipientID, in.Title, in.Body, nowUnix, expUnix)
 		if err != nil {
 			_ = tx.Rollback()
-			if isConstraint(err) {
-				lastErr = err
+			if isConstraint(err) && attempt+1 < maxAttempts {
 				continue
 			}
-			return Item{}, fmt.Errorf("ledger: insert request: %w", err)
+			return Item{}, fmt.Errorf("ledger: insert item: %w", err)
 		}
 		_, err = tx.ExecContext(ctx, `
-			INSERT INTO deliveries (item_id, owner_session_id, owner_harness, state, expiry_count, woken_at, woken_via, actor_session_id, updated_at, note)
-			VALUES (?, ?, 'antigravity', 'pending', 0, 0, '', '', ?, '')`,
-			id, in.RecipientID, nowUnix,
-		)
+			INSERT INTO deliveries (
+				item_id, owner_session_id, owner_harness, state, expiry_count, actor_session_id, updated_at, note, note_author
+			) VALUES (?, ?, 'antigravity', 'pending', 0, '', ?, '', '')`,
+			id, in.RecipientID, nowUnix)
 		if err != nil {
 			_ = tx.Rollback()
 			return Item{}, fmt.Errorf("ledger: insert delivery: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
-			return Item{}, fmt.Errorf("ledger: commit request: %w", err)
+			return Item{}, fmt.Errorf("ledger: commit record: %w", err)
 		}
 		return Item{
 			ID:            id,
-			SenderID:      in.SenderID,
-			SenderHarness: in.SenderHarness,
-			SenderCWD:     in.SenderCWD,
+			SenderID:      senderID,
+			SenderHarness: senderHarness,
 			RecipientID:   in.RecipientID,
 			Title:         in.Title,
 			Body:          in.Body,
-			WantWake:      in.WantWake,
+			MailboxPath:   "",
 			CreatedAt:     nowUnix,
-			ExpiresAt:     expiresUnix,
+			ExpiresAt:     expUnix,
 		}, nil
 	}
-	return Item{}, fmt.Errorf("ledger: failed to generate unique request id after 5 attempts: %w", lastErr)
+	return Item{}, errors.New("ledger: exhausted id collision retries")
 }
 
-// MarkQueued records the Antigravity mailbox path after peer.EnqueueAgy succeeds.
+// MarkQueued records the Antigravity mailbox file path once EnqueueAgy succeeds.
 func (s *SQLiteStore) MarkQueued(ctx context.Context, itemID, mailboxPath string, now time.Time) error {
 	if now.IsZero() {
 		now = time.Now()
@@ -472,26 +511,19 @@ func (s *SQLiteStore) MarkQueued(ctx context.Context, itemID, mailboxPath string
 			_ = tx.Rollback()
 		}
 	}()
-	res, err := tx.ExecContext(ctx, `UPDATE items SET mailbox_path = ? WHERE id = ?`, mailboxPath, itemID)
-	if err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE items SET mailbox_path = ? WHERE id = ?`, mailboxPath, itemID); err != nil {
 		return fmt.Errorf("ledger: mark queued %s: %w", itemID, err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		err = fmt.Errorf("ledger: mark queued %s: %w", itemID, ErrNotFound)
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE deliveries SET updated_at = ? WHERE item_id = ?`, now.UTC().Unix(), itemID)
-	if err != nil {
-		return fmt.Errorf("ledger: mark queued delivery %s: %w", itemID, err)
+	if _, err = tx.ExecContext(ctx, `UPDATE deliveries SET updated_at = ? WHERE item_id = ?`, now.UTC().Unix(), itemID); err != nil {
+		return fmt.Errorf("ledger: update delivery timestamp %s: %w", itemID, err)
 	}
 	if err = tx.Commit(); err != nil {
-		return fmt.Errorf("ledger: commit mark queued %s: %w", itemID, err)
+		return fmt.Errorf("ledger: commit mark queued: %w", err)
 	}
 	return nil
 }
 
-// DeleteUnqueued removes a request whose peer.EnqueueAgy call failed cleanly (mailbox_path == ”).
+// DeleteUnqueued removes an unqueued item (mailbox_path == ”) when EnqueueAgy fails.
 func (s *SQLiteStore) DeleteUnqueued(ctx context.Context, itemID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM items WHERE id = ? AND mailbox_path = ''`, itemID)
 	if err != nil {
@@ -500,30 +532,9 @@ func (s *SQLiteStore) DeleteUnqueued(ctx context.Context, itemID string) error {
 	return nil
 }
 
-// MarkWoken records that Antigravity's daemon accepted a wake for itemID.
-func (s *SQLiteStore) MarkWoken(ctx context.Context, itemID, via string, now time.Time) error {
-	if now.IsZero() {
-		now = time.Now()
-	}
-	nowUnix := now.UTC().Unix()
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE deliveries
-		SET woken_at = ?, woken_via = ?, updated_at = ?
-		WHERE item_id = ?`, nowUnix, via, nowUnix, itemID)
-	if err != nil {
-		return fmt.Errorf("ledger: mark woken: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("ledger: mark woken %s: %w", itemID, ErrNotFound)
-	}
-	return nil
-}
-
-// ReapDeadLetters transitions all expired open requests into `dead_letter`, increments
-// expiry_count, records one dead_letter_notices row per expiry, and returns all owed Claude-sender
-// notices (`dispatched_at = 0` and `sender_harness = 'claude'`) whose item is currently in
-// `dead_letter`.
+// ReapDeadLetters transitions expired open items into dead_letter, records one dead_letter_notices
+// row per expiry, and returns all currently owed (dispatched_at = 0) notices for BOTH harnesses
+// joined with each item's current delivery state/owner/actor.
 func (s *SQLiteStore) ReapDeadLetters(ctx context.Context, now time.Time) ([]DeadLetterNotice, error) {
 	if now.IsZero() {
 		now = time.Now()
@@ -531,7 +542,7 @@ func (s *SQLiteStore) ReapDeadLetters(ctx context.Context, now time.Time) ([]Dea
 	nowUnix := now.UTC().Unix()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("ledger: begin reap dead letters: %w", err)
+		return nil, fmt.Errorf("ledger: begin reap: %w", err)
 	}
 	defer func() {
 		if err != nil {
@@ -539,135 +550,119 @@ func (s *SQLiteStore) ReapDeadLetters(ctx context.Context, now time.Time) ([]Dea
 		}
 	}()
 
-	type expiredRow struct {
-		itemID        string
-		senderID      string
-		senderHarness string
-		recipientID   string
-		expiryCount   int
-	}
-	rows, err := tx.QueryContext(ctx, `
-		SELECT i.id, i.sender_id, i.sender_harness, i.recipient_id, d.expiry_count
-		FROM items i
-		JOIN deliveries d ON d.item_id = i.id
-		WHERE d.state IN ('pending', 'acked', 'deferred')
-		  AND i.expires_at > 0
-		  AND i.expires_at < ?
-		ORDER BY i.created_at ASC, i.id ASC`, nowUnix)
-	if err != nil {
-		return nil, fmt.Errorf("ledger: query expired requests: %w", err)
-	}
-	var expired []expiredRow
-	for rows.Next() {
-		var r expiredRow
-		if scanErr := rows.Scan(&r.itemID, &r.senderID, &r.senderHarness, &r.recipientID, &r.expiryCount); scanErr != nil {
-			rows.Close()
-			err = scanErr
-			return nil, err
-		}
-		expired = append(expired, r)
-	}
-	if err = rows.Close(); err != nil {
-		return nil, err
-	}
-	if err = rows.Err(); err != nil {
+	if err = materializeExpiredInTx(ctx, tx, nowUnix); err != nil {
 		return nil, err
 	}
 
-	for _, r := range expired {
-		nextSeq := r.expiryCount + 1
-		if _, err = tx.ExecContext(ctx, `
-			UPDATE deliveries
-			SET state = 'dead_letter', expiry_count = ?, updated_at = ?
-			WHERE item_id = ?`, nextSeq, nowUnix, r.itemID); err != nil {
-			return nil, fmt.Errorf("ledger: mark dead_letter %s: %w", r.itemID, err)
-		}
-		dispatched := int64(0)
-		if r.senderHarness == "shell" || r.senderID == "" || r.senderID == "shell" {
-			dispatched = -1
-		}
-		if _, err = tx.ExecContext(ctx, `
-			INSERT OR IGNORE INTO dead_letter_notices (item_id, expiry_seq, sender_id, sender_harness, recipient_id, expired_at, dispatched_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			r.itemID, nextSeq, r.senderID, r.senderHarness, r.recipientID, nowUnix, dispatched); err != nil {
-			return nil, fmt.Errorf("ledger: insert dead_letter_notice %s: %w", r.itemID, err)
-		}
-	}
-
-	// Collect owed Claude-sender notices for the current expiry whose item is still dead_letter.
-	nrows, err := tx.QueryContext(ctx, `
-		SELECT n.id, n.item_id, n.expiry_seq, n.sender_id, n.sender_harness, n.recipient_id, d.state, n.expired_at, n.dispatched_at
+	owedRows, err := tx.QueryContext(ctx, `
+		SELECT n.id, n.item_id, n.expiry_seq, n.sender_id, n.sender_harness, n.recipient_id,
+		       d.state, d.owner_session_id, d.actor_session_id, n.expired_at, n.dispatched_at
 		FROM dead_letter_notices n
 		JOIN deliveries d ON d.item_id = n.item_id
-		WHERE n.sender_harness = 'claude'
-		  AND n.dispatched_at = 0
-		  AND d.state = 'dead_letter'
-		  AND n.expiry_seq = d.expiry_count
-		ORDER BY n.id ASC`)
+		WHERE n.dispatched_at = 0
+		ORDER BY n.expired_at, n.id`)
 	if err != nil {
-		return nil, fmt.Errorf("ledger: query owed claude notices: %w", err)
+		return nil, fmt.Errorf("ledger: querying owed notices: %w", err)
 	}
 	var owed []DeadLetterNotice
-	for nrows.Next() {
+	for owedRows.Next() {
 		var n DeadLetterNotice
 		var st string
-		if scanErr := nrows.Scan(&n.ID, &n.ItemID, &n.ExpirySeq, &n.SenderID, &n.SenderHarness, &n.RecipientID, &st, &n.ExpiredAt, &n.DispatchedAt); scanErr != nil {
-			nrows.Close()
-			err = scanErr
-			return nil, err
+		if err := owedRows.Scan(&n.ID, &n.ItemID, &n.ExpirySeq, &n.SenderID, &n.SenderHarness, &n.RecipientID,
+			&st, &n.CurrentOwner, &n.CurrentActor, &n.ExpiredAt, &n.DispatchedAt); err != nil {
+			owedRows.Close()
+			return nil, fmt.Errorf("ledger: scanning owed notice: %w", err)
 		}
 		n.CurrentState = State(st)
 		owed = append(owed, n)
 	}
-	if err = nrows.Close(); err != nil {
+	if err := owedRows.Err(); err != nil {
+		owedRows.Close()
 		return nil, err
 	}
-	if err = nrows.Err(); err != nil {
-		return nil, err
-	}
+	owedRows.Close()
+
 	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("ledger: commit reap dead letters: %w", err)
+		return nil, fmt.Errorf("ledger: commit reap: %w", err)
 	}
 	return owed, nil
 }
 
-// ClaimNoticeForSocketDispatch atomically claims a Claude dead-letter notice for socket dispatch
-// ONLY if the item is still in state='dead_letter' at this exact instant and not yet dispatched.
-// If another session claimed or closed the item between reap and dispatch, returns (false, nil).
-func (s *SQLiteStore) ClaimNoticeForSocketDispatch(ctx context.Context, noticeID int64, now time.Time) (bool, error) {
+// ClaimNoticeForDispatch atomically claims an owed notice (dispatched_at = 0 -> now) inside a
+// write transaction and returns the notice joined with the exact current delivery state, owner,
+// and actor so the caller always formats a truthful message. Concurrent dispatchers cannot claim
+// the same notice twice.
+func (s *SQLiteStore) ClaimNoticeForDispatch(ctx context.Context, noticeID int64, now time.Time) (DeadLetterNotice, bool, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	res, err := s.db.ExecContext(ctx, `
+	nowUnix := now.UTC().Unix()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return DeadLetterNotice{}, false, fmt.Errorf("ledger: begin claim notice: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	res, err := tx.ExecContext(ctx, `
 		UPDATE dead_letter_notices
 		SET dispatched_at = ?
-		WHERE id = ?
-		  AND dispatched_at = 0
-		  AND EXISTS (
-		      SELECT 1 FROM deliveries d
-		      WHERE d.item_id = dead_letter_notices.item_id
-		        AND d.state = 'dead_letter'
-		        AND d.expiry_count = dead_letter_notices.expiry_seq
-		  )`, now.UTC().Unix(), noticeID)
+		WHERE id = ? AND dispatched_at = 0`, nowUnix, noticeID)
 	if err != nil {
-		return false, fmt.Errorf("ledger: claim notice %d: %w", noticeID, err)
+		return DeadLetterNotice{}, false, fmt.Errorf("ledger: claiming notice %d: %w", noticeID, err)
 	}
-	n, _ := res.RowsAffected()
-	return n == 1, nil
+	nRows, err := res.RowsAffected()
+	if err != nil {
+		return DeadLetterNotice{}, false, err
+	}
+	if nRows == 0 {
+		_ = tx.Rollback()
+		return DeadLetterNotice{}, false, nil
+	}
+	var out DeadLetterNotice
+	var st string
+	err = tx.QueryRowContext(ctx, `
+		SELECT n.id, n.item_id, n.expiry_seq, n.sender_id, n.sender_harness, n.recipient_id,
+		       d.state, d.owner_session_id, d.actor_session_id, n.expired_at, n.dispatched_at
+		FROM dead_letter_notices n
+		JOIN deliveries d ON d.item_id = n.item_id
+		WHERE n.id = ?`, noticeID).Scan(
+		&out.ID, &out.ItemID, &out.ExpirySeq, &out.SenderID, &out.SenderHarness, &out.RecipientID,
+		&st, &out.CurrentOwner, &out.CurrentActor, &out.ExpiredAt, &out.DispatchedAt)
+	if err != nil {
+		return DeadLetterNotice{}, false, fmt.Errorf("ledger: reading claimed notice %d: %w", noticeID, err)
+	}
+	out.CurrentState = State(st)
+	if err = tx.Commit(); err != nil {
+		return DeadLetterNotice{}, false, fmt.Errorf("ledger: commit claim notice: %w", err)
+	}
+	return out, true, nil
 }
 
-// MarkNoticeOffline marks a previously claimed socket notice as offline/undelivered (-1) so it
-// is not retried.
-func (s *SQLiteStore) MarkNoticeOffline(ctx context.Context, noticeID int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE dead_letter_notices SET dispatched_at = -1 WHERE id = ?`, noticeID)
+// ResetNoticeOwed returns a claimed notice back to dispatched_at = 0 when transport delivery fails
+// so a later sweep retries it once the sender is reachable.
+func (s *SQLiteStore) ResetNoticeOwed(ctx context.Context, noticeID int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE dead_letter_notices SET dispatched_at = 0 WHERE id = ?`, noticeID)
 	if err != nil {
-		return fmt.Errorf("ledger: mark notice offline %d: %w", noticeID, err)
+		return fmt.Errorf("ledger: reset notice %d: %w", noticeID, err)
 	}
 	return nil
 }
 
-// PruneClosed physically deletes ONLY explicitly closed requests (`done`, `declined`) older than
-// ClosedRetention (30 days). Open and dead_letter requests are NEVER auto-deleted.
+// MarkNoticeSkipped marks a notice from a non-addressable sender (such as a plain shell) as -1 so
+// future sweeps do not inspect it repeatedly.
+func (s *SQLiteStore) MarkNoticeSkipped(ctx context.Context, noticeID int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE dead_letter_notices SET dispatched_at = -1 WHERE id = ?`, noticeID)
+	if err != nil {
+		return fmt.Errorf("ledger: mark notice skipped %d: %w", noticeID, err)
+	}
+	return nil
+}
+
+// PruneClosed deletes ONLY explicitly closed (`done`/`declined`) items whose delivery was updated
+// more than ClosedRetention (30 days) before now. Open and dead_letter items are NEVER pruned.
 func (s *SQLiteStore) PruneClosed(ctx context.Context, now time.Time) (int64, error) {
 	if now.IsZero() {
 		now = time.Now()
@@ -677,236 +672,96 @@ func (s *SQLiteStore) PruneClosed(ctx context.Context, now time.Time) (int64, er
 		DELETE FROM items
 		WHERE id IN (
 			SELECT item_id FROM deliveries
-			WHERE state IN ('done', 'declined')
-			  AND updated_at < ?
+			WHERE state IN ('done', 'declined') AND updated_at < ?
 		)`, cutoff)
 	if err != nil {
 		return 0, fmt.Errorf("ledger: prune closed: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	return res.RowsAffected()
 }
 
 // OpenSummaryForSession returns counts and up to 5 oldest non-expired open requests owned by
-// sessionID for Antigravity's read-only PreInvocation(0) pointer.
+// sessionID. Strictly read-only (safe on OpenRead connections).
 func (s *SQLiteStore) OpenSummaryForSession(ctx context.Context, sessionID string, now time.Time) (OpenSummary, error) {
-	if sessionID == "" {
-		return OpenSummary{}, nil
-	}
 	if now.IsZero() {
 		now = time.Now()
 	}
 	nowUnix := now.UTC().Unix()
-	var sum OpenSummary
-	err := s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(CASE WHEN d.state = 'pending' THEN 1 ELSE 0 END), 0),
-		       COALESCE(SUM(CASE WHEN d.state = 'acked' THEN 1 ELSE 0 END), 0),
-		       COALESCE(SUM(CASE WHEN d.state = 'deferred' THEN 1 ELSE 0 END), 0)
-		FROM items i
-		JOIN deliveries d ON d.item_id = i.id
-		WHERE d.owner_session_id = ?
-		  AND d.state IN ('pending', 'acked', 'deferred')
-		  AND (i.expires_at = 0 OR i.expires_at >= ?)`, sessionID, nowUnix).
-		Scan(&sum.Pending, &sum.Acked, &sum.Deferred)
-	if err != nil {
-		return OpenSummary{}, fmt.Errorf("ledger: open summary counts: %w", err)
-	}
-	if sum.Pending+sum.Acked+sum.Deferred == 0 {
-		return sum, nil
-	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.id, d.state
-		FROM items i
-		JOIN deliveries d ON d.item_id = i.id
+		FROM deliveries d
+		JOIN items i ON i.id = d.item_id
 		WHERE d.owner_session_id = ?
 		  AND d.state IN ('pending', 'acked', 'deferred')
 		  AND (i.expires_at = 0 OR i.expires_at >= ?)
-		ORDER BY i.created_at ASC, i.id ASC
-		LIMIT 5`, sessionID, nowUnix)
+		ORDER BY i.created_at ASC, i.id ASC`, sessionID, nowUnix)
 	if err != nil {
-		return OpenSummary{}, fmt.Errorf("ledger: open summary entries: %w", err)
+		return OpenSummary{}, fmt.Errorf("ledger: open summary: %w", err)
 	}
 	defer rows.Close()
+	var sum OpenSummary
 	for rows.Next() {
-		var e OpenEntry
-		var st string
-		if err := rows.Scan(&e.ID, &st); err != nil {
+		var id, st string
+		if err := rows.Scan(&id, &st); err != nil {
 			return OpenSummary{}, err
 		}
-		e.State = State(st)
-		sum.Entries = append(sum.Entries, e)
+		state := State(st)
+		switch state {
+		case StatePending:
+			sum.Pending++
+		case StateAcked:
+			sum.Acked++
+		case StateDeferred:
+			sum.Deferred++
+		}
+		if len(sum.Entries) < 5 {
+			sum.Entries = append(sum.Entries, OpenEntry{ID: id, State: state})
+		}
 	}
 	return sum, rows.Err()
 }
 
-// UnreadDeadLetterNotices returns all owed dead-letter notices for senderID (`dispatched_at = 0`,
-// surviving later claim/done/decline) PLUS any un-reaped expired sends by senderID (so even when
-// no sweep has run yet, the sender immediately sees expired sends on read).
-func (s *SQLiteStore) UnreadDeadLetterNotices(ctx context.Context, senderID string, now time.Time) ([]DeadLetterNotice, error) {
-	if senderID == "" {
-		return nil, nil
-	}
-	if now.IsZero() {
-		now = time.Now()
-	}
-	nowUnix := now.UTC().Unix()
-	var out []DeadLetterNotice
-	seenItem := map[string]bool{}
+const selectRecordCols = `
+	SELECT i.id, i.sender_id, i.sender_harness, i.recipient_id,
+	       i.title, i.body, i.mailbox_path, i.created_at, i.expires_at,
+	       d.item_id, d.owner_session_id, d.owner_harness, d.state, d.expiry_count,
+	       d.actor_session_id, d.updated_at, d.note, d.note_author
+	FROM items i
+	JOIN deliveries d ON d.item_id = i.id`
 
-	// 1. Materialized owed notices (survives claim/done/decline).
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT n.id, n.item_id, n.expiry_seq, n.sender_id, n.sender_harness, n.recipient_id, d.state, n.expired_at, n.dispatched_at
-		FROM dead_letter_notices n
-		JOIN deliveries d ON d.item_id = n.item_id
-		WHERE n.sender_id = ?
-		  AND n.dispatched_at = 0
-		ORDER BY n.id ASC`, senderID)
+func scanRecord(scan func(dest ...any) error, nowUnix int64) (Record, error) {
+	var rec Record
+	var st string
+	err := scan(
+		&rec.Item.ID, &rec.Item.SenderID, &rec.Item.SenderHarness,
+		&rec.Item.RecipientID, &rec.Item.Title, &rec.Item.Body, &rec.Item.MailboxPath,
+		&rec.Item.CreatedAt, &rec.Item.ExpiresAt,
+		&rec.Delivery.ItemID, &rec.Delivery.OwnerSessionID, &rec.Delivery.OwnerHarness,
+		&st, &rec.Delivery.ExpiryCount, &rec.Delivery.ActorSessionID,
+		&rec.Delivery.UpdatedAt, &rec.Delivery.Note, &rec.Delivery.NoteAuthor,
+	)
 	if err != nil {
-		return nil, fmt.Errorf("ledger: query unread dead_letter_notices: %w", err)
+		return Record{}, err
 	}
-	for rows.Next() {
-		var n DeadLetterNotice
-		var st string
-		if scanErr := rows.Scan(&n.ID, &n.ItemID, &n.ExpirySeq, &n.SenderID, &n.SenderHarness, &n.RecipientID, &st, &n.ExpiredAt, &n.DispatchedAt); scanErr != nil {
-			rows.Close()
-			return nil, scanErr
-		}
-		n.CurrentState = State(st)
-		out = append(out, n)
-		seenItem[n.ItemID] = true
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// 2. Un-reaped expired open items sent by senderID (effective dead_letter before sweep).
-	erows, err := s.db.QueryContext(ctx, `
-		SELECT i.id, d.expiry_count + 1, i.sender_id, i.sender_harness, i.recipient_id, i.expires_at
-		FROM items i
-		JOIN deliveries d ON d.item_id = i.id
-		WHERE i.sender_id = ?
-		  AND d.state IN ('pending', 'acked', 'deferred')
-		  AND i.expires_at > 0
-		  AND i.expires_at < ?
-		ORDER BY i.created_at ASC, i.id ASC`, senderID, nowUnix)
-	if err != nil {
-		return nil, fmt.Errorf("ledger: query effective dead_letter sends: %w", err)
-	}
-	defer erows.Close()
-	for erows.Next() {
-		var n DeadLetterNotice
-		if err := erows.Scan(&n.ItemID, &n.ExpirySeq, &n.SenderID, &n.SenderHarness, &n.RecipientID, &n.ExpiredAt); err != nil {
-			return nil, err
-		}
-		if seenItem[n.ItemID] {
-			continue
-		}
-		n.CurrentState = StateDeadLetter
-		out = append(out, n)
-	}
-	return out, erows.Err()
+	rec.Delivery.State = effectiveState(State(st), rec.Item.ExpiresAt, nowUnix)
+	return rec, nil
 }
 
-// ClearSenderNotices materializes any un-reaped expired sends for senderID and marks all owed
-// dead_letter_notices for senderID as dispatched/cleared.
-func (s *SQLiteStore) ClearSenderNotices(ctx context.Context, senderID string, now time.Time) (int64, error) {
-	if senderID == "" {
-		return 0, nil
-	}
-	if now.IsZero() {
-		now = time.Now()
-	}
-	nowUnix := now.UTC().Unix()
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, fmt.Errorf("ledger: begin clear sender notices: %w", err)
-	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
-
-	// Materialize any un-reaped expired items sent by senderID first.
-	rows, err := tx.QueryContext(ctx, `
-		SELECT i.id, i.sender_harness, i.recipient_id, d.expiry_count
-		FROM items i
-		JOIN deliveries d ON d.item_id = i.id
-		WHERE i.sender_id = ?
-		  AND d.state IN ('pending', 'acked', 'deferred')
-		  AND i.expires_at > 0
-		  AND i.expires_at < ?`, senderID, nowUnix)
-	if err != nil {
-		return 0, fmt.Errorf("ledger: query sender expired items: %w", err)
-	}
-	type exp struct {
-		id, harness, recip string
-		count              int
-	}
-	var exps []exp
-	for rows.Next() {
-		var e exp
-		if scanErr := rows.Scan(&e.id, &e.harness, &e.recip, &e.count); scanErr != nil {
-			rows.Close()
-			err = scanErr
-			return 0, err
-		}
-		exps = append(exps, e)
-	}
-	if err = rows.Close(); err != nil {
-		return 0, err
-	}
-	if err = rows.Err(); err != nil {
-		return 0, err
-	}
-	for _, e := range exps {
-		nextSeq := e.count + 1
-		if _, err = tx.ExecContext(ctx, `UPDATE deliveries SET state = 'dead_letter', expiry_count = ?, updated_at = ? WHERE item_id = ?`,
-			nextSeq, nowUnix, e.id); err != nil {
-			return 0, err
-		}
-		if _, err = tx.ExecContext(ctx, `
-			INSERT OR IGNORE INTO dead_letter_notices (item_id, expiry_seq, sender_id, sender_harness, recipient_id, expired_at, dispatched_at)
-			VALUES (?, ?, ?, ?, ?, ?, 0)`, e.id, nextSeq, senderID, e.harness, e.recip, nowUnix); err != nil {
-			return 0, err
-		}
-	}
-
-	res, err := tx.ExecContext(ctx, `
-		UPDATE dead_letter_notices
-		SET dispatched_at = ?
-		WHERE sender_id = ? AND dispatched_at = 0`, nowUnix, senderID)
-	if err != nil {
-		return 0, fmt.Errorf("ledger: clear sender notices: %w", err)
-	}
-	cleared, _ := res.RowsAffected()
-	if err = tx.Commit(); err != nil {
-		return 0, fmt.Errorf("ledger: commit clear sender notices: %w", err)
-	}
-	return cleared, nil
-}
-
-// InboxList returns non-expired open requests (`pending`, `acked`, `deferred`) owned by sessionID
-// (or across all sessions when allSessions is true).
+// InboxList returns non-expired open requests for sessionID (or across all sessions if allSessions).
 func (s *SQLiteStore) InboxList(ctx context.Context, sessionID string, allSessions bool, now time.Time) ([]Record, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
 	nowUnix := now.UTC().Unix()
-	var (
-		rows *sql.Rows
-		err  error
-	)
+	var rows *sql.Rows
+	var err error
 	if allSessions {
-		rows, err = s.db.QueryContext(ctx, selectRecordSQL+`
+		rows, err = s.db.QueryContext(ctx, selectRecordCols+`
 			WHERE d.state IN ('pending', 'acked', 'deferred')
 			  AND (i.expires_at = 0 OR i.expires_at >= ?)
 			ORDER BY i.created_at ASC, i.id ASC`, nowUnix)
 	} else {
-		rows, err = s.db.QueryContext(ctx, selectRecordSQL+`
+		rows, err = s.db.QueryContext(ctx, selectRecordCols+`
 			WHERE d.owner_session_id = ?
 			  AND d.state IN ('pending', 'acked', 'deferred')
 			  AND (i.expires_at = 0 OR i.expires_at >= ?)
@@ -916,38 +771,52 @@ func (s *SQLiteStore) InboxList(ctx context.Context, sessionID string, allSessio
 		return nil, fmt.Errorf("ledger: inbox list: %w", err)
 	}
 	defer rows.Close()
-	return collectRecords(rows, nowUnix)
+	var out []Record
+	for rows.Next() {
+		rec, err := scanRecord(rows.Scan, nowUnix)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
 }
 
-// SentList returns requests sent by senderID (or all senders), applying effective dead_letter on read.
+// SentList returns requests sent by senderID (or all senders if allSenders), newest first.
 func (s *SQLiteStore) SentList(ctx context.Context, senderID string, allSenders bool, now time.Time) ([]Record, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
 	nowUnix := now.UTC().Unix()
-	var (
-		rows *sql.Rows
-		err  error
-	)
+	var rows *sql.Rows
+	var err error
 	if allSenders {
-		rows, err = s.db.QueryContext(ctx, selectRecordSQL+` ORDER BY i.created_at DESC, i.id ASC`)
+		rows, err = s.db.QueryContext(ctx, selectRecordCols+` ORDER BY i.created_at DESC, i.id ASC`)
 	} else {
-		rows, err = s.db.QueryContext(ctx, selectRecordSQL+` WHERE i.sender_id = ? ORDER BY i.created_at DESC, i.id ASC`, senderID)
+		rows, err = s.db.QueryContext(ctx, selectRecordCols+` WHERE i.sender_id = ? ORDER BY i.created_at DESC, i.id ASC`, senderID)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("ledger: sent list: %w", err)
 	}
 	defer rows.Close()
-	return collectRecords(rows, nowUnix)
+	var out []Record
+	for rows.Next() {
+		rec, err := scanRecord(rows.Scan, nowUnix)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
 }
 
-// DeadLetterList returns all dead_letter requests (both materialized and effective un-reaped expired).
+// DeadLetterList returns all requests currently in or effectively in dead_letter, oldest first.
 func (s *SQLiteStore) DeadLetterList(ctx context.Context, now time.Time) ([]Record, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
 	nowUnix := now.UTC().Unix()
-	rows, err := s.db.QueryContext(ctx, selectRecordSQL+`
+	rows, err := s.db.QueryContext(ctx, selectRecordCols+`
 		WHERE d.state = 'dead_letter'
 		   OR (d.state IN ('pending', 'acked', 'deferred') AND i.expires_at > 0 AND i.expires_at < ?)
 		ORDER BY i.created_at ASC, i.id ASC`, nowUnix)
@@ -955,39 +824,83 @@ func (s *SQLiteStore) DeadLetterList(ctx context.Context, now time.Time) ([]Reco
 		return nil, fmt.Errorf("ledger: dead-letter list: %w", err)
 	}
 	defer rows.Close()
-	return collectRecords(rows, nowUnix)
+	var out []Record
+	for rows.Next() {
+		rec, err := scanRecord(rows.Scan, nowUnix)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
 }
 
-// GetItem returns the full Record matching idPrefix (exact or unique prefix), applying effective
-// dead_letter on read.
+func resolveIDPrefix(ctx context.Context, q interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}, idPrefix string, nowUnix int64) (Record, error) {
+	p := strings.TrimSpace(idPrefix)
+	if p == "" {
+		return Record{}, ErrNotFound
+	}
+	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(p)
+	rows, err := q.QueryContext(ctx, selectRecordCols+`
+		WHERE i.id = ? OR i.id LIKE ? ESCAPE '\'
+		ORDER BY i.id ASC LIMIT 10`, p, escaped+"%")
+	if err != nil {
+		return Record{}, fmt.Errorf("ledger: lookup %q: %w", p, err)
+	}
+	defer rows.Close()
+	var matches []Record
+	for rows.Next() {
+		rec, err := scanRecord(rows.Scan, nowUnix)
+		if err != nil {
+			return Record{}, err
+		}
+		if rec.Item.ID == p {
+			return rec, nil
+		}
+		matches = append(matches, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return Record{}, err
+	}
+	switch len(matches) {
+	case 0:
+		return Record{}, fmt.Errorf("%w: %q", ErrNotFound, p)
+	case 1:
+		return matches[0], nil
+	default:
+		ids := make([]string, len(matches))
+		for i, m := range matches {
+			ids[i] = m.Item.ID
+		}
+		return Record{}, fmt.Errorf("%w: %q matches %s", ErrAmbiguous, p, strings.Join(ids, ", "))
+	}
+}
+
+// GetItem resolves an exact id or unique prefix, returning the record with effective state applied.
 func (s *SQLiteStore) GetItem(ctx context.Context, idPrefix string, now time.Time) (Record, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	nowUnix := now.UTC().Unix()
-	rec, err := resolveRecordByPrefix(s.db, idPrefix)
-	if err != nil {
-		return Record{}, err
-	}
-	rec.Delivery.State = effectiveState(rec.Delivery.State, rec.Item.ExpiresAt, nowUnix)
-	return rec, nil
+	return resolveIDPrefix(ctx, s.db, idPrefix, now.UTC().Unix())
 }
 
-// Claim transfers a dead_letter item (materialized or effective un-reaped expired) to callerID as
-// `acked`, preserving immutable items.recipient_id and expiry_count, refreshing expires_at by 7d,
-// and recording an owed dead_letter_notices row if the item had not yet been reaped.
-func (s *SQLiteStore) Claim(ctx context.Context, idPrefix, callerID, callerHarness, note string, now time.Time) (Record, error) {
-	if callerID == "" {
-		return Record{}, errors.New("ledger: session id is required to claim a dead-letter item")
-	}
-	if callerHarness == "" {
-		callerHarness = "shell"
-	}
+// Claim transfers a dead_letter item to newOwnerID as `acked`, refreshes expires_at = now + 7d,
+// preserves immutable items.recipient_id, records realActorID as actor_session_id, and updates
+// note + note_author only when note is non-empty.
+func (s *SQLiteStore) Claim(ctx context.Context, idPrefix, newOwnerID, newOwnerHarness, realActorID, note string, now time.Time) (Record, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
 	nowUnix := now.UTC().Unix()
 	newExpires := now.Add(DefaultRequestTTL).UTC().Unix()
+	if newOwnerHarness == "" {
+		newOwnerHarness = "shell"
+	}
+	if realActorID == "" {
+		realActorID = newOwnerID
+	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -999,72 +912,70 @@ func (s *SQLiteStore) Claim(ctx context.Context, idPrefix, callerID, callerHarne
 		}
 	}()
 
-	rec, err := resolveRecordByPrefix(tx, idPrefix)
+	if err = materializeExpiredInTx(ctx, tx, nowUnix); err != nil {
+		return Record{}, err
+	}
+
+	rec, err := resolveIDPrefix(ctx, tx, idPrefix, nowUnix)
 	if err != nil {
 		return Record{}, err
 	}
-	eff := effectiveState(rec.Delivery.State, rec.Item.ExpiresAt, nowUnix)
-	if eff != StateDeadLetter {
-		err = fmt.Errorf("item %s is %s (owned by %s): %w", rec.Item.ID, rec.Delivery.State, rec.Delivery.OwnerSessionID, ErrNotDead)
+	if rec.Delivery.State != StateDeadLetter {
+		err = fmt.Errorf("item %s is %s: %w", rec.Item.ID, rec.Delivery.State, ErrNotDead)
 		return Record{}, err
 	}
 
-	// If claiming an un-reaped expired item, record the owed dead-letter notice first so the
-	// sender never loses its owed notice!
-	expiryCount := rec.Delivery.ExpiryCount
-	if rec.Delivery.State != StateDeadLetter {
-		expiryCount++
-		dispatched := int64(0)
-		if rec.Item.SenderHarness == "shell" || rec.Item.SenderID == "" || rec.Item.SenderID == "shell" {
-			dispatched = -1
-		}
-		if _, err = tx.ExecContext(ctx, `
-			INSERT OR IGNORE INTO dead_letter_notices (item_id, expiry_seq, sender_id, sender_harness, recipient_id, expired_at, dispatched_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			rec.Item.ID, expiryCount, rec.Item.SenderID, rec.Item.SenderHarness, rec.Item.RecipientID, nowUnix, dispatched); err != nil {
-			return Record{}, fmt.Errorf("ledger: record notice on claim %s: %w", rec.Item.ID, err)
-		}
+	nextNote := rec.Delivery.Note
+	nextAuthor := rec.Delivery.NoteAuthor
+	if strings.TrimSpace(note) != "" {
+		nextNote = note
+		nextAuthor = realActorID
 	}
 
-	newNote := rec.Delivery.Note
-	if note != "" {
-		newNote = note
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE items SET expires_at = ? WHERE id = ?`, newExpires, rec.Item.ID); err != nil {
+	if _, err = tx.ExecContext(ctx, `
+		UPDATE items SET expires_at = ? WHERE id = ?`, newExpires, rec.Item.ID); err != nil {
 		return Record{}, fmt.Errorf("ledger: refresh expiry on claim %s: %w", rec.Item.ID, err)
 	}
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE deliveries
-		SET owner_session_id = ?, owner_harness = ?, state = 'acked', expiry_count = ?, actor_session_id = ?, updated_at = ?, note = ?
+		SET owner_session_id = ?, owner_harness = ?, state = 'acked',
+		    actor_session_id = ?, updated_at = ?, note = ?, note_author = ?
 		WHERE item_id = ?`,
-		callerID, callerHarness, expiryCount, callerID, nowUnix, newNote, rec.Item.ID); err != nil {
-		return Record{}, fmt.Errorf("ledger: update delivery on claim %s: %w", rec.Item.ID, err)
+		newOwnerID, newOwnerHarness, realActorID, nowUnix, nextNote, nextAuthor, rec.Item.ID); err != nil {
+		return Record{}, fmt.Errorf("ledger: claim %s: %w", rec.Item.ID, err)
 	}
 	if err = tx.Commit(); err != nil {
-		return Record{}, fmt.Errorf("ledger: commit claim %s: %w", rec.Item.ID, err)
+		return Record{}, fmt.Errorf("ledger: commit claim: %w", err)
 	}
+
 	rec.Item.ExpiresAt = newExpires
-	rec.Delivery.OwnerSessionID = callerID
-	rec.Delivery.OwnerHarness = callerHarness
+	rec.Delivery.OwnerSessionID = newOwnerID
+	rec.Delivery.OwnerHarness = newOwnerHarness
 	rec.Delivery.State = StateAcked
-	rec.Delivery.ExpiryCount = expiryCount
-	rec.Delivery.ActorSessionID = callerID
+	rec.Delivery.ActorSessionID = realActorID
 	rec.Delivery.UpdatedAt = nowUnix
-	rec.Delivery.Note = newNote
+	rec.Delivery.Note = nextNote
+	rec.Delivery.NoteAuthor = nextAuthor
 	return rec, nil
 }
 
-// SetState transitions a request to acked, deferred (restarting the 7-day deadline), done, or
-// declined. Enforces owner identity for non-dead-letter items; allows any caller to done/decline
-// a dead-letter item (recording an owed dead-letter notice first if un-reaped).
-func (s *SQLiteStore) SetState(ctx context.Context, idPrefix, callerID string, target State, note string, now time.Time) (Record, error) {
-	if callerID == "" {
-		return Record{}, errors.New("ledger: session id is required to change delivery state")
-	}
+// SetState transitions an item's delivery to acked, deferred, done, or declined.
+//   - Closed items (done/declined) are NEVER re-closed or flipped (ErrAlreadyClose).
+//   - ack/defer enforce expectedOwnerID == owner_session_id and refuse dead_letter items.
+//   - defer restarts the 7-day expiry deadline from now.
+//   - done/decline enforce expectedOwnerID on live items and allow any caller on dead_letter items.
+//   - actor_session_id always records realActorID; note + note_author update together only when note != "".
+func (s *SQLiteStore) SetState(ctx context.Context, idPrefix, expectedOwnerID, realActorID string, target State, note string, now time.Time) (Record, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
+	if target != StateAcked && target != StateDeferred && target != StateDone && target != StateDeclined {
+		return Record{}, fmt.Errorf("ledger: invalid target state %q", target)
+	}
 	nowUnix := now.UTC().Unix()
+	if realActorID == "" {
+		realActorID = "shell"
+	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -1076,51 +987,36 @@ func (s *SQLiteStore) SetState(ctx context.Context, idPrefix, callerID string, t
 		}
 	}()
 
-	rec, err := resolveRecordByPrefix(tx, idPrefix)
+	if err = materializeExpiredInTx(ctx, tx, nowUnix); err != nil {
+		return Record{}, err
+	}
+
+	rec, err := resolveIDPrefix(ctx, tx, idPrefix, nowUnix)
 	if err != nil {
 		return Record{}, err
 	}
-	eff := effectiveState(rec.Delivery.State, rec.Item.ExpiresAt, nowUnix)
 
-	switch target {
-	case StateAcked, StateDeferred:
-		if eff == StateDeadLetter {
-			err = fmt.Errorf("item %s: %w", rec.Item.ID, ErrDeadLetter)
-			return Record{}, err
-		}
-		if eff == StateDone || eff == StateDeclined {
-			err = fmt.Errorf("item %s (%s): %w", rec.Item.ID, eff, ErrAlreadyClose)
-			return Record{}, err
-		}
-		if rec.Delivery.OwnerSessionID != callerID {
-			err = fmt.Errorf("item %s belongs to session %s, not %s (pass --session %s to override): %w",
-				rec.Item.ID, rec.Delivery.OwnerSessionID, callerID, rec.Delivery.OwnerSessionID, ErrNotOwner)
-			return Record{}, err
-		}
-	case StateDone, StateDeclined:
-		if eff != StateDeadLetter && rec.Delivery.OwnerSessionID != callerID {
-			err = fmt.Errorf("item %s belongs to session %s, not %s (pass --session %s to override): %w",
-				rec.Item.ID, rec.Delivery.OwnerSessionID, callerID, rec.Delivery.OwnerSessionID, ErrNotOwner)
-			return Record{}, err
-		}
-	default:
-		err = fmt.Errorf("ledger: unsupported target state %q", target)
+	if rec.Delivery.State == StateDone || rec.Delivery.State == StateDeclined {
+		err = fmt.Errorf("item %s is %s: %w", rec.Item.ID, rec.Delivery.State, ErrAlreadyClose)
 		return Record{}, err
 	}
 
-	expiryCount := rec.Delivery.ExpiryCount
-	if eff == StateDeadLetter && rec.Delivery.State != StateDeadLetter {
-		// Un-reaped expired item closed via done/decline: still record its owed dead-letter notice!
-		expiryCount++
-		dispatched := int64(0)
-		if rec.Item.SenderHarness == "shell" || rec.Item.SenderID == "" || rec.Item.SenderID == "shell" {
-			dispatched = -1
+	switch target {
+	case StateAcked, StateDeferred:
+		if rec.Delivery.State == StateDeadLetter {
+			err = fmt.Errorf("item %s: %w", rec.Item.ID, ErrDeadLetter)
+			return Record{}, err
 		}
-		if _, err = tx.ExecContext(ctx, `
-			INSERT OR IGNORE INTO dead_letter_notices (item_id, expiry_seq, sender_id, sender_harness, recipient_id, expired_at, dispatched_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			rec.Item.ID, expiryCount, rec.Item.SenderID, rec.Item.SenderHarness, rec.Item.RecipientID, nowUnix, dispatched); err != nil {
-			return Record{}, fmt.Errorf("ledger: record notice on close %s: %w", rec.Item.ID, err)
+		if expectedOwnerID != rec.Delivery.OwnerSessionID {
+			err = fmt.Errorf("item %s belongs to %s, not %s: %w",
+				rec.Item.ID, rec.Delivery.OwnerSessionID, expectedOwnerID, ErrNotOwner)
+			return Record{}, err
+		}
+	case StateDone, StateDeclined:
+		if rec.Delivery.State != StateDeadLetter && expectedOwnerID != rec.Delivery.OwnerSessionID {
+			err = fmt.Errorf("item %s belongs to %s, not %s: %w",
+				rec.Item.ID, rec.Delivery.OwnerSessionID, expectedOwnerID, ErrNotOwner)
+			return Record{}, err
 		}
 	}
 
@@ -1133,50 +1029,53 @@ func (s *SQLiteStore) SetState(ctx context.Context, idPrefix, callerID string, t
 		}
 	}
 
-	newNote := rec.Delivery.Note
-	if note != "" {
-		newNote = note
+	nextNote := rec.Delivery.Note
+	nextAuthor := rec.Delivery.NoteAuthor
+	if strings.TrimSpace(note) != "" {
+		nextNote = note
+		nextAuthor = realActorID
 	}
+
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE deliveries
-		SET state = ?, expiry_count = ?, actor_session_id = ?, updated_at = ?, note = ?
+		SET state = ?, actor_session_id = ?, updated_at = ?, note = ?, note_author = ?
 		WHERE item_id = ?`,
-		string(target), expiryCount, callerID, nowUnix, newNote, rec.Item.ID); err != nil {
-		return Record{}, fmt.Errorf("ledger: update delivery %s: %w", rec.Item.ID, err)
+		string(target), realActorID, nowUnix, nextNote, nextAuthor, rec.Item.ID); err != nil {
+		return Record{}, fmt.Errorf("ledger: set state %s -> %s: %w", rec.Item.ID, target, err)
 	}
 	if err = tx.Commit(); err != nil {
-		return Record{}, fmt.Errorf("ledger: commit set state %s: %w", rec.Item.ID, err)
+		return Record{}, fmt.Errorf("ledger: commit set state: %w", err)
 	}
+
 	rec.Item.ExpiresAt = newExpires
 	rec.Delivery.State = target
-	rec.Delivery.ExpiryCount = expiryCount
-	rec.Delivery.ActorSessionID = callerID
+	rec.Delivery.ActorSessionID = realActorID
 	rec.Delivery.UpdatedAt = nowUnix
-	rec.Delivery.Note = newNote
+	rec.Delivery.Note = nextNote
+	rec.Delivery.NoteAuthor = nextAuthor
 	return rec, nil
 }
 
-// WaitingCounts aggregates non-expired open ledger requests per owner session for `telepathy agents`.
+// WaitingCounts aggregates non-expired open requests per owner session for `telepathy agents`.
 func (s *SQLiteStore) WaitingCounts(ctx context.Context, callerSessionID string, now time.Time) ([]WaitingSummary, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
 	nowUnix := now.UTC().Unix()
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT d.owner_session_id,
-		       d.owner_harness,
-		       SUM(CASE WHEN d.state = 'pending' THEN 1 ELSE 0 END) AS pending_cnt,
-		       COUNT(*) AS open_cnt,
-		       MIN(i.created_at) AS oldest_created,
-		       SUM(CASE WHEN ? != '' AND ? != 'shell' AND i.sender_id = ? THEN 1 ELSE 0 END) AS yours_cnt,
-		       SUM(CASE WHEN i.sender_id = 'shell' OR i.sender_harness = 'shell' THEN 1 ELSE 0 END) AS from_shell_cnt
-		FROM items i
-		JOIN deliveries d ON d.item_id = i.id
+		SELECT d.owner_session_id, d.owner_harness,
+		       SUM(CASE WHEN d.state = 'pending' THEN 1 ELSE 0 END) AS pending_n,
+		       COUNT(*) AS open_n,
+		       MIN(i.created_at) AS oldest_at,
+		       SUM(CASE WHEN ? != '' AND i.sender_id = ? THEN 1 ELSE 0 END) AS yours_n,
+		       SUM(CASE WHEN i.sender_harness = 'shell' THEN 1 ELSE 0 END) AS shell_n
+		FROM deliveries d
+		JOIN items i ON i.id = d.item_id
 		WHERE d.state IN ('pending', 'acked', 'deferred')
 		  AND (i.expires_at = 0 OR i.expires_at >= ?)
 		GROUP BY d.owner_session_id, d.owner_harness
-		ORDER BY oldest_created ASC, d.owner_session_id ASC`,
-		callerSessionID, callerSessionID, callerSessionID, nowUnix)
+		ORDER BY oldest_at ASC, d.owner_session_id ASC`,
+		callerSessionID, callerSessionID, nowUnix)
 	if err != nil {
 		return nil, fmt.Errorf("ledger: waiting counts: %w", err)
 	}
@@ -1190,90 +1089,4 @@ func (s *SQLiteStore) WaitingCounts(ctx context.Context, callerSessionID string,
 		out = append(out, w)
 	}
 	return out, rows.Err()
-}
-
-const selectRecordSQL = `
-	SELECT i.id, i.sender_id, i.sender_harness, i.sender_cwd, i.recipient_id,
-	       i.title, i.body, i.want_wake, i.mailbox_path, i.created_at, i.expires_at,
-	       d.item_id, d.owner_session_id, d.owner_harness, d.state, d.expiry_count,
-	       d.woken_at, d.woken_via, d.actor_session_id, d.updated_at, d.note
-	FROM items i
-	JOIN deliveries d ON d.item_id = i.id
-`
-
-func resolveRecordByPrefix(q querier, idPrefix string) (Record, error) {
-	prefix := strings.TrimSpace(idPrefix)
-	if prefix == "" {
-		return Record{}, fmt.Errorf("empty item id: %w", ErrNotFound)
-	}
-	rows, err := q.Query(selectRecordSQL+`
-		WHERE i.id = ? OR i.id LIKE ? ESCAPE '\'
-		ORDER BY i.id ASC
-		LIMIT 3`, prefix, escapeLike(prefix)+"%")
-	if err != nil {
-		return Record{}, fmt.Errorf("ledger: lookup %q: %w", prefix, err)
-	}
-	defer rows.Close()
-	var matches []Record
-	for rows.Next() {
-		rec, err := scanRecord(rows)
-		if err != nil {
-			return Record{}, err
-		}
-		if rec.Item.ID == prefix {
-			return rec, nil
-		}
-		matches = append(matches, rec)
-	}
-	if err := rows.Err(); err != nil {
-		return Record{}, err
-	}
-	switch len(matches) {
-	case 0:
-		return Record{}, fmt.Errorf("no ledger item matching %q: %w", prefix, ErrNotFound)
-	case 1:
-		return matches[0], nil
-	default:
-		return Record{}, fmt.Errorf("item prefix %q matches multiple items (%s, %s…): %w", prefix, matches[0].Item.ID, matches[1].Item.ID, ErrAmbiguous)
-	}
-}
-
-func escapeLike(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
-}
-
-func collectRecords(rows *sql.Rows, nowUnix int64) ([]Record, error) {
-	var out []Record
-	for rows.Next() {
-		rec, err := scanRecord(rows)
-		if err != nil {
-			return nil, err
-		}
-		rec.Delivery.State = effectiveState(rec.Delivery.State, rec.Item.ExpiresAt, nowUnix)
-		out = append(out, rec)
-	}
-	return out, rows.Err()
-}
-
-type rowScanner interface {
-	Scan(dest ...any) error
-}
-
-func scanRecord(r rowScanner) (Record, error) {
-	var rec Record
-	var wantWake int
-	var stateStr string
-	if err := r.Scan(
-		&rec.Item.ID, &rec.Item.SenderID, &rec.Item.SenderHarness, &rec.Item.SenderCWD,
-		&rec.Item.RecipientID, &rec.Item.Title, &rec.Item.Body, &wantWake, &rec.Item.MailboxPath,
-		&rec.Item.CreatedAt, &rec.Item.ExpiresAt,
-		&rec.Delivery.ItemID, &rec.Delivery.OwnerSessionID, &rec.Delivery.OwnerHarness,
-		&stateStr, &rec.Delivery.ExpiryCount, &rec.Delivery.WokenAt, &rec.Delivery.WokenVia,
-		&rec.Delivery.ActorSessionID, &rec.Delivery.UpdatedAt, &rec.Delivery.Note,
-	); err != nil {
-		return Record{}, err
-	}
-	rec.Item.WantWake = wantWake != 0
-	rec.Delivery.State = State(stateStr)
-	return rec, nil
 }

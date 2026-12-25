@@ -31,10 +31,11 @@ On Claude Code, `SessionStart` runs as two entries: a synchronous `-phase fast` 
 the `kindSession` manifest row, and `Settle` for human-visible failure banners, touching neither
 SQLite nor the transcript tree) and an `"async": true` `-phase sweep` hook (catalogue registration
 including `bridge_session_id` from the parent client's session file, full transcript-tree closure
-sweep, daily retention, dead-letter reaping and 30-day closed-item pruning on `ledger.db` when it
-already exists, and `Persist`). Antigravity runs one synchronous `SessionStart` hook (empty
-`-phase`) combining both halves, emitting no reminder pointer (so turn 1 never duplicates
-`PreInvocation`).
+sweep, daily retention, dead-letter reaping, one-shot truthful dead-letter notice dispatch to
+live Claude inbox sockets with offline retry or Antigravity native mailboxes, 30-day closed-item
+pruning on `ledger.db` when it already exists with a 250 ms lock budget, and `Persist`).
+Antigravity runs one synchronous `SessionStart` hook (empty `-phase`) combining both halves,
+emitting no reminder pointer (so turn 1 never duplicates `PreInvocation`).
 
 ## PreInvocation (Antigravity)
 
@@ -42,12 +43,13 @@ Antigravity's `SessionStart` runs the SessionStart work above once, when a conve
 `PreInvocation` fires before every model step and runs on a turn's first step (`invocationNum` 0)
 only: it runs the hook binaries' version check (so a conversation resumed on a new language server,
 or after a plugin update, heals a stale hook binary) and, for top-level conversations only
-(`agent_id == ""`), reads `ledger.db` strictly read-only (`mode=ro`, fast-pathing absent files
-without creating them) to inject a bounded pointer (`<= 5` IDs, ~100 tokens including wrapper,
-never bodies, titles, or notes) for this conversation's open peer requests and owed sent
-dead-letter notices. It cannot ride on `SessionStart`, because `SessionStart` does not fire on
-resume or after compaction (observed, agy 1.5.0–1.6.4). It writes no session row and emits nothing
-when no open requests or owed notices exist for this conversation.
+(`agent_id == ""`), reads `ledger.db` strictly read-only (`mode=ro`, `query_only=1`, `_defensive=1`,
+250 ms busy timeout, fast-pathing absent files without creating them) to inject a bounded pointer
+(`<= 5` IDs, ~100 tokens including wrapper, never bodies, titles, or notes) for this conversation's
+open peer requests. (Sender dead-letter notices travel once via the sender's native mailbox or
+Claude socket during sweeps and never repeat on every turn.) It cannot ride on `SessionStart`,
+because `SessionStart` does not fire on resume or after compaction (observed, agy 1.5.0–1.6.4).
+It writes no session row and emits nothing when no open requests exist for this conversation.
 
 ## Stop and SessionEnd
 

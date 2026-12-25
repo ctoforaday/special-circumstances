@@ -48,15 +48,13 @@ func TestPreInvocationLedgerPointerAndFiveIDCap(t *testing.T) {
 			Title:         fmt.Sprintf("SECRET_TITLE_%d", i),
 			Body:          fmt.Sprintf("SECRET_BODY_%d", i),
 			Now:           noon.Add(-time.Duration(7-i) * time.Minute),
-			ExpiresAt:     noon.Add(24 * time.Hour),
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, item.ID)
 	}
-	// Mark one deferred with a secret note to prove notes never leak into pointer either.
-	if _, err := st.SetState(ctx, ids[0], conv, ledger.StateDeferred, "SECRET_NOTE_0", noon); err != nil {
+	if _, err := st.SetState(ctx, ids[0], conv, conv, ledger.StateDeferred, "SECRET_NOTE_0", noon); err != nil {
 		t.Fatal(err)
 	}
 	st.Close()
@@ -93,7 +91,7 @@ func TestPreInvocationLedgerPointerAndFiveIDCap(t *testing.T) {
 	}
 }
 
-func TestPreInvocationSentDeadLetterNoticePointer(t *testing.T) {
+func TestPreInvocationNeverRepeatsDeadLetterPointers(t *testing.T) {
 	lp := isolateLedger(t)
 	st, err := ledger.Open(lp, ledger.DefaultBusyTimeout)
 	if err != nil {
@@ -107,37 +105,25 @@ func TestPreInvocationSentDeadLetterNoticePointer(t *testing.T) {
 		SenderID:      agySender,
 		SenderHarness: "antigravity",
 		RecipientID:   agyTarget,
-		Body:          "expires soon",
-		Now:           noon.Add(-2 * time.Hour),
-		ExpiresAt:     noon.Add(-1 * time.Hour),
+		Body:          "expires",
+		Now:           noon.Add(-ledger.DefaultRequestTTL - time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Another session closes the expired item -> owed notice for agySender MUST survive!
-	if _, err := st.SetState(ctx, item.ID, bystander, ledger.StateDone, "picked up", noon); err != nil {
-		t.Fatal(err)
-	}
 	st.Close()
 
-	// Sender receives the dead-letter pointer.
-	inSender := fmt.Sprintf(`{"hookEventName":"PreInvocation","conversationId":%q,"invocationNum":0}`, agySender)
-	stdout, _, code := call(t, inSender, "", okStat(0), "-event", "PreInvocation")
-	if code != 0 {
-		t.Fatalf("sender PreInvocation exit %d", code)
-	}
-	if !strings.Contains(stdout, "1 sent request(s) entered dead-letter") || !strings.Contains(stdout, item.ID) || !strings.Contains(stdout, "inbox --sent") {
-		t.Errorf("sender missing sent dead-letter pointer:\n%s", stdout)
-	}
-
-	// Bystander MUST NOT receive any pointer for another session's dead-letter request.
-	inBystander := fmt.Sprintf(`{"hookEventName":"PreInvocation","conversationId":%q,"invocationNum":0}`, bystander)
-	stdoutB, _, code := call(t, inBystander, "", okStat(0), "-event", "PreInvocation")
-	if code != 0 {
-		t.Fatalf("bystander PreInvocation exit %d", code)
-	}
-	if strings.Contains(stdoutB, "[telepathy]") || strings.Contains(stdoutB, item.ID) {
-		t.Errorf("bystander received another session's dead-letter pointer:\n%s", stdoutB)
+	// Neither sender nor bystander gets a repeating PreInvocation pointer for dead-letter items
+	// (the ONE sender notice travels through the sender's native mailbox during sweep).
+	for _, conv := range []string{agySender, bystander} {
+		in := fmt.Sprintf(`{"hookEventName":"PreInvocation","conversationId":%q,"invocationNum":0}`, conv)
+		stdout, _, code := call(t, in, "", okStat(0), "-event", "PreInvocation")
+		if code != 0 {
+			t.Fatalf("PreInvocation(%s) exit %d", conv, code)
+		}
+		if strings.Contains(stdout, "[telepathy]") || strings.Contains(stdout, item.ID) {
+			t.Errorf("PreInvocation(%s) emitted unexpected dead-letter pointer:\n%s", conv, stdout)
+		}
 	}
 }
 
@@ -155,7 +141,6 @@ func TestPreInvocationSubagentAgentIDGuard(t *testing.T) {
 		RecipientID:   parentConv,
 		Body:          "for parent only",
 		Now:           noon.Add(-time.Minute),
-		ExpiresAt:     noon.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -175,10 +160,20 @@ func TestPreInvocationSubagentAgentIDGuard(t *testing.T) {
 
 // Required Test (i): Antigravity SessionStart with empty -phase "" runs sweep() cleanly:
 //   - fast-paths absent ledger.db without creating it
-//   - when ledger.db exists, reaps expired items to dead_letter and prunes closed items > 30d
+//   - when ledger.db exists, reaps expired items to dead_letter, dispatches ONE notice to the
+//     Antigravity sender's native mailbox, and prunes closed items > 30d
 //   - emits NO duplicate reminder pointer on turn 1 (pointer is PreInvocation(0)'s job only)
 func TestAgySessionStartEmptyPhaseRunsSweep(t *testing.T) {
 	lp := isolateLedger(t)
+	brainDir := t.TempDir()
+	const agySender = "aaaa9999-0000-4000-8000-000000000009"
+	if err := os.MkdirAll(filepath.Join(brainDir, agySender, ".system_generated"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	origBrain := ledgerBrainDirs
+	ledgerBrainDirs = func() []string { return []string{brainDir} }
+	t.Cleanup(func() { ledgerBrainDirs = origBrain })
+
 	dir := t.TempDir()
 	transcript := filepath.Join(dir, "transcript.jsonl")
 	if err := os.WriteFile(transcript, []byte(`{"step_index":0}`+"\n"), 0o644); err != nil {
@@ -200,10 +195,7 @@ func TestAgySessionStartEmptyPhaseRunsSweep(t *testing.T) {
 		t.Errorf("SessionStart emitted unexpected pointer:\n%s", stdout)
 	}
 
-	// 2. Populated ledger.db with:
-	//    - one open item for conv (must NOT trigger a SessionStart pointer — PreInvocation(0) owns that!)
-	//    - one expired item (must be reaped to dead_letter by SessionStart's empty-phase sweep!)
-	//    - one closed item older than 30d (must be pruned!)
+	// 2. Populated ledger.db with open, expired (from agySender), and old-closed (>30d) items.
 	st, err := ledger.Open(lp, ledger.DefaultBusyTimeout)
 	if err != nil {
 		t.Fatal(err)
@@ -211,26 +203,26 @@ func TestAgySessionStartEmptyPhaseRunsSweep(t *testing.T) {
 	ctx := context.Background()
 	openItem, err := st.RecordRequest(ctx, ledger.RequestInput{
 		SenderID: "s1", SenderHarness: "claude", RecipientID: conv,
-		Body: "still open", Now: noon.Add(-10 * time.Minute), ExpiresAt: noon.Add(24 * time.Hour),
+		Body: "still open", Now: noon.Add(-10 * time.Minute),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	expItem, err := st.RecordRequest(ctx, ledger.RequestInput{
-		SenderID: "s2", SenderHarness: "antigravity", RecipientID: conv,
-		Body: "expired", Now: noon.Add(-2 * time.Hour), ExpiresAt: noon.Add(-1 * time.Hour),
+		SenderID: agySender, SenderHarness: "antigravity", RecipientID: conv,
+		Body: "expired", Now: noon.Add(-ledger.DefaultRequestTTL - 2*time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	oldClosed, err := st.RecordRequest(ctx, ledger.RequestInput{
 		SenderID: "s3", SenderHarness: "claude", RecipientID: conv,
-		Body: "old closed", Now: noon.Add(-35 * 24 * time.Hour), ExpiresAt: noon.Add(-28 * 24 * time.Hour),
+		Body: "old closed", Now: noon.Add(-35 * 24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SetState(ctx, oldClosed.ID, conv, ledger.StateDone, "", noon.Add(-31*24*time.Hour)); err != nil {
+	if _, err := st.SetState(ctx, oldClosed.ID, conv, conv, ledger.StateDone, "", noon.Add(-31*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	st.Close()
@@ -243,17 +235,31 @@ func TestAgySessionStartEmptyPhaseRunsSweep(t *testing.T) {
 		t.Errorf("Antigravity SessionStart emitted a duplicate reminder pointer (should be PreInvocation(0) only):\n%s", stdout)
 	}
 
+	// Verify agySender received EXACTLY ONE dead-letter notice in its native mailbox!
+	msgs, _ := filepath.Glob(filepath.Join(brainDir, agySender, ".system_generated", "messages", "*.json"))
+	if len(msgs) != 1 {
+		t.Fatalf("expected 1 dead-letter mailbox notice for agySender, got %d", len(msgs))
+	}
+	b, _ := os.ReadFile(msgs[0])
+	if !strings.Contains(string(b), expItem.ID) || !strings.Contains(string(b), "expired unclosed at ") {
+		t.Errorf("unexpected agySender mailbox notice: %s", b)
+	}
+
+	// A second SessionStart sweep must NOT duplicate the notice!
+	if _, _, code = call(t, in, "", okStat(10), "-event", "SessionStart"); code != 0 {
+		t.Fatalf("second SessionStart exit %d", code)
+	}
+	msgs2, _ := filepath.Glob(filepath.Join(brainDir, agySender, ".system_generated", "messages", "*.json"))
+	if len(msgs2) != 1 {
+		t.Fatalf("second sweep duplicated agySender mailbox notice: got %d", len(msgs2))
+	}
+
+	// Verify oldClosed was pruned.
 	st, err = ledger.OpenRead(lp)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	// Verify expItem was persisted as dead_letter (not just effective-on-read) by checking notices.
-	notices, err := st.UnreadDeadLetterNotices(ctx, "s2", noon)
-	if err != nil || len(notices) != 1 || notices[0].ItemID != expItem.ID || notices[0].ID == 0 {
-		t.Fatalf("SessionStart empty-phase sweep did not reap %s into dead_letter_notices: notices=%+v err=%v", expItem.ID, notices, err)
-	}
-	// Verify oldClosed was pruned.
 	if _, err := st.GetItem(ctx, oldClosed.ID, noon); !errors.Is(err, ledger.ErrNotFound) {
 		t.Errorf("expected old closed item %s pruned by sweep, got err=%v", oldClosed.ID, err)
 	}
@@ -291,7 +297,7 @@ func TestLedgerHooksFailOpenOnCorruptDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	fb, err := os.ReadFile(fPath)
-	if err != nil || !strings.Contains(string(fb), `"stage": "ledger"`) && !strings.Contains(string(fb), `"stage":"ledger"`) {
+	if err != nil || (!strings.Contains(string(fb), `"stage": "ledger"`) && !strings.Contains(string(fb), `"stage":"ledger"`)) {
 		t.Errorf("PreInvocation did not persist stageLedger failure to %s: err=%v body=%s", fPath, err, fb)
 	}
 	inSweep := fmt.Sprintf(`{"session_id":"s1","cwd":%s}`, strconv.Quote(t.TempDir()))
@@ -300,7 +306,7 @@ func TestLedgerHooksFailOpenOnCorruptDB(t *testing.T) {
 	}
 }
 
-func TestSweepLiveClaudeSenderSocketNotice(t *testing.T) {
+func TestSweepLiveClaudeSenderSocketNoticeAndOfflineRetry(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Claude inbox socket delivery is Unix-only")
 	}
@@ -342,11 +348,12 @@ func TestSweepLiveClaudeSenderSocketNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	isLive := false
 	origDir, origDomain, origStart := ledgerSessionsDir, ledgerLocalPidDomain, ledgerProcStart
 	ledgerSessionsDir = func() string { return sdir }
 	ledgerLocalPidDomain = func() string { return "cap-domain" }
 	ledgerProcStart = func(pid int) (string, bool) {
-		if pid == 6161 {
+		if pid == 6161 && isLive {
 			return "start-6161", true
 		}
 		return "", false
@@ -361,7 +368,7 @@ func TestSweepLiveClaudeSenderSocketNotice(t *testing.T) {
 	}
 	item, err := st.RecordRequest(context.Background(), ledger.RequestInput{
 		SenderID: claudeSender, SenderHarness: "claude", RecipientID: "agy-target",
-		Body: "expired in sweep", Now: noon.Add(-2 * time.Hour), ExpiresAt: noon.Add(-1 * time.Hour),
+		Body: "expired in sweep", Now: noon.Add(-ledger.DefaultRequestTTL - 2*time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -369,15 +376,37 @@ func TestSweepLiveClaudeSenderSocketNotice(t *testing.T) {
 	st.Close()
 
 	inSweep := fmt.Sprintf(`{"session_id":"other","cwd":%s}`, strconv.Quote(t.TempDir()))
+	// Sweep 1 while Claude sender is offline -> 0 posts, notice remains owed!
 	if _, stderr, code := call(t, inSweep, "", okStat(0), "-event", "SessionStart", "-phase", "sweep"); code != 0 {
-		t.Fatalf("SessionStart -phase sweep: exit %d, stderr: %s", code, stderr)
+		t.Fatalf("sweep 1: exit %d, stderr: %s", code, stderr)
+	}
+	select {
+	case unexpected := <-got:
+		t.Fatalf("offline Claude sender received post: %s", unexpected)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Claude sender comes live -> Sweep 2 retries and delivers 1 notice!
+	isLive = true
+	if _, stderr, code := call(t, inSweep, "", okStat(0), "-event", "SessionStart", "-phase", "sweep"); code != 0 {
+		t.Fatalf("sweep 2: exit %d, stderr: %s", code, stderr)
 	}
 	select {
 	case line := <-got:
-		if !strings.Contains(line, item.ID) || !strings.Contains(line, "dead-letter") {
+		if !strings.Contains(line, item.ID) || !strings.Contains(line, "expired unclosed at ") {
 			t.Errorf("unexpected dead-letter socket notice: %s", line)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for dead-letter socket notice from sweep")
+		t.Fatal("timed out waiting for retried dead-letter socket notice from sweep 2")
+	}
+
+	// Sweep 3 sends 0 duplicates.
+	if _, _, code := call(t, inSweep, "", okStat(0), "-event", "SessionStart", "-phase", "sweep"); code != 0 {
+		t.Fatalf("sweep 3 exit %d", code)
+	}
+	select {
+	case dup := <-got:
+		t.Fatalf("sweep 3 sent duplicate notice: %s", dup)
+	case <-time.After(50 * time.Millisecond):
 	}
 }

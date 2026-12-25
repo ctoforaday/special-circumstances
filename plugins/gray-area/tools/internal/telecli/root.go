@@ -194,13 +194,29 @@ func (e *Env) openLedgerRead() (*ledger.SQLiteStore, bool, error) {
 	return st, true, nil
 }
 
-// openLedgerWrite opens (or creates) ledger.db for writing.
+// openLedgerWrite opens (or creates) ledger.db for writing with the default CLI timeout.
 func (e *Env) openLedgerWrite() (*ledger.SQLiteStore, error) {
+	return e.openLedgerWriteWithTimeout(ledger.DefaultBusyTimeout)
+}
+
+func (e *Env) openLedgerWriteWithTimeout(timeout time.Duration) (*ledger.SQLiteStore, error) {
 	p, err := e.ledgerPath()
 	if err != nil {
 		return nil, err
 	}
-	return ledger.Open(p, ledger.DefaultBusyTimeout)
+	return ledger.Open(p, timeout)
+}
+
+func (e *Env) dispatchEnv() ledger.DispatchEnv {
+	return ledger.DispatchEnv{
+		SessionsDir:    e.SessionsDir,
+		BrainDirs:      e.BrainDirs,
+		TelepathyBin:   selfPath(),
+		Now:            e.Now,
+		LocalPidDomain: e.LocalPidDomain,
+		ProcStart:      e.ProcStart,
+		EnqueueAgy:     e.EnqueueAgy,
+	}
 }
 
 func (e *Env) enqueueAgy(dir string, m peer.AgyMessage, now time.Time) (peer.Delivery, error) {

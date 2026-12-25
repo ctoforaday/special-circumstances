@@ -6,27 +6,30 @@ Running /plugin-dir/telepathy inbox (or /plugin-dir/telepathy inbox list) prints
 one-line summaries of open requests (pending, acked, deferred) for the calling
 session (from ANTIGRAVITY_CONVERSATION_ID or CLAUDE_CODE_SESSION_ID), or across
 all sessions with --all. Pass --sent to list requests you sent, including their
-current state and any dead-letter expiry. Outside an agent session, pass
---session <id> or --all.
+current state (or 'unconfirmed' if a crash interrupted queueing before the mailbox
+write completed). Outside an agent session, pass --session <id> or --all. List
+outputs are capped under 10,000 bytes with --offset pagination.
 
 Subcommands:
   list                  list open requests (100% read-only; no bodies printed)
-  show <id>             print peer-framed metadata and body (<= 10,000 bytes per page;
-                        100% read-only; never changes request state)
+  show <id>             print peer-framed metadata and body (<= 10,000 bytes per page,
+                        nonce-delimited; 100% read-only; never changes request state)
   dead-letter           list expired unclosed requests available to inspect, claim, or close
   claim <id> [--note]   take ownership of a dead-letter request as acked (restarts 7d deadline;
-                        preserves original recipient)
+                        preserves original recipient and prior note author if --note is empty)
   ack <id> [--note]     record that you received and accepted the request
   defer <id> [--note]   defer the request and restart its 7-day deadline from now
   done <id> [--note]    mark the request completed (closes it; anyone may close dead-letter)
   decline <id> [--note] decline the request (closes it; anyone may close dead-letter)
 
-OWNERSHIP & ACCESS. list, dead-letter, and show never mutate request state. show
-refuses unrelated agent sessions reading a live non-dead-letter item (allowed for
-owner, sender, human plain shell, or anyone on a dead-letter item). ack and defer
-enforce owner identity (unless --session is passed) and refuse dead-letter items
-(use claim first). done and decline enforce owner identity on live items and allow
-any caller to close a dead-letter item for everyone.
+OWNERSHIP & ACCESS. list, --sent, dead-letter, and show are 100% read-only and
+never mutate request state. show refuses unrelated agent sessions reading a live
+non-dead-letter item (allowed for owner, sender, human plain shell, or anyone on
+a dead-letter item). ack and defer enforce owner identity and refuse dead-letter
+items (use claim first). done and decline enforce owner identity on live items,
+allow any caller to close a dead-letter item for everyone, and refuse flipping an
+already closed item. An agent session cannot pass --session to act as another
+session; a human plain shell may pass --session and is recorded as 'shell'.
 
 WHAT IT CANNOT TELL YOU. Only requests sent to Antigravity recipients live here.
 Read-only verbs never create ledger.db when absent and compute effective
@@ -56,8 +59,9 @@ Available Commands:
   show        print peer-framed metadata and UTF-8-paginated body for one request (read-only)
 
 Flags:
-      --all              include items across all sessions (for list/--sent)
+      --all              include items across all sessions
   -h, --help             help for inbox
+      --offset int       starting item index for paginated list output
       --sent             list requests sent by this session (or all with --all)
       --session string   target session id (default: calling agent session)
 

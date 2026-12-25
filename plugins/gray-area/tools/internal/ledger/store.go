@@ -7,15 +7,15 @@
 // Contract (Design by Contract):
 //
 //   - Read-only callers and PreInvocation hooks MUST NOT create ledger.db when absent and MUST use
-//     OpenRead (`mode=ro`) when no mutation is required.
+//     OpenRead (`mode=ro`, `query_only(1)`, `_defensive=1`) when no mutation is required.
 //   - Open MUST refuse foreign SQLite databases and newer schema versions before taking any
-//     write lock or altering journal_mode.
+//     write lock or altering journal_mode, classifying user_version and sqlite_master inside one
+//     read-only snapshot transaction.
 //   - Every expiry produces exactly one dead_letter_notices row keyed by (item_id, expiry_seq),
-//     surviving later claim/done/decline and preventing false live-socket notices on raced claims.
+//     delivered once per expiry via the shared dispatcher with wording truthful to current state.
 package ledger
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -38,20 +38,21 @@ const (
 	// machine-specific home directory).
 	DisplayDefaultPath = "$XDG_STATE_HOME/special-circumstances/gray-area/ledger.db"
 
-	// DefaultRequestTTL is the default expiry window for requests (7 days), restarted on defer/claim.
+	// DefaultRequestTTL is the fixed expiry window for requests (7 days), restarted on defer/claim.
 	DefaultRequestTTL = 7 * 24 * time.Hour
 
 	// ClosedRetention is how long explicitly closed (done/declined) requests remain before PruneClosed.
 	ClosedRetention = 30 * 24 * time.Hour
 
-	// DefaultBusyTimeout is the CLI write open/busy budget.
+	// DefaultBusyTimeout is the CLI write open/busy budget for inbox mutations.
 	DefaultBusyTimeout = 10 * time.Second
 
-	// HookBusyTimeout is the shorter hook write open/busy budget.
-	HookBusyTimeout = 2 * time.Second
+	// SendBusyTimeout bounds how long `telepathy send` waits for a write lock before falling back
+	// to unrecorded mailbox delivery so a locked ledger never blocks sending.
+	SendBusyTimeout = 1 * time.Second
 
-	// WokenViaAgyDaemon records that Antigravity's remote-control daemon accepted a wake.
-	WokenViaAgyDaemon = "antigravity-daemon"
+	// HookBusyTimeout bounds how long hooks wait on SQLite locks so hooks never stall a turn.
+	HookBusyTimeout = 250 * time.Millisecond
 )
 
 // State is a delivery's explicit intake lifecycle state.
@@ -66,7 +67,7 @@ const (
 	StateDeadLetter State = "dead_letter"
 )
 
-// Sentinel errors returned by Store methods so callers map CLI exit codes and wording cleanly.
+// Sentinel errors returned by SQLiteStore methods so callers map CLI exit codes and wording cleanly.
 var (
 	ErrNotFound     = errors.New("ledger item not found")
 	ErrAmbiguous    = errors.New("ledger item prefix is ambiguous")
@@ -81,14 +82,12 @@ type Item struct {
 	ID            string
 	SenderID      string
 	SenderHarness string
-	SenderCWD     string
 	RecipientID   string // immutable original Antigravity conversation id
 	Title         string
 	Body          string
-	WantWake      bool
-	MailboxPath   string // populated by MarkQueued after EnqueueAgy succeeds
+	MailboxPath   string // populated by MarkQueued after EnqueueAgy succeeds; empty means unconfirmed
 	CreatedAt     int64
-	ExpiresAt     int64 // 0 = no expiry; default 7d, restarted on defer/claim
+	ExpiresAt     int64 // fixed 7d deadline, restarted on defer/claim
 }
 
 // Delivery is the intake state of one Item in `deliveries`.
@@ -98,11 +97,10 @@ type Delivery struct {
 	OwnerHarness   string // starts as "antigravity"; updated by Claim
 	State          State
 	ExpiryCount    int
-	WokenAt        int64
-	WokenVia       string
 	ActorSessionID string
 	UpdatedAt      int64
 	Note           string
+	NoteAuthor     string // real actor who wrote Note; preserved when a later transition has empty note
 }
 
 // Record pairs an Item with its Delivery (with effective dead_letter applied on read).
@@ -119,7 +117,9 @@ type DeadLetterNotice struct {
 	SenderID      string
 	SenderHarness string
 	RecipientID   string // immutable original recipient
-	CurrentState  State  // joined from deliveries (may have been claimed/closed since expiry)
+	CurrentState  State  // joined from deliveries at claim/read time
+	CurrentOwner  string
+	CurrentActor  string
 	ExpiredAt     int64
 	DispatchedAt  int64
 }
@@ -128,13 +128,10 @@ type DeadLetterNotice struct {
 type RequestInput struct {
 	SenderID      string
 	SenderHarness string
-	SenderCWD     string
 	RecipientID   string
 	Title         string
 	Body          string
-	WantWake      bool
 	Now           time.Time
-	ExpiresAt     time.Time // zero means no expiry
 }
 
 // OpenEntry is one compact (ID, State) pair for hook reminder pointers.
@@ -160,29 +157,6 @@ type WaitingSummary struct {
 	OldestCreatedAt int64
 	Yours           int
 	FromShell       int
-}
-
-// Store is the persistence boundary behind Shape B's brokerless SQLite ledger.
-type Store interface {
-	RecordRequest(ctx context.Context, in RequestInput) (Item, error)
-	MarkQueued(ctx context.Context, itemID, mailboxPath string, now time.Time) error
-	DeleteUnqueued(ctx context.Context, itemID string) error
-	MarkWoken(ctx context.Context, itemID, via string, now time.Time) error
-	ReapDeadLetters(ctx context.Context, now time.Time) ([]DeadLetterNotice, error)
-	ClaimNoticeForSocketDispatch(ctx context.Context, noticeID int64, now time.Time) (bool, error)
-	MarkNoticeOffline(ctx context.Context, noticeID int64) error
-	PruneClosed(ctx context.Context, now time.Time) (int64, error)
-	OpenSummaryForSession(ctx context.Context, sessionID string, now time.Time) (OpenSummary, error)
-	UnreadDeadLetterNotices(ctx context.Context, senderID string, now time.Time) ([]DeadLetterNotice, error)
-	ClearSenderNotices(ctx context.Context, senderID string, now time.Time) (int64, error)
-	InboxList(ctx context.Context, sessionID string, allSessions bool, now time.Time) ([]Record, error)
-	SentList(ctx context.Context, senderID string, allSenders bool, now time.Time) ([]Record, error)
-	DeadLetterList(ctx context.Context, now time.Time) ([]Record, error)
-	GetItem(ctx context.Context, idPrefix string, now time.Time) (Record, error)
-	Claim(ctx context.Context, idPrefix, callerID, callerHarness, note string, now time.Time) (Record, error)
-	SetState(ctx context.Context, idPrefix, callerID string, state State, note string, now time.Time) (Record, error)
-	WaitingCounts(ctx context.Context, callerSessionID string, now time.Time) ([]WaitingSummary, error)
-	Close() error
 }
 
 // DefaultPath resolves the default ledger.db path: GRAY_AREA_LEDGER if set, else
@@ -211,9 +185,10 @@ func NewItemID() (string, error) {
 	return "req-" + hex.EncodeToString(b[:]), nil
 }
 
-// SliceUTF8 returns a prefix of s[offset:] of at most maxBytes bytes that ends on a valid UTF-8
-// rune boundary, plus the next byte offset. Calling SliceUTF8 repeatedly from offset 0 until
-// nextOffset == len(s) splits s cleanly on rune boundaries and concatenates byte-for-byte back to s.
+// SliceUTF8 returns a prefix of s[offset:] of at most maxBytes bytes that avoids splitting valid
+// UTF-8 runes, plus the next byte offset. Calling SliceUTF8 repeatedly from offset 0 until
+// nextOffset == len(s) always terminates (even on arbitrary non-UTF-8 byte runs) and concatenates
+// byte-for-byte back to s.
 func SliceUTF8(s string, offset, maxBytes int) (chunk string, nextOffset int) {
 	if offset < 0 {
 		offset = 0
@@ -224,9 +199,16 @@ func SliceUTF8(s string, offset, maxBytes int) (chunk string, nextOffset int) {
 	if maxBytes <= 0 {
 		return "", offset
 	}
-	// Ensure offset is at a rune start if a caller passed a mid-rune offset.
-	for offset > 0 && !utf8.RuneStart(s[offset]) {
-		offset--
+	// If offset lands inside a valid multi-byte UTF-8 rune, step back to its start (at most 3 bytes).
+	// Never walk back across stray or invalid continuation bytes.
+	for back := 1; back < utf8.UTFMax && offset-back >= 0; back++ {
+		if utf8.RuneStart(s[offset-back]) {
+			r, size := utf8.DecodeRuneInString(s[offset-back:])
+			if r != utf8.RuneError && offset-back+size > offset {
+				offset -= back
+			}
+			break
+		}
 	}
 	rem := s[offset:]
 	if len(rem) <= maxBytes {
@@ -237,7 +219,7 @@ func SliceUTF8(s string, offset, maxBytes int) (chunk string, nextOffset int) {
 		_, size := utf8.DecodeRuneInString(rem[end:])
 		if end+size > maxBytes {
 			if end == 0 {
-				// Always advance at least one rune so pagination never stalls.
+				// Always advance at least one rune/byte so pagination never stalls.
 				end = size
 			}
 			break

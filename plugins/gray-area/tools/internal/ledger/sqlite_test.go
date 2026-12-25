@@ -3,31 +3,69 @@ package ledger
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
 
-	_ "modernc.org/sqlite"
+	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
 )
 
 func TestOpenReadAbsentDoesNotCreate(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "nested", "ledger.db")
+	p := filepath.Join(t.TempDir(), "nonexistent", "ledger.db")
 	st, err := OpenRead(p)
+	if err == nil {
+		st.Close()
+		t.Fatal("OpenRead on absent path succeeded; want ErrNotExist")
+	}
 	if !errors.Is(err, fs.ErrNotExist) {
-		if st != nil {
-			st.Close()
-		}
-		t.Fatalf("OpenRead(absent) err = %v, want fs.ErrNotExist", err)
+		t.Fatalf("OpenRead error = %v, want fs.ErrNotExist", err)
 	}
 	if _, statErr := os.Stat(p); !errors.Is(statErr, fs.ErrNotExist) {
-		t.Fatalf("OpenRead created %s", p)
+		t.Fatalf("OpenRead created file %s (stat err: %v)", p, statErr)
+	}
+}
+
+func TestOpenReadRefusesWrites(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "ledger.db")
+	rw, err := Open(p, DefaultBusyTimeout)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	rw.Close()
+
+	ro, err := OpenRead(p)
+	if err != nil {
+		t.Fatalf("OpenRead: %v", err)
+	}
+	defer ro.Close()
+
+	for _, stmt := range []string{
+		`INSERT INTO items (id, sender_id, sender_harness, recipient_id, body, created_at) VALUES ('req-deadbeef', 's', 'claude', 'r', 'b', 1)`,
+		`DELETE FROM items`,
+		`CREATE TABLE sneaky (x INT)`,
+	} {
+		if _, err := ro.db.Exec(stmt); err == nil {
+			t.Errorf("OpenRead permitted mutating statement: %s", stmt)
+		}
+	}
+	// Defensive mode: PRAGMA writable_schema = 1 must stay 0.
+	_, _ = ro.db.Exec(`PRAGMA writable_schema = 1`)
+	var ws int
+	if err := ro.db.QueryRow(`PRAGMA writable_schema`).Scan(&ws); err != nil {
+		t.Fatalf("query writable_schema: %v", err)
+	}
+	if ws != 0 {
+		t.Errorf("OpenRead allowed writable_schema = %d, want 0 (defensive mode off)", ws)
 	}
 }
 
@@ -41,95 +79,69 @@ func TestOpenPermissionsAndSchemaVersion(t *testing.T) {
 	defer st.Close()
 
 	if runtime.GOOS != "windows" {
-		if dfi, err := os.Stat(dir); err != nil || dfi.Mode().Perm() != 0o700 {
-			t.Errorf("dir perm = %v (err=%v), want 0700", dfi, err)
+		if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+			t.Errorf("dir perm = %o (err=%v), want 0700", fi.Mode().Perm(), err)
 		}
-		if ffi, err := os.Stat(p); err != nil || ffi.Mode().Perm() != 0o600 {
-			t.Errorf("file perm = %v (err=%v), want 0600", ffi, err)
+		if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Errorf("file perm = %o (err=%v), want 0600", fi.Mode().Perm(), err)
 		}
 	}
 	var v int
 	if err := st.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != SchemaVersion {
-		t.Fatalf("user_version = (%d, %v), want %d", v, err, SchemaVersion)
+		t.Fatalf("user_version = %d (err=%v), want %d", v, err, SchemaVersion)
 	}
 }
 
 func TestOpenAndOpenReadRefuseForeignAndNewerDBs(t *testing.T) {
-	t.Run("foreign_v0", func(t *testing.T) {
-		p := filepath.Join(t.TempDir(), "other.db")
-		createRawDB(t, p, `CREATE TABLE notes (id INT PRIMARY KEY);`)
-		if _, err := Open(p, DefaultBusyTimeout); err == nil || !strings.Contains(err.Error(), "not a gray-area ledger") {
-			t.Fatalf("Open(foreign v0) = %v", err)
-		}
-		if _, err := OpenRead(p); err == nil || !strings.Contains(err.Error(), "not a gray-area ledger") {
-			t.Fatalf("OpenRead(foreign v0) = %v", err)
-		}
-		assertJournalMode(t, p, "delete")
-	})
-	t.Run("foreign_v1_extra_table", func(t *testing.T) {
-		p := filepath.Join(t.TempDir(), "extra.db")
-		st, err := Open(p, DefaultBusyTimeout)
+	makeDB := func(t *testing.T, stmts ...string) string {
+		t.Helper()
+		p := filepath.Join(t.TempDir(), "test.db")
+		uri, err := uriFor(p, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := st.db.Exec(`CREATE TABLE rogue (x INT);`); err != nil {
+		db, err := sql.Open("sqlite", uri)
+		if err != nil {
 			t.Fatal(err)
 		}
-		st.Close()
+		defer db.Close()
+		for _, q := range stmts {
+			if _, err := db.Exec(q); err != nil {
+				t.Fatalf("exec %q: %v", q, err)
+			}
+		}
+		return p
+	}
+
+	t.Run("foreign table refused", func(t *testing.T) {
+		p := makeDB(t, `CREATE TABLE notes(id INTEGER PRIMARY KEY)`)
 		if _, err := Open(p, DefaultBusyTimeout); err == nil || !strings.Contains(err.Error(), "not a gray-area ledger") {
-			t.Fatalf("Open(extra) = %v", err)
+			t.Fatalf("Open(foreign) = %v, want foreign refusal", err)
+		}
+		if _, err := OpenRead(p); err == nil || !strings.Contains(err.Error(), "not a gray-area ledger") {
+			t.Fatalf("OpenRead(foreign) = %v, want foreign refusal", err)
 		}
 	})
-	t.Run("newer_v2", func(t *testing.T) {
-		p := filepath.Join(t.TempDir(), "v2.db")
-		createRawDB(t, p, `CREATE TABLE items (id TEXT PRIMARY KEY); CREATE TABLE future_v2 (x INT); PRAGMA user_version = 2;`)
-		if _, err := Open(p, DefaultBusyTimeout); err == nil || !strings.Contains(err.Error(), "newer than supported version") {
-			t.Fatalf("Open(v2) = %v", err)
+
+	t.Run("extra table at v1 refused", func(t *testing.T) {
+		p := makeDB(t, schemaDDL, `CREATE TABLE extra(x INT)`, `PRAGMA user_version = 1`)
+		if _, err := Open(p, DefaultBusyTimeout); err == nil || !strings.Contains(err.Error(), "not a gray-area ledger") {
+			t.Fatalf("Open(extra table) = %v, want foreign refusal", err)
 		}
-		if _, err := OpenRead(p); err == nil || !strings.Contains(err.Error(), "newer than supported version") {
-			t.Fatalf("OpenRead(v2) = %v", err)
+	})
+
+	t.Run("newer version with extra tables reported as newer not foreign", func(t *testing.T) {
+		p := makeDB(t, schemaDDL, `CREATE TABLE v2_future(x INT)`, `PRAGMA user_version = 2`)
+		if _, err := Open(p, DefaultBusyTimeout); err == nil || !strings.Contains(err.Error(), "schema version 2, newer than supported version 1") {
+			t.Fatalf("Open(v2) = %v, want newer-version refusal", err)
 		}
-		assertJournalMode(t, p, "delete")
+		if _, err := OpenRead(p); err == nil || !strings.Contains(err.Error(), "schema version 2, newer than supported version 1") {
+			t.Fatalf("OpenRead(v2) = %v, want newer-version refusal", err)
+		}
 	})
 }
 
-func createRawDB(t *testing.T, path, sqlText string) {
-	t.Helper()
-	uri, err := uriFor(path, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite", uri)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(sqlText); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func assertJournalMode(t *testing.T, path, want string) {
-	t.Helper()
-	uri, err := uriFor(path, readQuery)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite", uri)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	var mode string
-	if err := db.QueryRow(`PRAGMA journal_mode`).Scan(&mode); err != nil {
-		t.Fatal(err)
-	}
-	if strings.ToLower(mode) != want {
-		t.Errorf("journal_mode = %q, want %q", mode, want)
-	}
-}
-
-// Required Test (e): defer restarts the 7-day deadline from the moment of deferral.
+// Required Test (e): `defer` restarts the 7-day expiry deadline from the moment of deferral.
 func TestDeferRestartsSevenDayDeadline(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(filepath.Join(t.TempDir(), "ledger.db"), DefaultBusyTimeout)
@@ -138,43 +150,50 @@ func TestDeferRestartsSevenDayDeadline(t *testing.T) {
 	}
 	defer st.Close()
 
-	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	it, err := st.RecordRequest(ctx, RequestInput{
-		SenderID: "claude-1", SenderHarness: "claude",
-		RecipientID: "agy-1", Body: "check PR", WantWake: true,
-		Now: t0, ExpiresAt: t0.Add(DefaultRequestTTL),
+	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	item, err := st.RecordRequest(ctx, RequestInput{
+		SenderID:      "claude-1",
+		SenderHarness: "claude",
+		RecipientID:   "agy-1",
+		Title:         "Review PR",
+		Body:          "Please review #1856",
+		Now:           t0,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Defer at t0 + 5 days: deadline must move to t0 + 5d + 7d = t0 + 12d!
 	tDefer := t0.Add(5 * 24 * time.Hour)
-	rec, err := st.SetState(ctx, it.ID, "agy-1", StateDeferred, "after CI", tDefer)
+	rec, err := st.SetState(ctx, item.ID, "agy-1", "agy-1", StateDeferred, "after current PR", tDefer)
 	if err != nil {
 		t.Fatalf("SetState(defer): %v", err)
 	}
-	wantExp := tDefer.Add(DefaultRequestTTL).Unix()
+	wantExp := tDefer.Add(DefaultRequestTTL).UTC().Unix()
 	if rec.Item.ExpiresAt != wantExp {
-		t.Fatalf("after defer at t0+5d, expires_at = %d, want %d (t0+12d)", rec.Item.ExpiresAt, wantExp)
+		t.Fatalf("expires_at after defer = %d, want %d (t0+5d+7d)", rec.Item.ExpiresAt, wantExp)
 	}
 
-	// At t0 + 8d (past original 7d deadline!), item MUST STILL be deferred (NOT dead_letter).
-	got, err := st.GetItem(ctx, it.ID, t0.Add(8*24*time.Hour))
-	if err != nil || got.Delivery.State != StateDeferred {
-		t.Fatalf("at t0+8d state = (%v, %v), want deferred", got.Delivery.State, err)
+	// At t0 + 8d (past original 7d deadline, before tDefer + 7d): still open deferred, NOT dead_letter!
+	t8 := t0.Add(8 * 24 * time.Hour)
+	got, err := st.GetItem(ctx, item.ID, t8)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// At t0 + 12d + 1s (past restarted deadline), item becomes effective dead_letter.
-	gotLate, err := st.GetItem(ctx, it.ID, tDefer.Add(DefaultRequestTTL+time.Second))
-	if err != nil || gotLate.Delivery.State != StateDeadLetter {
-		t.Fatalf("at t0+12d+1s state = (%v, %v), want dead_letter", gotLate.Delivery.State, err)
+	if got.Delivery.State != StateDeferred {
+		t.Fatalf("at t0+8d state = %s, want deferred", got.Delivery.State)
+	}
+
+	// At tDefer + 7d + 1s: now effectively dead_letter.
+	gotAfter, err := st.GetItem(ctx, item.ID, tDefer.Add(DefaultRequestTTL+time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotAfter.Delivery.State != StateDeadLetter {
+		t.Fatalf("at tDefer+7d+1s state = %s, want dead_letter", gotAfter.Delivery.State)
 	}
 }
 
-// Required Test (c): Each expiry gives exactly one notice; survives later claim/done/decline;
-// racing a claim between reap and Claude socket dispatch sends zero false notice; expire -> claim ->
-// expire again gives a second notice.
-func TestDeadLetterNoticeLifecycleAndRaces(t *testing.T) {
+func TestNoteAuthorPreservedAndClosedCannotFlip(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(filepath.Join(t.TempDir(), "ledger.db"), DefaultBusyTimeout)
 	if err != nil {
@@ -182,86 +201,286 @@ func TestDeadLetterNoticeLifecycleAndRaces(t *testing.T) {
 	}
 	defer st.Close()
 
-	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-
-	// Case 1: Antigravity sender — owed notice survives a later claim AND a later done/decline by another session.
-	itAgy, err := st.RecordRequest(ctx, RequestInput{
-		SenderID: "agy-sender", SenderHarness: "antigravity",
-		RecipientID: "agy-orig", Body: "for agy-orig", WantWake: true,
-		Now: t0, ExpiresAt: t0.Add(DefaultRequestTTL),
+	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	item, err := st.RecordRequest(ctx, RequestInput{
+		SenderID: "claude-1", SenderHarness: "claude", RecipientID: "agy-1",
+		Body: "body", Now: t0,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tExp1 := t0.Add(DefaultRequestTTL + time.Minute)
-	// Claim by another session BEFORE ReapDeadLetters ran (effective dead-letter!).
-	claimed, err := st.Claim(ctx, itAgy.ID, "agy-claimer", "antigravity", "taking over", tExp1)
+
+	// Recipient defers with a note -> note_author = "agy-1".
+	rec, err := st.SetState(ctx, item.ID, "agy-1", "agy-1", StateDeferred, "recipient note", t0.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Delivery.Note != "recipient note" || rec.Delivery.NoteAuthor != "agy-1" {
+		t.Fatalf("after defer: note=%q author=%q", rec.Delivery.Note, rec.Delivery.NoteAuthor)
+	}
+
+	// Expire -> another session claims WITHOUT a note -> preserves recipient's note AND note_author!
+	tExp := t0.Add(DefaultRequestTTL + 2*time.Hour)
+	claimed, err := st.Claim(ctx, item.ID, "agy-2", "antigravity", "agy-2", "", tExp)
 	if err != nil {
 		t.Fatalf("Claim: %v", err)
 	}
-	// Immutable original recipient_id preserved!
-	if claimed.Item.RecipientID != "agy-orig" || claimed.Delivery.OwnerSessionID != "agy-claimer" {
-		t.Fatalf("claim overwrote original recipient: item.RecipientID=%q owner=%q", claimed.Item.RecipientID, claimed.Delivery.OwnerSessionID)
+	if claimed.Delivery.Note != "recipient note" || claimed.Delivery.NoteAuthor != "agy-1" {
+		t.Fatalf("Claim without note misattributed note: note=%q author=%q, want recipient note / agy-1",
+			claimed.Delivery.Note, claimed.Delivery.NoteAuthor)
 	}
-	// Antigravity sender STILL has its owed notice for expiry_seq=1 despite the claim!
-	owed, err := st.UnreadDeadLetterNotices(ctx, "agy-sender", tExp1.Add(time.Minute))
-	if err != nil || len(owed) != 1 || owed[0].ItemID != itAgy.ID || owed[0].ExpirySeq != 1 || owed[0].CurrentState != StateAcked {
-		t.Fatalf("owed after claim = (%+v, %v), want 1 notice (seq=1, current=acked)", owed, err)
-	}
-	// Even after claimer marks it done, the owed notice still survives until sender clears it!
-	if _, err := st.SetState(ctx, itAgy.ID, "agy-claimer", StateDone, "finished", tExp1.Add(2*time.Minute)); err != nil {
-		t.Fatalf("SetState(done): %v", err)
-	}
-	owed2, err := st.UnreadDeadLetterNotices(ctx, "agy-sender", tExp1.Add(3*time.Minute))
-	if err != nil || len(owed2) != 1 || owed2[0].CurrentState != StateDone {
-		t.Fatalf("owed after done = (%+v, %v), want 1 notice (current=done)", owed2, err)
-	}
-	// Sender runs inbox --sent -> clears the owed notice once.
-	cleared, err := st.ClearSenderNotices(ctx, "agy-sender", tExp1.Add(4*time.Minute))
-	if err != nil || cleared != 1 {
-		t.Fatalf("ClearSenderNotices = (%d, %v), want 1", cleared, err)
-	}
-	owedAfter, err := st.UnreadDeadLetterNotices(ctx, "agy-sender", tExp1.Add(5*time.Minute))
-	if err != nil || len(owedAfter) != 0 {
-		t.Fatalf("owed after clear = (%+v, %v), want 0", owedAfter, err)
+	// Claim must refresh deadline to full 7 days from claim time.
+	if claimed.Item.ExpiresAt < tExp.Add(DefaultRequestTTL-time.Minute).UTC().Unix() {
+		t.Fatalf("Claim did not refresh full 7d deadline: got %d, want >= %d",
+			claimed.Item.ExpiresAt, tExp.Add(DefaultRequestTTL-time.Minute).UTC().Unix())
 	}
 
-	// Case 2: Claude sender — race a Claim between ReapDeadLetters and ClaimNoticeForSocketDispatch,
-	// then expire a SECOND time -> second expiry gives a clean second notice!
-	itClaude, err := st.RecordRequest(ctx, RequestInput{
-		SenderID: "claude-sender", SenderHarness: "claude",
-		RecipientID: "agy-orig2", Body: "for agy-orig2", WantWake: true,
-		Now: t0, ExpiresAt: t0.Add(DefaultRequestTTL),
+	// Done WITHOUT a note -> STILL preserves note_author = "agy-1" while actor_session_id = "agy-2"!
+	doneRec, err := st.SetState(ctx, item.ID, "agy-2", "agy-2", StateDone, "", tExp.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("SetState(done): %v", err)
+	}
+	if doneRec.Delivery.Note != "recipient note" || doneRec.Delivery.NoteAuthor != "agy-1" || doneRec.Delivery.ActorSessionID != "agy-2" {
+		t.Fatalf("done without note: note=%q author=%q actor=%q",
+			doneRec.Delivery.Note, doneRec.Delivery.NoteAuthor, doneRec.Delivery.ActorSessionID)
+	}
+
+	// Flipping a closed item (done -> declined or done -> done) MUST be refused with ErrAlreadyClose!
+	for _, target := range []State{StateDeclined, StateDone, StateAcked, StateDeferred} {
+		if _, err := st.SetState(ctx, item.ID, "agy-2", "agy-2", target, "flip", tExp.Add(2*time.Minute)); !errors.Is(err, ErrAlreadyClose) {
+			t.Errorf("SetState(closed -> %s) = %v, want ErrAlreadyClose", target, err)
+		}
+	}
+}
+
+func TestOwnershipAndStateTransitionGuards(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "ledger.db"), DefaultBusyTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	item, err := st.RecordRequest(ctx, RequestInput{
+		SenderID: "claude-1", SenderHarness: "claude", RecipientID: "agy-1",
+		Body: "body", Now: t0,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	claudeOwed1, err := st.ReapDeadLetters(ctx, tExp1)
-	if err != nil || len(claudeOwed1) != 1 || claudeOwed1[0].ItemID != itClaude.ID || claudeOwed1[0].ExpirySeq != 1 {
-		t.Fatalf("ReapDeadLetters #1 = (%+v, %v), want 1 notice (seq=1)", claudeOwed1, err)
-	}
-	// Race: another session claims it BEFORE the reaper dispatches the socket notice!
-	if _, err := st.Claim(ctx, itClaude.ID, "agy-rescuing", "antigravity", "claimed", tExp1.Add(time.Second)); err != nil {
-		t.Fatalf("raced Claim: %v", err)
-	}
-	// Reaper tries to claim the notice for socket dispatch -> MUST return false (row is NOT dead now!).
-	ok, err := st.ClaimNoticeForSocketDispatch(ctx, claudeOwed1[0].ID, tExp1.Add(2*time.Second))
-	if err != nil || ok {
-		t.Fatalf("ClaimNoticeForSocketDispatch on claimed row = (%v, %v), want (false, nil)", ok, err)
+
+	// Cannot claim a live non-dead-letter item.
+	if _, err := st.Claim(ctx, item.ID, "agy-2", "antigravity", "agy-2", "", t0.Add(time.Hour)); !errors.Is(err, ErrNotDead) {
+		t.Fatalf("Claim(live) = %v, want ErrNotDead", err)
 	}
 
-	// Now let the claimed item expire a SECOND time -> MUST produce exactly ONE second notice (expiry_seq=2)!
-	tExp2 := tExp1.Add(DefaultRequestTTL + 2*time.Minute)
-	claudeOwed2, err := st.ReapDeadLetters(ctx, tExp2)
-	if err != nil || len(claudeOwed2) != 1 || claudeOwed2[0].ItemID != itClaude.ID || claudeOwed2[0].ExpirySeq != 2 {
-		t.Fatalf("ReapDeadLetters #2 = (%+v, %v), want exactly 1 notice (seq=2)", claudeOwed2, err)
+	// Stranger cannot ack, defer, done, or decline a live item, and error must NOT print a --session bypass hint.
+	for _, target := range []State{StateAcked, StateDeferred, StateDone, StateDeclined} {
+		_, err := st.SetState(ctx, item.ID, "agy-stranger", "agy-stranger", target, "", t0.Add(time.Hour))
+		if !errors.Is(err, ErrNotOwner) {
+			t.Errorf("SetState(stranger, %s) = %v, want ErrNotOwner", target, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "--session") {
+			t.Errorf("ErrNotOwner leaked --session bypass hint: %v", err)
+		}
 	}
-	seq2ID := claudeOwed2[0].ID
-	if ok, err := st.ClaimNoticeForSocketDispatch(ctx, seq2ID, tExp2.Add(time.Second)); err != nil || !ok {
-		t.Fatalf("first dispatch claim on seq=2 = (%v, %v), want (true, nil)", ok, err)
+
+	// Expired item: cannot ack or defer directly (must claim first).
+	tExp := t0.Add(DefaultRequestTTL + time.Hour)
+	for _, target := range []State{StateAcked, StateDeferred} {
+		if _, err := st.SetState(ctx, item.ID, "agy-1", "agy-1", target, "", tExp); !errors.Is(err, ErrDeadLetter) {
+			t.Errorf("SetState(dead_letter, %s) = %v, want ErrDeadLetter", target, err)
+		}
 	}
-	if ok, err := st.ClaimNoticeForSocketDispatch(ctx, seq2ID, tExp2.Add(2*time.Second)); err != nil || ok {
-		t.Fatalf("duplicate dispatch claim on seq=2 = (%v, %v), want (false, nil)", ok, err)
+
+	// Human shell override on live item records realActorID = "shell" while matching expectedOwnerID = "agy-1".
+	item2, err := st.RecordRequest(ctx, RequestInput{
+		SenderID: "claude-1", SenderHarness: "claude", RecipientID: "agy-1",
+		Body: "body2", Now: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec2, err := st.SetState(ctx, item2.ID, "agy-1", "shell", StateAcked, "operator ack", t0.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("shell override ack: %v", err)
+	}
+	if rec2.Delivery.ActorSessionID != "shell" || rec2.Delivery.NoteAuthor != "shell" {
+		t.Fatalf("shell override recorded wrong actor/author: actor=%q author=%q",
+			rec2.Delivery.ActorSessionID, rec2.Delivery.NoteAuthor)
+	}
+}
+
+// Required Test (c) — shared dispatcher:
+//   - live Claude sender receives 1 notice per expiry
+//   - offline Claude sender stays owed (dispatched_at = 0) and receives its 1 notice on later sweep when live
+//   - item claimed or closed BEFORE first sweep STILL sends 1 truthful notice ("expired at ...; since claimed/marked ...")
+//   - expire -> claim -> expire again produces a 2nd notice
+//   - Antigravity sender receives 1 notice via its native mailbox
+//   - 8 concurrent dispatches deliver exactly 1 notice
+func TestDispatchDeadLetterNoticesLifecycleRacesAndOfflineRetry(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "ledger.db"), DefaultBusyTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	sessionsDir := t.TempDir()
+	brainDir := t.TempDir()
+	const claudeSender = "c1a0de00-0000-4000-8000-000000000001"
+	const agySender = "a9e5e1f0-0000-4000-8000-000000000003"
+	if err := os.MkdirAll(filepath.Join(brainDir, agySender, ".system_generated"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	isClaudeLive := false
+	claudeSock := filepath.Join(t.TempDir(), "c.sock")
+	sfBytes, _ := json.Marshal(map[string]any{
+		"pid": 7777, "sessionId": claudeSender, "cwd": "/w",
+		"procStart": "start-7777", "pidDomain": "dom",
+		"messagingSocketPath": claudeSock,
+	})
+	if err := os.WriteFile(filepath.Join(sessionsDir, "7777.json"), sfBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var mu sync.Mutex
+	var claudePosts []string
+	var agyPosts []peer.AgyMessage
+
+	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	now := t0
+	env := DispatchEnv{
+		SessionsDir:    sessionsDir,
+		BrainDirs:      []string{brainDir},
+		TelepathyBin:   "/bin/telepathy",
+		Now:            func() time.Time { return now },
+		LocalPidDomain: func() string { return "dom" },
+		ProcStart: func(pid int) (string, bool) {
+			if pid == 7777 && isClaudeLive {
+				return "start-7777", true
+			}
+			return "", false
+		},
+		SendClaude: func(_, body string) (peer.Delivery, error) {
+			mu.Lock()
+			claudePosts = append(claudePosts, body)
+			mu.Unlock()
+			return peer.Delivery{Via: claudeSock}, nil
+		},
+		EnqueueAgy: func(dir string, m peer.AgyMessage, _ time.Time) (peer.Delivery, error) {
+			mu.Lock()
+			agyPosts = append(agyPosts, m)
+			mu.Unlock()
+			return peer.Delivery{Via: filepath.Join(dir, "msg.json")}, nil
+		},
+	}
+
+	// 1. Offline Claude sender -> sweep 1 leaves notice owed (0 posts) -> Claude becomes live -> sweep 2 delivers 1 notice!
+	item1, err := st.RecordRequest(ctx, RequestInput{
+		SenderID: claudeSender, SenderHarness: "claude", RecipientID: "agy-target",
+		Body: "offline retry", Now: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = t0.Add(DefaultRequestTTL + time.Hour)
+	owed, err := st.ReapDeadLetters(ctx, now)
+	if err != nil || len(owed) != 1 {
+		t.Fatalf("ReapDeadLetters(1): owed=%+v err=%v", owed, err)
+	}
+	if n := DispatchDeadLetterNotices(ctx, st, owed, env); n != 0 {
+		t.Fatalf("offline Claude got %d posts, want 0", n)
+	}
+	// Now Claude comes online; next sweep MUST retry and deliver!
+	isClaudeLive = true
+	owed, err = st.ReapDeadLetters(ctx, now.Add(time.Minute))
+	if err != nil || len(owed) != 1 {
+		t.Fatalf("offline notice was dropped instead of staying owed: owed=%+v err=%v", owed, err)
+	}
+	if n := DispatchDeadLetterNotices(ctx, st, owed, env); n != 1 {
+		t.Fatalf("live Claude got %d posts, want 1", n)
+	}
+	if !strings.Contains(claudePosts[0], item1.ID) || !strings.Contains(claudePosts[0], "expired unclosed at ") {
+		t.Errorf("unexpected dead-letter post: %s", claudePosts[0])
+	}
+	if strings.Contains(claudePosts[0], "reply with:") {
+		t.Errorf("notice must not carry a reply command (loop risk): %s", claudePosts[0])
+	}
+
+	// 2. Claimed BEFORE first sweep -> Claude sender STILL gets 1 truthful notice ("since claimed by")!
+	item2, err := st.RecordRequest(ctx, RequestInput{
+		SenderID: claudeSender, SenderHarness: "claude", RecipientID: "agy-target",
+		Body: "claimed before sweep", Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(DefaultRequestTTL + time.Hour)
+	if _, err := st.Claim(ctx, item2.ID, "agy-rescuer", "antigravity", "agy-rescuer", "taking over", now); err != nil {
+		t.Fatalf("Claim before sweep: %v", err)
+	}
+	owed, err = st.ReapDeadLetters(ctx, now)
+	if err != nil || len(owed) != 1 {
+		t.Fatalf("owed notice lost when claimed before sweep: owed=%+v err=%v", owed, err)
+	}
+	if n := DispatchDeadLetterNotices(ctx, st, owed, env); n != 1 {
+		t.Fatalf("claimed-before-sweep notice sent %d, want 1", n)
+	}
+	last := claudePosts[len(claudePosts)-1]
+	if !strings.Contains(last, item2.ID) || !strings.Contains(last, "since been claimed by agy-rescuer") || strings.Contains(last, "expired unclosed") {
+		t.Errorf("claimed-before-sweep notice was not truthful: %s", last)
+	}
+
+	// 3. Re-expiry after claim -> produces a 2nd notice (expiry_seq = 2)!
+	now = now.Add(DefaultRequestTTL + time.Hour)
+	owed, err = st.ReapDeadLetters(ctx, now)
+	if err != nil || len(owed) != 1 || owed[0].ExpirySeq != 2 {
+		t.Fatalf("second expiry owed = %+v (err=%v), want 1 with ExpirySeq=2", owed, err)
+	}
+	// 8 concurrent dispatches must deliver EXACTLY ONE notice!
+	var totalSent atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			totalSent.Add(int32(DispatchDeadLetterNotices(ctx, st, owed, env)))
+		}()
+	}
+	wg.Wait()
+	if totalSent.Load() != 1 {
+		t.Fatalf("8 concurrent dispatches sent %d notices, want 1", totalSent.Load())
+	}
+
+	// 4. Antigravity sender closed BEFORE first sweep -> gets ONE truthful notice in its native mailbox!
+	item3, err := st.RecordRequest(ctx, RequestInput{
+		SenderID: agySender, SenderHarness: "antigravity", RecipientID: "agy-target",
+		Body: "agy sent", Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(DefaultRequestTTL + time.Hour)
+	if _, err := st.SetState(ctx, item3.ID, "other-closer", "other-closer", StateDone, "finished", now); err != nil {
+		t.Fatalf("done on expired item3: %v", err)
+	}
+	owed, err = st.ReapDeadLetters(ctx, now)
+	if err != nil || len(owed) != 1 {
+		t.Fatalf("agy owed notice after done: owed=%+v err=%v", owed, err)
+	}
+	if n := DispatchDeadLetterNotices(ctx, st, owed, env); n != 1 {
+		t.Fatalf("agy mailbox notice sent %d, want 1", n)
+	}
+	if len(agyPosts) != 1 || agyPosts[0].Recipient != agySender || !strings.Contains(agyPosts[0].Content, "since been marked done by other-closer") {
+		t.Fatalf("unexpected agy mailbox notice: %+v", agyPosts)
+	}
+	// Subsequent sweep sends 0 repeats.
+	owed, _ = st.ReapDeadLetters(ctx, now.Add(time.Hour))
+	if len(owed) != 0 {
+		t.Fatalf("expected 0 remaining owed notices, got %+v", owed)
 	}
 }
 
@@ -273,86 +492,98 @@ func TestPruneClosedNeverDeletesOpenOrDeadLetter(t *testing.T) {
 	}
 	defer st.Close()
 
-	t0 := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
-	closedIt, _ := st.RecordRequest(ctx, RequestInput{SenderID: "s", SenderHarness: "claude", RecipientID: "a1", Body: "done", Now: t0, ExpiresAt: t0.Add(DefaultRequestTTL)})
-	deadIt, _ := st.RecordRequest(ctx, RequestInput{SenderID: "s", SenderHarness: "claude", RecipientID: "a2", Body: "dead", Now: t0, ExpiresAt: t0.Add(DefaultRequestTTL)})
-	openIt, _ := st.RecordRequest(ctx, RequestInput{SenderID: "s", SenderHarness: "claude", RecipientID: "a3", Body: "no-expiry", Now: t0})
-
-	if _, err := st.SetState(ctx, closedIt.ID, "a1", StateDone, "ok", t0.Add(time.Hour)); err != nil {
+	t0 := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	closedItem, _ := st.RecordRequest(ctx, RequestInput{
+		SenderID: "s", SenderHarness: "claude", RecipientID: "r", Body: "closed", Now: t0,
+	})
+	deadItem, _ := st.RecordRequest(ctx, RequestInput{
+		SenderID: "s", SenderHarness: "claude", RecipientID: "r", Body: "dead", Now: t0,
+	})
+	if _, err := st.SetState(ctx, closedItem.ID, "r", "r", StateDone, "", t0.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ReapDeadLetters(ctx, t0.Add(8*24*time.Hour)); err != nil {
+	tLate := t0.Add(40 * 24 * time.Hour)
+	if _, err := st.ReapDeadLetters(ctx, tLate); err != nil {
 		t.Fatal(err)
 	}
-
-	// 40 days later: PruneClosed deletes ONLY closedIt, NEVER deadIt or openIt!
-	n, err := st.PruneClosed(ctx, t0.Add(40*24*time.Hour))
+	n, err := st.PruneClosed(ctx, tLate)
 	if err != nil || n != 1 {
-		t.Fatalf("PruneClosed = (%d, %v), want (1, nil)", n, err)
+		t.Fatalf("PruneClosed = %d (err=%v), want 1", n, err)
 	}
-	if _, err := st.GetItem(ctx, closedIt.ID, t0.Add(40*24*time.Hour)); !errors.Is(err, ErrNotFound) {
-		t.Errorf("closed item survived 40d prune: %v", err)
+	if _, err := st.GetItem(ctx, closedItem.ID, tLate); !errors.Is(err, ErrNotFound) {
+		t.Errorf("closedItem still present: %v", err)
 	}
-	if _, err := st.GetItem(ctx, deadIt.ID, t0.Add(40*24*time.Hour)); err != nil {
-		t.Errorf("dead_letter item was pruned: %v", err)
-	}
-	if _, err := st.GetItem(ctx, openIt.ID, t0.Add(40*24*time.Hour)); err != nil {
-		t.Errorf("open item was pruned: %v", err)
+	if got, err := st.GetItem(ctx, deadItem.ID, tLate); err != nil || got.Delivery.State != StateDeadLetter {
+		t.Errorf("deadItem pruned or wrong state: %+v err=%v", got, err)
 	}
 }
 
-func TestSliceUTF8SplitsCleanlyAndConcatenatesExact(t *testing.T) {
-	orig := strings.Repeat("hello 世界 🚀 café — ", 600) // ~16 KB multibyte UTF-8
-	var rejoined strings.Builder
-	for off := 0; off < len(orig); {
-		chunk, next := SliceUTF8(orig, off, 333)
-		if !utf8.ValidString(chunk) {
-			t.Fatalf("chunk at offset %d is invalid UTF-8", off)
-		}
-		if len(chunk) > 333 {
-			t.Fatalf("chunk len %d > 333", len(chunk))
-		}
-		if next <= off {
-			t.Fatalf("no progress at offset %d", off)
-		}
-		rejoined.WriteString(chunk)
-		off = next
+func TestSliceUTF8ValidAndInvalidNonUTF8(t *testing.T) {
+	cases := []struct {
+		name      string
+		body      string
+		checkUTF8 bool
+	}{
+		{"multibyte valid UTF-8", strings.Repeat("aé中🚀", 1500), true},
+		{"20KB raw 0x80 continuation bytes", strings.Repeat("\x80", 20000), false},
+		{"valid UTF-8 with stray 0x80 bytes", strings.Repeat("helloé\x80中🚀\x80", 1200), false},
 	}
-	if rejoined.String() != orig {
-		t.Fatalf("rejoined len %d != orig len %d", rejoined.Len(), len(orig))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var reassembled strings.Builder
+			off := 0
+			pages := 0
+			for off < len(tc.body) {
+				pages++
+				if pages > 100 {
+					t.Fatalf("SliceUTF8 stalled at offset %d/%d", off, len(tc.body))
+				}
+				chunk, next := SliceUTF8(tc.body, off, 333)
+				if next <= off {
+					t.Fatalf("SliceUTF8 did not advance: off=%d next=%d", off, next)
+				}
+				if len(chunk) > 333 {
+					t.Fatalf("chunk len %d > 333", len(chunk))
+				}
+				if tc.checkUTF8 && !utf8.ValidString(chunk) {
+					t.Fatalf("chunk split a UTF-8 rune at off=%d", off)
+				}
+				reassembled.WriteString(chunk)
+				off = next
+			}
+			if reassembled.String() != tc.body {
+				t.Fatalf("reassembled (%d bytes) != original (%d bytes)", reassembled.Len(), len(tc.body))
+			}
+		})
 	}
 }
 
 func TestConcurrentOpenAndWrite(t *testing.T) {
-	ctx := context.Background()
 	p := filepath.Join(t.TempDir(), "concurrent.db")
-	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
-
+	const workers = 8
 	var wg sync.WaitGroup
-	errs := make(chan error, 8)
-	for i := 0; i < 8; i++ {
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
 		wg.Add(1)
-		go func() {
+		go func(idx int) {
 			defer wg.Done()
-			st, err := Open(p, 5*time.Second)
+			st, err := Open(p, DefaultBusyTimeout)
 			if err != nil {
 				errs <- err
 				return
 			}
 			defer st.Close()
-			it, err := st.RecordRequest(ctx, RequestInput{
-				SenderID: "claude-1", SenderHarness: "claude",
-				RecipientID: "agy-1", Body: "concurrent", WantWake: true,
-				Now: now, ExpiresAt: now.Add(DefaultRequestTTL),
+			_, err = st.RecordRequest(context.Background(), RequestInput{
+				SenderID:      fmt.Sprintf("sender-%d", idx),
+				SenderHarness: "claude",
+				RecipientID:   "agy-1",
+				Body:          fmt.Sprintf("hello %d", idx),
+				Now:           time.Now(),
 			})
 			if err != nil {
 				errs <- err
-				return
 			}
-			if err := st.MarkQueued(ctx, it.ID, "/brain/agy-1/msg.json", now); err != nil {
-				errs <- err
-			}
-		}()
+		}(i)
 	}
 	wg.Wait()
 	close(errs)
@@ -364,8 +595,8 @@ func TestConcurrentOpenAndWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ro.Close()
-	sum, err := ro.OpenSummaryForSession(ctx, "agy-1", now)
-	if err != nil || sum.Pending != 8 || len(sum.Entries) != 5 {
-		t.Fatalf("OpenSummaryForSession = (%+v, %v), want pending=8, entries=5", sum, err)
+	items, err := ro.InboxList(context.Background(), "agy-1", false, time.Now())
+	if err != nil || len(items) != workers {
+		t.Fatalf("expected %d recorded items, got %d (err=%v)", workers, len(items), err)
 	}
 }

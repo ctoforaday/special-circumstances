@@ -191,7 +191,7 @@ func TestLiveAntigravityMailboxWake(t *testing.T) {
 		r.waitIdle(d, beforeCompact, 60*time.Second)
 
 		// Next turn after compaction: PreInvocation(0) must inject the deferred reqID reminder
-		// and the model must see and quote it.
+		// STRICTLY AFTER the CHECKPOINT step and the model must see and quote it.
 		afterCompact := len(r.transcript(d))
 		ds.prompt("What deferred telepathy request id (starting with req-) was mentioned in your turn-start system or ephemeral context? Reply with ONLY that req-id.")
 		if !waitFor(120*time.Second, func() bool {
@@ -200,10 +200,44 @@ func TestLiveAntigravityMailboxWake(t *testing.T) {
 		}) {
 			t.Fatalf("post-compaction turn did not quote deferred %s; steps:%s", reqID, r.describe(d, afterCompact))
 		}
-		// Also verify the raw PreInvocation(0) injection itself reached the transcript.
-		fullBytes, _ := os.ReadFile(filepath.Join(r.agyDir, "brain", d, ".system_generated", "logs", "transcript_full.jsonl"))
-		if !strings.Contains(string(fullBytes), "[telepathy]") || !strings.Contains(string(fullBytes), reqID+"(deferred)") {
-			t.Errorf("transcript_full.jsonl missing PreInvocation(0) reminder for %s(deferred)", reqID)
+		// Inspect transcript_full.jsonl step-by-step: locate the last CHECKPOINT step and assert
+		// a hook-injected (non-PLANNER_RESPONSE) step carrying `[telepathy]` and `<reqID>(deferred)`
+		// appears STRICTLY AFTER that CHECKPOINT step (never satisfied by pre-compaction turns).
+		fullPath := filepath.Join(r.agyDir, "brain", d, ".system_generated", "logs", "transcript_full.jsonl")
+		fullBytes, err := os.ReadFile(fullPath)
+		if err != nil {
+			t.Fatalf("read transcript_full.jsonl: %v", err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(fullBytes)), "\n")
+		checkpointLine := -1
+		for i, line := range lines {
+			var step struct {
+				Type string `json:"type"`
+			}
+			if json.Unmarshal([]byte(line), &step) == nil && step.Type == "CHECKPOINT" {
+				checkpointLine = i
+			}
+		}
+		if checkpointLine < 0 {
+			t.Fatalf("transcript_full.jsonl has no CHECKPOINT step (%d lines)", len(lines))
+		}
+		foundPostCheckpointReminder := false
+		for i := checkpointLine + 1; i < len(lines); i++ {
+			var step struct {
+				Type string `json:"type"`
+			}
+			_ = json.Unmarshal([]byte(lines[i]), &step)
+			if step.Type == "PLANNER_RESPONSE" {
+				continue
+			}
+			if strings.Contains(lines[i], "[telepathy]") && strings.Contains(lines[i], reqID+"(deferred)") {
+				foundPostCheckpointReminder = true
+				break
+			}
+		}
+		if !foundPostCheckpointReminder {
+			t.Fatalf("no PreInvocation(0) reminder for %s(deferred) found AFTER CHECKPOINT step %d (total %d lines); steps:%s",
+				reqID, checkpointLine, len(lines), r.describe(d, afterCompact))
 		}
 		r.waitIdle(d, afterCompact, 60*time.Second)
 	})
