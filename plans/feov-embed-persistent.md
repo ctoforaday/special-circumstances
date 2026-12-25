@@ -264,8 +264,8 @@ harm.
    again on a helper this command started, or a third time on any. A helper that another command started can die for
    that command's reasons (§II.6); one's own cannot.
 5. *17 s without progress:* the helper is not running, since its own timer would have ended it. Remove `.sock` and
-   `.lock` and start again. *`.lock` is gone or is another file:* another command has just done that; reconnect at
-   once.
+   `.lock` and start again. The 17 s start again when a connection of its own is closed, since that helper has gone.
+   *`.lock` is gone or is another file:* another command has just done that; reconnect at once.
 6. *40 s without any command's turn beginning:* report `helper-deadline`, "no helper has begun a command's turn". A
    new `.lock` file is not a turn. This bounds every retry above, because the retries themselves are not progress.
    While turns go on there is no limit on waiting; one would fail the last of a long queue.
