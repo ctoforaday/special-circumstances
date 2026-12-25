@@ -1,16 +1,13 @@
----
 # INSTALLS DOWNLOADED native-build ARTIFACTS UNDER THE NAMES A CLIENT LOOKS UP. An artifact holds
-# one helper under its release asset name, <helper>_<os>_<arch>[.exe], and each of its ASSETS
-# exports for that arch under the export's release name, exactly as the release publishes them;
-# internal/nativehelper looks for <helper>[.exe] and each ASSETS line's installed file in
-# NATIVE_HELPER_DIR, as fetch-bin.sh installs them into libexec/. Each file in `from` ending in
-# `_<os>_<arch><ext>` is copied to `to` without that suffix and made executable; for each such
-# helper, every `<installed file> <export>` pair nativedigest -assets prints for the arch is copied
-# from `from`/<export> to `to`/<installed file>. Each copy is named in the log. A `from` with no
-# helper, or missing an export its helper's ASSETS names for the arch, fails. Go must be set up:
-# nativedigest is the one reader of ASSETS.
+# one helper under its release asset name, <helper>_<os>_<arch>[.exe], and each file its ASSETS
+# names, exactly as the release publishes them; internal/nativehelper looks for <helper>[.exe] and
+# each of those files in NATIVE_HELPER_DIR, as fetch-bin.sh installs them into libexec/. Each file
+# in `from` ending in `_<os>_<arch><ext>` is copied to `to` without that suffix and made executable;
+# for each such helper, every file nativedigest -assets prints is copied from `from` to `to` under
+# its own name. Each copy is named in the log. A `from` with no helper, or missing a file its
+# helper's ASSETS names, fails. Go must be set up: nativedigest is the one reader of ASSETS.
 name: install-helpers
-description: Install native helper artifacts and their ASSETS exports under their lookup names
+description: Install native helper artifacts and the files their ASSETS name under their lookup names
 inputs:
   from:
     description: directory the artifacts were downloaded into
@@ -46,19 +43,19 @@ runs:
           chmod +x "$TO/$helper$ext"
           echo "installed $(basename "$f") as $TO/$helper$ext"
           n=$((n + 1))
-          pairs="$(go -C plugins/frank-exchange-of-views/tools run ./devcmd/nativedigest -assets "$helper" -arch "$HARCH")" || {
-            echo "::error::nativedigest -assets $helper -arch $HARCH failed"
+          files="$(go -C plugins/frank-exchange-of-views/tools run ./devcmd/nativedigest -assets "$helper")" || {
+            echo "::error::nativedigest -assets $helper failed"
             exit 1
           }
-          while read -r file export; do
+          while read -r file; do
             [ -n "$file" ] || continue
-            if [ ! -f "$FROM/$export" ]; then
-              echo "::error::$FROM holds no $export, the $HARCH export $helper loads as $file"
+            if [ ! -f "$FROM/$file" ]; then
+              echo "::error::$FROM holds no $file, which $helper loads"
               exit 1
             fi
-            cp "$FROM/$export" "$TO/$file"
-            echo "installed $export as $TO/$file"
-          done <<<"$pairs"
+            cp "$FROM/$file" "$TO/$file"
+            echo "installed $TO/$file"
+          done <<<"$files"
         done
         if [ "$n" -eq 0 ]; then
           echo "::error::$FROM holds no helper for ${HOS}/${HARCH}"

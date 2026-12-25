@@ -26,45 +26,33 @@ func PluginFromRef(ref string) (string, error) {
 	return plugin, nil
 }
 
-// AssetExport is one ASSETS line: the file installed beside the helper, and the release asset
-// that carries it for each arch.
-type AssetExport struct {
-	File   string
-	ByArch map[string]string
-}
-
-// ReadAssets parses a helper's ASSETS file: each non-empty, non-comment line is the installed
-// file name followed by <arch>=<release asset> fields.
-func ReadAssets(path string) ([]AssetExport, error) {
+// ReadAssets reads the file names a helper's ASSETS file holds, one per line (blank lines and #
+// comments aside): each is a release asset, installed beside the helper under the same name.
+func ReadAssets(path string) ([]string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var out []AssetExport
+	var out []string
 	for n, line := range strings.Split(string(b), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+		f := strings.Fields(line)
+		if len(f) == 0 || strings.HasPrefix(f[0], "#") {
 			continue
 		}
-		a := AssetExport{File: fields[0], ByArch: map[string]string{}}
-		for _, f := range fields[1:] {
-			arch, asset, ok := strings.Cut(f, "=")
-			if !ok || arch == "" || asset == "" {
-				return nil, fmt.Errorf("%s:%d: field %q is not <arch>=<release asset>", path, n+1, f)
-			}
-			a.ByArch[arch] = asset
+		if len(f) != 1 || strings.ContainsAny(f[0], `/\`) || f[0] == "." || f[0] == ".." {
+			return nil, fmt.Errorf("%s:%d: %q is not one file name, which is what a line holds", path, n+1, strings.TrimSpace(line))
 		}
-		out = append(out, a)
+		out = append(out, f[0])
 	}
 	return out, nil
 }
 
-// ExportPins maps every release asset an ASSETS line names to its sha256 in the same helper's
+// AssetPins maps every file an ASSETS line names to its sha256 in the same helper's
 // PINS.txt, whose records are downloads, `<sha256> <file> <url>`, or sources, `git <commit> <name>
 // <url>` (# comments). It reads the downloads, skips the sources, and refuses a line of neither
-// shape, so a source is never read as a download. An export without exactly one pin is an error:
+// shape, so a source is never read as a download. A file without exactly one pin is an error:
 // the release publishes only what the build fetched from a pin.
-func ExportPins(pluginDir string) (map[string]string, error) {
+func AssetPins(pluginDir string) (map[string]string, error) {
 	nativeDir := filepath.Join(pluginDir, "native")
 	helpers, err := FindHelpers(nativeDir)
 	if err != nil {
@@ -72,11 +60,11 @@ func ExportPins(pluginDir string) (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for _, h := range helpers {
-		exports, err := ReadAssets(filepath.Join(nativeDir, h, "ASSETS"))
+		files, err := ReadAssets(filepath.Join(nativeDir, h, "ASSETS"))
 		if err != nil {
 			return nil, err
 		}
-		if len(exports) == 0 {
+		if len(files) == 0 {
 			continue
 		}
 		pinsPath := filepath.Join(nativeDir, h, "PINS.txt")
@@ -96,23 +84,21 @@ func ExportPins(pluginDir string) (map[string]string, error) {
 				return nil, fmt.Errorf("%s:%d: a record is <sha256> <file> <url> or git <commit> <name> <url>, got %d fields", pinsPath, n+1, len(f))
 			}
 		}
-		for _, a := range exports {
-			for _, asset := range a.ByArch {
-				if len(pins[asset]) != 1 {
-					return nil, fmt.Errorf("%s: %s has %d pins, want exactly one", pinsPath, asset, len(pins[asset]))
-				}
-				out[asset] = pins[asset][0]
+		for _, f := range files {
+			if len(pins[f]) != 1 {
+				return nil, fmt.Errorf("%s: %s has %d pins, want exactly one", pinsPath, f, len(pins[f]))
 			}
+			out[f] = pins[f][0]
 		}
 	}
 	return out, nil
 }
 
 // ExpectedDist is every name a plugin's release dist holds, each mapped to the artifact whose
-// staticness contract it meets, or to the empty string for a file that is not an executable (an
-// ASSETS export). The names are built from their parts, never parsed back out of a file name:
+// staticness contract it meets, or to the empty string for a file that is not an executable (one an
+// ASSETS line names). The names are built from their parts, never parsed back out of a file name:
 // every command under tools/cmd and every helper under native/ (a directory holding ASSETS), each
-// for every published pair, and every ASSETS export for the arches the pairs name.
+// for every published pair, and every file an ASSETS line names, once.
 func ExpectedDist(pluginDir string, targets []Target) (map[string]string, error) {
 	cmdDir := filepath.Join(pluginDir, "tools", "cmd")
 	entries, err := os.ReadDir(cmdDir)
@@ -140,18 +126,12 @@ func ExpectedDist(pluginDir string, targets []Target) (map[string]string, error)
 		for _, t := range targets {
 			want[fmt.Sprintf("%s_%s_%s%s", h, t.OS, t.Arch, t.Ext)] = h
 		}
-		exports, err := ReadAssets(filepath.Join(nativeDir, h, "ASSETS"))
+		files, err := ReadAssets(filepath.Join(nativeDir, h, "ASSETS"))
 		if err != nil {
 			return nil, err
 		}
-		for _, a := range exports {
-			for _, t := range targets {
-				asset, ok := a.ByArch[t.Arch]
-				if !ok {
-					return nil, fmt.Errorf("%s ASSETS: %s names no release asset for %s", h, a.File, t.Arch)
-				}
-				want[asset] = ""
-			}
+		for _, f := range files {
+			want[f] = ""
 		}
 	}
 	return want, nil
@@ -159,8 +139,8 @@ func ExpectedDist(pluginDir string, targets []Target) (map[string]string, error)
 
 // CheckDist holds distDir to exactly the names ExpectedDist builds for the plugin at pluginDir,
 // plus SHA256SUMS when it is already there: an unexpected name or a missing one is refused. Every
-// executable in it passes staticproof against its own artifact's allowlist, and every ASSETS
-// export matches its pin.
+// executable in it passes staticproof against its own artifact's allowlist, and every file an
+// ASSETS line names matches its pin.
 func CheckDist(distDir, pluginDir string, targets []Target, stdout io.Writer) error {
 	want, err := ExpectedDist(pluginDir, targets)
 	if err != nil {
@@ -191,7 +171,7 @@ func CheckDist(distDir, pluginDir string, targets []Target, stdout io.Writer) er
 	if len(unexpected) > 0 || len(missing) > 0 {
 		return fmt.Errorf("dist %s does not hold exactly the release's assets: missing %v, unexpected %v", distDir, missing, unexpected)
 	}
-	pins, err := ExportPins(pluginDir)
+	pins, err := AssetPins(pluginDir)
 	if err != nil {
 		return err
 	}

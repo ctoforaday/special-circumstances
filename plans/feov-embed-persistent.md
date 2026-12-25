@@ -5,8 +5,8 @@
 > disclosed.
 > **Audit.** Three rounds, each FAIL (6, 3 and 2 blocking gaps). Every gap is fixed in this text; the fixes to
 > round 3's have not been audited.
-> **Base.** Line numbers and censuses are against `9a74780c7`, the head of #2075 (`ASSETS` as one name per line,
-> `AssetPin.SHA256` as a string, `fetch-bin.sh`'s prune), which holds main at `2402e0a54`. #2075 merges first.
+> **Base.** Line numbers and censuses are against main at `8b5828494`, which holds #2068 (LiteRT) and #2075 (`ASSETS` as
+> one name per line, `fetch-bin.sh`'s prune).
 > **What it replaces.** The lifecycle half of `eb64207ba:plans/feov-embed-litert.md` (§I.4 L1–L7, §II.5–II.6,
 > §III.B.9–B.11, §V 9–12) and the five lifecycle gaps its audit found (#2007). §II.4 says which of its mechanisms stay.
 > It amends `plans/native-helpers.md` §II for `feov-embed` only: stdin EOF no longer ends that helper.
@@ -457,7 +457,7 @@ than Linux are unmeasured until §V.5 is done there. Also `plans/native-helpers.
 Run at the repository root; re-run each before implementing. A hit not named below is a gap.
 
 ```bash
-R=9a74780c7; F=plugins/frank-exchange-of-views
+R=8b5828494; F=plugins/frank-exchange-of-views
 git grep -nE '\b(nativehelper|vecembed)\.(New|NewBeside|NewWithClient|Default|Require)\(' $R -- $F/tools ':!*_test.go' # C1
 git grep -nE '(\bserve|Capture|read_frame|write_frame|claim)\(' $R -- $F/native ':!*.py'                              # C2
 git grep -nEi 'stdin EOF|until stdin ends|child process|exits on stdin|closeGrace|captureStale' $R -- $F docs         # C3

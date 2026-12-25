@@ -10,8 +10,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/vecembed"
 )
 
-// Spec is the fake feov-embed that passes this binary's handshake: its digest and its asset pins
-// for runtime.GOARCH.
+// Spec is the fake feov-embed that passes this binary's handshake: its digest and its asset pins.
 func Spec() nativehelpertest.Spec {
 	return nativehelpertest.Spec{
 		Digest: nativehelper.HelperDigest(vecembed.HelperName),

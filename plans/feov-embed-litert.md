@@ -112,7 +112,7 @@ text, exact length, at most 512 ids: `internal/vecembed/vecembed.go:16`, `:23`, 
 `nativehelper`'s child transport are unchanged. Everything that changes is under `native/`, in a new workflow for the
 model (Part A), in `hooks.yml`'s native jobs, in `setup`'s preflight line (Part 0), in AGENTS.md's Go-only rule (the
 recipe's exemption, K7), and in tests and text that name ONNX Runtime, the `.ort` exports or S5's and S6's bars. The
-per-arch `ASSETS` machinery is simplified after Part B, in #2010 (K3).
+per-arch `ASSETS` machinery is simplified after Part B, in #2010 (K3), whose pull request follows Part B's (§III, "#2010").
 
 ### 2. Why not something else (the value case)
 
@@ -473,10 +473,12 @@ option wording is the agent's.
       - **Old `sc-doctor`, new FEOV.** An installed older `sc-doctor` takes the line's `<GOARCH>=` field as the export
         (`doctor/main.go:142-150`). An arch-less line gives it an empty export, so it cannot name or fetch the model
         for `--fix`.
-      - **New `sc-doctor`, an installed FEOV on ONNX Runtime** (1.75.0 to 1.77.0, or one tagged before Part B). The new reader
+      - **New `sc-doctor`, an installed FEOV on ONNX Runtime** (1.75.0 to 1.78.0; 1.78.0 is tagged before Part B). The new reader
         takes `gte-small.int8.ort` as the release asset name. Those releases publish only `gte-small.int8.amd64.ort`
         and `gte-small.int8.arm.ort`, so `--fix` cannot fetch their model until FEOV is updated. The new reader
-        refuses a line with extra fields, naming it, and never guesses.
+        refuses a line with extra fields, naming it, and never guesses. The refused line reads as a missing file, so
+        the verdict over such a FEOV is DEGRADED even when its model is installed, and nothing of it is pruned: the
+        prune is each plugin's own `fetch-bin.sh`'s, and those releases' has none.
     - #2010 rewrites `native/feov-embed/ASSETS`, so it moves `feov-embed`'s digest once more: every cached vector is
       re-embedded a third time (after Part A and Part B), and `native-build` and `native-run` re-run.
     - So #2010 ships with a prosthetic-conscience release alongside the FEOV release that carries it. Releases are
@@ -662,7 +664,7 @@ option wording is the agent's.
     `sc-doctor -fix` removes a stray `bin/` that nothing reads (`doctor/straybin.go`, released in
     prosthetic-conscience 0.56.0; `plans/plugin-bin-folder.md` R6), so a 1.75.0 `.ort` goes with its `bin/`. The
     orphan is `libexec/gte-small.int8.ort`, left by a FEOV release that ships `libexec/` (#2000) on ONNX Runtime:
-    1.76.0 and 1.77.0 are two, so the case is real for an in-place install that takes it.
+    1.76.0, 1.77.0 and 1.78.0 are three, so the case is real for an in-place install that takes one.
   - #2010 already regenerates `fetch-bin.sh` into the three plugins and ships with a prosthetic-conscience release;
     it prunes `libexec/` files that no `ASSETS` line and no helper or binary names, with a test. Until then the
     residue is at most one 33.8 MB file per in-place install that took such a release (B.8 states it).
@@ -877,7 +879,22 @@ Three parts, in this order, then #2010:
   helper on one engine and its build, pins or must-pass tests on the other builds nothing that passes. Its base is a
   main that holds #2012, Part 0 and Part A's PR, and it pins Part A's release.
 - **#2010** (K3, F-c, F-f), after Part B: `ASSETS` takes one installed name, and `fetch-bin.sh` prunes what no line
-  names. It is K3's concept, tracked there; its reader list is B.4's.
+  names. It is K3's concept, tracked there; its reader list is B.4's. As built:
+  - A reader B.4 does not list: `native/build.sh` calls `nativedigest -assets … -arch`. It is an input of every
+    helper's digest, so `feov-ocr`'s digest moves with `feov-embed`'s, and the OCR engine identity a reading record
+    carries moves with it.
+  - `scripts/fetchbingen/fetch-bin.sh`'s `release_files` is the one list of what a release installs: `fetch` installs
+    it, `ensure` asks for it, and `prune` keeps it. `fetch` prunes after it has installed and stamped a release, and
+    `fetch-bin.sh prune` is the same on its own. `sc-doctor -fix` holds no list: it runs `prune` through each of the
+    suite's plugins' own `fetch-bin.sh`.
+  - `prune` deletes regular files directly in the plugin's own `libexec/`, and nothing unless the list is whole and
+    every file on it is installed from the release `.fetch/installed` names. It keeps every listed command with and
+    without `.exe`, each of those with a trailing `~` (where the Go toolchain moves a Windows executable that is
+    running), a name that differs from a listed one in case alone, and names starting with a dot. After a fetch it
+    also removes nothing when the release's `SHA256SUMS` holds a file for the platform the plugin directory does not
+    name.
+  - `sc-doctor -fix` leaves the stamp of another release alone when that release's binaries are still in `libexec/`:
+    it fetches only what is missing, so stamping would have told `ensure`, and the prune, that they were replaced.
 
 ### Part 0: what stands without the swap (one PR, before Part B; F-d)
 

@@ -311,19 +311,14 @@ func addNativeToFixture(t *testing.T, root, rel, helper string, assetLines []str
 			continue
 		}
 		assetName := fields[0]
-		for _, f := range fields[1:] {
-			arch, assetFile, ok := strings.Cut(f, "=")
-			if ok && arch == runtime.GOARCH {
-				content := "asset data " + assetFile + "\n"
-				mustWrite(t, filepath.Join(relDir, assetFile), content)
-				d := fmt.Sprintf("%x", sha256.Sum256([]byte(content)))
-				if corrupt[assetName] || corrupt[assetFile] {
-					d = strings.Repeat("0", 64)
-				}
-				if !omit[assetName] && !omit[assetFile] {
-					fmt.Fprintf(&sums, "%s  %s\n", d, assetFile)
-				}
-			}
+		content := "asset data " + assetName + "\n"
+		mustWrite(t, filepath.Join(relDir, assetName), content)
+		d := fmt.Sprintf("%x", sha256.Sum256([]byte(content)))
+		if corrupt[assetName] {
+			d = strings.Repeat("0", 64)
+		}
+		if !omit[assetName] {
+			fmt.Fprintf(&sums, "%s  %s\n", d, assetName)
 		}
 	}
 	mustWrite(t, sumsPath, sums.String())
@@ -331,7 +326,7 @@ func addNativeToFixture(t *testing.T, root, rel, helper string, assetLines []str
 
 func TestFetchBinInstallsEveryMissingBinaryFromThePinnedRelease(t *testing.T) {
 	f := newFetchFixture(t, []string{"alpha", "beta"}, nil, nil)
-	addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{"extra.data amd64=extra.amd64.data arm64=extra.arm64.data"}, nil, nil)
+	addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{"extra.data"}, nil, nil)
 	msg, _ := f.hook(t, "PreToolUse")
 	if !strings.Contains(msg, "fixture "+fixtureVersion) || !strings.Contains(msg, "installing") {
 		t.Fatalf("PreToolUse should announce the install by name and version, said %q", msg)
@@ -349,14 +344,14 @@ func TestFetchBinInstallsEveryMissingBinaryFromThePinnedRelease(t *testing.T) {
 		t.Fatalf("fake-helper was not installed: %v", f.binEntries(t))
 	}
 	data, err := os.ReadFile(filepath.Join(f.root, "libexec", "extra.data"))
-	if err != nil || string(data) != "asset data extra."+runtime.GOARCH+".data\n" {
+	if err != nil || string(data) != "asset data extra.data\n" {
 		t.Fatalf("extra.data not installed: %v (data=%q)", err, string(data))
 	}
 }
 
 func TestFetchBinInstallsNothingWhenOneDigestIsWrong(t *testing.T) {
 	f := newFetchFixture(t, []string{"alpha", "beta"}, map[string]bool{"beta": true}, nil)
-	addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{"extra.data amd64=extra.amd64.data arm64=extra.arm64.data"}, nil, nil)
+	addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{"extra.data"}, nil, nil)
 	f.seedLibexec(t)
 	if _, _, code := f.run(t, "", "fetch"); code == 0 {
 		t.Fatal("fetch succeeded with a wrong digest")
@@ -369,7 +364,7 @@ func TestFetchBinInstallsNothingWhenOneDigestIsWrong(t *testing.T) {
 
 func TestFetchBinNamesAnAssetTheReleaseDoesNotCarry(t *testing.T) {
 	f := newFetchFixture(t, []string{"alpha", "beta"}, nil, map[string]bool{"beta": true})
-	addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{"extra.data amd64=extra.amd64.data arm64=extra.arm64.data"}, nil, nil)
+	addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{"extra.data"}, nil, nil)
 	if _, _, code := f.run(t, "", "fetch"); code == 0 {
 		t.Fatal("fetch succeeded with an asset missing from SHA256SUMS")
 	}
@@ -788,63 +783,58 @@ func TestEnsureHealsWhereverThePluginIsInstalledButNeverInACheckout(t *testing.T
 	})
 }
 
-func TestFetchBinPicksTheExportForItsArch(t *testing.T) {
-	t.Run("installs right export", func(t *testing.T) {
+// TestFetchBinInstallsEachAssetsFile: an ASSETS line is the name of a release asset, installed in
+// libexec/ under that name beside its helper; a line of any other shape, or an asset the release does
+// not carry, fails the fetch naming it, with nothing installed.
+func TestFetchBinInstallsEachAssetsFile(t *testing.T) {
+	native := func(t *testing.T, body string, omit map[string]bool) fetchFixture {
+		t.Helper()
 		f := newFetchFixture(t, []string{"alpha"}, nil, nil)
-		addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{
-			"model.bin amd64=model.amd64.bin arm64=model.arm64.bin",
-		}, nil, nil)
-		if _, _, code := f.run(t, "", "fetch"); code != 0 {
-			t.Fatalf("fetch failed: %s", f.failedCause(t))
-		}
-		got, err := os.ReadFile(filepath.Join(f.root, "libexec", "model.bin"))
-		if err != nil {
-			t.Fatalf("model.bin not installed: %v", err)
-		}
-		want := "asset data model." + runtime.GOARCH + ".bin\n"
-		if string(got) != want {
-			t.Fatalf("model.bin = %q, want %q", string(got), want)
-		}
-	})
-
-	t.Run("reads a CRLF line", func(t *testing.T) {
-		otherArch := "arm64"
-		if runtime.GOARCH == "arm64" {
-			otherArch = "amd64"
-		}
-		// The host's field last, where a CRLF checkout leaves its \r.
-		line := "model.bin " + otherArch + "=model." + otherArch + ".bin " + runtime.GOARCH + "=model." + runtime.GOARCH + ".bin"
-		f := newFetchFixture(t, []string{"alpha"}, nil, nil)
-		addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{line}, nil, nil)
-		mustWrite(t, filepath.Join(f.root, "native", "fake-helper", "ASSETS"), line+"\r\n")
-		if _, _, code := f.run(t, "", "fetch"); code != 0 {
-			t.Fatalf("fetch failed on a CRLF ASSETS line: %s", f.failedCause(t))
-		}
-		got, err := os.ReadFile(filepath.Join(f.root, "libexec", "model.bin"))
-		if want := "asset data model." + runtime.GOARCH + ".bin\n"; err != nil || string(got) != want {
-			t.Fatalf("model.bin = %q (%v), want %q", got, err, want)
-		}
-		// ensure reads the same line: a complete install is up to date and says nothing.
-		if out, errOut, code := f.run(t, "", "ensure", "SessionStart"); code != 0 || strings.TrimSpace(out) != "" || errOut != "" {
-			t.Fatalf("ensure misread the CRLF line as a missing file: exit %d, stdout %q, stderr %q", code, out, errOut)
-		}
-	})
-
-	t.Run("fails naming file and arch when arch missing", func(t *testing.T) {
-		otherArch := "arm64"
-		if runtime.GOARCH == "arm64" {
-			otherArch = "amd64"
-		}
-		f := newFetchFixture(t, []string{"alpha"}, nil, nil)
-		addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{
-			"model.bin " + otherArch + "=model." + otherArch + ".bin",
-		}, nil, nil)
-		if _, _, code := f.run(t, "", "fetch"); code == 0 {
-			t.Fatal("fetch succeeded with line missing host arch")
-		}
-		cause := f.failedCause(t)
-		if !strings.Contains(cause, "model.bin") || !strings.Contains(cause, runtime.GOARCH) {
-			t.Fatalf("cause should name file and arch, got %q", cause)
+		addNativeToFixture(t, f.root, f.rel, "fake-helper", []string{"model.bin"}, nil, omit)
+		mustWrite(t, filepath.Join(f.root, "native", "fake-helper", "ASSETS"), body)
+		return f
+	}
+	for name, body := range map[string]string{
+		"LF":                "model.bin\n",
+		"CRLF":              "model.bin\r\n",
+		"no final newline":  "model.bin",
+		"comment and blank": "# the model\r\n\r\nmodel.bin\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := native(t, body, nil)
+			if _, _, code := f.run(t, "", "fetch"); code != 0 {
+				t.Fatalf("fetch failed: %s", f.failedCause(t))
+			}
+			if got := strings.Join(f.binEntries(t), " "); got != "alpha fake-helper model.bin" {
+				t.Fatalf("libexec/ holds %q, want the command, the helper and model.bin", got)
+			}
+			got, err := os.ReadFile(filepath.Join(f.root, "libexec", "model.bin"))
+			if err != nil || string(got) != "asset data model.bin\n" {
+				t.Fatalf("model.bin = %q (%v), want the release's bytes", got, err)
+			}
+			// ensure reads the same list: a complete install is up to date and says nothing.
+			if out, errOut, code := f.run(t, "", "ensure", "SessionStart"); code != 0 || strings.TrimSpace(out) != "" || errOut != "" {
+				t.Fatalf("ensure misread a complete install: exit %d, stdout %q, stderr %q", code, out, errOut)
+			}
+		})
+	}
+	for _, line := range []string{"model.bin other.bin", "sub/model.bin", `sub\model.bin`, ".."} {
+		t.Run("refuses "+line, func(t *testing.T) {
+			f := native(t, line+"\n", nil)
+			f.seedLibexec(t)
+			if _, _, code := f.run(t, "", "fetch"); code == 0 {
+				t.Fatalf("fetch accepted the ASSETS line %q", line)
+			}
+			if cause := f.failedCause(t); !strings.Contains(cause, "native/fake-helper/ASSETS: ") || !strings.Contains(cause, "is not one file name") {
+				t.Fatalf("the cause does not name the file and the line: %q", cause)
+			}
+			f.gainedNothing(t, "a refused ASSETS line")
+		})
+	}
+	t.Run("an asset the release does not carry", func(t *testing.T) {
+		f := native(t, "model.bin\n", map[string]bool{"model.bin": true})
+		if _, _, code := f.run(t, "", "fetch"); code == 0 || !strings.Contains(f.failedCause(t), "has no model.bin") {
+			t.Fatalf("exit %d, cause %q; want a failure naming model.bin", code, f.failedCause(t))
 		}
 	})
 }

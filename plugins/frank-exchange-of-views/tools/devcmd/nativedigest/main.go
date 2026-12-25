@@ -1,5 +1,5 @@
 // Command nativedigest writes internal/nativehelper/digest_gen.go from native/: each helper's
-// source digest, the sha256 of each asset its ASSETS file names per arch, and feov-ocr's engine
+// source digest, the sha256 of each asset its ASSETS file names, and feov-ocr's engine
 // pins. A binary accepts a helper only when the helper's handshake reports the digest compiled
 // in, so the constant must be the sources' and nothing else's.
 //
@@ -11,9 +11,9 @@
 //	go run ./devcmd/nativedigest                 write digest_gen.go
 //	go run ./devcmd/nativedigest -check          exit 1 when the committed digest_gen.go is stale
 //	go run ./devcmd/nativedigest -print <helper> print one helper's digest, for its build
-//	go run ./devcmd/nativedigest -assets <helper> -arch <arch>
-//	                                             print `<installed file> <pinned export>` for each
-//	                                             ASSETS line, the files a build for that arch stages
+//	go run ./devcmd/nativedigest -assets <helper>
+//	                                             print each file its ASSETS names, one per line: the
+//	                                             files a build stages beside the helper
 //	go run ./devcmd/nativedigest -verify <helper> -dir <dir>
 //	                                             exit 1 unless the helper built into <dir> passes the
 //	                                             handshake a binary of this checkout runs on it
@@ -47,10 +47,9 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("nativedigest", flag.ContinueOnError)
 	check := fs.Bool("check", false, "exit 1 when the committed digest_gen.go is not what native/ renders")
 	print := fs.String("print", "", "print this helper's source digest and exit")
-	assets := fs.String("assets", "", "print this helper's `<installed file> <pinned export>` pairs for -arch and exit")
-	arch := fs.String("arch", "", "the GOARCH -assets resolves the exports for")
+	assets := fs.String("assets", "", "print each file this helper's ASSETS names, one per line, and exit")
 	verify := fs.String("verify", "", "run this helper's handshake on the build in -dir and exit 1 unless it passes")
-	dir := fs.String("dir", "", "the directory -verify reads: <helper>_<GOOS>_<GOARCH>[.exe] and each ASSETS export for GOARCH, as native/build.sh writes them")
+	dir := fs.String("dir", "", "the directory -verify reads: <helper>_<GOOS>_<GOARCH>[.exe] and each file its ASSETS names, as native/build.sh writes them")
 	native := fs.String("native", "", "the native/ tree to read (default: the checkout's)")
 	out := fs.String("out", "", "the file to write or check (default: the checkout's internal/nativehelper/digest_gen.go)")
 	if err := fs.Parse(args); err != nil {
@@ -67,9 +66,6 @@ func run(args []string) error {
 		*native = p
 	}
 	if *assets != "" {
-		if *arch == "" {
-			return fmt.Errorf("-assets needs -arch")
-		}
 		if err := isHelper(*native, *assets); err != nil {
 			return err
 		}
@@ -78,16 +74,9 @@ func run(args []string) error {
 			return err
 		}
 		for _, a := range as {
-			export, ok := a.Export[*arch]
-			if !ok {
-				return fmt.Errorf("%s/%s/ASSETS names no %s export of %s", *native, *assets, *arch, a.File)
-			}
-			fmt.Println(a.File, export)
+			fmt.Println(a.File)
 		}
 		return nil
-	}
-	if *arch != "" {
-		return fmt.Errorf("-arch is read only with -assets")
 	}
 	if *verify != "" {
 		if *dir == "" {
@@ -153,8 +142,8 @@ func isHelper(native, name string) error {
 // verifyBuild runs the handshake the runtime runs (nativehelper's client, with the pins compiled
 // into this binary from digest_gen.go) on the helper native/build.sh wrote into dir for this
 // host. The pins must be the ones native renders, the digest -print prints: a build is accepted
-// only for the digest its cache key names. The helper runs from a scratch directory holding it and
-// each export under its installed name, the layout fetch-bin.sh installs.
+// only for the digest its cache key names. The helper runs from a scratch directory holding it
+// under its installed name and each file its ASSETS names, the layout fetch-bin.sh installs.
 func verifyBuild(native, helper, dir string) error {
 	want, err := nativesrc.Digest(native, helper)
 	if err != nil {
@@ -178,11 +167,7 @@ func verifyBuild(native, helper, dir string) error {
 	defer os.RemoveAll(stage)
 	files := map[string]string{helper + suffix: helper + "_" + runtime.GOOS + "_" + runtime.GOARCH + suffix}
 	for _, a := range assets {
-		export, ok := a.Export[runtime.GOARCH]
-		if !ok {
-			return fmt.Errorf("%s/%s/ASSETS names no %s export of %s", native, helper, runtime.GOARCH, a.File)
-		}
-		files[a.File] = export
+		files[a.File] = a.File
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {

@@ -284,7 +284,7 @@ func TestModelIDIncludesTargetOSArch(t *testing.T) {
 func TestMissingOrMismatchedHelperRefusesByName(t *testing.T) {
 	pins := nativehelper.HelperAssets(HelperName)
 	if len(pins) != 1 {
-		t.Fatalf("feov-embed carries %d asset pins for %s, want the one gte-small model", len(pins), runtime.GOARCH)
+		t.Fatalf("feov-embed carries %d asset pins, want the one gte-small model", len(pins))
 	}
 	cases := []struct {
 		name string

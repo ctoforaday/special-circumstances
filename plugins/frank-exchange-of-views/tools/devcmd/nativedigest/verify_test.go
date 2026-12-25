@@ -13,13 +13,13 @@ import (
 )
 
 // build lays out a directory as native/build.sh writes a helper for this host: the fake under its
-// release name, its handshake reporting digest and assets, and each ASSETS export for GOARCH
-// unless noExports.
-func build(t *testing.T, helper, digest string, assets []string, noExports bool) string {
+// release name, its handshake reporting digest and assets, and each file its ASSETS
+// names unless noAssets.
+func build(t *testing.T, helper, digest string, assets []string, noAssets bool) string {
 	t.Helper()
 	dir := t.TempDir()
 	nativehelpertest.Install(t, dir, helper+"_"+runtime.GOOS+"_"+runtime.GOARCH, nativehelpertest.Spec{Digest: digest, Assets: assets})
-	if noExports {
+	if noAssets {
 		return dir
 	}
 	native, err := repotree.Plugin("native")
@@ -31,21 +31,21 @@ func build(t *testing.T, helper, digest string, assets []string, noExports bool)
 		t.Fatal(err)
 	}
 	for _, a := range as {
-		writeFile(t, filepath.Join(dir, a.Export[runtime.GOARCH]), "model\n")
+		writeFile(t, filepath.Join(dir, a.File), "model\n")
 	}
 	return dir
 }
 
 // TestVerifyRunsTheHandshake: -verify accepts a build whose handshake reports the digest -print
 // prints and whose asset is the pinned one, and refuses one built for another digest (a cache entry
-// copied under another key), one whose asset is not the pin, and one missing its export.
+// copied under another key), one whose asset is not the pin, and one missing its asset.
 func TestVerifyRunsTheHandshake(t *testing.T) {
 	// -verify points the client at its own staging directory; this restores the variable after.
 	t.Setenv(nativehelper.EnvDir, "none")
 	ocr, embed := nativehelper.HelperDigest("feov-ocr"), nativehelper.HelperDigest("feov-embed")
 	embedAssets := nativehelper.HelperAssets("feov-embed")
 	if len(embedAssets) == 0 {
-		t.Skipf("SKIPPED, NOT PASSED: feov-embed pins no asset for %s", runtime.GOARCH)
+		t.Fatal("feov-embed pins no asset")
 	}
 	verify := func(helper, dir string) error { return run([]string{"-verify", helper, "-dir", dir}) }
 

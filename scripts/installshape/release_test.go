@@ -3,7 +3,7 @@ package installshape
 // THE RELEASE THIS PR SHIPS, BUILT HERE, SERVED THROUGH SC_RELEASE_BASE_URL.
 //
 // Every Go binary is built from this tree exactly as the release job builds it (CGO off, -trimpath,
-// -s -w), for this host. The native helpers and their exports are STUBS: building them needs the
+// -s -w), for this host. The native helpers and their assets are STUBS: building them needs the
 // pinned zig/cmake toolchain and LiteRT, minutes per helper. fetch-bin installs all or
 // none, so the stubs are real release assets in every way fetch-bin checks — named per ASSETS,
 // listed in SHA256SUMS — and only their bytes are not a helper.
@@ -42,7 +42,7 @@ func (p plugin) tag(version string) string { return p.name + "--v" + version }
 func (p plugin) hasBinaries() bool { return len(p.installed) > 0 }
 
 // readPlugin derives a plugin's binary set the way fetch-bin.sh does: one per tools/cmd
-// directory, one per native/*/ASSETS helper, and each ASSETS line's export for this arch.
+// directory, one per native/*/ASSETS helper, and each file an ASSETS line names.
 func readPlugin(t *testing.T, dir string) plugin {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, ".claude-plugin", "plugin.json"))
@@ -77,16 +77,10 @@ func readPlugin(t *testing.T, dir string) plugin {
 			if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
 				continue
 			}
-			export := ""
-			for _, pair := range fields[1:] {
-				if arch, asset, ok := strings.Cut(pair, "="); ok && arch == runtime.GOARCH {
-					export = asset
-				}
+			if len(fields) != 1 {
+				t.Fatalf("%s: %q is not one file name", a, sc.Text())
 			}
-			if export == "" {
-				t.Fatalf("%s: %s names no export for %s", a, fields[0], runtime.GOARCH)
-			}
-			p.installed[fields[0]] = export
+			p.installed[fields[0]] = fields[0]
 		}
 		f.Close()
 	}
