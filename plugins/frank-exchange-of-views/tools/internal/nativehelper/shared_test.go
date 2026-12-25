@@ -754,7 +754,8 @@ func TestTheHelperEnvironment(t *testing.T) {
 	st := newStage(t)
 	t.Setenv("FEOV_RUN", "/a/run")
 	t.Setenv("A_TOKEN", "sekrit")
-	st.willStart("env >&2; echo group=`ps -o pgid= -p $$` >&2; echo dir=`pwd` >&2; exit 1")
+	// $(( )) drops the spaces ps pads a short process id with.
+	st.willStart("env >&2; echo group=$((`ps -o pgid= -p $$`)) >&2; echo dir=`pwd` >&2; exit 1")
 	var pid int
 	st.knobs.Started = func(_ *Client, p *os.Process, _ <-chan struct{}) { pid = p.Pid }
 	_, _, err := st.ask(1)
