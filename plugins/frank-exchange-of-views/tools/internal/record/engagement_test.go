@@ -160,6 +160,23 @@ func TestBlueSitsAgainOnlyWhereNoLaterSittingAnswers(t *testing.T) {
 	}
 }
 
+// ONE ROW AN EPOCH: a gap of blue's minted once the tool's row stands buys no second one, at the same
+// sitting's close made again or at the close of the sitting the row engaged.
+func TestTheToolEngagesBlueOnceAnEpoch(t *testing.T) {
+	b, run := lateGapEpoch(t, 4, 6, true)
+	engagedAtClose(t, run, engLate, engLate2)
+	after := b.more().bracket(engOther, "lens-b").mint(engOther, "G-0a000005", "high").stop("lens-b")
+	recordtest.Seed(t, run.Dir(), after.evs...)
+	closes(t, run)
+	recordtest.Seed(t, run.Dir(), after.more().stop("blue-a").bracket(blueSeatID, "blue-b").evs...)
+	if read := closes(t, run); len(read.Engage) != 0 {
+		t.Errorf("the close of blue's second sitting engages it on %v, want nothing: it sits twice an epoch at most", read.Engage)
+	}
+	if rows := toolRows(t, run); !slices.Equal(rows, []string{engLate + "," + engLate2}) {
+		t.Errorf("the tool's rows are %v, want the epoch's one", rows)
+	}
+}
+
 // BLUE IS TOLD NOTHING ABOUT ITS NEXT SITTING: the tool engages it at the close, so its work list holds
 // no item and no gap for it.
 func TestTheWorkListAsksForNoEngagement(t *testing.T) {
