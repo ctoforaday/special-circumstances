@@ -1,6 +1,8 @@
 package fuzz
 
 import (
+	"cmp"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -126,16 +128,19 @@ var partyOracles = []struct{ key, what string }{
 	{"oracle:ruled_after_concession", "a ruling of a docketing a concession ended"},
 	{"oracle:proposal_standing_after_concession", "a conceded proposal docketed, taken or ruled after"},
 	{"oracle:concession_placed_ruling_tombstone", "a ruling tombstone placed for a conceded docketing"},
-	{"oracle:ruled_after_amend_end", "a ruling of a docketing an amend ended"},
-	{"oracle:late_gap_waited_epoch", "a gap minted after blue's dispatch that blue did not sit again on in its last epoch"},
+	{"oracle:ruled_after_amend_end", "a ruling of a docketing an amend of its gap, or a statement on a gap about it applied, ended"},
+	{"oracle:late_gap_waited_epoch", "a gap minted after blue's dispatch that blue neither acted on nor sat again on in its last epoch"},
 }
 
 // partyRun is what partyStream reads beside the events: the epoch limit (0 for none), each event's
-// epoch, and the changes to what a gap is about that name no gap (actsOnGaps), by gap.
+// epoch, and by gap the acts naming it and the changes to what it is about that name no gap (actsOnGaps).
+// named, where it is set, is told which docketing or gap an oracle counted and what the stream holds of it:
+// a sweep's run directory goes with its runner, so a count alone says nothing of the defect.
 type partyRun struct {
-	limit   int
-	epoch   func(*record.Event) int
-	changes gapActs
+	limit         int
+	epoch         func(*record.Event) int
+	acts, changes gapActs
+	named         func(oracle, what string)
 }
 
 // partyGap is one gap as partyStream folds it.
@@ -162,7 +167,8 @@ type partyGap struct {
 type partyDocketing struct {
 	id, gap, motion string
 	cause           recordpb.DocketingCause
-	ended           string            // "", ruled, conceded, amended
+	at              int               // the place of its row
+	ended           string            // "", ruled, conceded, amended, applied
 	closing         *recordpb.Closing // its raiser's latest, nil for none
 }
 
@@ -253,8 +259,44 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 			out["author_turns_after_amend"]++
 		}
 	}
-	// accepting is the author's accept of the raiser's statement: it ends the author's proposal, and the
-	// docketing standing on the gap, its concession.
+	// applied ends what stands on the gap a gap is about where the raiser's statement on that gap is taken:
+	// by the bench's ruling for the raiser, or by the author's accept. It ends it whatever the act writes,
+	// nothing included, where the subject carries the statement already (ruled by gblock 2026-12-09); an
+	// amend it writes has ended it before. Grade movement stands, its question being the grades.
+	applied := func(gap string) {
+		if !onGap(gap) {
+			return
+		}
+		if d := standing(gaps[gap].ref); d != nil && d.cause != recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+			d.ended = "applied"
+		}
+	}
+	// name tells run.named of what an oracle counted: gap, and every act on it, and on each gap about it,
+	// after place from.
+	name := func(oracle, what, gap string, from int) {
+		if run.named == nil {
+			return
+		}
+		var held []string
+		for _, id := range slices.Sorted(maps.Keys(gaps)) {
+			if id != gap && (!onGap(id) || gaps[id].ref != gap) {
+				continue
+			}
+			for _, a := range run.acts[id] {
+				if a.at > from {
+					held = append(held, fmt.Sprintf("%s %s on %s at %d", a.seat, recordpb.Word(evs[a.at].GetType()), id, a.at))
+				}
+			}
+			for _, d := range order {
+				if d.gap == id {
+					held = append(held, fmt.Sprintf("docketing %s on %s at %d, %s", d.id, id, d.at, cmp.Or(d.ended, "standing")))
+				}
+			}
+		}
+		run.named(oracle, fmt.Sprintf("%s; since then: %s", what, cmp.Or(strings.Join(held, ", "), "nothing on it")))
+	}
+	// accepting is the author's accept of the raiser's statement: it ends the author's proposal, the
+	// docketing standing on the gap, its concession, and what stands on the gap that gap is about.
 	accepting := func(seat, kind, gap string, accepted bool) {
 		if !accepted || gap == "" || seatclass.RoleOfSeat(seat) == "bench" {
 			return
@@ -266,6 +308,7 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 			out["conceded:author:"+kind]++
 			out["conceded:author:"+recordpb.Word(d.cause)]++
 		}
+		applied(gap)
 	}
 	for i, e := range evs {
 		seat := e.GetSeatId()
@@ -305,7 +348,7 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 				}
 			}
 		case *recordpb.Docketing:
-			d := &partyDocketing{id: b.GetDocketingId(), gap: b.GetGapId(), motion: b.GetMotionId(), cause: b.GetCause()}
+			d := &partyDocketing{id: b.GetDocketingId(), gap: b.GetGapId(), motion: b.GetMotionId(), cause: b.GetCause(), at: i}
 			docketings[d.id] = d
 			order = append(order, d)
 			if m := motions[d.motion]; m != nil {
@@ -546,7 +589,7 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 			switch d.ended {
 			case "conceded":
 				out["oracle:ruled_after_concession"]++
-			case "amended":
+			case "amended", "applied":
 				out["oracle:ruled_after_amend_end"]++
 			}
 			for _, o := range order {
@@ -555,6 +598,7 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 				}
 				if o.ended == "" {
 					out["oracle:ruled_off_the_docket_first"]++
+					name("ruled_off_the_docket_first", fmt.Sprintf("docketing %s on %s, at %d, stood when %s was ruled at %d", o.id, o.gap, o.at, d.id, i), o.gap, o.at)
 					break
 				}
 			}
@@ -584,6 +628,9 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 			}
 			forRaiser := dr.GetSidedWith() == recordpb.SidedWith_SIDED_WITH_RAISER
 			regradeProposal := m != nil && m.act == "regrade"
+			if forRaiser && !regradeProposal {
+				applied(d.gap)
+			}
 			if forRaiser && !regradeProposal && (d.closing == nil || !closingStates(d.closing)) && (d.closing.GetNoText() || g == nil || g.fix == "") {
 				out["oracle:side_stated_nothing"]++
 			}
@@ -712,6 +759,7 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 		for _, d := range order {
 			if d.ended == "" {
 				out["oracle:docketing_without_landing_answer"]++
+				name("docketing_without_landing_answer", fmt.Sprintf("%s docketing %s on %s, at %d", recordpb.Word(d.cause), d.id, d.gap, d.at), d.gap, d.at)
 			}
 		}
 	}
@@ -724,12 +772,22 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 		if !dispatched || g.minted < at || lastBlue[ep] < g.minted || slices.Contains(blueEngaged[ep], id) {
 			continue
 		}
+		// AN ACT OF BLUE'S NAMING THE GAP, after its mint and before the epoch's blue work ends, is its
+		// answer, and buys no further sitting (ruled by gblock 2026-11-17). A proposal is no act on its gap,
+		// and a change that names none is no answer to it: run.acts holds neither.
+		acted := slices.ContainsFunc(run.acts[id], func(a struct {
+			seat string
+			at   int
+		}) bool {
+			return a.seat == "blue-respond" && a.at > g.minted && a.at <= lastBlue[ep]
+		})
 		last := closingsOnlyAt(ep+1, run.limit, "blue")
 		switch {
 		case !last:
 			out["late_gap_next_epoch"]++
-		case !closingsOnlyAt(ep, run.limit, "blue") && !closedBy(evs, id, lastBlue[ep]):
+		case !closingsOnlyAt(ep, run.limit, "blue") && !acted && !closedBy(evs, id, lastBlue[ep]):
 			out["oracle:late_gap_waited_epoch"]++
+			name("late_gap_waited_epoch", fmt.Sprintf("%s, minted by %s at %d in epoch %d, blue dispatched at %d and last at work there at %d", id, g.raiser, g.minted, ep, at, lastBlue[ep]), id, g.minted)
 		}
 	}
 	return out
@@ -814,8 +872,17 @@ func (r *runner) partyTally() map[string]int {
 		r.noteActErr("the parties' gates: the run's terms could not be read: " + err.Error())
 		return nil
 	}
-	_, changes, _ := actsOnGaps(b.Events, carried)
-	out := partyStream(b.Events, partyRun{limit: p.MaxEpochs, epoch: func(e *record.Event) int { return b.At.Of(e).Epoch }, changes: changes})
+	acts, changes, _ := actsOnGaps(b.Events, carried)
+	named := map[string]string{}
+	out := partyStream(b.Events, partyRun{limit: p.MaxEpochs, epoch: func(e *record.Event) int { return b.At.Of(e).Epoch }, acts: acts, changes: changes,
+		named: func(oracle, what string) {
+			if named["oracle:"+oracle] == "" {
+				named["oracle:"+oracle] = what // the first says it
+			}
+		}})
+	r.mu.Lock()
+	r.partyNamed = named
+	r.mu.Unlock()
 	board, err := record.BoardJSONOfRun(r.run())
 	if err != nil {
 		r.noteActErr("the parties' gates: the board could not be read: " + err.Error())

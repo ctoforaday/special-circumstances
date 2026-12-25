@@ -989,6 +989,8 @@ type runner struct {
 	// run's end — docketings by cause, the bench's answers by cause and side, ruling tombstones by side —
 	// join them in the run's outcome (docketTally).
 	proposalGates map[string]int
+	// partyNamed is what the first defect each party oracle counted is, by its key (partyTally).
+	partyNamed map[string]string
 }
 
 func (r *runner) coin(pct int) bool { return r.rng.Intn(100) < pct }
@@ -9303,6 +9305,9 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 	for _, o := range partyOracles {
 		if n := res.proposalGates[o.key]; n > 0 && res.err == "" {
 			res.err = fmt.Sprintf("the record holds %d of %s (%s)", n, o.what, o.key)
+			if what := r.partyNamed[o.key]; what != "" {
+				res.err += ": " + what
+			}
 		}
 	}
 	if msg := r.partyForcedErr(res.proposalGates); msg != "" && res.err == "" {
