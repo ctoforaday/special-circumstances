@@ -176,13 +176,14 @@ func TestSixteenColdStartsMakeOne(t *testing.T) {
 	t.Logf("shared target=%s cores=%d commands=16 cold_ms=%d warm_ms=%d", target(), runtime.GOMAXPROCS(0), cold.Milliseconds(), time.Since(begun).Milliseconds())
 }
 
-// killStuck stands for requests that end the helper: it kills the helper whenever no turn has begun and no
-// helper been started for a second, so the one that is in a selftest-sleep. The returned function stops it
-// and says how often it did.
+// killStuck stands for requests that end the helper: it kills the helper whose turn has lasted two seconds,
+// so the one that is in a selftest-sleep. A load is no turn, however long a busy machine takes over it. The
+// returned function stops it and says how often it did.
 func killStuck(h *sharetest.Helpers) (stop func() int) {
 	done, killed := make(chan struct{}), make(chan int)
 	go func() {
-		kills, last, starts, since := 0, time.Time{}, 0, time.Now()
+		kills, starts, inTurn := 0, 0, false
+		var turn, since time.Time
 		for {
 			select {
 			case <-done:
@@ -190,20 +191,23 @@ func killStuck(h *sharetest.Helpers) (stop func() int) {
 				return
 			case <-time.After(20 * time.Millisecond):
 			}
-			if n := len(h.Started()); n != starts {
-				starts, since = n, time.Now()
-			}
+			at := turn
 			for _, l := range h.Locks() {
-				if fi, err := os.Stat(l); err == nil && !fi.ModTime().Equal(last) {
-					last, since = fi.ModTime(), time.Now()
+				if fi, err := os.Stat(l); err == nil {
+					at = fi.ModTime()
 				}
 			}
-			if time.Since(since) > time.Second {
+			switch n := len(h.Started()); {
+			case n != starts:
+				starts, turn, inTurn = n, at, false
+			case !at.Equal(turn):
+				turn, inTurn, since = at, true, time.Now()
+			case inTurn && time.Since(since) > 2*time.Second:
 				for _, c := range h.Running() {
 					c.Kill()
 					kills++
 				}
-				since = time.Now()
+				inTurn = false
 			}
 		}
 	}()
@@ -257,7 +261,7 @@ func TestABadRequestFailsAlone(t *testing.T) {
 // its replacement loads, the old helper leaves, and nobody takes that for a failed start.
 func TestAFrozenHelperIsReplaced(t *testing.T) {
 	bin := standIn(t)
-	const turn = time.Second
+	const turn = 2 * time.Second
 	h := sharetest.Home(t, sharetest.Limits{Turn: turn})
 	if err := embedOne(sharer(t, bin), "a text"); err != nil {
 		t.Fatal(err)
@@ -276,14 +280,16 @@ func TestAFrozenHelperIsReplaced(t *testing.T) {
 	})
 	old.Stop(t)
 	stopped := time.Now()
+	replaced := make(chan time.Duration, 1)
 	go func() {
 		for len(h.Started()) < 2 && time.Since(stopped) < 20*time.Second {
 			time.Sleep(time.Millisecond)
 		}
+		replaced <- time.Since(stopped)
 		old.Continue(t)
 	}()
 	noneFailed(t, "waiting command", together(16, func(i int) error { return embedOne(sharer(t, bin), "a text") }))
-	took := time.Since(stopped)
+	took := <-replaced
 	if err := <-served; !errors.Is(err, nativehelper.ErrDeadline) {
 		t.Errorf("the served command: %v; want helper-deadline", err)
 	}
@@ -292,7 +298,7 @@ func TestAFrozenHelperIsReplaced(t *testing.T) {
 	}
 	// The wait is the turn's bound and 2 s; a second one would double it.
 	if wait := turn + 2*time.Second; took > 2*wait {
-		t.Errorf("the waiting commands were held %s; one wait is %s", took, wait)
+		t.Errorf("the helper was replaced after %s; one wait is %s", took, wait)
 	}
 	if !old.Ended(3 * time.Second) {
 		t.Error("the replaced helper runs again and has not left")

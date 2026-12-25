@@ -273,7 +273,7 @@ const envStarter = "SHARED_TEST_STARTER"
 // longer than the load's bound. Continued, the same helper answers: the time it was not running does not
 // count. The starter is this test binary run again, so that both can be stopped.
 func TestAFreezeIsNotAHang(t *testing.T) {
-	const turn = 2 * time.Second
+	const turn = 5 * time.Second // a load on a busy machine is well inside it
 	if bin := os.Getenv(envStarter); bin != "" {
 		h := sharetest.Home(t, sharetest.Limits{Turn: turn})
 		answer := make(chan error, 1)

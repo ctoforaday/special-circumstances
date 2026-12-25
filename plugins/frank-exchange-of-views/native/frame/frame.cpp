@@ -489,11 +489,12 @@ bool holds_name() {
          held.st_dev == there.st_dev;
 }
 
-// watch is the timer: the one thing that ends a shared helper besides a crash and the check of its digest.
-void watch() {
+// watch is the timer: the one thing that ends a shared helper besides a crash and the check of its digest. last is
+// when the load began: this thread's own first look would come after a freeze that is over before it first runs.
+void watch(long long last) {
   Shared& s = *g_shared;
   long long bound = Shared::kNone, frozen = 0;  // the load or turn last seen running, and the time in it the process was not
-  for (long long last = now_ms();;) {
+  for (;;) {
     sleep_ms(static_cast<uint32_t>(kLookMs));
     const long long now = now_ms(), began = s.began;
     if (began != bound) {
@@ -662,9 +663,10 @@ bool share(std::string* err) {
   std::signal(SIGPIPE, SIG_IGN);
   fcntl(kListener, F_SETFL, fcntl(kListener, F_GETFL) & ~O_NONBLOCK);
   if (!holds_name()) _exit(0);
-  s->began = s->answered = now_ms();
+  const long long start = now_ms();
+  s->began = s->answered = start;
   try {
-    std::thread(watch).detach();
+    std::thread(watch, start).detach();
   } catch (const std::system_error& e) {
     *err = std::string("starting the timer: ") + e.what();
     return false;
