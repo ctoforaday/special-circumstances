@@ -358,7 +358,8 @@ func unwrapEnvelopeInput(toolName string, engine hookcore.Engine, raw json.RawMe
 // of the plan. The writer logs the refusal. An envelope it lets through carries the record's read: the
 // hook writes `record_read` onto the call's input, overwriting anything the seat typed there, and the
 // harness returns the rewritten input to the engine, which reads what it knows of the record from that
-// field and from nothing a seat composed (record.RecordRead). Where the record supplies the envelope
+// field and from nothing a seat composed (record.RecordRead). On blue's envelope the writer first writes
+// the dispatch row engaging blue's next sitting, where the record owes it one (record.ReadAtClose). Where the record supplies the envelope
 // itself — the chair's, holding the plan the record stored last in its sitting — the read is written onto
 // that envelope and the call carries it instead of what the chair stated: the workflow script's only
 // surface is a seat's envelope, so this is how the stored plan reaches it. The envelope is admitted only

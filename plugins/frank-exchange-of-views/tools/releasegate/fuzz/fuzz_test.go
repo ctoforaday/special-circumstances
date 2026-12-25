@@ -2962,8 +2962,13 @@ func (r *runner) endsWithoutEnvelope(seatID string) bool {
 // accept its envelope and the seat returns it; and otherwise gaveUp, the Workflow harness giving up
 // on the envelope call. A schema-refused envelope never reaches the engine live (the tool enforces the
 // schema, and the seat retries until it ends without one), and neither does one the record refuses
-// (the PreToolUse hook denies the call) or one the seat never returns (endsWithoutEnvelope). Nothing
-// from a given-up envelope reaches the record: dispatchReturns writes no admission for it.
+// (the PreToolUse hook denies the call) or one the seat never returns (endsWithoutEnvelope). No
+// admission of a given-up envelope reaches the record (dispatchReturns).
+//
+// THE HOOK ANSWERS BEFORE THE HARNESS GIVES UP, so an envelope the record accepted and the harness then
+// gave up on has had its call: in blue's last epoch the row engaging its next sitting stands, admitted
+// by nothing and sat by nobody. The draw does not drive the other live shape, a seat that ends with no
+// call at all, which leaves no row.
 func (r *runner) envelopeOutcome(seatID string, schema any, env map[string]any) (admitted, gaveUp bool) {
 	if env == nil || schema == nil {
 		return false, false
@@ -9523,7 +9528,8 @@ var verbsWithEvents = []string{
 	// The question's parts and their checks (record/questionparts_test.go drives split, cover and check).
 	"question_part", "question_part_check",
 	// The cast and the dispatch (plans/roundless.md §III.B.1). `cast` is written by setup, before
-	// any seat sits; `dispatch` by the chair's `dispatch next`. Exempted below until the workflow
+	// any seat sits; `dispatch` by the chair's `dispatch next`, and by the tool as blue's close is let
+	// through, for blue's next sitting (record.ReadAtClose). Exempted below until the workflow
 	// the fuzz drives runs the dispatch loop (roundless B-iii), when `dispatch` joins the sweep. `plan`
 	// is the plan `dispatch next` stores beside its rows.
 	"cast", "dispatch", "plan",
@@ -9690,11 +9696,11 @@ var reportExemptions = map[string]string{
 	"blue_edit":   "mutates blue/report.md, which assembly ships as written; the edit's effect IS in the report, and rendering the old/new spans again would duplicate the document",
 	"report_part": "a lane's part of the report — its text IS blue's report as the lanes recorded it, which every projection renders from and assembly ships as written; rendering it as an entry of its own would duplicate the document",
 	// THE DISPATCH MACHINERY (plans/roundless.md §III.B.1). A cast names who may sit; a dispatch
-	// records who the chair relayed for one epoch. Both are attribution and routing, and both
+	// records who the chair relayed for one epoch, or the tool's engagement of blue's next sitting. Both are attribution and routing, and both
 	// reach the reader through what the dispatched seats then record — never as entries of
 	// their own; capture's dispatch-parity audit is their reader.
 	"cast":        "the run's roster of seats — routing, read by the register refusal and the dispatch plan, never rendered",
-	"dispatch":    "who the chair relayed for one epoch — routing, audited by capture against who sat, never rendered",
+	"dispatch":    "who the chair relayed for one epoch, or whom the tool engaged again — routing, audited by capture against who sat, never rendered",
 	"plan":        "the plan the chair's dispatch printed, stored whole — routing, the original capture compares each relay with, never rendered",
 	"stale":       "the read point a refusal moved a seat to on a gap that changed under its sitting — the write path's own gate, carrying no prose; the act re-filed carries the seat's",
 	"report_read": "the whole report the tool served a lens, at a head — the lens's pin, carrying no prose; the transcript renders it as a served line, and the reader gets the report itself",
