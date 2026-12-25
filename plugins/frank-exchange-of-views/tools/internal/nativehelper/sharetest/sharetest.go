@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofrs/flock"
+
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/nativehelper"
 )
 
@@ -143,16 +145,12 @@ func locksIn(dir string) []string {
 
 // Held reports whether a process holds the lock file at path.
 func Held(path string) (bool, error) {
-	f, err := os.Open(path)
+	l := flock.New(path, flock.SetFlag(os.O_RDONLY)) // without O_CREATE: a file that is gone is an error
+	taken, err := l.TryLock()
 	if err != nil {
 		return false, err
 	}
-	defer f.Close()
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-	if errors.Is(err, syscall.EWOULDBLOCK) {
-		return true, nil
-	}
-	return false, err
+	return !taken, l.Close()
 }
 
 func (h *Helpers) check(t testing.TB, none bool) {

@@ -230,6 +230,9 @@ const slack = 5 * time.Second
 
 // TestTheWaitingRules is the rules of one request (shared.go's call), each against a helper the test stands
 // for.
+//
+//racescope:covers internal/nativehelper/shared.go:shared.exchange
+//racescope:covers internal/nativehelper/start_unix.go:shared.startWith
 func TestTheWaitingRules(t *testing.T) {
 	for _, tc := range []struct {
 		name string

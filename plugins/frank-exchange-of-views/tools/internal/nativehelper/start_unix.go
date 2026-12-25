@@ -133,7 +133,9 @@ func (s *shared) startWith(lock *os.File) (*child, error) {
 	return ch, nil
 }
 
-// flock takes the lock on f without waiting; EWOULDBLOCK means that another open file holds it.
+// flock takes the lock on f without waiting; EWOULDBLOCK means that another open file holds it. It is
+// flock(2) itself, which gofrs/flock takes too, because the locked descriptor is handed to the helper and
+// gofrs does not give its own away.
 func flock(f *os.File) error {
 	for {
 		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
