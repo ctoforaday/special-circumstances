@@ -368,6 +368,11 @@ func registeredSitting(tx *sql.Tx, agentID, seatID string) (h heldRegister, foun
 	return h, true, nil
 }
 
+// ErrAlreadyRegistered is the cause a repeated register's refusal carries where the repeat states
+// nothing the record does not hold: this agent is registered as this seat in this sitting. A caller
+// that wanted the registration, and not the act of registering, has it.
+var ErrAlreadyRegistered = errors.New("this agent is already registered as this seat in this sitting")
+
 // repeatRegister is the refusal of a second register in one sitting: it names the registration the
 // record holds — the dispatch, the register's event, the occasion where the seat states one, and
 // the seat's first record after it, which is the act that registered the seat where it ran no
@@ -395,7 +400,7 @@ func repeatRegister(seatID string, dispatch int, h heldRegister, occ *recordpb.O
 	if h.nextID != 0 {
 		first = fmt.Sprintf(" — your %s at event %d is your first record after it", h.nextKind, h.nextID)
 	}
-	return feov.Errorf(feov.Conflict,
+	return feov.Wrap(feov.Conflict, ErrAlreadyRegistered,
 		"%s is already registered in this sitting (%s), so this register is refused and records nothing: a register is once per sitting, "+
 			"and where this command takes nothing but your seat id, your first act that records makes it for you%s. "+
 			"Every act you record in this sitting is already attributed to %s",

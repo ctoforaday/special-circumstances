@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -111,6 +115,63 @@ func TestAComputationReadAtItsAnchorCarriesItsBundleAndRecordedOutput(t *testing
 		}
 		if len(got.Source) != 0 {
 			t.Errorf("%s: a computation's anchor also returned a source: %s", seat, got.Source)
+		}
+	}
+}
+
+// A BUNDLE'S FILE THAT IS NOT TEXT IS NAMED, SIZED AND HASHED, AND ITS BODY IS NOT PRINTED, with or
+// without --json, while the text files beside it keep theirs. universe-p247's bundles carried a
+// seats.tgz, and each read of one printed the archive into the seat's context.
+func TestABundlesFileThatIsNotTextIsWithheldAndSaysSo(t *testing.T) {
+	runDir := newRun(t)
+	seat := computeSeat(t, runDir, "# H\n\nSeven has no divisor between two and six.\n")
+	const program = "console.log('no divisors in 2..6');\n"
+	dir := script(t, runDir, "seven.js", program)
+	// Two ways of not being text: bytes no UTF-8 holds, and valid UTF-8 holding a NUL.
+	binary := map[string][]byte{"nul.bin": []byte("NULMARK\x00after"), "seats.tgz": append([]byte("\x1f\x8b\x08GZMARK"), bytes.Repeat([]byte{0xff, 0xfe}, 4096)...)}
+	for name, b := range binary {
+		if err := os.WriteFile(filepath.Join(runDir, dir, name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(runDir, dir, "empty.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "compute", "--run", runDir, "--seat-id", seat,
+		"--quote", "Seven has no divisor between two and six.", "--dir", dir, "--reason", "r", "--", "node", "seven.js"); err != nil {
+		t.Fatal(err)
+	}
+	id := lastBody(t, runDir, &recordpb.Computation{}).GetComputationId()
+	for _, form := range [][]string{nil, {"--json"}} {
+		out, err := run(t, append([]string{"show", "--run", runDir, "--seat-id", seat, "evidence", "--anchor", id}, form...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", form, err)
+		}
+		for _, never := range []string{"NULMARK", "GZMARK", "\ufffd"} {
+			if strings.Contains(out, never) {
+				t.Errorf("%v: the read printed a file that is not text (%q)", form, never)
+			}
+		}
+		var got struct {
+			Computation struct {
+				Files []map[string]any `json:"files"`
+			} `json:"computation"`
+		}
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("%v: %v\n%s", form, err, out)
+		}
+		withheld := func(b []byte) map[string]any {
+			sum := sha256.Sum256(b)
+			return map[string]any{"why": "not text, so its body is withheld", "bytes": float64(len(b)), "sha256": hex.EncodeToString(sum[:])}
+		}
+		want := []map[string]any{
+			{"path": "empty.txt", "body": ""},
+			{"path": "nul.bin", "withheld": withheld(binary["nul.bin"])},
+			{"path": "seats.tgz", "withheld": withheld(binary["seats.tgz"])},
+			{"path": "seven.js", "body": program},
+		}
+		if !reflect.DeepEqual(got.Computation.Files, want) {
+			t.Errorf("%v: files\n got %v\nwant %v", form, got.Computation.Files, want)
 		}
 	}
 }

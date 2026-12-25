@@ -16,7 +16,7 @@ var ErrSpanMidClause = errors.New("span cuts into a clause")
 // and the mid-clause refusal both render, beside SpanNormalisation.
 const SpanBoundary = "a span starts and ends at a boundary; a clause mark is a comma, semicolon or colon followed by whitespace, or a dash (a hyphen counts when spaced or doubled). " +
 	"A span STARTS at the start of the text (or of an OCR page); with an opening bracket or quote; just after a clause mark, an opening bracket or quote, or a list marker (- * or • opening a line); " +
-	"or just after one of these when its first character is not a lowercase letter: a sentence end (. ! ? or …, closers and reference marks such as [12] allowed, then whitespace), a blank line, or a markup tag — a table rule between (a run of | _ = or box-drawing characters standing alone between spaces) is passed over. " +
+	"or just after one of these when its first character is not a lowercase letter: a sentence end (. ! ? or …, closers and reference marks allowed: [12], or a footnote number set against the stop, as in findings.13 but not 5.2, C.2 or fig.4; then whitespace), a blank line, or a markup tag — a table rule between (a run of | _ = or box-drawing characters standing alone between spaces) is passed over. " +
 	"It ENDS at the end of the text (or of an OCR page), or before a blank line, a markup tag or a list marker; with a clause mark or a closing bracket or quote; just before a clause mark, a closing bracket or quote, or a spaced opening bracket ( or [; " +
 	"or on or just before a sentence end: . ! ? or … (closers and reference marks allowed), then whitespace and a character that is not a lowercase letter, or a line break and a lettered list label (a lowercase letter then . or ) and a space, opening the line). " +
 	"In «" + spanExample + "» the spans «" + spanExampleWhole + "» and «" + spanExampleClause + "» are accepted; «" + spanExampleCutStart + "» is refused (it starts mid-clause), as is «" + spanExampleCutEnd + "» (it ends mid-clause). " +
@@ -35,7 +35,8 @@ const (
 // THE SOURCE'S SENTENCES ARE READ BY A SCANNER OVER PLAIN TEXT, not by anchor.Sentences. That
 // splitter reads markdown blocks first, and a source's text is not markdown: an extraction's
 // indented line would read as a code block and a page's "1." line as a list item. A terminator
-// here is . ! ? or …, then its closers and any reference marks ("[127]"), then whitespace.
+// here is . ! ? or …, then its closers and any reference marks ("[127]", or a footnote's "13" in
+// "findings.13 This"), then whitespace.
 //
 // A SENTENCE STARTS AT A CHARACTER THAT IS NOT A LOWERCASE LETTER. A blank line in an extraction
 // is a block boundary, and a display formula breaks a sentence into blocks: "Any a such that",
@@ -106,7 +107,7 @@ func spanEndsAtBoundary(text string, end int) bool {
 		return true
 	}
 	lastAt := end - utf8.RuneLen(runeBefore(text, end))
-	if closesTerminatorRun(text, lastAt) && endsSentence(text, end) {
+	if closesTerminatorRun(text, beforeReferences(text, lastAt)) && endsSentence(text, end) {
 		return true
 	}
 	if closesUnit(text, lastAt, end) || clauseMarkEnds(text, lastAt, k) {
@@ -146,10 +147,82 @@ func letterLabelOpensLine(text string, k int) bool {
 // refMarkMax is the longest reference mark read as one, brackets included: [127], [a], [n 3] is not.
 const refMarkMax = 10
 
+// A FOOTNOTE NUMBER IS TOLD FROM A DECIMAL, A SECTION NUMBER AND A LABEL BY WHAT STANDS BEFORE THE
+// STOP. A PDF's text layer drops the superscript, so a sentence's note reads "findings.13 This", and
+// universe-p247's blue was refused an honest span over it four times. The digits alone say nothing:
+// "5.2 Policy", "C.2 Principles", "Fig.4 The" and "III.3 Of" have the same shape. So the mark counts
+// only after a word of prose — its last two characters lowercase letters, not a locator's
+// abbreviation, not part of a dotted name — or after a bracket or quote that closes one.
+//
+// WHERE THE TWO CANNOT BE TOLD APART THE SPAN IS REFUSED. "in accordance with GAGAS.43 For" is a
+// note and "RL.35 If" is a table's row label, and nothing in the letters says which; a refused span
+// costs the seat a longer quote, and an admitted cut is a wrong quotation on the record.
+
+// footnoteDigits is the longest footnote number: a run of four is a year.
+const footnoteDigits = 3
+
+// locators is the abbreviations a number follows as a place, never as a note.
+var locators = map[string]bool{
+	"al": true, "app": true, "art": true, "arts": true, "ch": true, "chap": true, "cl": true, "col": true,
+	"eq": true, "eqs": true, "ex": true, "fig": true, "figs": true, "no": true, "nos": true, "para": true,
+	"paras": true, "pp": true, "pt": true, "ref": true, "refs": true, "sec": true, "secs": true, "tab": true,
+	"ver": true, "vol": true, "vols": true,
+}
+
+// footnoteNumber is where the footnote number starting at z stops, and whether there is one: one to
+// three digits, no leading zero, then whitespace or the text's end, standing flush after a single
+// . ! or ? and its closers that follow a word (notable).
+func footnoteNumber(text string, z int) (int, bool) {
+	d := z
+	for d < len(text) && isDigit(text[d]) {
+		d++
+	}
+	if d == z || d-z > footnoteDigits || text[z] == '0' || (d < len(text) && !unicode.IsSpace(runeAt(text, d))) {
+		return z, false
+	}
+	k := beforeClosers(text, z)
+	if k == 0 || strings.IndexByte(".!?", text[k-1]) < 0 || !notable(text, k-1) {
+		return z, false
+	}
+	return d, true
+}
+
+// notable reports whether what ends at stop is text a footnote is set on: a word of prose, or a
+// bracket or quote closing over more than one letter or digit. "10(b).5" is a rule's number.
+func notable(text string, stop int) bool {
+	k := beforeClosers(text, stop)
+	if k < stop {
+		return text[stop-1] == ']' || (k > 1 && isAlnum(text[k-1]) && isAlnum(text[k-2]))
+	}
+	a, last := k, 0
+	for a > 0 && unicode.IsLetter(runeBefore(text, a)) {
+		if a -= utf8.RuneLen(runeBefore(text, a)); last < 2 {
+			if notLower(text, a) {
+				return false
+			}
+			last++
+		}
+	}
+	return last == 2 && !locators[strings.ToLower(text[a:k])] && (a == 0 || strings.IndexByte("./@_0123456789", text[a-1]) < 0)
+}
+
+// beforeClosers is where the closers that end at z start.
+func beforeClosers(text string, z int) int {
+	for z > 0 && isCloser(runeBefore(text, z)) {
+		z -= utf8.RuneLen(runeBefore(text, z))
+	}
+	return z
+}
+
+func isDigit(b byte) bool { return b >= '0' && b <= '9' }
+
 // pastReferences is where the reference marks starting at z stop — "[127]", a bracketed run of
-// letters and digits, as many as follow one another. An encyclopedia sets them after the
-// terminator, and a sentence quoted to its end is not cut by its footnote.
+// letters and digits, as many as follow one another, or a footnote number. An encyclopedia sets them
+// after the terminator, and a sentence quoted to its end is not cut by its footnote.
 func pastReferences(text string, z int) int {
+	if d, ok := footnoteNumber(text, z); ok {
+		return d
+	}
 	for z < len(text) && text[z] == '[' {
 		k := z + 1
 		for k < len(text) && k-z < refMarkMax && isAlnum(text[k]) {
@@ -166,6 +239,13 @@ func pastReferences(text string, z int) int {
 // beforeReferences is the last character before the reference marks that end at j, or j when the
 // character at j closes none.
 func beforeReferences(text string, j int) int {
+	z := j + 1
+	for z > 0 && isDigit(text[z-1]) {
+		z--
+	}
+	if d, ok := footnoteNumber(text, z); ok && d == j+1 {
+		return z - utf8.RuneLen(runeBefore(text, z))
+	}
 	for j > 0 && text[j] == ']' {
 		k := j - 1
 		for k >= 0 && j-k < refMarkMax && isAlnum(text[k]) {
@@ -180,7 +260,7 @@ func beforeReferences(text string, j int) int {
 }
 
 func isAlnum(b byte) bool {
-	return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+	return isDigit(b) || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
 // clauseMarkStarts reports whether the character at k, the first after a span, is a clause mark:
