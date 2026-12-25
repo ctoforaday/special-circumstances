@@ -3,7 +3,7 @@
 > STATUS: every fork is ruled by gblock (#2007, 2026-12-25): that it is built, P1 (commands wait their turn on one
 > helper), P2 (an unused one stays 10 minutes), P6 (both residues accepted as stated), P3(a), P4(a), P5(a) and the
 > number of cores (§I.5). Every other choice is the author's, reversible, and disclosed in §I.5. Parts, in
-> order: A (`feov-embed` on Linux and macOS), B (`feov-ocr`), C (Windows). None is started.
+> order: A (`feov-embed` on Linux and macOS), B (`feov-ocr`), C (Windows). Part A is built; B and C are not started.
 > **Base.** Line numbers and censuses are against main at `8b5828494`, which holds #2068 (LiteRT) and #2075.
 > **What it replaces.** The lifecycle half of `eb64207ba:plans/feov-embed-litert.md` (§I.4 L1–L7, §II.5–II.6,
 > §III.B.9–B.11, §V 9–12) and the lifecycle gaps its audit found (#2007). It amends `plans/native-helpers.md` §II: a

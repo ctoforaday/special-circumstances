@@ -16,10 +16,9 @@ const (
 	OpEmbed nativehelper.Op = 16
 	// Dim is the embedding dimension of gte-small.
 	Dim = 384
-	// BatchSize bounds the texts in one request sent to the helper.
-	BatchSize = 16
 	// MaxIDs bounds one text's token ids, [CLS] and [SEP] included: gte-small's position table.
-	// With BatchSize it bounds the largest request, which TestEveryEmbedOpFitsTheDeadline times.
+	// A request carries one text, so it bounds the largest request, which TestEveryEmbedOpFitsTheDeadline
+	// times.
 	MaxIDs = 512
 )
 
@@ -86,55 +85,44 @@ func (c *ClientEmbedder) ModelID() string {
 	return c.modelID
 }
 
-// Close terminates the helper child process.
+// Close lets go of the helper: a private child ends, and a shared helper stays for the next command
+// (nativehelper's shared.go).
 func (c *ClientEmbedder) Close() error {
 	return c.client.Close()
 }
 
-// Embed encodes texts into L2-normalized 384-dimensional float32 vectors.
-// Long batches are automatically split into sub-batches of at most BatchSize (16).
+// Embed encodes texts into L2-normalized 384-dimensional float32 vectors. It sends one text per request:
+// other commands wait for the same shared helper, and a search is to wait for a text of each and not for
+// a document.
 func (c *ClientEmbedder) Embed(texts []string) ([][]float32, error) {
 	if len(texts) == 0 {
 		return nil, nil
 	}
 	out := make([][]float32, 0, len(texts))
-	for start := 0; start < len(texts); start += BatchSize {
-		end := start + BatchSize
-		if end > len(texts) {
-			end = len(texts)
+	for i, text := range texts {
+		ids := c.tok.Encode(text)
+		idsBytes := make([]byte, len(ids)*8)
+		maskBytes := make([]byte, len(ids)*8)
+		for j, id := range ids {
+			binary.LittleEndian.PutUint64(idsBytes[j*8:(j+1)*8], uint64(id))
+			binary.LittleEndian.PutUint64(maskBytes[j*8:(j+1)*8], 1)
 		}
-		batch := texts[start:end]
-		fields := make([][]byte, 2*len(batch))
-		for i, text := range batch {
-			ids := c.tok.Encode(text)
-			idsBytes := make([]byte, len(ids)*8)
-			maskBytes := make([]byte, len(ids)*8)
-			for j, id := range ids {
-				binary.LittleEndian.PutUint64(idsBytes[j*8:(j+1)*8], uint64(id))
-				binary.LittleEndian.PutUint64(maskBytes[j*8:(j+1)*8], 1)
-			}
-			fields[2*i] = idsBytes
-			fields[2*i+1] = maskBytes
-		}
-
-		res, err := c.client.Do(OpEmbed, fields...)
+		res, err := c.client.Do(OpEmbed, idsBytes, maskBytes)
 		if err != nil {
 			return nil, err
 		}
-		if len(res.Result) != len(batch) {
-			return nil, fmt.Errorf("vecembed: helper returned %d fields, want %d", len(res.Result), len(batch))
+		if len(res.Result) != 1 {
+			return nil, fmt.Errorf("vecembed: helper returned %d fields for text %d, want 1", len(res.Result), i)
 		}
-		for i, r := range res.Result {
-			if len(r) != Dim*4 {
-				return nil, fmt.Errorf("vecembed: text %d result has length %d bytes, want %d", start+i, len(r), Dim*4)
-			}
-			vec := make([]float32, Dim)
-			for d := 0; d < Dim; d++ {
-				u := binary.LittleEndian.Uint32(r[d*4 : (d+1)*4])
-				vec[d] = math.Float32frombits(u)
-			}
-			out = append(out, vec)
+		r := res.Result[0]
+		if len(r) != Dim*4 {
+			return nil, fmt.Errorf("vecembed: text %d result has length %d bytes, want %d", i, len(r), Dim*4)
 		}
+		vec := make([]float32, Dim)
+		for d := range vec {
+			vec[d] = math.Float32frombits(binary.LittleEndian.Uint32(r[d*4 : (d+1)*4]))
+		}
+		out = append(out, vec)
 	}
 	return out, nil
 }

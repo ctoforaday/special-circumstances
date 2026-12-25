@@ -1,6 +1,11 @@
-// Package nativehelper runs a native helper executable (feov-ocr, feov-embed) as a child process
-// and speaks the frame protocol to it: locate, spawn, handshake, one request at a time under a
-// deadline, and a named error for every way that can fail.
+// Package nativehelper runs a native helper executable (feov-ocr, feov-embed) and speaks the frame
+// protocol to it: locate, start, handshake, one request at a time under a deadline, and a named error
+// for every way that can fail.
+//
+// A client's helper is one of two. A PRIVATE CHILD (this file) is started by its client, answers it
+// alone over a pipe, and ends with it. A SHARED HELPER (shared.go) is started by whichever command first
+// finds none, answers every command of this user over a socket, and ends itself. feov-record shares the
+// helpers shared.go's table names; any other process, and any other helper, has a private child.
 //
 // A helper is built from native/<helper>/ with native/frame/'s codec. The client accepts a helper
 // only when its handshake reports the source digest compiled into this binary (digest_gen.go),
@@ -33,17 +38,19 @@ const (
 	// the helper is looked up beside the running executable. The name has no FEOV_ prefix: the
 	// agent sessions' environment sweep unsets every FEOV_ variable before a test.
 	EnvDir = "NATIVE_HELPER_DIR"
-	// EnvCapture names the file a helper points fd 1 and fd 2 at during a request. The client
-	// owns it, so a request that crashes the helper still leaves its stderr readable.
+	// EnvCapture names the file a private child points fd 1 and fd 2 at during a request. The client
+	// owns it, so a request that crashes the helper still leaves its stderr readable. A shared helper is
+	// passed an open descriptor of such a file with each request, and never a name.
 	EnvCapture = "NATIVE_HELPER_CAPTURE"
 	// EnvSelftestStdout set to 1 makes a native/frame helper write to stdout outside any request:
 	// before the first and after each response, as selftest-stdout writes during one. A test sets
 	// it to show those writes reach stderr, never the frame stream.
 	EnvSelftestStdout = "NATIVE_HELPER_SELFTEST_STDOUT"
-	// DefaultDeadline bounds one request, the handshake included, from the moment its frame is
-	// written. Every request the client sends is sized to finish in a quarter of it.
+	// DefaultDeadline bounds one request to a private child, the handshake included, from the moment its
+	// frame is written. Every request the client sends is sized to finish in a quarter of it. A shared
+	// helper's requests are bounded by its turn (sharing.Turn).
 	DefaultDeadline = 120 * time.Second
-	// closeGrace is how long Close waits for the helper to exit on stdin EOF before killing it.
+	// closeGrace is how long Close waits for a private child to exit on stdin EOF before killing it.
 	closeGrace = 2 * time.Second
 )
 
@@ -74,8 +81,10 @@ type Response struct {
 	Stderr []byte
 }
 
-// Client is one helper, spawned on first use and re-spawned after a failed request. Requests are
-// serialised; the deadline does not count the wait for the lock.
+// Client is one command's use of one helper. A private child is spawned on first use and re-spawned after
+// a failed request; a shared helper is connected to anew for each request, and started when none runs.
+// Requests are serialised; no deadline counts the wait for the client's own lock, nor a shared helper's
+// queue.
 type Client struct {
 	name     string
 	pins     Pins
@@ -229,8 +238,10 @@ func notExecutable(p string) string {
 	return ""
 }
 
-// Start spawns the helper and runs the handshake, unless it is already up. A handshake that
-// fails latches its error: every later call returns it, and nothing is spawned again.
+// Start brings the helper up. A private child is spawned and its handshake run, unless it is already up;
+// a handshake that fails latches its error, so every later call returns it and nothing is spawned again.
+// On a shared helper it is one turn with a handshake and no request, starting the helper when none runs,
+// and what is latched is a failed start of this client's own helper and an answer it cannot accept.
 func (c *Client) Start() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -325,9 +336,10 @@ func (c *Client) checkHandshake(f Frame, path string) error {
 	return nil
 }
 
-// Do sends one request and returns its response. A helper failure kills the helper and returns
-// one of the five errors; the request is not retried, and the next request spawns a fresh
-// helper. An op that ran and refused returns its response and an *OpError. A request over the
+// Do sends one request and returns its response. A helper failure is one of the five errors. A private
+// child is then killed, the request is not retried, and the next one spawns a fresh child. A request lost
+// with a shared helper is sent again, once or twice (shared.call), before it fails, and the client ends no
+// shared helper. An op that ran and refused returns its response and an *OpError. A request over the
 // frame's bounds is ErrRequestTooLarge: nothing is sent, and the helper stays up.
 func (c *Client) Do(op Op, fields ...[]byte) (Response, error) {
 	c.mu.Lock()
@@ -358,8 +370,9 @@ func (c *Client) Do(op Op, fields ...[]byte) (Response, error) {
 	return r, nil
 }
 
-// Close ends the helper: stdin closes, the helper has two seconds to exit, then it is killed. It
-// returns an error when the helper did not exit cleanly on its own.
+// Close ends a private child: stdin closes, the child has two seconds to exit, then it is killed. It
+// returns an error when the child did not exit cleanly on its own. A shared helper stays for the next
+// command, and ends itself.
 func (c *Client) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -374,14 +387,14 @@ func (c *Client) Close() error {
 	return p.close(c.name)
 }
 
-// Running reports whether a helper process is up for this client.
+// Running reports whether this client's private child is up, or a shared helper has served it.
 func (c *Client) Running() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.proc != nil || c.share != nil && c.share.served
 }
 
-// KillProcessForTest kills the running helper process without clearing c.proc, simulating a crash.
+// KillProcessForTest kills the running private child without clearing c.proc, simulating a crash.
 func (c *Client) KillProcessForTest() {
 	c.mu.Lock()
 	defer c.mu.Unlock()

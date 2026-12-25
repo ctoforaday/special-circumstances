@@ -43,6 +43,10 @@ var sharedHelpers = map[string]sharing{
 	"feov-embed": {Idle: 10 * time.Minute, Turn: 15 * time.Second, Cores: min(8, max(1, runtime.GOMAXPROCS(0)/2))},
 }
 
+// SharedTurn bounds the load of the shared helper named helper, and one command's turn on it; 0 for one that
+// is not shared.
+func SharedTurn(helper string) time.Duration { return sharedHelpers[helper].Turn }
+
 const (
 	// envServe carries a shared helper's settings to it, and is the whole of its environment.
 	envServe = "NATIVE_HELPER_SERVE"
@@ -82,7 +86,7 @@ type ShareKnobs struct {
 	Idle, Turn time.Duration
 	Cores      int
 	// Started is told of each helper a client starts, and of the channel that closes when it has ended.
-	Started func(p *os.Process, ended <-chan struct{})
+	Started func(by *Client, p *os.Process, ended <-chan struct{})
 	// BeforeListen runs between taking the lock and listening, BeforeStart between listening and starting
 	// the helper, and BeforeJudge before a client judges whether its ended helper had failed to start.
 	BeforeListen, BeforeStart, BeforeJudge func()

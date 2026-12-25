@@ -176,25 +176,22 @@ func TestSixteenColdStartsMakeOne(t *testing.T) {
 	t.Logf("shared target=%s cores=%d commands=16 cold_ms=%d warm_ms=%d", target(), runtime.GOMAXPROCS(0), cold.Milliseconds(), time.Since(begun).Milliseconds())
 }
 
-// TestABadRequestFailsAlone: one command's request ends the helper every time it is tried. That command
-// is told, with its own stderr and nobody else's, and six commands beside it are all answered.
-func TestABadRequestFailsAlone(t *testing.T) {
-	bin := standIn(t)
-	h := sharetest.Home(t, sharetest.Limits{})
-	bad := make(chan error, 1)
-	go func() { bad <- sleepOp(sharer(t, bin), 10*time.Second) }()
-	stop := make(chan struct{})
-	kills := 0
-	var killing sync.WaitGroup
-	killing.Add(1)
-	go func() { // the helper is in the bad request when no turn has begun for a second
-		defer killing.Done()
-		last, since := time.Time{}, time.Now()
+// killStuck stands for requests that end the helper: it kills the helper whenever no turn has begun and no
+// helper been started for a second, so the one that is in a selftest-sleep. The returned function stops it
+// and says how often it did.
+func killStuck(h *sharetest.Helpers) (stop func() int) {
+	done, killed := make(chan struct{}), make(chan int)
+	go func() {
+		kills, last, starts, since := 0, time.Time{}, 0, time.Now()
 		for {
 			select {
-			case <-stop:
+			case <-done:
+				killed <- kills
 				return
 			case <-time.After(20 * time.Millisecond):
+			}
+			if n := len(h.Started()); n != starts {
+				starts, since = n, time.Now()
 			}
 			for _, l := range h.Locks() {
 				if fi, err := os.Stat(l); err == nil && !fi.ModTime().Equal(last) {
@@ -210,6 +207,17 @@ func TestABadRequestFailsAlone(t *testing.T) {
 			}
 		}
 	}()
+	return func() int { close(done); return <-killed }
+}
+
+// TestABadRequestFailsAlone: one command's request ends the helper every time it is tried. That command
+// is told, with its own stderr and nobody else's, and six commands beside it are all answered.
+func TestABadRequestFailsAlone(t *testing.T) {
+	bin := standIn(t)
+	h := sharetest.Home(t, sharetest.Limits{})
+	bad := make(chan error, 1)
+	go func() { bad <- sleepOp(sharer(t, bin), 10*time.Second) }()
+	kills := killStuck(h)
 	texts := len200Texts(t)
 	var badErr error
 	var once sync.Once
@@ -229,8 +237,7 @@ func TestABadRequestFailsAlone(t *testing.T) {
 		}
 	})
 	<-badDone
-	close(stop)
-	killing.Wait()
+	killed := kills()
 	noneFailed(t, "command beside it", errs)
 	var he *nativehelper.Error
 	if !errors.As(badErr, &he) || !errors.Is(badErr, nativehelper.ErrCrashed) || he.Op != nativehelper.OpSelftestSleep || he.Exit != "ended" {
@@ -239,10 +246,10 @@ func TestABadRequestFailsAlone(t *testing.T) {
 	if len(he.Stderr) != 0 {
 		t.Errorf("the bad request wrote nothing, and its error carries another's stderr:\n%s", he.Stderr)
 	}
-	if kills < 2 || kills > 3 {
-		t.Errorf("the bad request was tried %d times, want 2 or 3", kills)
+	if killed < 2 || killed > 3 {
+		t.Errorf("the bad request was tried %d times, want 2 or 3", killed)
 	}
-	t.Logf("shared target=%s kills=%d starts=%d bad=%v", target(), kills, len(h.Started()), badErr)
+	t.Logf("shared target=%s kills=%d starts=%d bad=%v", target(), killed, len(h.Started()), badErr)
 }
 
 // TestAFrozenHelperIsReplaced: a helper is stopped while it serves one command and 16 wait. The served one

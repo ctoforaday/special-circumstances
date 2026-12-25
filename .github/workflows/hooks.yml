@@ -465,6 +465,25 @@ jobs:
         TestABadRequestFailsAlone
         TestAFrozenHelperIsReplaced
         TestCoresDoNotChangeTheBytes
+        TestASecondCommandReusesTheHelper
+        TestAReplacedHelperFinishesItsCommand
+        TestAFailedStartIsReported
+        TestAHungStartEnds
+        TestAStuckTurnEnds
+        TestALostNameEndsAStart
+        TestAFreezeIsNotAHang
+        TestAThawGivesNoExtraTurn
+        TestARecreatedLockIsNotAFailedStart
+        TestANameTakenBeforeTheFirstLook
+        TestAnotherBuildLeaves
+        TestOnlyAnAnswerKeepsAHelper
+        TestALongQueueIsNotFrozen
+        TestAHelperKilledWhileLoading
+        TestAHelperKilledWhileServing
+        TestTheStarterTakesItsHelperWithIt
+        TestASearchWaitsForTexts
+        TestAStreamOfBadRequests
+        TestNothingInheritedIsHeld
     steps:
       - name: Check if native-run should execute
         id: check-full

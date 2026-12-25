@@ -47,13 +47,15 @@ type Helpers struct {
 // Child is a helper a client of this process started. A test signals no other process.
 type Child struct {
 	PID   int
+	By    *nativehelper.Client // the client that started it
 	proc  *os.Process
 	ended <-chan struct{}
 }
 
 // Home points this process's home and cache directories at a new directory, turns sharing on with l, and
 // returns the view of what starts there. Every NATIVE_HELPER_* variable is unset, so call
-// nativehelper.Require before it.
+// nativehelper.Require before it; and build what the go command is to build before it, since a new home has
+// an empty module cache.
 //
 // When the test ends it takes the directory away from the helpers and fails for each one that does not
 // leave within 5 s, then kills what this process started and waits for that. A helper that still runs
@@ -94,10 +96,10 @@ func Home(t testing.TB, l Limits) *Helpers {
 	undo := nativehelper.SetShareKnobs(nativehelper.ShareKnobs{
 		Idle: l.Idle, Turn: l.Turn, Cores: l.Cores,
 		BeforeListen: l.BeforeListen, BeforeStart: l.BeforeStart, BeforeJudge: l.BeforeJudge,
-		Started: func(p *os.Process, ended <-chan struct{}) {
+		Started: func(by *nativehelper.Client, p *os.Process, ended <-chan struct{}) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			h.started = append(h.started, &Child{PID: p.Pid, proc: p, ended: ended})
+			h.started = append(h.started, &Child{PID: p.Pid, By: by, proc: p, ended: ended})
 		},
 	})
 	nativehelper.ShareHelpers()

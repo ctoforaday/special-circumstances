@@ -57,7 +57,7 @@ func newStageIn(t *testing.T, dir string) *stage {
 	c := newClient("feov-embed", Pins{Digest: testDigest})
 	st := &stage{shared: &shared{sharing: sharing{Idle: time.Minute, Turn: testTurn, Cores: 1}, c: c, base: filepath.Join(dir, "h", "name"), now: time.Now}}
 	st.willStart("echo no helper was to be started >&2; exit 9")
-	st.knobs.Started = func(*os.Process, <-chan struct{}) { st.starts.Add(1) }
+	st.knobs.Started = func(*Client, *os.Process, <-chan struct{}) { st.starts.Add(1) }
 	if err := os.Mkdir(filepath.Dir(st.base), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +323,7 @@ func TestTheWaitingRules(t *testing.T) {
 		}},
 		{"3 its own helper has ended before it connects: judged before another start", func(t *testing.T, st *stage) {
 			st.willStart("echo the model is refused >&2; exit 3")
-			st.knobs.Started = func(_ *os.Process, ended <-chan struct{}) { st.starts.Add(1); <-ended }
+			st.knobs.Started = func(_ *Client, _ *os.Process, ended <-chan struct{}) { st.starts.Add(1); <-ended }
 			_, _, err := st.ask(1)
 			wantError(t, err, ErrCrashed, true, "exit status 3")
 			if n := st.starts.Load(); n != 1 {
@@ -340,7 +340,7 @@ func TestTheWaitingRules(t *testing.T) {
 		}},
 		{"3 its own helper left because its name was taken: no failed start", func(t *testing.T, st *stage) {
 			st.willStart("exit 0")
-			st.knobs.Started = func(_ *os.Process, ended <-chan struct{}) {
+			st.knobs.Started = func(_ *Client, _ *os.Process, ended <-chan struct{}) {
 				st.starts.Add(1)
 				h := st.lockName(t)
 				st.listen(t, h, st.serveOne(t, h))

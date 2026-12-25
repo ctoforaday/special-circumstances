@@ -83,7 +83,7 @@ func (s *shared) tryStart(judge func() error) (bool, error) {
 	s.close()
 	s.child = ch
 	if s.knobs.Started != nil {
-		s.knobs.Started(ch.cmd.Process, ch.ended)
+		s.knobs.Started(s.c, ch.cmd.Process, ch.ended)
 	}
 	return true, nil
 }
