@@ -1,13 +1,9 @@
 package report
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/compute"
@@ -284,7 +280,7 @@ func oneLine(s string) string {
 // readArtifact returns the bundle's files, each as the block the document prints, this act's output,
 // and each file this act's run wrote under out/ as one line — or an explicit note in place of what is
 // missing. Silence here would let a report claim a computation it cannot show. A file that is not
-// text — not UTF-8, or holding a NUL — is one line naming its path, size and sha256 rather than bytes
+// text (compute.File.IsText) is one line naming its path, size and sha256 rather than bytes
 // a fence would mangle.
 func readArtifact(run record.Run, p record.Computation) (files []string, output string, out []string) {
 	at := compute.StoreDir + "/" + p.SHA + "/"
@@ -293,7 +289,7 @@ func readArtifact(run record.Run, p record.Computation) (files []string, output 
 		files = []string{"(the bundle is missing from " + at + "dir/)\n"}
 	}
 	for _, f := range stored {
-		if !utf8.Valid(f.Body) || bytes.IndexByte(f.Body, 0) >= 0 {
+		if !f.IsText() {
 			files = append(files, fileLine(f))
 			continue
 		}
@@ -314,8 +310,7 @@ func readArtifact(run record.Run, p record.Computation) (files []string, output 
 
 // fileLine is one stored file as a list item: its path, its size and its sha256.
 func fileLine(f compute.File) string {
-	sum := sha256.Sum256(f.Body)
-	return fmt.Sprintf("- %s: %d bytes, sha256 %s\n", orEmpty(Literal(f.Path)), len(f.Body), hex.EncodeToString(sum[:]))
+	return fmt.Sprintf("- %s: %d bytes, sha256 %s\n", orEmpty(Literal(f.Path)), len(f.Body), f.Sum().Sha256)
 }
 
 // rerunOutput is the output of the execution an act's comparison read, resolved from the record by

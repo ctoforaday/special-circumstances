@@ -1,6 +1,7 @@
 package compute
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // THE STORE (plans/compute-and-show.md §III.0). A run's computations live under
@@ -36,18 +38,28 @@ type File struct {
 	Body []byte
 }
 
+// IsText is whether the file is text a reader is shown whole: UTF-8 holding no NUL. One reading for
+// every place that prints a bundle's files, so evidence.md and a seat's read of the bundle name the
+// same files instead of printing them.
+func (f File) IsText() bool { return utf8.Valid(f.Body) && bytes.IndexByte(f.Body, 0) < 0 }
+
 // FileSum is one file of a bundle by its path and the sha256 of its bytes, in hex — what a bundle's
 // identity is over.
 type FileSum struct {
 	Path, Sha256 string
 }
 
+// Sum is the file's FileSum.
+func (f File) Sum() FileSum {
+	sum := sha256.Sum256(f.Body)
+	return FileSum{Path: f.Path, Sha256: hex.EncodeToString(sum[:])}
+}
+
 // Sums is each file's FileSum.
 func Sums(files []File) []FileSum {
 	out := make([]FileSum, len(files))
 	for i, f := range files {
-		sum := sha256.Sum256(f.Body)
-		out[i] = FileSum{Path: f.Path, Sha256: hex.EncodeToString(sum[:])}
+		out[i] = f.Sum()
 	}
 	return out
 }

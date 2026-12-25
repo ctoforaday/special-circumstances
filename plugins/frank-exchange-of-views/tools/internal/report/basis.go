@@ -52,8 +52,9 @@ func coverageLines(parts []record.QuestionPartRow) string {
 
 // basisTable is the basis block's table: the outcome word, each open gap that is not material, each
 // open material gap where the outcome is a ceiling or a halt (no PASS stands over one), and the bench's
-// certification where the record holds one. A list with nothing in it says none.
-func basisTable(o *recordpb.Outcome, open []record.GapJSON, certified bool) string {
+// certification where the record holds one. A list with nothing in it says none. texts is what the
+// report prints for the thing each open gap is about (aboutTexts).
+func basisTable(o *recordpb.Outcome, open []record.GapJSON, texts map[string]string, certified bool) string {
 	var b strings.Builder
 	row := func(field, value string) { b.WriteString("| **" + field + "** | " + value + " |\n") }
 	b.WriteString(basisLine + " |\n|---|---|\n")
@@ -66,7 +67,7 @@ func basisTable(o *recordpb.Outcome, open []record.GapJSON, certified bool) stri
 		n := 0
 		for _, g := range open {
 			if g.Material == want {
-				row(one, strings.Join([]string{cell(g.Class), cell(gapPlace(g)), materiality, link(boardHeading, FileDocket)}, " · "))
+				row(one, strings.Join([]string{cell(g.Class), cell(gapPlace(g, texts)), materiality, link(boardHeading, FileDocket)}, " · "))
 				n++
 			}
 		}
@@ -86,14 +87,45 @@ func basisTable(o *recordpb.Outcome, open []record.GapJSON, certified bool) stri
 	return b.String()
 }
 
+// aboutTexts is what the report prints for the thing each open gap is about, keyed by its reference:
+// the report's own sentence at a citation or a computation, an inquiry's question and a question
+// part's text, both of which report.md prints as their author wrote them. An anchor whose marker the
+// report does not hold is not in the map. report is the report's text with its markers in it.
+func aboutTexts(report string, open []record.GapJSON, inquiries []*record.Inquiry, parts []record.QuestionPartRow) map[string]string {
+	var anchors []string
+	for _, g := range open {
+		if g.AboutKind == recordpb.Word(recordpb.AboutKind_ABOUT_KIND_ANCHOR) {
+			anchors = append(anchors, g.AboutRef)
+		}
+	}
+	texts := record.SentencesIn(report, anchors)
+	for _, q := range inquiries {
+		texts[q.ID] = q.Question
+	}
+	for _, p := range parts {
+		texts[p.ID] = p.Text
+	}
+	return texts
+}
+
 // gapPlace is where an open gap stands, as a field: the report's own sentence while the gap's anchor
-// is in it, else the location's state (gone, unrendered); for a gap about a section, that section's
-// heading, the report's own; and for a gap about anything else, the kind of thing it is about, whose
-// reference is a record id. The text a lens typed at the mint is never shown.
-func gapPlace(g record.GapJSON) string {
+// is in it, else the location's state (gone, unrendered); for a gap about a citation or a
+// computation, the sentence that anchor stands in, else gone; for a gap about a section, an inquiry
+// or a question part, the kind and that thing's heading, question or text (texts); and for a gap about
+// the whole question or another gap, the kind alone: a record id is all that names a gap, whose own
+// words are its lens's. The text a lens typed at the mint is never shown.
+func gapPlace(g record.GapJSON, texts map[string]string) string {
+	text, held := texts[g.AboutRef]
 	switch {
+	case g.AboutKind == recordpb.Word(recordpb.AboutKind_ABOUT_KIND_ANCHOR):
+		if held {
+			return anchor.Concise(text)
+		}
+		return record.LocationGone
 	case g.AboutKind == recordpb.Word(recordpb.AboutKind_ABOUT_KIND_SECTION) && g.AboutRef != "":
 		return g.AboutKind + ": " + anchor.Concise(g.AboutRef)
+	case g.AboutKind != "" && held:
+		return g.AboutKind + ": " + anchor.Concise(text)
 	case g.AboutKind != "":
 		return g.AboutKind
 	case g.LocationState == record.LocationMarked:

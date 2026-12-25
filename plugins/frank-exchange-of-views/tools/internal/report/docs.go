@@ -145,7 +145,7 @@ func (rd readers) assemble(run record.Run, mark string) ([]Doc, map[string]bool,
 	// run only the stamp — the outcome's word and its basis as state. Every sentence explaining a
 	// verdict, what answered the seats, the board in full and the transcript are envelope, and
 	// their rows put them in the documents behind it.
-	a := &assembly{run: run, fam: fam, bj: bj, outcome: outcomeOf(evs), parts: parts, blue: part(rd.text(blue)), rd: rd}
+	a := &assembly{run: run, fam: fam, bj: bj, outcome: outcomeOf(evs), parts: parts, blue: part(rd.text(blue)), about: aboutTexts(blue, bj.Open, record.InquiriesOf(evs, fam.At), parts), rd: rd}
 	// The title enters composition here, so its tokens leave here (stripTokens), by the weave's rule:
 	// the Question line composes the title into a section the weave reads, so a citation's or a
 	// computation's token stays for the weave to make a note of. The H1 is read by no weave, so it is cut
