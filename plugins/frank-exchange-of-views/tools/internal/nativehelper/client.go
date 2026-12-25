@@ -5,6 +5,12 @@
 // A helper is built from native/<helper>/ with native/frame/'s codec. The client accepts a helper
 // only when its handshake reports the source digest compiled into this binary (digest_gen.go),
 // so a helper built from other sources is refused, never run.
+//
+// The client starts a helper with two arguments per line of its ASSETS file, in that file's order:
+// the path of the installed file beside the helper, and the sha256 this binary pins for it on
+// runtime.GOARCH. The helper hashes the file's bytes and refuses to start unless they match the
+// pin, before it parses them; it is the one check of an asset, and the source digest is what
+// shows the helper running it is one built from the sources that make it.
 package nativehelper
 
 import (
@@ -42,7 +48,7 @@ const (
 )
 
 // Pins is what this binary was built to accept from one helper: its source digest, and the
-// sha256 of each extra asset its ASSETS file names, per GOARCH.
+// sha256 of each extra asset its ASSETS file names, per GOARCH, which the helper is started with.
 type Pins struct {
 	Digest string
 	Assets []AssetPin
@@ -251,7 +257,12 @@ func (c *Client) start() error {
 		_ = c.proc.close(c.name)
 		c.proc = nil
 	}
-	p, err := spawn(path)
+	args, err := c.assetArgs(path)
+	if err != nil {
+		c.latched = err
+		return err
+	}
+	p, err := spawn(path, args)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return &Error{Kind: ErrAbsent, Helper: c.name, Path: path, Detail: err.Error()}
@@ -272,6 +283,22 @@ func (c *Client) start() error {
 	return nil
 }
 
+// assetArgs is the helper's arguments: for each asset, its path beside the helper at path and
+// its pin on runtime.GOARCH. An asset this binary pins nothing for on the arch is ErrDigestMismatch,
+// and nothing is spawned.
+func (c *Client) assetArgs(path string) ([]string, error) {
+	var args []string
+	for _, a := range c.pins.Assets {
+		want := a.SHA256[runtime.GOARCH]
+		if want == "" {
+			return nil, &Error{Kind: ErrDigestMismatch, Helper: c.name, Path: path, What: a.File + " sha256 (" + runtime.GOARCH + ")",
+				Detail: "this binary pins no sha256 for " + a.File + " on " + runtime.GOARCH + ", so the helper is not started", Handshake: true}
+		}
+		args = append(args, filepath.Join(filepath.Dir(path), a.File), want)
+	}
+	return args, nil
+}
+
 func (c *Client) handshake(p *process) error {
 	f, err := c.exchange(p, OpHandshake, nil)
 	if err != nil {
@@ -282,18 +309,12 @@ func (c *Client) handshake(p *process) error {
 			Detail: "handshake status " + Status(f.Fields[0][0]).String(), Stderr: f.Fields[1]}
 	}
 	result := f.Fields[2:]
-	if len(result) != 1+len(c.pins.Assets) {
+	if len(result) != 1 {
 		return &Error{Kind: ErrProtocol, Helper: c.name, Path: p.path, Op: OpHandshake,
-			Detail: fmt.Sprintf("handshake carries %d fields, want the digest and %d asset sha256", len(result), len(c.pins.Assets))}
+			Detail: fmt.Sprintf("handshake carries %d fields, want the source digest alone", len(result))}
 	}
 	if got := string(result[0]); got != c.pins.Digest {
 		return &Error{Kind: ErrDigestMismatch, Helper: c.name, Path: p.path, What: "source digest", Want: c.pins.Digest, Got: got}
-	}
-	for i, a := range c.pins.Assets {
-		want := a.SHA256[runtime.GOARCH]
-		if got := string(result[1+i]); got != want || want == "" {
-			return &Error{Kind: ErrDigestMismatch, Helper: c.name, Path: p.path, What: a.File + " sha256 (" + runtime.GOARCH + ")", Want: want, Got: got}
-		}
 	}
 	return nil
 }
@@ -451,7 +472,7 @@ type process struct {
 // capture is the file the helper points fd 1 and fd 2 at during a request.
 func (p *process) capture() string { return filepath.Join(p.dir, "capture") }
 
-func spawn(path string) (*process, error) {
+func spawn(path string, args []string) (*process, error) {
 	dir, err := os.MkdirTemp("", "nativehelper-")
 	if err != nil {
 		return nil, err
@@ -469,7 +490,7 @@ func spawn(path string) (*process, error) {
 		return nil, err
 	}
 	p := &process{path: path, stdin: inW, frames: outR, stderr: &tail{}, dir: dir, done: make(chan struct{})}
-	p.cmd = exec.Command(path)
+	p.cmd = exec.Command(path, args...)
 	p.cmd.Stdin = inR
 	p.cmd.Stdout = outW
 	p.cmd.Stderr = p.stderr

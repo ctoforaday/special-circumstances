@@ -59,8 +59,8 @@ against `ref_gte.npy` on all five targets, against ONNX Runtime's 0.98443 on x64
    pinned files on a GitHub-hosted runner whose egress is blocked to an allowlist by StepSecurity Harden-Runner, and
    the conversion runs inside a gVisor (`runsc`) container with no network (§I.4 K2, §III.A.1).
 6. **K4, S5's bar is raised to mean ≥ 0.999, min ≥ 0.995 (gblock, 2026-12-15).**
-7. **K5, S6 has a bar per CPU class (gblock, 2026-12-15):** 5.0 chunks/s where `cpu.X86.HasAVX512F` holds and on
-   arm64; on AVX2-only x64, about 0.9× the figure §V.4 measures there.
+7. **K5, S6's bar on AVX2-only x64 is about 0.9× the figure §V.4 measures there (gblock, 2026-12-15).** That gives
+   5.0 chunks/s, the bar on every other CPU, so S6 has one bar (gblock, 2026-12-25).
 8. **K11, the release job's gate is a protected `model-release` environment whose required reviewer is gblock
    (gblock, 2026-12-15).** He creates it before any push carries the release job.
 9. **The rest of §I.4, ruled by gblock on 2026-12-15:** K1 (the pause mechanism is deleted), F-d (the preflight's
@@ -125,7 +125,7 @@ The naive alternatives, and what this plan beats each by:
 | Work | none | a one-time release, `PINS.txt` records, and the six archives in the mirror directory | an engine swap | an engine swap (this plan) |
 | Warm report search | 424.8 ms (measured) | same | not measured | ≈ 507 ms (projected, §I.2 below) |
 | Fidelity, mean / min (S5 on main is ≥ 0.984 / ≥ 0.966; K4 raises it to ≥ 0.999 / ≥ 0.995) | 0.98443 / 0.9656 on x64: at the S5 line (`embed-bench2/RESULT.md`) | same | 0.99966 / 0.9979 | **0.99958 / 0.9964** worst target |
-| S6 on one thread (5 chunks/s on main; per CPU class under K5) | met (7.1 EPYC 7763; 5.9 N2; 5.9 M1) | same | **fails on all three S6 targets**: 4.57, 4.53, 4.98 (`embed-static/RESULT.md`, Final) | met on the CPUs drawn: 27.21 Xeon 6975P-C, 7.80 Neoverse-N2, 9.11 M1 (8-file form); 14.90 EPYC 9V74, 7.79 N2, 8.57 M1 (the one-file form). **Not met on AVX2-only x64**: 4.83 on an EPYC 7763 (static build, windows-amd64) |
+| S6 on one thread (5 chunks/s; K5) | met (7.1 EPYC 7763; 5.9 N2; 5.9 M1) | same | **fails on all three S6 targets**: 4.57, 4.53, 4.98 (`embed-static/RESULT.md`, Final) | met on the CPUs drawn: 27.21 Xeon 6975P-C, 7.80 Neoverse-N2, 9.11 M1 (8-file form); 14.90 EPYC 9V74, 7.79 N2, 8.57 M1 (the one-file form). On AVX2-only x64: 5.57 and 5.63 on linux-amd64 (EPYC 7763, the Part B helper); 4.83 on windows-amd64, which S6 does not hold (EPYC 7763, the bench's static build) |
 | Static on all five targets under main's unchanged `Check("feov-embed")` | yes | yes | yes | **yes**, 3.6–6.5 MB against the 8 MiB bound |
 | Model bytes | 33,844,232 per arch, two exports | same | 34,309,153 | **36,159,384, one file for every arch** |
 
@@ -142,15 +142,16 @@ The naive alternatives, and what this plan beats each by:
   supply-chain incident whose scope is not established here (R3, K2 ruled). ONNX Runtime's exports needed the same class of toolchain once;
   this plan pins it by hash, downloads it as wheels behind an egress allowlist, and runs it only inside a gVisor
   container with no network.
-- **A speed regression on x64 without AVX-512, below S6's bar.**
-  - The static build, the form that ships, measured **4.83 chunks/s** on an EPYC 7763 (windows-amd64,
+- **A speed regression on x64 without AVX-512.**
+  - The Part B helper measured 5.57 and 5.63 chunks/s on linux-amd64 (EPYC 7763, runs 51309398105 and 51297378691).
+  - The bench's static build measured **4.83 chunks/s** on an EPYC 7763 (windows-amd64,
     `embed-static/RESULT.md`, grid, run 47494023929). ONNX Runtime's helper did 7.1 on that CPU
     (`plans/native-helpers.md` S6).
   - The 5.4–5.6 that `embed-bench2/RESULT.md` reports on an EPYC 7763, and on an EPYC 9V74 with AVX-512 hidden (debug
     run 47102259872), came from the PyPI wheel `ai-edge-litert` 2.3.0, not from the static build (that file's "Limit"
     note: "Every new arm ran from a Python wheel").
-  - GitHub's x64 runners do draw AVX2-only parts, so `TestEmbedSpeedMeetsS6` on linux-amd64 is expected to be red
-    whenever one is drawn under a single 5.0 bar (R1); K5's ruled per-class bar answers it. The static one-file model on linux-amd64 AVX2-only is unmeasured (U8).
+  - GitHub's x64 runners do draw AVX2-only parts, so `TestEmbedSpeedMeetsS6` on linux-amd64 runs with about
+    10% over its 5.0 bar whenever one is drawn (R1, K5).
 - Peak RSS of the one-file model with all 8 signatures allocated: 257 MB linux-amd64, 258 MB linux-arm64, 303 MB
   darwin-arm64 (`litert-shrink/runs/47553435758/tally/summary.md`). The ONNX Runtime helper's RSS was never measured,
   so this is a figure, not a comparison. Under the per-call shape it is held once per concurrent command (F-b, R12).
@@ -195,7 +196,7 @@ continues (ruling 4) with ONNX Runtime public again; K10 set the hosted-tarball 
 gblock ruled the swap.
 
 Its price:
-- speed on AVX2-only x64, under 5.0 (4.83) and about 0.68× of ONNX Runtime: K5 ruled a bar per CPU class;
+- speed on AVX2-only x64: 5.57 on linux-amd64, about 0.78× of ONNX Runtime's 7.1 (K5);
 - a warm search about 82 ms slower under the per-call shape, accepted by gblock (ruling 1);
 - 16 upstream sources in place of ONNX Runtime's, none of them Microsoft's, mirrored later (K6, #2009);
 - a one-time model conversion on a PyPI toolchain, run as K2 ruled (download behind an allowlist, convert in gVisor).
@@ -204,8 +205,7 @@ Because nothing waits on it, every fork below was ruled for the better design ra
 
 ### 3. Success criteria
 
-S1–S10 of `plans/native-helpers.md` stand, except S5's values and S6's single bar, which K4 and K5 replace (E3,
-E4). This plan holds `feov-embed` to them on the new engine, and adds:
+S1–S10 of `plans/native-helpers.md` stand, except S5's values, which K4 replaces (E3). This plan holds `feov-embed` to them on the new engine, and adds:
 
 - **E1.** No pinned source, download or toolchain fetch in `feov-embed`'s build names `github.com/microsoft`;
   `TestNoPinNamesMicrosoft` (new, `nativesrc`) reads every `PINS.txt` record under `native/` and fails on one.
@@ -213,8 +213,7 @@ E4). This plan holds `feov-embed` to them on the new engine, and adds:
   per-artifact allowlist narrowed to what LiteRT imports (§III.B.6).
 - **E3.** S5 on every target, measured in `native-run` on the helper and the one model the release publishes. The bar
   is K4's ruling: mean ≥ 0.999, min ≥ 0.995.
-- **E4.** S6 on linux-amd64, linux-arm64 and darwin-arm64 in `native-run`: K5's per-class bar (5 chunks/s with AVX-512 and on arm64,
-  about 0.9× §V.4's measurement on AVX2-only x64) on `len200.jsonl` and a cold
+- **E4.** S6 on linux-amd64, linux-arm64 and darwin-arm64 in `native-run`: 5 chunks/s on every CPU (K5) on `len200.jsonl` and a cold
   query within 1.5 s (`vecembed/realhelper_test.go:28-33`). Under the per-call shape every query is cold: it pays
   spawn, the model's hash, load, allocation of 8 signatures and one embed. The cold query on the one-file model is
   **unmeasured** (R2).
@@ -501,44 +500,25 @@ option wording is the agent's.
     either bar is a finding, not a flake: S5 is deterministic on one target's helper and model.
   - Kept at 0.984 / 0.966 (the option not taken), it would have passed a LiteRT build whose mean error (1 − mean)
     grew about 38× (0.00042 to 0.016), and whose worst error (1 − min) grew about 9× (0.0036 to 0.034).
-- **K5. S6 on x64 without AVX-512. RULED (gblock, 2026-12-15): a bar per CPU class.**
-  - **The facts:**
-    - The static build, the form that ships, did **4.83** chunks/s on an EPYC 7763 (windows-amd64, run 47494023929).
-      That is under 5.0; ONNX Runtime's helper did 7.1 there.
-    - The 5.4–5.6 in `embed-bench2/RESULT.md` on AVX2-only x64 is the PyPI wheel's (ai-edge-litert 2.3.0), not the
-      static build's.
-    - GitHub's x64 pool serves EPYC 7763 parts. The static one-file model on linux-amd64 with AVX2 only is
-      unmeasured (U8).
-    - `TestEmbedSpeedMeetsS6` returns to `NATIVE_RUN_MUST_PASS` (B.7).
-  - **The ruling.** S6 stays 5.0 chunks/s on arm64 and on amd64 where `cpu.X86.HasAVX512F` holds (already read by
-    `cpuDesc`, `vecembed/cpu_test.go:75`). Where it does not hold, the bar is about 0.9× §V.4's measurement of the
-    static one-file model on a linux-amd64 AVX2-only draw, rounded down to one decimal. That number does not exist
-    yet: §V.4 measures it, and Part B commits it with the run id that measured it. The regression is then a
-    documented bar, and a release does not turn on which CPU the runner drew.
-    - If §V.4 draws no AVX2-only part in its five runs, there is no figure to set the bar from; Part B does not
-      leave draft, and gblock gets the drawn CPUs and windows-amd64's static 4.83.
-    - Residue: `HasAVX512F` stands in for what XNNPACK's int8 kernels dispatch on (VNNI and similar). Every AVX-512
-      CPU measured also had VNNI; an AVX512F part without VNNI would be held to 5.0 unmeasured. The S6 log line names
-      the CPU, so such a red is diagnosable.
-    - What it changes in the tree (B.8): `vecembed/realhelper_test.go`'s single `s6ChunksPerS = 5.0` (`:31`) becomes
-      a function of the CPU class, keyed on `cpu.X86.HasAVX512F` on amd64 and 5.0 on arm64; its uses, the log line
-      (`:124-125`, which then prints the class beside the bar) and the comparison (`:129-130`), read it; and
-      `TestEmbedSpeedMeetsS6`'s doc comment (`:100-103`) states both bars and this plan. That is a logic change to a
-      must-pass test, not a constant edit.
-    - **The AVX2-only bar rests on one measurement.** `TestEmbedSpeedMeetsS6` embeds the 100 chunks once and divides
-      (`vecembed/realhelper_test.go:111-123`), so the figure the bar comes from is one pass on one drawn machine. The
-      only static AVX2-only figure that exists, 4.83, is one job as well (rounds 4.82, 4.83, 4.83 on one EPYC 7763,
-      windows-amd64): it shows the spread within a machine, not between machines. A 10% margin is a guess at the
-      second, so a slower machine of the same class can go red with nothing changed.
-    - **Part B re-measures it on the runs it makes anyway.** After the bar is committed, native-run runs again (for
-      it and for K9's goldens), and §V.4 reads the rate from every linux-amd64 leg of the PR that drew an AVX2-only
-      part. A later figure under the bar resets the bar to 0.9× the lowest of them, with every run id named. The
-      comment beside the bar states how many measurements it rests on and their run ids; if no second AVX2-only part
-      is drawn, it says one. Once Part B merges, the bar moves only by gblock's ruling: a red is then a finding, read
-      against the logged figures.
-  - Not taken: 5.0 on every draw, under which a must-pass red on linux-amd64 is expected whenever an AVX2-only CPU
-    is drawn; and a faster engine path on AVX2 (more threads, another quantization), a design change needing new
-    measurement.
+- **K5. S6 on x64 without AVX-512. RULED (gblock, 2026-12-15 and 2026-12-25): 5.0 chunks/s, the bar on every CPU.**
+  - **The rule (2026-12-15):** the bar on AVX2-only x64 is about 0.9× §V.4's measurement of the shipped helper on a
+    linux-amd64 AVX2-only draw, rounded down to one decimal.
+  - **The measurements** of the Part B helper on AVX2-only linux-amd64:
+    - 5.63 chunks/s on an AMD EPYC 7763 (native-run, run 51297378691);
+    - 5.57 on an AMD EPYC 7763 (native-run, run 51309398105);
+    - 5.52–5.56 on an AMD EPYC 7B13 (a development machine, three quiet runs).
+    - Six other linux-amd64 legs drew AVX-512 parts (EPYC 9V74, Xeon 6975P-C).
+  - **The result (2026-12-25):** 0.9 × 5.57 is 5.0, the bar arm64 and AVX-512 parts are held to, so S6 keeps one bar
+    (`s6ChunksPerS`, `vecembed/realhelper_test.go`) and nothing reads the CPU class.
+  - windows-amd64 is reported and not held. Its one AVX2-only figure is the bench's static build, 4.83 on an EPYC 7763
+    (run 47494023929); ONNX Runtime's helper did 7.1 on that CPU. The 5.4–5.6 in `embed-bench2/RESULT.md` is the PyPI
+    wheel's (ai-edge-litert 2.3.0).
+  - `TestEmbedSpeedMeetsS6` returns to `NATIVE_RUN_MUST_PASS` (B.7).
+  - Residue: the margin on an AVX2-only draw is about 10%, from two CPU models, so a slower machine of the class can go
+    red with nothing changed. The S6 log line names the CPU (`cpuDesc`), so such a red is diagnosable. The bar moves
+    only by gblock's ruling.
+  - Not taken: a separate lower bar for AVX2-only x64, under which a slowdown there passes unnoticed; and a faster
+    engine path on AVX2 (more threads, another quantization), a design change needing new measurement.
 - **K6. Upstream availability of the 16 sources. RULED (gblock, 2026-12-15): accept now, mirror later, tracked in
   #2009.**
   - The 16 sources are the 12 commit-pinned repositories and up to 4 configure-time downloads (§II.1); FP16 is in
@@ -659,7 +639,7 @@ option wording is the agent's.
   The three are the preflight's refusal reason (`setup`'s display of B.2.3's refusal, useful on ONNX Runtime today: any helper
   refusal is printed), `native-build`'s `timeout-minutes: 75`, and K1's pause deletion. Each stands on today's
   helper, and Part B's diff then holds only the engine concept. The preflight test drives the fake helper, so it
-  needs no LiteRT; the 75 minutes are set from LiteRT's measured legs and ONNX Runtime's 22–31 min, so they suit
+  needs no LiteRT; the 75 minutes are set from LiteRT's measured legs and ONNX Runtime's 21–40 min, so they suit
   both engines.
   - Rejected: keep them in Part B (one PR for every change the swap motivated, three small pieces larger).
 - **F-e. What the probe legs do with K4's bar, F-a's check and the verifying load. RULED (gblock, 2026-12-15): hard
@@ -807,6 +787,13 @@ option wording is the agent's.
 
   The linux-arm64, darwin-arm64 and windows-amd64 lists were not saved (U6). By the x86-only rule above, linux-arm64
   and darwin-arm64 are expected to match windows-arm64 (3 downloads), and windows-amd64 to match linux-amd64 (4).
+  - **Found in Part B's first local build (2026-12-22):** the rule above matched only `gitclone-*.cmake`, and CMake 4.4
+    names its clone scripts `<name>-gitclone.cmake`, so two clones went unseen in the bench and in Part A's probe
+    builds: FXdiv, which pthreadpool's CMake clones from its default branch with no commit, and protobuf, which
+    tflite's `profiling/proto` fetches at commit `90b73ac3…`. Part B's `check_fetches` matches both names and
+    refuses any fetch at all, and feeds every one: FP16 from the `fp16_headers` commit, FXdiv and protobuf as two more
+    `git` records (14 in all), and pthreadpool, OouraFFT, ARM_NEON_2_x86_SSE and (on arm64, found by the first linux-arm64 build) KleidiAI as `<sha256> <file> <url>` records at
+    the sha256 their own CMake declarations check.
   - Part B records every leg's list in `native-build`'s log.
   - Part B feeds these four to the LiteRT build through `FETCHCONTENT_SOURCE_DIR_*` or a pre-populated download
     directory, so the configure makes 0 downloads of its own, and pins each in `native/feov-embed/PINS.txt` as a
@@ -921,7 +908,7 @@ scripts/releaseassets/scope_test.go                 [MODIFY] the extra argument 
      in `"refuse-at-start"`; the preflight line must contain its reason line. The test fails on main's
      `helperPreflightDetail`.
 2. **`native-build` gets `timeout-minutes: 75`** (mitigates R9; `hooks.yml:310-385`
-   sets none, so the default is 360 min). 75 is about 2.8× the slowest LiteRT leg measured (26 min 57 s, B.1) and above ONNX Runtime's 22–31 min
+   sets none, so the default is 360 min). 75 is about 2.8× the slowest LiteRT leg measured (26 min 57 s, B.1) and above ONNX Runtime's 21–40 min
    on Windows (`plans/native-helpers.md` Part 0), so it suits both engines, and a wedged build cannot spend six hours.
 3. **The pause mechanism goes (K1).** #2012 emptied `NATIVE_HELPERS_PAUSED` and left #1903's code in place. Every
    line #1903 added goes (`gh pr diff 1903`, 7 files; lines against `0837cd89f` except `hooks.yml`, read at
@@ -1294,8 +1281,21 @@ plans/native-helpers.md        [MODIFY] a status line (B.8)
   - Windows: MSVC on `windows-2025` and `windows-11-arm`, with the generator from `vswhere`. That is main's existing
     selection (`build.sh:179-188`), kept.
   - The bench's runs used MSVC 14.52.37025 on `windows-11-arm`.
-- **Source fetch (mitigates R4).** Each source is fetched by `git fetch --depth 1 origin <commit>` and verified with `git rev-parse
-  HEAD`, refusing any `github.com/microsoft` URL. This is the bench's `checkout_sha`, reading B.3's `git` records.
+- **Source fetch (mitigates R4).** Each source is fetched by `git fetch --depth 1 origin <commit>`, reset to that
+  commit's tree on every build and verified with `git rev-parse HEAD` and an empty `git status`, refusing any
+  `github.com/microsoft` URL. This is the bench's `checkout_sha`, reading B.3's `git` records (B.3: `fetch_git`).
+- **The engine's configure and build run offline.** `native/feov-embed/build.sh`'s `offline` runs every CMake call of
+  the LiteRT build and the host `flatc` with `GIT_ALLOW_PROTOCOL=file` and every proxy variable pointed at a `.invalid`
+  host, so a git clone or a `file(DOWNLOAD)` fails rather than reaching the network, and passes
+  `-DFETCHCONTENT_FULLY_DISCONNECTED=ON`, so FetchContent fetches nothing. `check_fetches` stays as the second line,
+  between configure and build. `native-build` also runs Harden-Runner, which blocks on the Linux and
+  `windows-2025` legs (on `windows-11-arm` it installs no agent and blocks nothing), with
+  `egress-policy: block` and an allowlist of the hosts the pins name and the job's own steps need (B.7). LiteRT's
+  prebuilt libraries for other platforms live in Git LFS; `fetch_git` checks out with `GIT_LFS_SKIP_SMUDGE=1`, so
+  their pointers stay and nothing is downloaded from LFS storage: the build reads none of them. Under the block,
+  Windows' curl (schannel) cannot reach certificate revocation servers, so `fetch_pinned` passes it
+  `--ssl-revoke-best-effort` there; every file is held to its pinned sha256 whatever TLS reports. `offline` sets each
+  proxy variable once, upper-case, on Windows, where MSBuild fails on one name in two cases.
 - **Host tools (mitigates R11).** `git` and `c++` join `universe.sh`'s tool check (`scripts/universe.sh:612`) and the
   tool list in `docs/local-development.md:110`. `c++` is the host compiler the cross builds' host `flatc` needs (the
   bench builds it with "the runner's own compiler", bench `build.sh:231-236`); without the check, a universe host
@@ -1319,14 +1319,26 @@ plans/native-helpers.md        [MODIFY] a status line (B.8)
 
 #### B.2 The helper (`native/feov-embed/main.cpp`)
 
-The frame protocol, op 16, argument checks (`:238-258`), SHA-256 of the model bytes (`:38-106`), pooling (`:313-332`),
-normalization (`:333-339`) and `serve(DIGEST, {model_sha}, handler)` (`:345`) are unchanged. The engine around them
-changes:
+The frame protocol's framing, op 16, argument checks (`:238-258`), pooling (`:313-332`) and normalization
+(`:333-339`) are unchanged. The engine around them changes, and so does how the helper finds and checks its model
+(B.2.0, from the PR's review):
+
+0. **The model is verified against its pin before it is parsed.** The client starts the helper with two arguments
+   per `ASSETS` line, in that file's order: the installed file's path beside the helper, and the sha256 the client's
+   binary pins for it on `runtime.GOARCH` (`nativehelper/client.go`, `assetArgs`). The helper's first checks, after
+   claiming the frame descriptor and before any LiteRT call: exactly two arguments; the pin 64 lowercase hex; the file
+   read whole; its SHA-256 (`native/feov-embed/sha256.h`, self-contained, held to Go's `crypto/sha256` on every
+   padding case by `TestTheModelIsHashedAsSHA256`) equal to the pin. Each failure exits 1 with the usual
+   `feov-embed: "<reason>"` last stderr line, and a mismatch names both sha256s. The helper searches for nothing: no
+   `NATIVE_HELPER_DIR`, executable-directory or working-directory candidates. This is the one check of the model's
+   bytes; the handshake carries the source digest alone (frame protocol version 2), and the client's former comparison
+   of a handshake-reported asset sha256 is gone, since a helper whose digest matches has made this check already. An
+   asset the binary pins nothing for on its arch is `helper-digest-mismatch` before anything is spawned.
 
 1. **Load.**
-   - Read `gte-small.int8.tflite` (renamed in `:157-185`) and hash it **once per helper process**, as today (ruling
-     2). Under the per-call shape that is once per command. The handshake returns that value; no request re-reads or
-     re-hashes the file. The install-time check is `fetch-bin.sh`'s `SHA256SUMS` comparison.
+   - Read the model at the path the client passes and hash it **once per helper process** (ruling 2), before the
+     load (item 0). Under the per-call shape that is once per command; no request re-reads or re-hashes the file. The
+     install-time check is `fetch-bin.sh`'s `SHA256SUMS` comparison.
    - Build with `tflite::FlatBufferModel::VerifyAndBuildFromBuffer` with no `extra_verifier`: the flatbuffer schema
      verifier refuses a structurally malformed file before the interpreter reads it. It checks no tensor sizes and no
      op semantics; the interpreter's build adds the checks K2's table lists. `tflite::Verify` is not passed as
@@ -1424,18 +1436,25 @@ changes:
 - **One grammar.** main's readers parse `<sha256> <file> <url>`:
   - `nativesrc.readPins`, `nativesrc.go:129-149`
   - `releaseassets.ExportPins`, `dist.go:62-106`
-  - `build.sh` `pin_field`, `:79-108`
+  - `native/pins.sh` `pin_record` (it was `build.sh`'s `pin_field`, `:79-108`), which `native/build.sh` sources
 
   The bench's `<name> <url> <commit>` is a second record shape. Part A wrote it as `git <commit> <name> <url>` in
   `convert/SOURCES.txt`, read only by `probe-build.sh`; Part B makes it a second record kind of `PINS.txt`, read by one
   new `nativesrc` function. `readPins` and `releaseassets.ExportPins`
   (`dist.go:86-89`) both refuse any record without exactly 3 fields today, so both learn to skip a `git` record and to
-  refuse a line that is neither shape: a commit record can never be read as a sha256 download. `pin_field`'s awk
-  matches on the file field and ignores it.
+  refuse a line that is neither shape: a commit record can never be read as a sha256 download. `pin_record` matches
+  on the file field and so never reads a `git` record; it refuses anything but exactly one record for the file, a
+  sha256 that is not 64 lowercase hex, or a record of other than three fields, and `fetch_pinned` compares the file's
+  sha256 with the record's directly, every time, a file already present included (`TestTheShellPinReadersReadTheRecords`,
+  a duplicate record among its cases). `native/pins.sh` is a shared digest input beside `build.sh` and `PINS.txt`.
 - **Two readers of the `git` kind, both refusing.** The Go reader in `nativesrc`, and the shell reader that drives
   the fetch: the bench's `fetch_git`/`checkout_sha` (bench `build.sh:34-41`) adapted to `git <commit> <name> <url>`,
-  written in Part A's `probe-build.sh` and moved by Part B into `native/feov-embed/build.sh`, which the probe build
-  then sources (B.1). The shell reader refuses, naming the line, a `git` record without exactly
+  written in Part A's `probe-build.sh` and moved by Part B into `native/feov-embed/pins.sh` (beside `git_record`),
+  which `native/feov-embed/build.sh` sources and the probe build with it (B.1). `fetch_git` resets every checkout to
+  its commit on every build (`checkout -f`, `clean -ffdx`) and refuses one whose `git status --porcelain --ignored`
+  is then not empty: tflite's `eigen.cmake` empties three of eigen's `CMakeLists.txt` at configure, so a reused
+  checkout is never clean before it. `unpack_pinned` checks the archive's sha256 and unpacks it afresh every time
+  (`TestTheEngineSourcesAreThePinsAtEveryBuild`). The shell reader refuses, naming the line, a `git` record without exactly
   four fields, a commit that is not 40 lowercase hex, or a URL under `github.com/microsoft`; `checkout_sha`'s
   `git rev-parse HEAD` comparison and Microsoft refusal stay as a second line.
 - **Every prose statement of the `PINS.txt` grammar names both record kinds.** The statements (`git grep -n -E
@@ -1472,11 +1491,9 @@ changes:
   - `fetch-bin-platforms`' fake helper line, `hooks.yml:1527`, `:1539`
 
   and the fixture-only per-arch tests B.8 lists, and F-f's prune of `libexec/` files no `ASSETS` line names.
-- **The handshake contract's text** names the ASSETS order:
-  - `native/frame/frame.h:12`: "then the sha256 of each extra asset it loaded, in its ASSETS order";
-  - `nativehelper/frame.go:27`.
-
-  It is unchanged: one asset, one sha256.
+- **The handshake contract's text** (`native/frame/frame.h:12`, `nativehelper/frame.go:27`) states the source digest
+  alone, and `ProtocolVersion`/`kVersion` move to 2 (B.2.0): the asset sha256 is the helper's start check, against the
+  pin the client starts it with, no longer a handshake field.
 - **A universe build runs E5's refusal on the host.** Since #2015, `universe.sh` reuses a cached helper only when
   `nativedigest -verify` passes its handshake, and dies when a fresh build fails it (`:598-607`, `:624-626`). Under
   LiteRT that handshake runs B.2's load, structural checks, allocation and plan check, so a model the helper refuses
@@ -1524,10 +1541,13 @@ Lines are at `878ccf883`.
   `feov-embed`, not a Go-built fake:
   - `TestEveryRefusedModelNamesItsReason`
   - `TestTheDelegateKnobIsRefused`
+  - `TestAModelThatIsNotThePinIsNotParsed`, `TestTheModelIsHashedAsSHA256`, `TestTheHelperRefusesItsStartArguments`
+    (B.2.0)
 
   `TestEveryMustPassNameIsATest` (`releaseassets/native_test.go:98-123`) guards the names. A real-helper test left
   off the list would be skipped by a missing helper and read as a pass.
-- **`native-build`** (`:310-385`): unchanged in Part B; Part 0 set its timeout (0.2).
+- **`native-build`** (`:310-385`): Part 0 set its timeout (0.2). Part B adds Harden-Runner as its first step,
+  `egress-policy: block` (enforced on every leg but `windows-11-arm`, which it does not support), with the allowlist the step's comment explains host by host (B.1).
 - **`native-run`, `native-fuzz`, `release`:** unchanged in shape.
   - The release download merges every `native-*` artifact (`:2246-2252`). Every `feov-embed` leg ships the same
     model file, so the merge overwrites identical bytes.
@@ -1555,16 +1575,11 @@ Lines are at `878ccf883`.
       as S6's; and
       `TestEmbedFidelityMeetsS5`'s doc comment (`:67-68`) states 0.999 and 0.995 instead of 0.984 and 0.966.
       `vecembed/testdata/README.md:14` gains the new bar and this plan beside the history it records.
-    - S6 follows K5's ruling (mitigates R1), a logic change: `s6ChunksPerS` (`:31`) becomes a per-class bar keyed on
-      `cpu.X86.HasAVX512F` (read today only by `cpuDesc`, `cpu_test.go:75`): 5.0 on arm64 and on amd64 with it, and
-      on amd64 without it the figure set from §V.4's AVX2-only measurement (about 0.9×, rounded down to one decimal;
-      until that figure is committed the class's bar is 5.0, so an AVX2-only draw is red by design while its rate,
-      logged before the comparison at `:124`, is read for §V.4),
-      with a comment naming how many measurements it rests on and their run ids (K5). The log line (`:124-125`) prints the class beside the bar,
-      and the comparison (`:129-130`) reads it. `TestEmbedSpeedMeetsS6`'s doc comment (`:100-103`) states both bars
-      and this plan, and its "handshake with the model's hash and session" names LiteRT's interpreter. The same phrase
-      in `TestEveryEmbedOpFitsTheDeadline`'s doc comment (`:138-139`, "the model's hash and the session included")
-      names the interpreter's load and allocation. The sweep that finds both is the census's `session` command.
+    - S6's bar stays `s6ChunksPerS = 5.0` (K5), and the constant's comment names the AVX2-only measurements. The doc
+      comment of `TestEmbedSpeedMeetsS6` names this plan, and its "handshake with the model's hash and session" names
+      LiteRT's interpreter. The same phrase in `TestEveryEmbedOpFitsTheDeadline`'s doc comment (`:138-139`, "the
+      model's hash and the session included") names the interpreter's load and allocation. The sweep that finds both
+      is the census's `session` command.
 - **New tests:**
   - `TestNoPinNamesMicrosoft` (E1).
   - `TestEveryRefusedModelNamesItsReason` (E5, in `internal/vecembed`, run by `native-run`). One fixture per property
@@ -1595,7 +1610,7 @@ Lines are at `878ccf883`.
     | `wrong-version.tflite` | the model's schema version is not the pinned runtime's: the interpreter's build fails (B.2.1) |
     | `unknown-custom-op.tflite` | one operator names a custom op nothing registers: allocation fails (B.2.2) |
     | `short-output.tflite` | output declared `[1, L, 384]`, allocated smaller by its kernel |
-    | `unallocated-output.tflite` | output declared `[1, L, 384]`, with no data after allocation: it follows a `RESHAPE` whose shape is not a constant |
+    | `unallocated-output.tflite` | output declared `[1, L, 384]`, with no data after allocation: it is the output of an op after a `RESHAPE` whose shape is computed from a model input |
     | `truncated.tflite` | a valid toy fixture cut short: the verifying load refuses it (B.2.1) |
 
     - Where they live: `tools/internal/vecembed/testdata/refused/`, outside `native/`, so they are not in the
@@ -1650,8 +1665,7 @@ Lines are at `878ccf883`.
     per-arch line and of #2010's one-name line.
   - `plans/README.md:28-29`: rows.
   - `plans/native-helpers.md`: a status line naming this plan as superseding Part 3's engine, F3's `feov-embed`
-    extras, F10's two exports, L2, S5's values (`:78`, by K4's ruling) and S6's single bar (`:82`, by K5's
-    per-class bar). Its body is not rewritten (`plans/README.md`: a plan is the record of what
+    extras, F10's two exports, L2, and S5's values (`:78`, by K4's ruling). Its body is not rewritten (`plans/README.md`: a plan is the record of what
     changed).
   - `plans/vector-search.md` is shipped and stays as written.
 - **Residue, stated (F-f):** an in-place plugin directory (Antigravity's `~/.gemini/config/plugins/<plugin>/`) that
@@ -1809,8 +1823,8 @@ $ git grep -n -E "\bModelID(For)?\(" -- plugins/frank-exchange-of-views/tools | 
 - **Sites the greps above do not reach**, found by reading:
   - `.github/actions/install-helpers/action.yml:36-66`: reads `nativedigest -assets` output and not the string
     `ASSETS`. UNCHANGED in Part B; #2010's (K3).
-  - `native/frame/frame.h:12` and `nativehelper/frame.go:27`: the handshake contract, "the sha256 of each extra asset
-    it loaded, in its ASSETS order". UNCHANGED (one asset).
+  - `native/frame/frame.h:12` and `nativehelper/frame.go:27`: the handshake contract. MODIFY (B.2.0): the digest
+    alone, protocol version 2.
   - `scripts/staticproof/main.go:20`: the flag help names `feov-embed`. UNCHANGED.
   - `vecembed/vecembedtest/fake.go`: the fake embedder; it reports a `ModelID` and no engine. UNCHANGED.
   - `nativehelper/testdata/fakehelper/main.go`: the fake helper, which has no mode that writes to stderr and exits
@@ -1857,7 +1871,7 @@ plugins/frank-exchange-of-views/tools/internal/vecembed/testdata/README.md:14:un
 ```
 
 - MODIFY under K4 (B.8): `realhelper_test.go:27`, `:29-30`, `:67-68`; `testdata/README.md:14`.
-- MODIFY under K5's ruling (B.8): `realhelper_test.go:31`, `:124-125`, `:129-130`, and the doc comment `:100-103`. `cpu_test.go:75` is read, not changed.
+- MODIFY (K5, B.8): `realhelper_test.go`'s `s6ChunksPerS` comment and the doc comment of `TestEmbedSpeedMeetsS6`; the bar's value stays.
 - MODIFY as text (B.8): `cpu_test.go:15` ("ONNX Runtime's kernels"); `realhelper_test.go:100` and `:139` ("session",
   ONNX Runtime's term for the loaded model), found by the command below.
 
@@ -1880,7 +1894,7 @@ mitigates a risk names its row.
 
 | # | Risk | L × I × C | Mitigation |
 |---|---|---|---|
-| R1 | **S6 goes red on linux-amd64 whenever the runner draws an AVX2-only CPU** (EPYC 7763), which GitHub's pool serves. The static build measured 4.83 there (windows-amd64), under 5.0; the 5.4–5.6 in bench2 was the PyPI wheel's. S6 is must-pass, so a single 5.0 bar would block a release on a draw. Users on such CPUs get about 0.68× the ONNX helper's 7.1 | H × M × L | K5's ruling: a bar per CPU class, the AVX2-only one set from §V.4's measurement of the static one-file model on linux-amd64 AVX2-only before Part B leaves draft. That bar rests on one pass on one machine until §V.4's re-measurement draws a second, so a slower machine of the class may still go red; the drawn CPU is in every S6 log line (`cpuDesc`) |
+| R1 | **S6 goes red on linux-amd64 when the runner draws a slow AVX2-only CPU**, which GitHub's pool serves (EPYC 7763). S6 is must-pass, so such a red blocks a release on a draw. Users on such CPUs get about 0.78× the ONNX helper's 7.1 | M × M × L | The Part B helper measured 5.57 and 5.63 there against the 5.0 bar, about 10% over it (K5). The drawn CPU is in every S6 log line (`cpuDesc`); a red is read against those figures, and the bar moves only by gblock's ruling |
 | R2 | Cold start with 8 eagerly allocated, XNNPACK-packed signatures exceeds the 1.5 s cold query. Under the per-call shape every query is cold; projected about 0.5 s from the parts (§I.2), never measured whole | M × M × M | §V.3 measures it before Part B leaves draft; F-b's ruling: eager ships, and lazy per-signature delegation returns to gblock only if §V.3 fails |
 | R3 | **Code execution by a compromised PyPI or Hugging Face input** on a runner of this repository during the PyPI supply-chain incident, whose scope is not established here: a stolen token, a forged release, or a tampered model | L × H × H | K2's ruling (A.0, A.1): the inputs are downloaded as wheels, with no install, on a runner whose egress Harden-Runner blocks to an allowlist; the conversion runs inside a `runsc` container with `--network=none`, its inputs mounted read-only, so an input's code runs with no network behind gVisor's syscall boundary; read-only `contents` token, no secrets, `persist-credentials: false`; the release is created by a separate job that runs no Python and checks the file's sha256 against the conversion and every probe leg; Harden-Runner, `runsc` and the base image are themselves third-party inputs pinned by commit sha, sha512 and digest; the two hash locks and HF sha256 pin every input to the bytes the indexes serve when the locks are written (that these are the bench's bytes is an inference); `fence.py` holds every locked file to an upload before 2026-11-16, torch's own wheel by the PyTorch index's date and every other by PyPI's, and refuses on a failed lookup or a missing date (K2, X3, X5); a committed test drives its refusals and `tally.py`'s (X6); the verifying flatbuffer load refuses a structurally malformed file, and checks no tensor sizes or op semantics (B.2.1, §V.1). **Not mitigated:** a targeted weight change that keeps the 300 reference texts within S5's bar passes S5 and every check here. S5 measures broad fidelity, not integrity; that residue is stated in K2. A crafted file is R16 |
 | R4 | One of 16 upstream sources disappears, as onnxruntime did: 12 commit-pinned repositories, plus pthreadpool, FP16, OouraFFT and ARM_NEON_2_x86_SSE fetched at configure (§II.1) | L × H × L | Fetch by commit or hash, so content cannot be swapped; K6's ruled mirror, later, covers all 16 (#2009), and two of them already come from Google's TensorFlow mirror; CI's helper cache (F11/F13) carries main between releases, but a tag reads no cache (F2) |
@@ -1889,7 +1903,7 @@ mitigates a risk names its row.
 | R7 | A builtin fallback (delegate not applied, or a new op XNNPACK refuses) runs silently slower with different numerics | M × M × L | E5's startup refusal at F-a's grain (or an allocation failure, refused with its reason, B.2.2); the knob test (B.8). Where the refusal surfaces: a search returns it (`reportsearch.go:60-63`; `SearchSourceHybrid` and `SearchCrossSourcesHybrid` return the error), `setup` prints it (0.1), and a universe build dies with it (B.4); the three prewarm sites swallow it, as they swallow any embedder error today (`fetchcache/sourcevectors.go:126-132`), so each prewarm pays a refused spawn quietly |
 | R7a | XNNPACK leaves a heavy op outside its delegate on a user CPU CI never drew, so F-a's check refuses vector search there | L × M × M | F-a's ruled check is property-level, not the exact plan, so a different partition of the light ops passes; the refusal names the op, and `setup` prints it (0.1) |
 | R8 | darwin-arm64 speed jitter, with rounds as low as 5.91 (`a_sigs_nonames`) and 6.31, on virtual M1 runners | M × L × L | S6's figure is one pass over the 100 chunks, with no median taken. A red there is re-run once on a quiet runner before it is believed (AGENTS.md: a red under load is unproven until reproduced) |
-| R9 | Windows LiteRT legs (25–27 min) and the release's wait grow | M × L × L | `timeout-minutes: 75` (Part 0, 0.2); F13's cache on main pushes; F2's uncached tag build is about 27 min against ONNX Runtime's 22–31 |
+| R9 | Windows LiteRT legs (25–27 min) and the release's wait grow | M × L × L | `timeout-minutes: 75` (Part 0, 0.2); F13's cache on main pushes; F2's uncached tag build is about 27 min against ONNX Runtime's 21–40 (40: run 50080722180) |
 | R10 | The `build.sh` edit re-keys every cached OCR reading and all 65 goldens' line 1 | H × L × L | K9 limits it to once; native-run regenerates and compares per target (`plans/native-helpers.md` R9) |
 | R11 | `git` or a host C++ compiler (`c++`, for the host `flatc`) is absent from a universe host or a runner image | L × M × L | `universe.sh`'s tool check fails naming it (B.1); runners carry both |
 | R12 | Memory × concurrency. Each helper holds 257–303 MB with 8 signatures allocated, and `vecembed.Default()` spawns one per fetch prewarm (`fetchcache.go:867`, `pageread.go:536`, `readscanned.go:234`) and per search. N concurrent `feov-record` processes (parallel seats) hold up to N × 303 MB. A helper that refuses its model (R7) frees its memory at exit but is spawned again by every prewarm, which swallows the refusal | M × M × M | §V.3 measures RSS with 16 helpers at once and reports the total to gblock before Part B leaves draft; F-b's ruling moves to lazy per-signature allocation only if §V.3 fails |
@@ -2008,18 +2022,13 @@ Each check names what re-arms it.
      `TestEveryRefusedModelNamesItsReason` and `TestTheDelegateKnobIsRefused`. The setup preflight test builds the
      fake, so it runs in §V.2, not here.
    - U8, the static one-file model on linux-amd64 with AVX2 only:
-     - Read the drawn CPU from each linux-amd64 S6 log line (`cpuDesc` lacks `avx512f`).
-     - Until one linux-amd64 leg has drawn such a part, re-run native-run on the PR's head, at most 5 runs. If none
-       draws one, U8 stays unmeasured, K5's AVX2-only bar cannot be set, Part B does not leave draft, and that goes
-       to gblock with the drawn CPUs and windows-amd64's static figure.
-     - Record that leg's chunks/s and cold query. K5's AVX2-only bar is about 0.9× that chunks/s, rounded down to
-       one decimal, committed with the run id; native-run is then re-run, and the leg passes under it.
-     - Re-measure (K5): read the same line from every later native-run of the PR whose linux-amd64 leg drew an
-       AVX2-only part. A rate under the bar resets it to 0.9× the lowest logged, rounded down to one decimal, with every
-       run id; native-run is re-run. The bar's comment states the number of measurements and their run ids. The
-       windows-amd64 leg's S6 line, reported and not held, is recorded beside them when it draws one.
+     - Read the drawn CPU from each linux-amd64 S6 log line (`cpuDesc` lacks `avx512f`), with its chunks/s and cold query.
+     - Outcome: runs 51297378691 and 51309398105 drew an AVX2-only EPYC 7763: 5.63 and 5.57 chunks/s, cold query 369
+       and 375 ms. Six earlier runs drew EPYC 9V74 and Xeon 6975P-C. 0.9 × 5.57 gives K5's 5.0.
+     - A later run of the PR that draws an AVX2-only part is held to the same bar.
    - What it proves: S5 on 300 real texts against `ref_gte.npy`; S6 on 100 real 200-word chunks; the deadline at
-     16 × 512 ids; the handshake model sha equal to the pin.
+     16 × 512 ids; the helper refusing, before it parses it, a model that is not its pin
+     (`TestAModelThatIsNotThePinIsNotParsed`), and its SHA-256 agreeing with Go's (`TestTheModelIsHashedAsSHA256`).
    - Re-armed by: `native/**`, `internal/vecembed/**`, `internal/nativehelper/**`, `hooks.yml` (`releaseassets/native.go:74-87`).
 5. **Release fuzz (AGENTS.md).**
    - The release sweeps run on a pull request that changes FEOV's `tools/`, `hooks/` or `debate.js`, or `hooks.yml`
@@ -2092,8 +2101,7 @@ Each check names what re-arms it.
   nothing is unmeasured. Covered by §V.6.
 - **U7.** The recipe change to named signature inputs and the probe's ids read from `hf_tokens_400.json` (A.1) are
   unmeasured. Covered by §V.1.
-- **U8.** The static one-file model's speed on linux-amd64 with an AVX2-only CPU was never measured. The static 8-file
-  build did 4.83 on windows-amd64 (EPYC 7763); the PyPI wheel did 5.4–5.6. Covered by §V.4 (K5).
+- **U8.** Resolved: the Part B helper on linux-amd64 with an AVX2-only CPU measured 5.57 and 5.63 chunks/s (K5, §V.4).
 - **U9.** `VerifyAndBuildFromBuffer` has never run on the merged file; the bench used `BuildFromFile`. Nor has that file been
   read for data stored outside the flatbuffer: only the form before the merge has (X4). Covered by §V.1.
 - **U10.** The helper binary's size and darwin local-symbol count: only the bench probe was measured. Covered by §V.6.

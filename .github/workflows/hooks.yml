@@ -304,8 +304,8 @@ jobs:
   native-build:
     needs: [native-scope]
     runs-on: ${{ matrix.builder }}
-    # timeout-minutes 75: the slowest leg, an uncached feov-embed build on windows-amd64, takes
-    # 21-40 min (40: run 50080722180), so this ends a wedged build and no working one.
+    # timeout-minutes 75: an uncached feov-embed build on LiteRT takes 17-25 min, the slowest leg
+    # windows-arm64 (run 51028510808), so this ends a wedged build and no working one.
     timeout-minutes: 75
     strategy:
       fail-fast: false
@@ -314,6 +314,43 @@ jobs:
       run:
         working-directory: .
     steps:
+      # The build reaches only the hosts its pins name, and what the job's own steps need; Harden-Runner blocks the
+      # rest on the Linux and windows-2025 legs. On windows-11-arm it installs no agent ("Windows ARM runners are not
+      # yet supported") and blocks nothing. On every leg the engine's configure and build run offline
+      # (native/feov-embed/build.sh), and LiteRT's Git LFS objects are not fetched (native/feov-embed/pins.sh).
+      #   github.com, codeload.github.com, objects.githubusercontent.com,
+      #   release-assets.githubusercontent.com, raw.githubusercontent.com,
+      #   api.github.com                                 the pinned repositories, release assets and archives
+      #   gitlab.com, gitlab.arm.com                     eigen and libtiff; KleidiAI (arm64)
+      #   storage.googleapis.com                         TensorFlow's mirror of OouraFFT and ARM_NEON_2_x86_SSE
+      #   ziglang.org, cmake.org                         the pinned zig and cmake
+      #   proxy.golang.org, sum.golang.org, go.dev,
+      #   dl.google.com                                  setup-go and the go run steps' modules
+      #   results-receiver.actions.githubusercontent.com,
+      #   productionresultssa*.blob.core.windows.net     the helper cache and the artifact upload
+      #   prod.app-api.stepsecurity.io                   Harden-Runner's own report
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            api.github.com:443
+            gitlab.com:443
+            gitlab.arm.com:443
+            storage.googleapis.com:443
+            ziglang.org:443
+            cmake.org:443
+            proxy.golang.org:443
+            sum.golang.org:443
+            go.dev:443
+            dl.google.com:443
+            results-receiver.actions.githubusercontent.com:443
+            productionresultssa*.blob.core.windows.net:443
+            prod.app-api.stepsecurity.io:443
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -357,7 +394,9 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           mkdir -p "${RUNNER_TEMP}/native-cache"
-          ./plugins/frank-exchange-of-views/native/build.sh "$HELPER" "$TARGET" "${RUNNER_TEMP}/native-cache"
+          # A short work directory: feov-embed's engine sources and build tree run deep, and MSVC's tools
+          # and git on Windows refuse paths past 260 characters.
+          ./plugins/frank-exchange-of-views/native/build.sh "$HELPER" "$TARGET" "${RUNNER_TEMP}/native-cache" "${RUNNER_TEMP}/w"
       - name: Prove staticness
         shell: bash
         working-directory: scripts
@@ -408,10 +447,15 @@ jobs:
         TestReleaseLayoutFindsItsHelper
         TestEmbedWithBuiltHelper
         TestTokenizerParity400
-        TestEmbedLoadsTheExportForItsArch
+        TestEmbedLoadsThePinnedModel
         TestEmbedFidelityMeetsS5
         TestEmbedSpeedMeetsS6
         TestEveryEmbedOpFitsTheDeadline
+        TestEveryRefusedModelNamesItsReason
+        TestTheDelegateKnobIsRefused
+        TestAModelThatIsNotThePinIsNotParsed
+        TestTheModelIsHashedAsSHA256
+        TestTheHelperRefusesItsStartArguments
       # The target-scoped names: selftest-libc runs on the Linux legs only.
       NATIVE_RUN_MUST_PASS_LINUX: TestSelftestLibc
     steps:

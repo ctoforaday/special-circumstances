@@ -11,8 +11,8 @@ import (
 	"golang.org/x/sys/cpu"
 )
 
-// cpuDesc names the processor the measurement ran on and the instruction-set extensions ONNX
-// Runtime's kernels dispatch on, for the S5 and S6 lines: two runners of one image can differ in
+// cpuDesc names the processor the measurement ran on and the instruction-set extensions XNNPACK's
+// kernels dispatch on, for the S5 and S6 lines: two runners of one image can differ in
 // both, and the numbers move with them. Best-effort: a value it cannot read is "unknown", never a
 // failure.
 func cpuDesc() string {

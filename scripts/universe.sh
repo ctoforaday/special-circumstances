@@ -632,7 +632,7 @@ PY
         if [ "$complete" = 0 ]; then
           # native/build.sh fetches its own pinned zig and cmake; these are what it runs on the host.
           # On any host but linux-x86_64 it needs ZIG and CMAKE set, as it says itself.
-          for tool in go curl tar xz sha256sum flock make python3; do
+          for tool in go curl tar xz sha256sum flock make python3 git c++; do
             command -v "$tool" >/dev/null 2>&1 || die "$helper: native/build.sh needs $tool on PATH"
           done
           local tmp_cache="${cache_dir}.tmp.$$"

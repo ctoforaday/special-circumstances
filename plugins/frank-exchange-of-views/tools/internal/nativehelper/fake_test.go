@@ -22,7 +22,7 @@ func exe(name string) string {
 }
 
 // fake installs nativehelpertest's fake with a digest, a protocol version, a misbehaviour and the
-// asset sha256 its handshake reports, and returns a fresh directory holding it as fake-helper.
+// asset sha256s it starts only when pinned, and returns a fresh directory holding it as fake-helper.
 func fake(t *testing.T, digest string, version uint16, mode string, assets ...string) string {
 	t.Helper()
 	dir := t.TempDir()

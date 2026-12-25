@@ -8,8 +8,7 @@
 //
 // A response's payload is field 0, one status byte; field 1, the stderr captured during the
 // request, its last kStderrKeep bytes after a line naming how many were dropped; fields 2 on, the
-// op's result. The handshake's result is the helper's source digest,
-// then the sha256 of each extra asset it loaded, in its ASSETS order.
+// op's result. The handshake's result is the helper's source digest, alone.
 //
 // The helper writes frames on a private descriptor that only this codec writes: claim() moves
 // fd 1 there and points fd 1 at fd 2 before any library is initialised, so a library's stdout
@@ -27,7 +26,7 @@ namespace feov {
 namespace frame {
 
 constexpr uint32_t kMagic = 0x484E5646u;  // "FVNH" as little-endian bytes
-constexpr uint16_t kVersion = 1;
+constexpr uint16_t kVersion = 2;
 constexpr size_t kHeaderSize = 16;
 constexpr uint32_t kMaxPayload = 64u << 20;
 constexpr size_t kMaxFields = 1u << 16;
@@ -109,12 +108,12 @@ class Capture {
 using Handler = std::function<Status(uint16_t op, const std::vector<std::string>& args,
                                      std::vector<std::string>* result)>;
 
-// serve is a helper's main loop: claim, then answer the handshake (digest, then assets), the
+// serve is a helper's main loop: claim, then answer the handshake (the digest), the
 // self-test ops and the handler's ops until stdin ends, each under a Capture. It returns the
 // process exit status: 0 on EOF, non-zero on a protocol or descriptor error. With
 // NATIVE_HELPER_SELFTEST_STDOUT=1 in its environment it also writes to stdout, as selftest-stdout
 // does, before the first request and after each response, where no capture covers the write.
-int serve(const std::string& digest, const std::vector<std::string>& assets, const Handler& handler);
+int serve(const std::string& digest, const Handler& handler);
 
 }  // namespace frame
 }  // namespace feov

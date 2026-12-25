@@ -279,11 +279,12 @@ func TestModelIDIncludesTargetOSArch(t *testing.T) {
 }
 
 // TestMissingOrMismatchedHelperRefusesByName: no feov-embed, one built from other sources, and one
-// that loaded another gte-small export each refuse, naming the helper and what disagreed.
+// whose model file is not the pinned one, which refuses to start, each refuse, naming the helper and
+// what disagreed.
 func TestMissingOrMismatchedHelperRefusesByName(t *testing.T) {
 	pins := nativehelper.HelperAssets(HelperName)
 	if len(pins) != 1 {
-		t.Fatalf("feov-embed carries %d asset pins for %s, want the one gte-small export", len(pins), runtime.GOARCH)
+		t.Fatalf("feov-embed carries %d asset pins for %s, want the one gte-small model", len(pins), runtime.GOARCH)
 	}
 	cases := []struct {
 		name string
@@ -294,8 +295,8 @@ func TestMissingOrMismatchedHelperRefusesByName(t *testing.T) {
 		{"absent", nil, nativehelper.ErrAbsent, []string{"helper-absent: feov-embed"}},
 		{"other sources", &nativehelpertest.Spec{Digest: "0000", Assets: pins}, nativehelper.ErrDigestMismatch,
 			[]string{"helper-digest-mismatch: feov-embed", "source digest 0000"}},
-		{"other export", &nativehelpertest.Spec{Digest: nativehelper.HelperDigest(HelperName), Assets: []string{"1111"}}, nativehelper.ErrDigestMismatch,
-			[]string{"helper-digest-mismatch: feov-embed", "gte-small.int8.ort sha256 (" + runtime.GOARCH + ") 1111", pins[0]}},
+		{"other model", &nativehelpertest.Spec{Digest: nativehelper.HelperDigest(HelperName), Assets: []string{"1111"}}, nativehelper.ErrCrashed,
+			[]string{"helper-crashed: feov-embed", "gte-small.int8.tflite has sha256 1111, and the client pins " + pins[0]}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -4,7 +4,7 @@ package installshape
 //
 // Every Go binary is built from this tree exactly as the release job builds it (CGO off, -trimpath,
 // -s -w), for this host. The native helpers and their exports are STUBS: building them needs the
-// pinned zig/cmake toolchain and ONNX Runtime, minutes per helper. fetch-bin installs all or
+// pinned zig/cmake toolchain and LiteRT, minutes per helper. fetch-bin installs all or
 // none, so the stubs are real release assets in every way fetch-bin checks — named per ASSETS,
 // listed in SHA256SUMS — and only their bytes are not a helper.
 //

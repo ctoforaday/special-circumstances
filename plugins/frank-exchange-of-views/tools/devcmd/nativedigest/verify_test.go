@@ -37,8 +37,8 @@ func build(t *testing.T, helper, digest string, assets []string, noExports bool)
 }
 
 // TestVerifyRunsTheHandshake: -verify accepts a build whose handshake reports the digest -print
-// prints and the pinned asset sha256, and refuses one built for another digest (a cache entry
-// copied under another key), one reporting another asset, and one missing its export.
+// prints and whose asset is the pinned one, and refuses one built for another digest (a cache entry
+// copied under another key), one whose asset is not the pin, and one missing its export.
 func TestVerifyRunsTheHandshake(t *testing.T) {
 	// -verify points the client at its own staging directory; this restores the variable after.
 	t.Setenv(nativehelper.EnvDir, "none")
@@ -61,8 +61,8 @@ func TestVerifyRunsTheHandshake(t *testing.T) {
 	}{
 		"feov-ocr built for another digest":   {"feov-ocr", build(t, "feov-ocr", other, nil, false), "helper-digest-mismatch"},
 		"feov-embed built for another digest": {"feov-embed", build(t, "feov-embed", other, embedAssets, false), "source digest " + other},
-		"feov-embed loading another model":    {"feov-embed", build(t, "feov-embed", embed, []string{other}, false), "sha256 (" + runtime.GOARCH + ") " + other},
-		"feov-embed without its export":       {"feov-embed", build(t, "feov-embed", embed, embedAssets, true), ".ort"},
+		"feov-embed loading another model":    {"feov-embed", build(t, "feov-embed", embed, []string{other}, false), "gte-small.int8.tflite has sha256 " + other + ", and the client pins " + embedAssets[0]},
+		"feov-embed without its model":        {"feov-embed", build(t, "feov-embed", embed, embedAssets, true), "gte-small.int8.tflite"},
 		"a directory holding no build":        {"feov-ocr", t.TempDir(), "feov-ocr_" + runtime.GOOS},
 	} {
 		if err := verify(c.helper, c.dir); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -82,6 +82,7 @@ func TestVerifyRefusesATreeThisBinaryWasNotBuiltFrom(t *testing.T) {
 	native := filepath.Join(t.TempDir(), "native")
 	writeFile(t, filepath.Join(native, "PINS.txt"), "")
 	writeFile(t, filepath.Join(native, "build.sh"), "#!/bin/sh\n")
+	writeFile(t, filepath.Join(native, "pins.sh"), "")
 	writeFile(t, filepath.Join(native, "frame", "frame.cpp"), "// codec\n")
 	writeFile(t, filepath.Join(native, "feov-ocr", "ASSETS"), "")
 	writeFile(t, filepath.Join(native, "feov-ocr", "main.cpp"), "int main() {}\n")

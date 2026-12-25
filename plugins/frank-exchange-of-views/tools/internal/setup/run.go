@@ -463,7 +463,11 @@ func helperPreflightDetail(ne *nativehelper.Error) string {
 			what = "no executable at " + ne.Path
 		}
 	case nativehelper.ErrDigestMismatch:
-		what = fmt.Sprintf("%s at %s reports %s, this binary was built for %s", ne.What, ne.Path, ne.Got, ne.Want)
+		if ne.Want == "" {
+			what = fmt.Sprintf("%s at %s: this binary pins no %s", ne.Helper, ne.Path, ne.What)
+		} else {
+			what = fmt.Sprintf("%s at %s reports %s, this binary was built for %s", ne.What, ne.Path, ne.Got, ne.Want)
+		}
 	case nativehelper.ErrCrashed:
 		what = fmt.Sprintf("%s at %s: %s during %s", ne.Helper, ne.Path, ne.Exit, ne.Op)
 	case nativehelper.ErrDeadline:

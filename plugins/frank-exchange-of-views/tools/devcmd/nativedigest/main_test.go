@@ -29,6 +29,7 @@ func TestWriteCheckAndPrint(t *testing.T) {
 	out := filepath.Join(dir, "digest_gen.go")
 	writeFile(t, filepath.Join(native, "PINS.txt"), "")
 	writeFile(t, filepath.Join(native, "build.sh"), "#!/bin/sh\n")
+	writeFile(t, filepath.Join(native, "pins.sh"), "")
 	writeFile(t, filepath.Join(native, "frame", "frame.cpp"), "// codec\n")
 	writeFile(t, filepath.Join(native, "feov-x", "ASSETS"), "")
 	writeFile(t, filepath.Join(native, "feov-x", "main.cpp"), "int main() {}\n")
@@ -129,12 +130,13 @@ func capture(t *testing.T, f func() error) string {
 }
 
 // TestEveryArm64TargetStagesThePinnedArmExport: build.sh stages what -assets prints, and every
-// arm64 target (linux-arm64, windows-arm64, darwin-arm64) stages the one arm export pinned in
-// native/feov-embed/PINS.txt, never a name composed from the target's arch.
+// arm64 target (linux-arm64, windows-arm64, darwin-arm64) stages the export pinned in
+// native/feov-embed/PINS.txt for arm64, never a name composed from the target's arch: the one model
+// file, which amd64 names too.
 func TestEveryArm64TargetStagesThePinnedArmExport(t *testing.T) {
 	for arch, want := range map[string]string{
-		"arm64": "gte-small.int8.ort gte-small.int8.arm.ort",
-		"amd64": "gte-small.int8.ort gte-small.int8.amd64.ort",
+		"arm64": "gte-small.int8.tflite gte-small.int8.tflite",
+		"amd64": "gte-small.int8.tflite gte-small.int8.tflite",
 	} {
 		got := capture(t, func() error { return run([]string{"-assets", "feov-embed", "-arch", arch}) })
 		if strings.TrimSpace(got) != want {
@@ -152,6 +154,7 @@ func TestAnArchWithoutAnExportIsRefused(t *testing.T) {
 	native := filepath.Join(t.TempDir(), "native")
 	writeFile(t, filepath.Join(native, "PINS.txt"), "")
 	writeFile(t, filepath.Join(native, "build.sh"), "#!/bin/sh\n")
+	writeFile(t, filepath.Join(native, "pins.sh"), "")
 	writeFile(t, filepath.Join(native, "feov-x", "ASSETS"), "m.ort amd64=m.amd64.ort\n")
 	writeFile(t, filepath.Join(native, "feov-x", "PINS.txt"), strings.Repeat("a", 64)+"  m.amd64.ort  https://example.invalid/m\n")
 	if err := run([]string{"-native", native, "-assets", "feov-x", "-arch", "arm64"}); err == nil || !strings.Contains(err.Error(), "arm64") {

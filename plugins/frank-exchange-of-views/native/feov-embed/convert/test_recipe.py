@@ -707,7 +707,7 @@ class Show(ModelsCase):
 
 # ---- probe.cpp -----------------------------------------------------------------------------------------------------
 
-# As much of LiteRT as probe.cpp names, for a model of one signature. The model file's first letter says what it does:
+# As much of LiteRT as probe.cpp and the helper's signatures.h name, for a model of one signature. The model file's first letter says what it does:
 # E fails the verifying load through the error reporter, I has one input, P runs. The rest of it is the model's string.
 ENGINE = r"""
 #pragma once
@@ -807,9 +807,10 @@ struct Interpreter {
   TfLiteStatus AllocateTensors() { return kTfLiteOk; }
   SignatureRunner* GetSignatureRunner(const char*) { return &runner; }
 };
-namespace ops::builtin { struct BuiltinOpResolver {}; }
+struct OpResolver {};
+namespace ops::builtin { struct BuiltinOpResolver : OpResolver {}; }
 struct InterpreterBuilder {
-  InterpreterBuilder(const FlatBufferModel&, const ops::builtin::BuiltinOpResolver&) {}
+  InterpreterBuilder(const FlatBufferModel&, const OpResolver&) {}
   TfLiteStatus SetNumThreads(int) { return kTfLiteOk; }
   TfLiteStatus operator()(std::unique_ptr<Interpreter>* ip) { *ip = std::make_unique<Interpreter>(); return kTfLiteOk; }
 };
@@ -818,15 +819,17 @@ struct InterpreterBuilder {
 
 
 class Probe(Case):
-    """probe.cpp itself, compiled over ENGINE: what it prints of a model's strings."""
+    """probe.cpp itself, with the helper's signatures.h, compiled over ENGINE: what it prints of a model's strings."""
 
     @classmethod
     def setUpClass(cls):
         cls.built = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.built)
         source = os.path.join(HERE, 'probe.cpp')
-        with open(source, encoding='utf-8') as f:
-            headers = re.findall('#include "(tflite/.*)"', f.read())
+        headers = set()
+        for name in (source, os.path.join(HERE, '..', 'signatures.h')):
+            with open(name, encoding='utf-8') as f:
+                headers.update(re.findall('#include "(tflite/.*)"', f.read()))
         with open(os.path.join(cls.built, 'engine.h'), 'w', encoding='utf-8') as f:
             f.write(ENGINE)
         for h in headers:
