@@ -721,4 +721,12 @@ func TestNothingInheritedIsHeld(t *testing.T) {
 		t.Error("the pipe is still open 5 s after the command let go of it")
 	}
 	oneIsUp(t, h)
+	// Nor is the file it wrote to while starting, where the system says what a process has open.
+	if runtime.GOOS == "linux" {
+		for fd := range 3 {
+			if to, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/%d", h.Started()[0].PID, fd)); err != nil || to != os.DevNull {
+				t.Errorf("the helper's descriptor %d is %s (%v), want %s", fd, to, err, os.DevNull)
+			}
+		}
+	}
 }

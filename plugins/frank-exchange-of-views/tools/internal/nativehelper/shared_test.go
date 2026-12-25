@@ -352,6 +352,19 @@ func TestTheWaitingRules(t *testing.T) {
 			f, _, err := st.ask(1)
 			wantAnswer(t, st, f, err, 1)
 		}},
+		{"1 the name taken between its opening the lock file and comparing it: it starts none", func(t *testing.T, st *stage) {
+			st.willStart("exit 0")
+			st.knobs.Started = func(_ *Client, _ *os.Process, ended <-chan struct{}) { st.starts.Add(1); <-ended }
+			var once sync.Once
+			st.knobs.BeforeJudge = func() { // within its next try, which holds the lock of the file it opened
+				once.Do(func() {
+					h := st.lockName(t)
+					st.listen(t, h, st.serveOne(t, h))
+				})
+			}
+			f, _, err := st.ask(1)
+			wantAnswer(t, st, f, err, 1)
+		}},
 		{"4 lost twice during its turn on others' helpers: sent a third time", func(t *testing.T, st *stage) {
 			h := st.lockName(t)
 			serve := st.serveOne(t, h)
