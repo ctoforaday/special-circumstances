@@ -731,6 +731,14 @@ func TestTheNameMovesWithEachInput(t *testing.T) {
 			t.Errorf("another value of %s gives the same name", what)
 		}
 	}
+	c := newClient("feov-embed", pins)
+	here := c.sharedName("host", "linux-amd64", exe)
+	if c.sharedName("other", "linux-amd64", exe) == here {
+		t.Error("another host gives the same name")
+	}
+	if c.sharedName("host", "darwin-arm64", exe) == here {
+		t.Error("another target gives the same name")
+	}
 	for _, file := range []string{"a/feov-embed", "a/model"} {
 		body := map[string]string{"a/feov-embed": "exe", "a/model": "model"}[file]
 		write(file, body, at.Add(time.Nanosecond))
@@ -858,12 +866,12 @@ func TestTheUsersDirectoryIsPrivate(t *testing.T) {
 	}
 }
 
-// TestTheHelpersSettings: what NATIVE_HELPER_SERVE says is what native/frame's share reads: three lines,
+// TestTheHelpersSettings: what NATIVE_HELPER_SERVE says is what native/frame's share reads: two lines,
 // the helper's own turn bound a second over the command's.
 func TestTheHelpersSettings(t *testing.T) {
 	st := newStage(t)
-	st.path, st.sharing = "/x/feov-embed", sharing{Idle: 10 * time.Minute, Turn: 15 * time.Second, Cores: 8}
-	if got, want := st.serveEnv(), "600000 16000 8 the digest\n/x/feov-embed\n"+st.shared.lock(); got != want {
+	st.sharing = sharing{Idle: 10 * time.Minute, Turn: 15 * time.Second, Cores: 8}
+	if got, want := st.serveEnv(), "600000 16000 8 the digest\n"+st.shared.lock(); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 	if st.frozenAfter() != 17*time.Second || st.giveUpAfter() != 40*time.Second {

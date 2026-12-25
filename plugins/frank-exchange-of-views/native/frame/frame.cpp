@@ -648,9 +648,9 @@ bool share(std::string* err) {
   if (v == nullptr) return true;
   Shared* s = new Shared;
   std::istringstream in(v);
-  std::string limits, exe, rest;
-  if (!std::getline(in, limits) || !std::getline(in, exe) || !std::getline(in, s->lock) || std::getline(in, rest) || exe.empty() || s->lock.empty()) {
-    *err = "NATIVE_HELPER_SERVE is not three lines: the limits, the executable's path, the lock's path";
+  std::string limits, rest;
+  if (!std::getline(in, limits) || !std::getline(in, s->lock) || std::getline(in, rest) || s->lock.empty()) {
+    *err = "NATIVE_HELPER_SERVE is not two lines: the limits, the lock's path";
     return false;
   }
   std::istringstream l(limits);

@@ -256,8 +256,13 @@ func (c *Client) sharedBase(path string) (string, error) {
 	if err != nil {
 		return "", notShareableFor("no host name", err)
 	}
+	return filepath.Join(cache, "feov", "helpers", c.sharedName(host, runtime.GOOS+"-"+runtime.GOARCH, path)), nil
+}
+
+// sharedName is that hash, for the helper at path on host, built for target.
+func (c *Client) sharedName(host, target, path string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%q %q %q %q\n", c.name, host, runtime.GOOS+"-"+runtime.GOARCH, c.pins.Digest)
+	fmt.Fprintf(h, "%q %q %q %q\n", c.name, host, target, c.pins.Digest)
 	files := []string{path}
 	for _, a := range c.pins.Assets {
 		fmt.Fprintf(h, "%q %q\n", a.File, a.SHA256)
@@ -274,7 +279,7 @@ func (c *Client) sharedBase(path string) (string, error) {
 		}
 		fmt.Fprintf(h, "%q %d %d\n", f, size, at)
 	}
-	return filepath.Join(cache, "feov", "helpers", fmt.Sprintf("%x", h.Sum(nil)[:8])), nil
+	return fmt.Sprintf("%x", h.Sum(nil)[:8])
 }
 
 func (s *shared) sock() string { return s.base + ".sock" }

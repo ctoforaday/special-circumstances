@@ -427,7 +427,7 @@ docs/local-development.md                        [MODIFY] see, turn off and end 
 
 - `bool feov::frame::share(std::string* err)`: called by a helper right after `claim`, before it reads or opens
   anything. `NATIVE_HELPER_SERVE` unset: it returns true and the helper is a private child, as today. Set, the value
-  is three lines: `<idle ms> <turn ms> <cores> <digest>`, the executable's path, the lock's path; malformed, it
+  is two lines: `<idle ms> <turn ms> <cores> <digest>`, and the lock's path; malformed, it
   returns false with the reason. The listening socket is descriptor 3 and the locked file 4. It closes every other
   descriptor above 2 but the frame's (a shell's lock or pipe must not outlive the call; measured with a `flock` on 9),
   ignores `SIGPIPE`, exits if descriptor 4 is not the file at the lock's path (`fstat` against `stat`), and starts the

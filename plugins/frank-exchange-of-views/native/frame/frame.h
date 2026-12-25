@@ -89,8 +89,8 @@ bool claim(std::string* err);
 
 // share makes this process a shared helper when NATIVE_HELPER_SERVE is set; unset, it returns true
 // and the helper is a private child. Call it right after claim, before the helper reads or opens
-// anything. The variable is three lines: "<idle ms> <turn ms> <cores> <digest>", the executable's
-// path, and the lock file's path. Descriptor 3 is the listening socket and descriptor 4 the lock
+// anything. The variable is two lines: "<idle ms> <turn ms> <cores> <digest>", and the lock file's
+// path. Descriptor 3 is the listening socket and descriptor 4 the lock
 // file, locked: this process holds both until it dies, and holds no other descriptor above 2 it
 // was started with. False with *err set when the variable is malformed, and on Windows whenever it
 // is set. It exits the process when descriptor 4 is not the file at the lock's path: the name was

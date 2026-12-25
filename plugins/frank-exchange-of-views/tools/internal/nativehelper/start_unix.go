@@ -28,7 +28,7 @@ func SetShareKnobs(k ShareKnobs) (undo func()) {
 
 // serveEnv is envServe's value (native/frame/frame.h's share).
 func (s *shared) serveEnv() string {
-	return fmt.Sprintf("%d %d %d %s\n%s\n%s", s.Idle.Milliseconds(), (s.Turn + turnMargin).Milliseconds(), s.Cores, s.c.pins.Digest, s.path, s.lock())
+	return fmt.Sprintf("%d %d %d %s\n%s", s.Idle.Milliseconds(), (s.Turn + turnMargin).Milliseconds(), s.Cores, s.c.pins.Digest, s.lock())
 }
 
 // tryStart starts the helper when no process holds its name, and reports whether it did. judge is asked
