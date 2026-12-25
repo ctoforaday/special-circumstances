@@ -29,6 +29,11 @@ func PostFailure(stdin io.Reader, _ io.Writer, rec *hookfailures.Recorder) error
 		rec.Fail(StageFailureLog, "cannot read or parse the PostToolUseFailure payload — a seat's failed call was not logged")
 		return nil
 	}
+	return postFailure(req, rec)
+}
+
+// postFailure logs a seat's already-parsed failed call, skipping interrupts and non-seat calls.
+func postFailure(req hookcore.Request, rec *hookfailures.Recorder) error {
 	if req.Engine == hookcore.EngineAntigravity && req.ToolError == "" {
 		return nil
 	}
