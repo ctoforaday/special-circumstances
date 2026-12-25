@@ -30,9 +30,9 @@ import (
 // ONE TYPE, BOTH PATHS. The single-process sweep folds the same runTally values and judges the same
 // processTally, so the gates read one shape whether the sweep ran in one process or in K.
 //
-// THE ONCE-PER-SWEEP DRIVES ARM IN PART 0 ONLY (gblock, 2026-10-28): `close --as moot`, the engage
-// refusal and the deliberate class mints each belong to the sweep, and arming them in every part
-// would drive each K times.
+// THE ONCE-PER-SWEEP DRIVES ARM IN PART 0 ONLY (gblock, 2026-10-28): `close --as moot` and
+// the deliberate class mints each belong to the sweep, and arming them in every part would drive each
+// K times.
 //
 // THE DEDICATED PATHS RUN IN THE LAST PART ONLY (#1624): the halt path, the unverified and verified
 // paths and the shipped-hook sweep each belong to the sweep once, like the drives. The halt path runs
@@ -910,7 +910,7 @@ func judgeSweep(t *testing.T, f sweepFold, p processTally) {
 		sort.Strings(causes)
 		misses = "\n  verbatim-apply declined: " + strings.Join(causes, "\n                          ")
 	}
-	t.Logf("BLUESTAT blue-respond sittings=%d (on gaps it engaged %d) over %d runs", f.blueSits, f.blueAgains, f.completed)
+	t.Logf("BLUESTAT blue-respond sittings=%d (on gaps the tool engaged it on %d) over %d runs", f.blueSits, f.blueAgains, f.completed)
 	t.Logf("fuzzed %d debate runs · %d failed · verdicts=%v · epochs=%v · exits=%v\n  dialectic events emitted: %v\n  citation axis: %d anchors spliced · %d sources cached\n  provenance: %d of %d blue_edit ops carried --answers · %d of %d gaps earned fix_basis=verified · %d edits applied a proposal verbatim (%d typed) · %d estoppel refusals%s",
 		f.completed, f.failed, f.verdicts, f.epochHist, f.whyHist, f.dcov, f.citeAnchors, f.cacheFiles, f.editAnswers, f.dcov["blue_edit"], f.verifiedBasis, f.dcov["mint"], f.verbatimApplied, f.typedVerbatim, f.estoppels, misses)
 	t.Logf("epoch limit: %d of %d runs ended at their epoch limit (%d; seed %d is forced to it at %d)", f.limitExits, f.completed, record.DefaultParams.MaxEpochs, limitSeed, forcedEpochLimit)

@@ -104,6 +104,10 @@ type Manifest struct {
 	// sitting owes no engagement on the record as migrated (EventSchema 86). A stated empty list where
 	// there is none.
 	UnowedEngagements []int64 `json:"unowed_engagements"`
+	// ToolEngagements is the source id of each blue engagement written under the harness, with its gaps
+	// and pin unchanged: the tool engages blue's next sitting, and no seat writes a dispatch row but the
+	// chair (EventSchema 89).
+	ToolEngagements []int64 `json:"tool_engagements"`
 	// UnchangedAnswers is the source id of each edit, retire, citation or computation written without
 	// the gap it named as its answer: the act changes nothing that gap is about (record's subject check,
 	// EventSchema 86). The act is kept. A stated empty list where there is none.

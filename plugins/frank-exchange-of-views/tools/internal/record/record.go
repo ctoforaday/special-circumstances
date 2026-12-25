@@ -1444,6 +1444,9 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 			return fmt.Errorf("the cast is written ONCE, before any seat registers, and this record already holds one (%d seats) — a second cast would make membership a question of which one a reader picked", len(existing))
 		}
 	case *recordpb.Dispatch:
+		if err := requireDispatchWriter(seatID, b); err != nil {
+			return err
+		}
 		if b.GetPin() <= 0 {
 			return fmt.Errorf("a dispatch requires a pin — the events.id of the report head the party audits; the verb computes it, and a dispatch against nothing is a dispatch against a moving target")
 		}
@@ -1462,13 +1465,6 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 		}
 		if err := requireBenchDocket(b); err != nil {
 			return err
-		}
-		// A ROW BLUE WRITES IS ITS `engage`: the gaps its responding seat's sitting owes, and
-		// nothing else — a lane, the frontier and the synthesizer are dispatched by no row.
-		if r := seatclass.RoleOfSeat(seatID); r == "blue" || r == seatclass.Lane.Role {
-			if err := requireEngage(q, seatID, b); err != nil {
-				return err
-			}
 		}
 	case *recordpb.Plan:
 		if err := requirePrintedPlan(b.GetPrinted()); err != nil {

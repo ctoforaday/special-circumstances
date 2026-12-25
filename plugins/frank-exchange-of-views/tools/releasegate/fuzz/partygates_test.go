@@ -98,7 +98,7 @@ var partyGateKeys = []struct{ key, what string }{
 	{"conceded:author:impasse", "impasse docketings the author conceded"},
 	{"conceded:author:proposal", "proposal docketings the author conceded"},
 	{"grade_movement_ended_by_close", "grade-movement docketings the raiser's close ended"},
-	{"blue_resat_on_late_gap", "engagements of blue on a gap minted after its dispatch, in the last epoch it answers in"},
+	{"blue_resat_on_late_gap", "engagements of blue by the tool on a gap minted after its dispatch, in the last epoch it answers in"},
 	{"late_gap_next_epoch", "gaps minted after blue's dispatch that waited for its sitting of the next epoch"},
 	// the drives' own counts
 	{"raiser_act_refused_while_standing", "a raiser's own acts on its gap refused while a docketing or a proposal stands on it"},
@@ -314,9 +314,7 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 		role := seatclass.RoleOfSeat(seat)
 		body, _ := recordpb.Body(e)
 		if seat == "blue-respond" {
-			switch body.(type) {
-			case *recordpb.Register, *recordpb.Dispatch:
-			default:
+			if _, ok := body.(*recordpb.Register); !ok {
 				lastBlue[run.epoch(e)] = i
 			}
 		}
@@ -570,7 +568,7 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 				blueDispatch[ep] = i
 			}
 			blueEngaged[ep] = append(blueEngaged[ep], b.GetGapIds()...)
-			if seat == "blue-respond" {
+			if seat == record.HarnessSeat {
 				out["blue_resat_on_late_gap"] += len(b.GetGapIds())
 			}
 		case *recordpb.MotionRule:

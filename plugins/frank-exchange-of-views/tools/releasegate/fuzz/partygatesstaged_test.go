@@ -78,8 +78,8 @@ func TestAnApplicationThatWritesNothingEndsItsSubjectsDocketing(t *testing.T) {
 
 // BLUE'S ACT NAMING A LATE GAP LEAVES IT OWED NO SITTING, ON THE RECORD AND IN THE ORACLE (ruled by gblock
 // 2026-11-17). In the last epoch blue answers in, two gaps are minted after its dispatch. Blue's remedy of
-// the unread citation, its sitting's own duty, names the first. The record then owes an engagement on the
-// second alone, and the oracle names the second alone until blue is engaged on it, and nothing after.
+// the unread citation, its sitting's own duty, names the first. The oracle then names the second alone, the
+// tool engages blue on the second alone as its close is let through, and the oracle names nothing after.
 func TestALateGapBlueActedOnIsNoDefectAndOneItDidNotIs(t *testing.T) {
 	r, _, lens := placeRun(t)
 	if err := writeSetup(filepath.Join(r.runDir, "inputs", "run-config.json"), fuzzRunConfig(3, 1, 2, 4)); err != nil {
@@ -111,26 +111,22 @@ func TestALateGapBlueActedOnIsNoDefectAndOneItDidNotIs(t *testing.T) {
 	waits := mint("--quote", placeOwnSentence)
 	r.dispatchReturns(lens, false)
 
-	owed := func() []string {
-		w, err := record.WorkOfSeat(r.run(), "blue", "blue-respond")
-		if err != nil || w.Engaged == nil {
-			t.Fatalf("blue's work list: %+v, %v", w.Engaged, err)
-		}
-		return w.Engaged.Owed
-	}
 	const oracle = "oracle:late_gap_waited_epoch"
 	r.blueSits()
-	if got := owed(); !slices.Equal(got, []string{acted, waits}) {
-		t.Fatalf("blue owes an engagement on %v before it acts, want %s and %s", got, acted, waits)
-	}
 	r.fixFailed("blue-respond")
-	if got := owed(); r.actErr != "" || !slices.Equal(got, []string{waits}) {
-		t.Fatalf("blue owes an engagement on %v once its retire of %s names %s, want %s alone (%s)", got, cite, acted, waits, r.actErr)
+	if r.actErr != "" {
+		t.Fatalf("blue's retire of %s, naming %s: %s", cite, acted, r.actErr)
 	}
 	if n, named := r.partyTally()[oracle], r.partyNamed[oracle]; n != 1 || !strings.HasPrefix(named, waits+",") {
 		t.Errorf("the oracle counts %d late gap(s) and names %q, want %s alone", n, named, waits)
 	}
-	r.engageOwed("blue-respond")
+	read, err := record.ReadAtClose(r.run(), "blue-respond")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(read.Engage, []string{waits}) {
+		t.Fatalf("the tool engages blue's next sitting on %v at its close, want %s alone: blue's retire of %s names %s", read.Engage, waits, cite, acted)
+	}
 	if n := r.partyTally()[oracle]; n != 0 || r.actErr != "" {
 		t.Errorf("the oracle counts %d late gap(s) once blue is engaged on %s, want none: %q (%s)", n, waits, r.partyNamed[oracle], r.actErr)
 	}

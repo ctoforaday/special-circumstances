@@ -67,8 +67,8 @@ const (
 // WriteEnvelopeAnswer prints the writer's answer about the envelope the agent's seat is returning, input
 // being the arguments of the call returning it: the record's refusal (record.AgentEnvelope), logged as
 // the tool's refusal entry under that seat, or, when it refuses nothing, the record's read
-// (record.ReadRecord) with, for the chair, the envelope the call carries instead of what it stated
-// (record.ChairEnvelope). An agent bound to no seat gets nothing printed and nothing written. A record
+// (record.ReadAtClose, which first engages blue's next sitting where the record owes it one) with, for
+// the chair, the envelope the call carries instead of what it stated (record.ChairEnvelope). An agent bound to no seat gets nothing printed and nothing written. A record
 // that cannot be read is the error, and the hook refuses the envelope naming it.
 //
 // THE REFUSAL IS PRINTED BEFORE THE LOG IS WRITTEN, so a log that fails costs the record's account
@@ -91,7 +91,7 @@ func WriteEnvelopeAnswer(runDir, agentID, engine string, input []byte, out io.Wr
 		}
 		return WriteToolEntry(runDir, Refusal, agentID, "refused the call returning this seat's envelope: "+refusal)
 	}
-	read, err := record.ReadRecord(run)
+	read, err := record.ReadAtClose(run, seat)
 	if err != nil {
 		return err
 	}

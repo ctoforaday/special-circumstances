@@ -50,6 +50,7 @@ func NewManifest(sourcePath string, files []migration.SourceFile, unclassified [
 		QuotelessReadings:   res.QuotelessReadings,
 		SettledEdits:        res.SettledEdits,
 		UnowedEngagements:   res.UnowedEngagements,
+		ToolEngagements:     res.ToolEngagements,
 		UnchangedAnswers:    res.UnchangedAnswers,
 		ReasonAnswers:       res.ReasonAnswers,
 		DocumentChecks:      res.DocumentChecks,

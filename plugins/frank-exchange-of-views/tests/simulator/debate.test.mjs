@@ -709,7 +709,7 @@ test('blue is engaged on named gaps, works from the report and its work list, an
   const [first, second] = labelsOf(world, 'blue-respond').map((c) => c.prompt)
   assert.ok(/You are engaged on: G-00000001\./.test(first))
   for (const want of ['READ YOUR MANUAL FIRST', 'together, in one message', 'the report and your work list', 'YOUR WORK LIST CARRIES YOUR GAPS, EACH AS ONE WORK ITEM', 'that text beside the span it replaces',
-    'the work items carry it, and the record is authoritative', 'the gaps the bench has ruled closed are on the list too', 'your work list names each one, with the seat that closed it and its fate', 'Engage your next sitting on each gap your work list owes an engagement on',
+    'the work items carry it, and the record is authoritative', 'the gaps the bench has ruled closed are on the list too', 'your work list names each one, with the seat that closed it and its fate',
     'REMANDED comes with a stated research direction you owe', 'YOU MAY COMPUTE AN ANSWER', 'DOCUMENT-PROBE', 'deferred acceptance test',
     'AN OPEN INQUIRY HOLDS THE PASS', 'owes a fate that settles it', 'checked by the logic lens against its latest fate', 're-opens that check', 'THREE paths', 'ESTOPS', 'OWNERSHIP BINDS, AS IT DID AT SYNTHESIS', "TL;DR, Catechism, the report's own sections, open questions, your citations", 'and the report carries no list of them', 'an edit answers only the gap whose subject it changes', 'an edit at another site answers no gap', 'by proposing the regrade you hold right', 'Compact and reorganize prose', 'through an edit on the record',
     'PROPAGATE EVERY CORRECTION TO ALL SITES', 'NULL TURN', 'AUDIT YOUR OWN REPAIRS BEFORE YOU SUBMIT THEM', 'lens re-audits each repair',
@@ -1410,8 +1410,8 @@ test('a gap id blue types buys no sitting, and its envelope declares the read al
 })
 
 // T-B55 (plans/findings-fold.md X22a): BLUE SITS AGAIN WHERE THE RECORD ENGAGED IT AGAIN. In the last
-// epoch blue answers in, a gap of blue's minted after its dispatch has no later sitting to answer it; blue
-// records its next sitting's engagement, the read at its close names the gaps, and the engine sits it once
+// epoch blue answers in, a gap of blue's minted after its dispatch has no later sitting to answer it; the
+// hook on blue's close engages its next sitting, the read names the gaps, and the engine sits it once
 // more on exactly those, with or without a gap found closed, and no more.
 test('T-B55: blue sits a second time on the gaps the record engaged it on, with or without a gap found closed, and never a third time', async () => {
   for (const found of [[], ['G-77cc033b']]) {
@@ -1425,11 +1425,11 @@ test('T-B55: blue sits a second time on the gaps the record engaged it on, with 
     assert.equal(blues.length, 2, `blue sat ${blues.length} time(s) in the epoch: ${world.logs.join(' | ')}`)
     assert.ok(blues[0].prompt.includes('You are engaged on: G-77cc033b.'), blues[0].prompt.slice(0, 200))
     assert.ok(blues[1].prompt.includes('You are engaged on: G-1ac85c33.'), blues[1].prompt.slice(0, 200))
-    assert.ok(world.logs.some((l) => l.includes('engaged its next sitting on G-1ac85c33 — blue sits again this epoch')), world.logs.join(' | '))
+    assert.ok(world.logs.some((l) => l.includes("the record engages blue's next sitting on G-1ac85c33 — blue sits again this epoch")), world.logs.join(' | '))
   }
 })
 // THE CLOSING DUTY IS STATED ONCE AN EPOCH, at the sitting the plan dispatched, and not to blue's second
-// sitting: that sitting is engaged on the gaps it engaged alone.
+// sitting: that sitting is engaged on the gaps of the tool's row alone.
 test('T-B55: the closing duty is stated to the sitting the plan dispatched, and not to the second sitting', async () => {
   const blockers = [{ kind: 'closing_owed', subject: 'G-00000002', owner: 'blue-respond' }]
   const blueRespond = [blueReads({ engage: ['G-1ac85c33'] }), blueEnv()]

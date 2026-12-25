@@ -519,8 +519,8 @@ async def run_debate():
             if halted or read_stop:
                 break
 
-        # Blue sits again on the gaps its own `engage` names, read off its close as debate.js reads
-        # them: at most one more sitting an epoch.
+        # Blue sits again on the gaps the hook engages it on at its close, read off the envelope as
+        # debate.js reads them: at most one more sitting an epoch.
         blue_sittings = [(bp["seat_id"], bp.get("gap_ids") or [], False) for bp in blue_parties]
         for sid, gaps, again in blue_sittings:
             prompt = (
@@ -532,7 +532,7 @@ async def run_debate():
             rr = read_of(sid, env) if env is not None else None
             if rr and not again and rr["engage"]:
                 blue_sittings.append((sid, rr["engage"], True))
-                log(f"epoch {epoch}: blue engaged its next sitting on {', '.join(rr['engage'])} — blue sits again this epoch")
+                log(f"epoch {epoch}: the record engages blue's next sitting on {', '.join(rr['engage'])} — blue sits again this epoch")
             await hear_owed([rr])
             if halted or read_stop:
                 break

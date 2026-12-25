@@ -260,8 +260,8 @@ func remandItemsOf(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID st
 	return out
 }
 
-// latestDispatchOf is the events.id of the latest dispatch row naming seatID — the chair's, or an
-// engage blue wrote for its own next sitting — or 0 when none does.
+// latestDispatchOf is the events.id of the latest dispatch row naming seatID — the chair's, or the
+// one the tool engages blue's next sitting with — or 0 when none does.
 func latestDispatchOf(evs []*Event, win WindowIndex, seatID string) int64 {
 	var at int64
 	for _, e := range evs {

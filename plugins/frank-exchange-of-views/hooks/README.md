@@ -64,8 +64,10 @@ inside the tool's own call, after every PreToolUse hook. The admission is PostTo
 
 THE RECORD'S READ goes on the same call. An envelope the record does not refuse is allowed with the
 input it carried and `record_read` set to what feov-sitting-write answers (`record.RecordRead`: the
-event read at, the hearings owed, whether the bench has halted, the outcome once stamped), overwriting
-anything the seat typed there. The engine runs in a sandbox with no tools, and this field is the only
+event read at, the hearings owed, whether the bench has halted, the gaps blue's next sitting is engaged
+on and those it found closed, the outcome once stamped), overwriting anything the seat typed there. On
+blue-respond's envelope the writer first writes the dispatch row engaging that next sitting, where the
+record owes blue one (`record.ReadAtClose`), so the read names it. The engine runs in a sandbox with no tools, and this field is the only
 thing it learns of the record, so an envelope that comes back without it, or with a value missing a
 required field or naming an event below 1 (what a seat types there), stops the run UNVERIFIED and names
 the seat. `capture`'s envelope-read audit recomputes each read at the event it names, which is what

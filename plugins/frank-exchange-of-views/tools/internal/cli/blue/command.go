@@ -26,7 +26,6 @@ func Verbs() []*cobra.Command {
 		newRetire(),
 		newInquiry(true),
 		newQuestion(),
-		newEngage(),
 		closingBlue(),
 		seat.Log(),
 	)
