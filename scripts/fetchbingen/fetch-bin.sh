@@ -255,16 +255,12 @@ lower() {
 # spelling of them that differs in case alone, which such a file system may keep from the file it
 # replaced. When the case cannot be folded, the file stays.
 kept() {
-	k=${1%\~}
-	if named "$FILES" "0 $k" || named "$FILES" "1 $k" || named "$FILES" "1 ${k%.exe}"; then
-		return 0
-	fi
-	k=$(lower "$k")
+	k=$(lower "${1%\~}")
 	folded=$(lower "$FILES")
 	if [ -z "$k" ] || [ -z "$folded" ]; then
 		return 0
 	fi
-	named "$folded$NL" "0 $k" || named "$folded$NL" "1 $k" || named "$folded$NL" "1 ${k%.exe}"
+	named "$folded$NL" "0 $k" || named "$folded$NL" "1 ${k%.exe}"
 }
 
 # prune removes from libexec/ the files this release does not install, which an earlier release left

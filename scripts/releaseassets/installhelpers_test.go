@@ -89,7 +89,7 @@ func TestInstallHelpersInstallsEachHelperAndItsAssets(t *testing.T) {
 
 		delete(files, "gte-small.int8.tflite")
 		_, out, err = runInstallHelpers(t, tc.hos, tc.harch, files)
-		if err == nil || !strings.Contains(out, "gte-small.int8.tflite") {
+		if err == nil || !strings.Contains(out, "holds no gte-small.int8.tflite, which feov-embed loads") {
 			t.Errorf("%s/%s: install-helpers without the model = %v; want a refusal naming it\n%s", tc.hos, tc.harch, err, out)
 		}
 	}
