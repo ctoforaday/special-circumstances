@@ -83,8 +83,14 @@ type Client struct {
 	exeDir   func() (string, error)
 
 	mu      sync.Mutex
-	proc    *process
+	proc    *process // the private child
 	latched error
+	// share is the shared helper this client uses, once a request has found that it can. private is set
+	// once it is settled that this client has a private child, and notShared is why, when its process
+	// shares helpers and this one could not be.
+	share     *shared
+	private   bool
+	notShared string
 }
 
 // HelperDigest returns the compiled-in source digest for helper, or empty if unknown.
@@ -228,6 +234,9 @@ func notExecutable(p string) string {
 func (c *Client) Start() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if _, used, err := c.sharedTurn(OpHandshake, nil); used || err != nil {
+		return err
+	}
 	return c.start()
 }
 
@@ -295,17 +304,23 @@ func (c *Client) handshake(p *process) error {
 	if err != nil {
 		return err
 	}
+	return c.checkHandshake(f, p.path)
+}
+
+// checkHandshake holds a handshake's response, from the helper at path, to the source digest this
+// binary accepts.
+func (c *Client) checkHandshake(f Frame, path string) error {
 	if Status(f.Fields[0][0]) != StatusOK {
-		return &Error{Kind: ErrProtocol, Helper: c.name, Path: p.path, Op: OpHandshake,
+		return &Error{Kind: ErrProtocol, Helper: c.name, Path: path, Op: OpHandshake,
 			Detail: "handshake status " + Status(f.Fields[0][0]).String(), Stderr: f.Fields[1]}
 	}
 	result := f.Fields[2:]
 	if len(result) != 1 {
-		return &Error{Kind: ErrProtocol, Helper: c.name, Path: p.path, Op: OpHandshake,
+		return &Error{Kind: ErrProtocol, Helper: c.name, Path: path, Op: OpHandshake,
 			Detail: fmt.Sprintf("handshake carries %d fields, want the source digest alone", len(result))}
 	}
 	if got := string(result[0]); got != c.pins.Digest {
-		return &Error{Kind: ErrDigestMismatch, Helper: c.name, Path: p.path, What: "source digest", Want: c.pins.Digest, Got: got}
+		return &Error{Kind: ErrDigestMismatch, Helper: c.name, Path: path, What: "source digest", Want: c.pins.Digest, Got: got}
 	}
 	return nil
 }
@@ -317,16 +332,20 @@ func (c *Client) handshake(p *process) error {
 func (c *Client) Do(op Op, fields ...[]byte) (Response, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err := c.start(); err != nil {
-		return Response{}, err
-	}
-	f, err := c.exchange(c.proc, op, fields)
-	if errors.Is(err, ErrRequestTooLarge) {
-		return Response{}, err
-	}
+	f, used, err := c.sharedTurn(op, fields)
 	if err != nil {
-		c.proc = nil
 		return Response{}, err
+	}
+	if !used {
+		if err := c.start(); err != nil {
+			return Response{}, err
+		}
+		if f, err = c.exchange(c.proc, op, fields); err != nil {
+			if !errors.Is(err, ErrRequestTooLarge) {
+				c.proc = nil
+			}
+			return Response{}, err
+		}
 	}
 	r := Response{Status: Status(f.Fields[0][0]), Stderr: f.Fields[1], Result: f.Fields[2:]}
 	if r.Status != StatusOK {
@@ -344,6 +363,9 @@ func (c *Client) Do(op Op, fields ...[]byte) (Response, error) {
 func (c *Client) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.share != nil {
+		c.share.close()
+	}
 	p := c.proc
 	c.proc = nil
 	if p == nil {
@@ -356,7 +378,7 @@ func (c *Client) Close() error {
 func (c *Client) Running() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.proc != nil
+	return c.proc != nil || c.share != nil && c.share.served
 }
 
 // KillProcessForTest kills the running helper process without clearing c.proc, simulating a crash.
@@ -424,19 +446,7 @@ func (c *Client) exchange(p *process, op Op, fields [][]byte) (Frame, error) {
 		return Frame{}, &Error{Kind: ErrCrashed, Helper: c.name, Path: p.path, Op: op, Elapsed: elapsed, Exit: exit, Stderr: stderr, Detail: detail}
 	}
 	f := r.f
-	bad := ""
-	switch {
-	case f.Version != ProtocolVersion:
-		bad = fmt.Sprintf("protocol version %d, this binary speaks %d", f.Version, ProtocolVersion)
-	case f.ID != p.id:
-		bad = fmt.Sprintf("response id %d to request %d", f.ID, p.id)
-	case f.Op != op:
-		bad = fmt.Sprintf("response op %s to a %s request", f.Op, op)
-	case len(f.Fields) < 2 || len(f.Fields[0]) != 1:
-		bad = "response without its status and stderr fields"
-	case Status(f.Fields[0][0]) > StatusUnknownOp:
-		bad = "response status " + Status(f.Fields[0][0]).String() + ", which the protocol does not define"
-	}
+	bad := badResponse(f, p.id, op)
 	if bad != "" {
 		p.kill()
 		return Frame{}, &Error{Kind: ErrProtocol, Helper: c.name, Path: p.path, Op: op, Elapsed: elapsed, Detail: bad}
@@ -444,7 +454,25 @@ func (c *Client) exchange(p *process, op Op, fields [][]byte) (Frame, error) {
 	return f, nil
 }
 
-// process is one running helper.
+// badResponse says what makes f no response to request id of op, or is empty when it is one: the
+// protocol version, the echoed id and op, the status and stderr fields.
+func badResponse(f Frame, id uint32, op Op) string {
+	switch {
+	case f.Version != ProtocolVersion:
+		return fmt.Sprintf("protocol version %d, this binary speaks %d", f.Version, ProtocolVersion)
+	case f.ID != id:
+		return fmt.Sprintf("response id %d to request %d", f.ID, id)
+	case f.Op != op:
+		return fmt.Sprintf("response op %s to a %s request", f.Op, op)
+	case len(f.Fields) < 2 || len(f.Fields[0]) != 1:
+		return "response without its status and stderr fields"
+	case Status(f.Fields[0][0]) > StatusUnknownOp:
+		return "response status " + Status(f.Fields[0][0]).String() + ", which the protocol does not define"
+	}
+	return ""
+}
+
+// process is one private child.
 type process struct {
 	path    string
 	cmd     *exec.Cmd

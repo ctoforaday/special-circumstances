@@ -2,7 +2,8 @@
 //
 // Claims the frame descriptor (fd 1), holds the model file the client names to the sha256 the client pins before
 // anything parses it, loads it under LiteRT with the XNNPACK delegate, refuses at startup a model that is not the
-// measured one (signatures.h), and answers vector embedding requests until stdin EOF. A refusal exits 1 before the
+// measured one (signatures.h), and answers vector embedding requests: one command's until stdin EOF, or, as a shared
+// helper, every command's until it has been idle for its limit (frame.h's share). A refusal exits 1 before the
 // handshake, its reason the last line written to stderr.
 #include <cmath>
 #include <cstddef>
@@ -67,7 +68,7 @@ bool read_entire_file(const std::string& path, std::vector<uint8_t>* out) {
 }
 
 int main(int argc, char** argv) {
-  if (std::string err; !feov::frame::claim(&err)) {
+  if (std::string err; !feov::frame::claim(&err) || !feov::frame::share(&err)) {
     std::fprintf(stderr, "feov-embed: %s\n", err.c_str());
     return 1;
   }
@@ -91,10 +92,10 @@ int main(int argc, char** argv) {
   std::unique_ptr<tflite::Interpreter> ip;
   if (knob != nullptr && std::strcmp(knob, "1") == 0) {
     tflite::ops::builtin::BuiltinOpResolverWithoutDefaultDelegates resolver;
-    ip = start(*model, resolver);
+    ip = start(*model, resolver, feov::frame::cores());
   } else {
     tflite::ops::builtin::BuiltinOpResolver resolver;
-    ip = start(*model, resolver);
+    ip = start(*model, resolver, feov::frame::cores());
   }
 
   auto handler = [](uint16_t op, const std::vector<std::string>& args, std::vector<std::string>* result) -> feov::frame::Status {

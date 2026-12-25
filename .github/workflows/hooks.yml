@@ -458,6 +458,13 @@ jobs:
         TestTheHelperRefusesItsStartArguments
       # The target-scoped names: selftest-libc runs on the Linux legs only.
       NATIVE_RUN_MUST_PASS_LINUX: TestSelftestLibc
+      # The shared helper's names, on Linux and macOS: a command on Windows has a private child.
+      NATIVE_RUN_MUST_PASS_UNIX: >-
+        TestAnIdleHelperEnds
+        TestSixteenColdStartsMakeOne
+        TestABadRequestFailsAlone
+        TestAFrozenHelperIsReplaced
+        TestCoresDoNotChangeTheBytes
     steps:
       - name: Check if native-run should execute
         id: check-full
@@ -512,6 +519,9 @@ jobs:
           must_pass="${NATIVE_RUN_MUST_PASS}"
           if [ "$RUNNER_OS" = "Linux" ]; then
             must_pass="${must_pass} ${NATIVE_RUN_MUST_PASS_LINUX}"
+          fi
+          if [ "$RUNNER_OS" != "Windows" ]; then
+            must_pass="${must_pass} ${NATIVE_RUN_MUST_PASS_UNIX}"
           fi
           # Each package runs whole, so every Require-gated test runs on every target; the must-pass
           # names are a check on the log afterwards, never a -run filter. -p 1 keeps the packages off

@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
   model_bytes = bytes.size();
   auto model = load(bytes.data(), bytes.size());
   tflite::ops::builtin::BuiltinOpResolver resolver;
-  auto ip = start(*model, resolver);
+  auto ip = start(*model, resolver, 1);  // one core, as a private child runs it
   const auto t1 = std::chrono::steady_clock::now();
 
   std::vector<float> all;
