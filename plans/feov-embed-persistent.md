@@ -402,6 +402,7 @@ plugins/frank-exchange-of-views/
   tools/internal/testbuild/testbuild.go          [MODIFY] the sandbox holds the user cache too
   tools/internal/{nativehelper,vecembed,seatprobe}/  [NEW, MODIFY] tests
 .github/workflows/hooks.yml                      [MODIFY] must-pass names
+plugins/frank-exchange-of-views/README.md        [MODIFY] the helper that stays, and the off switch
 docs/local-development.md                        [MODIFY] see, turn off and end a shared helper
 ```
 
