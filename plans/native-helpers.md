@@ -3,7 +3,8 @@
 > SUPERSEDED IN PART by `plans/feov-embed-litert.md` (Part B): `feov-embed`'s engine (Part 3's ONNX Runtime, now LiteRT),
 > F3's `feov-embed` extras, F10's two per-arch exports (now one `gte-small.int8.tflite`), L2, and S5's values (by its K4:
 > mean ≥ 0.999, min ≥ 0.995). `plans/feov-embed-persistent.md` (Part A) supersedes the child per command for `feov-embed`
-> on Linux and macOS: its commands share one helper. The rest stands; the body below is the
+> on Linux and macOS: its commands share one helper. Its Part B1 supersedes one `feov-ocr` per process behind a mutex:
+> a command has up to `tessocr.AtOnce` of them, each reading one page. The rest stands; the body below is the
 > record of the plan as approved.
 > STATUS: approved by gblock 2026-11-06, not started. Audit rounds 1–10 (`~/.claude/scratch/vecplan/audit/round1/` …
 > `round10/`); the final round failed on one local gap, fixed in the text and carried with its notes as required tests

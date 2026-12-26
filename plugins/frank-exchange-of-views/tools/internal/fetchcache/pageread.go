@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -48,6 +49,10 @@ type PageEngine interface {
 	// tessocr.GridFor rather than assumed to be the 300-DPI tune, and the geometry below the
 	// detector is fed measurements converted into the space its constants were fitted in (#1074).
 	ReadPage(png []byte, dpi int) (tessocr.PageResult, error)
+	// AtOnce is how many ReadPage calls may run at once.
+	AtOnce() int
+	// Close ends what the engine started and is not using. A later ReadPage starts it again.
+	Close()
 	// Identity keys the reading record — the #636 extractor model. Same identity, same
 	// pixels, same bytes; a reading whose recorded identity matches this engine's is
 	// re-derivable by it.
@@ -57,33 +62,85 @@ type PageEngine interface {
 // DefaultPageEngine is the process-wide engine. A test replaces it; production never does.
 var DefaultPageEngine PageEngine = &TessocrPageEngine{}
 
-// TessocrPageEngine is the production engine: a client of the standalone `feov-ocr` helper
-// (tesseract + leptonica, statically linked into the helper), started once and kept for the life of
-// the process (the CLI is one verb per process, and a helper per page would re-load the embedded
-// traineddata eighty times per document). The mutex serializes ReadPage because the helper answers
-// one request at a time and its TessBaseAPI carries per-recognition state.
+// pagesPerEngine is how many pages one feov-ocr process reads before another takes its place. A process
+// holds more the more pages it has read (about 200 MB after this many), and starting one takes 14 ms.
+const pagesPerEngine = 25
+
+// TessocrPageEngine is the production engine: up to AtOnce processes of the standalone `feov-ocr`
+// helper (tesseract + leptonica, statically linked into the helper), each reading one page at a time,
+// because a helper answers one request at a time and its TessBaseAPI carries per-recognition state. A
+// process is started when a page finds none free, and reads page after page (pagesPerEngine). The zero
+// value is ready to use.
 type TessocrPageEngine struct {
-	mu sync.Mutex
-	en *tessocr.Engine
+	once   sync.Once
+	places chan struct{} // one for each page being read
+
+	mu   sync.Mutex
+	free []*pooledEngine
+}
+
+type pooledEngine struct {
+	*tessocr.Engine
+	pages int
 }
 
 func (t *TessocrPageEngine) Identity() string { return tessocr.Identity() }
 
 func (t *TessocrPageEngine) ReadPage(png []byte, dpi int) (tessocr.PageResult, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.en == nil {
-		en, err := tessocr.New()
-		if err != nil {
-			return tessocr.PageResult{}, engineAbsentLoudly(err)
-		}
-		t.en = en
+	t.once.Do(func() { t.places = make(chan struct{}, t.AtOnce()) })
+	t.places <- struct{}{}
+	defer func() { <-t.places }()
+	en, err := t.take()
+	if err != nil {
+		return tessocr.PageResult{}, engineAbsentLoudly(err)
 	}
-	res, err := t.en.ReadPage(png, tessocr.GridFor(dpi))
+	defer t.put(en)
+	res, err := en.ReadPage(png, tessocr.GridFor(dpi))
 	if err != nil {
 		return tessocr.PageResult{}, engineAbsentLoudly(err)
 	}
 	return res, nil
+}
+
+func (t *TessocrPageEngine) AtOnce() int { return tessocr.AtOnce() }
+
+// take is a free engine, or a new one when none is free.
+func (t *TessocrPageEngine) take() (*pooledEngine, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if n := len(t.free); n > 0 {
+		en := t.free[n-1]
+		t.free = t.free[:n-1]
+		return en, nil
+	}
+	en, err := tessocr.New()
+	if err != nil {
+		return nil, err
+	}
+	return &pooledEngine{Engine: en}, nil
+}
+
+// put frees an engine for the next page, or closes one that has read its share.
+func (t *TessocrPageEngine) put(en *pooledEngine) {
+	en.pages++
+	if en.pages >= pagesPerEngine {
+		_ = en.Close() // the page is read; how its helper left says nothing about it
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.free = append(t.free, en)
+}
+
+// Close ends the free engines' helpers. One that is reading a page is freed after it.
+func (t *TessocrPageEngine) Close() {
+	t.mu.Lock()
+	free := t.free
+	t.free = nil
+	t.mu.Unlock()
+	for _, en := range free {
+		_ = en.Close() // as in put
+	}
 }
 
 // engineAbsentLoudly turns the helper-absent refusal into the sentence a seat reads in
@@ -349,6 +406,60 @@ func readPageStep(run record.Run, sha string, page int, png []byte, dpi float64)
 	return r, norm, nil
 }
 
+// pageRead is what one page came to: its receipt, its text, and the hash of the image it was read from.
+type pageRead struct {
+	receipt pageReceipt
+	text    string
+	sha     string
+}
+
+// readPages reads pages 1 to n, as many at once as the engine takes, and returns them in page order.
+// page makes one page's image and names its resolution. It is called on this goroutine, in page order
+// and never twice at once, because PDFium has one instance. The next image is made while the pages
+// before it are read, so at most one image waits for a place.
+//
+// A PAGE THAT FAILS IS NAMED AND FATAL, and it is the lowest one that failed. No page is started after a
+// failure; those being read are finished and keep their text and receipt, which the next attempt uses.
+// Pages start in order, so every page below a failed one has been read when this returns.
+func readPages(run record.Run, sha string, n int, page func(i int) ([]byte, float64, error)) ([]pageRead, error) {
+	eng := DefaultPageEngine
+	defer eng.Close()
+	out := make([]pageRead, n)
+	errs := make([]error, n)
+	places := make(chan struct{}, eng.AtOnce())
+	var failed atomic.Bool
+	var wg sync.WaitGroup
+	for i := range n {
+		png, dpi, err := page(i + 1)
+		if err != nil {
+			errs[i] = err
+			break
+		}
+		places <- struct{}{}
+		if failed.Load() {
+			break
+		}
+		wg.Go(func() {
+			defer func() { <-places }()
+			// The shared per-page step: reuse a matching receipt, keep every error fatal.
+			r, text, err := readPageStep(run, sha, i+1, png, dpi)
+			if err != nil {
+				errs[i] = fmt.Errorf("page %d: %w", i+1, err)
+				failed.Store(true)
+				return
+			}
+			out[i] = pageRead{receipt: r, text: text, sha: r.RenderSha}
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // DPIRange is the lowest and highest resolution any page of this reading was read at. Equal values
 // are the ordinary case — a scan is usually uniform — and a spread is the document that mixes,
 // which is the one a summary of a single number used to misreport.
@@ -504,18 +615,19 @@ func ReadRenderedPages(run record.Run, sha string, rd RenderRecord) (ReadingReco
 	}
 	var texts []string
 
-	for i := 1; i <= rd.Pages(); i++ {
+	pages, err := readPages(run, sha, rd.Pages(), func(i int) ([]byte, float64, error) {
 		png, err := os.ReadFile(PagePath(run, sha, i))
 		if err != nil {
-			return ReadingRecord{}, fmt.Errorf("page %d image: %w", i, err)
+			return nil, 0, fmt.Errorf("page %d image: %w", i, err)
 		}
-		// The shared per-page step: reuse a matching receipt, keep every error fatal.
-		r, norm, rerr := readPageStep(run, sha, i, png, rd.Renders[i-1].DPI.Max())
-		if rerr != nil {
-			return ReadingRecord{}, fmt.Errorf("page %d: %w", i, rerr)
-		}
-		out.Pages = append(out.Pages, r.pageReading())
-		texts = append(texts, norm)
+		return png, rd.Renders[i-1].DPI.Max(), nil
+	})
+	if err != nil {
+		return ReadingRecord{}, err
+	}
+	for _, p := range pages {
+		out.Pages = append(out.Pages, p.receipt.pageReading())
+		texts = append(texts, p.text)
 	}
 
 	text := tessocr.AssembleReading(texts)
