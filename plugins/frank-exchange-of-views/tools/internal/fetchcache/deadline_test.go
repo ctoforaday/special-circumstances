@@ -52,19 +52,19 @@ func TestEveryOpFitsTheDeadline(t *testing.T) {
 			return err
 		},
 		"grid_stats": func() error {
-			_, err := tessocr.DetectGrid(page, thr)
+			_, err := en.DetectGrid(page, thr)
 			return err
 		},
 		"grid_lines": func() error {
-			_, err := tessocr.GridLines(page, thr)
+			_, err := en.GridLines(page, thr)
 			return err
 		},
 		"repaired_rules": func() error {
-			_, err := tessocr.RepairedRules(page, thr)
+			_, err := en.RepairedRules(page, thr)
 			return err
 		},
 		"ink": func() error {
-			_, err := tessocr.InkFraction(page)
+			_, err := en.InkFraction(page)
 			return err
 		},
 	}

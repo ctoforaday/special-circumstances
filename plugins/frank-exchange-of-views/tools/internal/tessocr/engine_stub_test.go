@@ -13,12 +13,15 @@ import (
 // would read as a blank page.
 func TestNoHelperRefusesLoudly(t *testing.T) {
 	t.Setenv("NATIVE_HELPER_DIR", "none")
-	resetDefaultClient()
 
 	if _, err := New(); !errors.Is(err, nativehelper.ErrAbsent) {
 		t.Errorf("New() = %v, want ErrAbsent", err)
 	}
-	var en Engine
+	c, err := nativehelper.New("feov-ocr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	en := Engine{c: c}
 	dummyPNG := []byte("fake-png-data")
 	if _, err := en.PageTSV(dummyPNG, PSMAuto); !errors.Is(err, nativehelper.ErrAbsent) {
 		t.Errorf("PageTSV = %v, want ErrAbsent", err)
@@ -26,23 +29,23 @@ func TestNoHelperRefusesLoudly(t *testing.T) {
 	if _, err := en.RotatedBand(dummyPNG, 0, 0, 1, 1); !errors.Is(err, nativehelper.ErrAbsent) {
 		t.Errorf("RotatedBand = %v, want ErrAbsent", err)
 	}
-	if _, err := DetectGrid(dummyPNG, Grid300); !errors.Is(err, nativehelper.ErrAbsent) {
+	if _, err := en.DetectGrid(dummyPNG, Grid300); !errors.Is(err, nativehelper.ErrAbsent) {
 		t.Errorf("DetectGrid = %v, want ErrAbsent", err)
 	}
-	if _, err := InkFraction(dummyPNG); !errors.Is(err, nativehelper.ErrAbsent) {
+	if _, err := en.InkFraction(dummyPNG); !errors.Is(err, nativehelper.ErrAbsent) {
 		t.Errorf("InkFraction = %v, want ErrAbsent", err)
 	}
 	if _, err := en.ReadPage(dummyPNG, Grid300); !errors.Is(err, nativehelper.ErrAbsent) {
 		t.Errorf("ReadPage = %v, want ErrAbsent", err)
 	}
-	if _, err := GridLines(dummyPNG, Grid300); !errors.Is(err, nativehelper.ErrAbsent) {
+	if _, err := en.GridLines(dummyPNG, Grid300); !errors.Is(err, nativehelper.ErrAbsent) {
 		t.Errorf("GridLines = %v, want ErrAbsent", err)
 	}
-	if _, err := RepairedRules(dummyPNG, Grid300); !errors.Is(err, nativehelper.ErrAbsent) {
+	if _, err := en.RepairedRules(dummyPNG, Grid300); !errors.Is(err, nativehelper.ErrAbsent) {
 		t.Errorf("RepairedRules = %v, want ErrAbsent", err)
 	}
 
-	_, err := New()
+	_, err = New()
 	if !strings.Contains(err.Error(), "helper-absent: feov-ocr") {
 		t.Errorf("err = %q, want helper-absent sentence", err)
 	}

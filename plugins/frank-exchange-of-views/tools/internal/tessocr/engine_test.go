@@ -58,11 +58,16 @@ func TestSelftestLibc(t *testing.T) {
 // the shim or the libraries, not noise.
 func TestDetectGridOnRealCrop(t *testing.T) {
 	nativehelper.Require(t, "feov-ocr")
+	en, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer en.Close()
 	png, err := os.ReadFile(filepath.Join("testdata", "gridcrop.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := DetectGrid(png, Grid300)
+	got, err := en.DetectGrid(png, Grid300)
 	if err != nil {
 		t.Fatalf("DetectGrid: %v", err)
 	}
@@ -81,12 +86,17 @@ func TestDetectGridOnRealCrop(t *testing.T) {
 
 func TestDetectGridRefusesBrokenImage(t *testing.T) {
 	nativehelper.Require(t, "feov-ocr")
+	en, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer en.Close()
 	// A failed decode is an ERROR, never a page measuring zero — zero is what a clean
 	// prose page legitimately measures.
-	if _, err := DetectGrid([]byte("not a png"), Grid300); err == nil {
+	if _, err := en.DetectGrid([]byte("not a png"), Grid300); err == nil {
 		t.Fatal("DetectGrid on garbage bytes returned no error")
 	}
-	if _, err := DetectGrid(nil, Grid300); err == nil {
+	if _, err := en.DetectGrid(nil, Grid300); err == nil {
 		t.Fatal("DetectGrid on an empty image returned no error")
 	}
 }
@@ -159,17 +169,17 @@ func TestEngineRefusalsAfterClose(t *testing.T) {
 // measurement alone returns — so a recognition that came back empty could not have moved it.
 func TestInkFractionMeasuresThePixelsAndReadPageCarriesIt(t *testing.T) {
 	nativehelper.Require(t, "feov-ocr")
-	for _, bad := range [][]byte{nil, []byte("not a png")} {
-		if _, err := InkFraction(bad); err == nil {
-			t.Errorf("InkFraction(%q) returned no error — a broken image would read as a blank page", bad)
-		}
-	}
-
 	en, err := New()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer en.Close()
+
+	for _, bad := range [][]byte{nil, []byte("not a png")} {
+		if _, err := en.InkFraction(bad); err == nil {
+			t.Errorf("InkFraction(%q) returned no error — a broken image would read as a blank page", bad)
+		}
+	}
 
 	var buf bytes.Buffer
 	white := image.NewGray(image.Rect(0, 0, 850, 1100))
@@ -191,7 +201,7 @@ func TestInkFractionMeasuresThePixelsAndReadPageCarriesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	alone, err := InkFraction(prose)
+	alone, err := en.InkFraction(prose)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +235,7 @@ func TestEndToEndCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gs, err := DetectGrid(prose, Grid300)
+	gs, err := en.DetectGrid(prose, Grid300)
 	if err != nil {
 		t.Fatal(err)
 	}

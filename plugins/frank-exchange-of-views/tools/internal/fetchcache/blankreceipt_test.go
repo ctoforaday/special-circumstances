@@ -18,6 +18,8 @@ import (
 type collapsingEngine struct{ real *TessocrPageEngine }
 
 func (c collapsingEngine) Identity() string { return c.real.Identity() }
+func (c collapsingEngine) AtOnce() int      { return c.real.AtOnce() }
+func (c collapsingEngine) Close()           { c.real.Close() }
 
 func (c collapsingEngine) ReadPage(png []byte, dpi int) (tessocr.PageResult, error) {
 	res, err := c.real.ReadPage(png, dpi)

@@ -22,14 +22,15 @@ import (
 // instruction telling it so was the remaining half of #644 — and an instruction is the
 // weakest possible carrier for a step the tool can simply take.
 //
-// So fetch takes it — ONE PAGE AT A TIME, AND NO IMAGE IS KEPT. Beside each page's reading
+// So fetch takes it — A FEW PAGES AT A TIME, AND NO IMAGE IS KEPT. Beside each page's reading
 // sits only the engine's evidence for it (tesseract's diagnostics and, on ruled pages, its
 // word boxes — see writePageEvidence): kilobytes of text a debugger reads. The first
 // composition rendered every page to disk and then read the directory back, which held every
 // page's raster in memory at once (#671) and persisted images the automatic path has no
 // further use for: the product of a fetch is the reading, and the reading record carries the
-// hash of every image it was read from. So each page is rasterised, read, and released
-// before the next is touched; no page PNG and no render record are written. An operator who
+// hash of every image it was read from. So each page is rasterised, read, and released, and
+// at most the pages being read and one more have an image in memory (readPages); no page PNG and
+// no render record are written. An operator who
 // wants the pixels themselves — to check a reading against a page — has `ocr pages`, whose
 // whole product is the images.
 
@@ -58,8 +59,8 @@ var DefaultScanReader ScanReader = RenderAndRead{}
 // RenderAndRead is the real composition: PDFium rasterises, the local engine reads.
 type RenderAndRead struct{}
 
-// ReadScanned reads e's document one page at a time — rasterise, read, release — and returns
-// the reading. It persists the reading and its record, never the page images.
+// ReadScanned reads e's document, each page rasterised, read and released, a few pages at once, and
+// returns the reading. It persists the reading and its record, never the page images.
 //
 // THE BUDGET IS CHECKED BEFORE ANYTHING IS RENDERED. The page count is a field the extractor
 // measured, so a document over the render budget is refused before the first raster. Where
@@ -120,12 +121,12 @@ func (RenderAndRead) ReadScanned(ctx context.Context, run record.Run, e Entry) (
 	return renderAndReadPages(run, e.Sha, body, dpis)
 }
 
-// renderAndReadPages is the fused loop: one page rasterised, read, and released at a time.
+// renderAndReadPages is the fused loop: each page rasterised, read, and released.
 //
-// MEMORY IS BOUNDED BY ONE PAGE, BY CONSTRUCTION. The render-everything-then-read shape held
-// every raster live at once and was OOM-killed 27 pages into its first real document (#671);
-// here the raster is released (renderPagePNG) and the PNG bytes go out of scope before the
-// next page is touched.
+// MEMORY IS BOUNDED BY THE PAGES READ AT ONCE, BY CONSTRUCTION. The render-everything-then-read shape
+// held every raster live at once and was OOM-killed 27 pages into its first real document (#671);
+// here one raster exists at a time and is released (renderPagePNG), and PNG bytes are held only for
+// the pages being read and the next one (readPages).
 //
 // STALENESS IS HANDLED PER PAGE BY THE RECEIPTS (#679's design, kept): a receipt is reused
 // only when its render sha equals the sha of the page as rendered NOW and its engine matches
@@ -136,7 +137,7 @@ func (RenderAndRead) ReadScanned(ctx context.Context, run record.Run, e Entry) (
 // and record (the reading supersedes them; a stale render.json describing images this path
 // is about to orphan would be the record naming pixels nobody kept).
 //
-// The per-page texts and receipts are written as the loop runs and the record LAST, so a
+// The per-page texts and receipts are written as pages finish, in any order, and the record LAST, so a
 // crash leaves rows with no record — which reads as "not read", and the re-read validates
 // page by page instead of deriving again.
 // dpis is one resolution per page, derived by the caller from the scan itself (RenderDPIFor over
@@ -200,22 +201,22 @@ func renderAndReadPages(run record.Run, sha string, body []byte, dpis []NativeDP
 
 	out := ReadingRecord{Sha: sha, Engine: DefaultPageEngine.Identity(), ReadAt: time.Now().UTC()}
 	var texts []string
-	for i := 0; i < pc.PageCount; i++ {
-		png, rerr := renderPagePNG(inst, doc.Document, i, dpis[i])
-		if rerr != nil {
+	pages, err := readPages(run, sha, pc.PageCount, func(i int) ([]byte, float64, error) {
+		png, err := renderPagePNG(inst, doc.Document, i-1, dpis[i-1])
+		if err != nil {
 			// NAMED AND FATAL, exactly as in RenderPages: a page silently skipped would leave the
 			// assembled text a document with a hole nothing downstream could see.
-			return ReadingRecord{}, fmt.Errorf("page %d of %d: %w", i+1, pc.PageCount, rerr)
+			return nil, 0, fmt.Errorf("page %d of %d: %w", i, pc.PageCount, err)
 		}
-		out.RenderShas = append(out.RenderShas, Sha(png))
-
-		// The shared per-page step: reuse a matching receipt, keep every error fatal.
-		r, norm, rerr := readPageStep(run, sha, i+1, png, dpis[i].Max())
-		if rerr != nil {
-			return ReadingRecord{}, fmt.Errorf("page %d: %w", i+1, rerr)
-		}
-		out.Pages = append(out.Pages, r.pageReading())
-		texts = append(texts, norm)
+		return png, dpis[i-1].Max(), nil
+	})
+	if err != nil {
+		return ReadingRecord{}, err
+	}
+	for _, p := range pages {
+		out.RenderShas = append(out.RenderShas, p.sha)
+		out.Pages = append(out.Pages, p.receipt.pageReading())
+		texts = append(texts, p.text)
 	}
 
 	text := tessocr.AssembleReading(texts)

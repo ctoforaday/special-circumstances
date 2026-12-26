@@ -35,19 +35,3 @@ func TestACrashInsideTheCaptureReachesStderr(t *testing.T) {
 		t.Fatalf("err = %v, want helper-crashed", err)
 	}
 }
-
-// A panic in fn restores the diagnostics capture before it propagates: a caller that recovers
-// it can capture the next page cleanly.
-func TestARecoveredPanicLeavesStderrRestored(t *testing.T) {
-	func() {
-		defer func() { _ = recover() }()
-		_, _ = captureDiagnostics(func() error { panic("in the window") })
-	}()
-	out, err := captureDiagnostics(func() error { return nil })
-	if err != nil {
-		t.Fatalf("second capture refused: %v", err)
-	}
-	if out != "" {
-		t.Fatalf("second capture unexpectedly got %q", out)
-	}
-}

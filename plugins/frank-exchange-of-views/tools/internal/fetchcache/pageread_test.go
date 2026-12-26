@@ -37,6 +37,10 @@ func (f *fakeEngine) Identity() string {
 	return f.id
 }
 
+// AtOnce is 1, so the nth call reads page n.
+func (f *fakeEngine) AtOnce() int { return 1 }
+func (f *fakeEngine) Close()      {}
+
 func (f *fakeEngine) ReadPage(_ []byte, _ int) (tessocr.PageResult, error) {
 	f.calls++
 	return f.perCall(f.calls)

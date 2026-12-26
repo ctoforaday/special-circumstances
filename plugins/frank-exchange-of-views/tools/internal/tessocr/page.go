@@ -191,23 +191,19 @@ const (
 //
 // Tesseract's diagnostics for the page are captured into the result rather than printed.
 func (en *Engine) ReadPage(pagePNG []byte, thr GridThresholds) (PageResult, error) {
-	var res PageResult
-	diag, err := captureDiagnostics(func() error {
-		var rerr error
-		res, rerr = en.readPage(pagePNG, thr)
-		return rerr
-	})
+	en.diag.Reset()
+	res, err := en.readPage(pagePNG, thr)
 	if err != nil {
 		return PageResult{}, err
 	}
-	res.Diagnostics = diag
+	res.Diagnostics = en.diag.String()
 	return res, nil
 }
 
 // readPage measures the page's ink before anything reads it, and every branch's result carries it:
 // the measurement belongs to the pixels, not to whichever path read them.
 func (en *Engine) readPage(pagePNG []byte, thr GridThresholds) (PageResult, error) {
-	ink, err := InkFraction(pagePNG)
+	ink, err := en.InkFraction(pagePNG)
 	if err != nil {
 		return PageResult{}, err
 	}
@@ -220,7 +216,7 @@ func (en *Engine) readPage(pagePNG []byte, thr GridThresholds) (PageResult, erro
 }
 
 func (en *Engine) readPageBranch(pagePNG []byte, thr GridThresholds) (PageResult, error) {
-	grid, err := DetectGrid(pagePNG, thr)
+	grid, err := en.DetectGrid(pagePNG, thr)
 	if err != nil {
 		return PageResult{}, err
 	}
@@ -257,7 +253,7 @@ func (en *Engine) readPageBranch(pagePNG []byte, thr GridThresholds) (PageResult
 // boxes twice is the failure this shape avoids; fetching two sets once each is the cost of avoiding
 // it, on a path only a rejected page takes.
 func (en *Engine) repairedVerdict(pagePNG []byte, thr GridThresholds) (bool, error) {
-	lat, err := RepairedRules(pagePNG, thr)
+	lat, err := en.RepairedRules(pagePNG, thr)
 	if err != nil {
 		return false, err
 	}
@@ -462,9 +458,9 @@ func plainReading(tsv string) (string, []string) {
 // boxes and the caller converts once.
 func (en *Engine) ruleGeometry(pagePNG []byte, thr GridThresholds, src RuleSource) (Lattice, error) {
 	if src == RuleSourceRepair {
-		return RepairedRules(pagePNG, thr)
+		return en.RepairedRules(pagePNG, thr)
 	}
-	return GridLines(pagePNG, thr)
+	return en.GridLines(pagePNG, thr)
 }
 
 // readLevels reads a mark table's level header one cell at a time (#933): the cells the lattice
