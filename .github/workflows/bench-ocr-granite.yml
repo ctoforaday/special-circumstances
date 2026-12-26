@@ -1,0 +1,92 @@
+---
+name: bench-ocr-granite
+
+# A bench on its own branch, never merged. Third-party code runs only inside a gVisor container with no network; the
+# host only downloads, each file against its pinned sha256.
+on:
+  push:
+    branches: [bench/ocr-granite-docling]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: bench-ocr-granite-${{ github.sha }}
+
+jobs:
+  bench:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lite-smoke
+            os: ubuntu-24.04
+            kind: lite
+            steps: |
+              wheel.py wheel
+              lite.py stock-fix stock 4 fixtures
+              lite.py native-fix native 4 fixtures
+              lite.py native-2 native 4 nbs602-contents,usgs-openfile-jbig2
+              lite.py squash-2 squash 4 nbs602-contents,usgs-openfile-jbig2
+          - name: hf-smoke
+            os: ubuntu-24.04
+            kind: hf
+            steps: |
+              hf.py squash-fix squash fixtures
+              hf.py coarse-fix coarse fixtures
+              hf.py coarse-2 coarse nbs602-contents,usgs-openfile-jbig2
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            pypi.org:443
+            files.pythonhosted.org:443
+            download.pytorch.org:443
+            download-r2.pytorch.org:443
+            huggingface.co:443
+            us.aws.cdn.hf.co:443
+            raw.githubusercontent.com:443
+            storage.googleapis.com:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudfront.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
+            github.com:443
+            results-receiver.actions.githubusercontent.com:443
+            productionresultssa*.blob.core.windows.net:443
+            prod.app-api.stepsecurity.io:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: download, each file against its pinned sha256
+        run: bash bench/ocr-granite/bench.sh fetch "$RUNNER_TEMP/inputs" "${{ matrix.kind }}"
+      - name: gVisor and the base image
+        run: bash bench/ocr-granite/bench.sh sandbox
+      - name: run, under gVisor with no network
+        env:
+          STEPS: ${{ matrix.steps }}
+        run: |
+          grep -m1 'model name' /proc/cpuinfo || lscpu | head -20
+          rc=0
+          while read -r line; do
+            [ -n "$line" ] || continue
+            read -ra args <<< "$line"
+            echo "== $line"
+            bash bench/ocr-granite/bench.sh run "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/out" "${args[@]}" < /dev/null || rc=1
+          done <<< "$STEPS"
+          docker rm -f bench > /dev/null
+          exit $rc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
