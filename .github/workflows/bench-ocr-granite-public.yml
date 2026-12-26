@@ -1,0 +1,139 @@
+---
+name: bench-ocr-granite-public
+
+# A bench on its own branch, never merged. Third-party code runs only inside a gVisor container with no network; the
+# host only downloads, each file against its pinned sha256. The feov jobs run this repository's own code and release.
+on:
+  push:
+    branches: [bench/ocr-granite-public]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: bench-ocr-granite-public-${{ github.sha }}
+
+jobs:
+  read:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        job: [hf-0, lite-0, hf-corpus, lite-corpus, feov-1, feov-2, feov-3, feov-4]
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: &hosts >
+            pypi.org:443
+            files.pythonhosted.org:443
+            download.pytorch.org:443
+            download-r2.pytorch.org:443
+            huggingface.co:443
+            *.hf.co:443
+            docling-project-benchmark-explorer-public.hf.space:443
+            raw.githubusercontent.com:443
+            storage.googleapis.com:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudfront.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
+            mcr.microsoft.com:443
+            *.data.mcr.microsoft.com:443
+            github.com:443
+            release-assets.githubusercontent.com:443
+            go.dev:443
+            dl.google.com:443
+            proxy.golang.org:443
+            sum.golang.org:443
+            results-receiver.actions.githubusercontent.com:443
+            productionresultssa*.blob.core.windows.net:443
+            prod.app-api.stepsecurity.io:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: download, each file against its pinned sha256
+        if: ${{ !startsWith(matrix.job, 'feov') }}
+        env:
+          JOB: ${{ matrix.job }}
+        run: bash bench/ocr-granite-public/bench.sh fetch "$RUNNER_TEMP/inputs" "${JOB%%-*}" "$JOB"
+      - name: gVisor and the base image
+        if: ${{ !startsWith(matrix.job, 'feov') }}
+        run: bash bench/ocr-granite-public/bench.sh sandbox
+      - name: run, under gVisor with no network
+        if: ${{ !startsWith(matrix.job, 'feov') }}
+        timeout-minutes: 330
+        env:
+          JOB: ${{ matrix.job }}
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          bash bench/ocr-granite-public/bench.sh run "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/out" "${JOB%%-*}" "$JOB"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        if: ${{ startsWith(matrix.job, 'feov') }}
+        with:
+          cache: false
+          go-version: "1.27"
+      - name: FEOV v1.78.0's reading
+        if: ${{ startsWith(matrix.job, 'feov') }}
+        timeout-minutes: 330
+        env:
+          JOB: ${{ matrix.job }}
+          NATIVE_HELPER_DIR: ${{ runner.temp }}/helper
+        run: |
+          mkdir -p "$NATIVE_HELPER_DIR" "$RUNNER_TEMP/out"
+          curl -fsSL --proto =https --retry 5 -o "$NATIVE_HELPER_DIR/feov-ocr" https://github.com/ctoforaday/special-circumstances/releases/download/frank-exchange-of-views--v1.78.0/feov-ocr_linux_amd64
+          echo "b1505f43da605d315c67bf9d3da63e06d29724f4e7d53d5ed5664d29531377d5  $NATIVE_HELPER_DIR/feov-ocr" | sha256sum --strict -c
+          chmod +x "$NATIVE_HELPER_DIR/feov-ocr"
+          bash bench/ocr-granite-public/bench.sh pdfs "$RUNNER_TEMP/inputs" "$JOB"
+          go -C plugins/frank-exchange-of-views/tools build -o "$RUNNER_TEMP/ocrbench" ./devcmd/ocrbench
+          for view in shipped letter; do
+            "$RUNNER_TEMP/ocrbench" "$RUNNER_TEMP/inputs/pdf" "$RUNNER_TEMP/inputs/pdf.list" "$RUNNER_TEMP/out/feov-$view" "$view"
+            mv "$RUNNER_TEMP/out/feov-$view/run.json" "$RUNNER_TEMP/out/run-$view-$JOB.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: arm-${{ matrix.job }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+
+  score:
+    needs: read
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: *hosts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: arm-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/inputs/arms
+      - name: download, each file against its pinned sha256
+        run: bash bench/ocr-granite-public/bench.sh fetch "$RUNNER_TEMP/inputs" score score
+      - name: gVisor and the base image
+        run: |
+          bash bench/ocr-granite-public/bench.sh sandbox
+          docker pull --quiet "$(sed -n 's/^PLAYWRIGHT=//p' bench/ocr-granite-public/bench.sh)"
+      - name: olmOCR-bench's own tests, under gVisor with no network
+        timeout-minutes: 320
+        run: bash bench/ocr-granite-public/bench.sh run "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/out" score score
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: scores
+          path: ${{ runner.temp }}/out
+          retention-days: 30
