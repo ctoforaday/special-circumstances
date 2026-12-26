@@ -185,24 +185,25 @@ func TestOnlyTheStagesOwnSuccessClearsIt(t *testing.T) {
 // Scope is part of the identity: a stage that works in one project says nothing about another.
 func TestScopeIsPartOfTheIdentity(t *testing.T) {
 	plugin, path := isolate(t)
+	one, two := t.TempDir(), t.TempDir() // real directories: an entry for a missing one is dropped
 	r := New(plugin, "test-hook", "Stop", noon, io.Discard)
-	r.FailIn(stageA, "/p/one", "broken here")
+	r.FailIn(stageA, one, "broken here")
 	r.Settle()
 
 	r = New(plugin, "test-hook", "Stop", noon.Add(time.Minute), io.Discard)
-	r.OKIn(stageA, "/p/two")
+	r.OKIn(stageA, two)
 	r.Settle()
 
-	if _, ok := entry(recorded(t, path), stageA, "/p/one"); !ok {
+	if _, ok := entry(recorded(t, path), stageA, one); !ok {
 		t.Errorf("a success in another scope cleared it: %+v", recorded(t, path))
 	}
 
 	// ... and a success in the SAME scope does clear it, which is what makes the scope a key
 	// rather than a label nothing reads.
 	r = New(plugin, "test-hook", "Stop", noon.Add(2*time.Minute), io.Discard)
-	r.OKIn(stageA, "/p/one")
+	r.OKIn(stageA, one)
 	r.Settle()
-	if _, ok := entry(recorded(t, path), stageA, "/p/one"); ok {
+	if _, ok := entry(recorded(t, path), stageA, one); ok {
 		t.Errorf("the scope worked and its entry stayed: %+v", recorded(t, path))
 	}
 }
@@ -701,6 +702,74 @@ func TestJoinMessages(t *testing.T) {
 	} {
 		if got := JoinMessages(tc.a, tc.b); got != tc.want {
 			t.Errorf("JoinMessages(%q, %q) = %q, want %q", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+// AN ENTRY FOR A REMOVED DIRECTORY LEAVES ONCE SHOWN. Its stage can never work there again, so
+// nothing else would clear it. It is said once first, and an entry whose directory still exists, or
+// whose scope is not a path, stays.
+func TestAnEntryForARemovedDirectoryIsDroppedOnceShown(t *testing.T) {
+	plugin, path := isolate(t)
+	gone, here := filepath.Join(t.TempDir(), "worktree"), t.TempDir()
+	if err := os.Mkdir(gone, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := New(plugin, "test-hook", "SessionEnd", noon, io.Discard)
+	for _, scope := range []string{gone, here, "conversation-1", ""} {
+		r.FailIn(stageA, scope, "broken")
+	}
+	r.Persist()
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	has := func(scope string) bool {
+		for _, f := range recorded(t, path) {
+			if f.Scope == scope {
+				return true
+			}
+		}
+		return false
+	}
+	New(plugin, "test-hook", "SessionEnd", noon.Add(time.Minute), io.Discard).Persist()
+	if !has(gone) {
+		t.Fatal("an entry nobody had been shown was dropped")
+	}
+	if msg := New(plugin, "test-hook", "PreToolUse", noon.Add(2*time.Minute), io.Discard).Settle(); !strings.Contains(msg, gone) {
+		t.Fatalf("the entry was not shown before it was dropped: %q", msg)
+	}
+	msg := New(plugin, "test-hook", "PreToolUse", noon.Add(13*time.Minute), io.Discard).Settle()
+	if strings.Contains(msg, gone) || has(gone) {
+		t.Errorf("an entry for a removed directory outlived its showing: %q", msg)
+	}
+	for _, scope := range []string{here, "conversation-1", ""} {
+		if !has(scope) {
+			t.Errorf("the entry for scope %q was dropped with the removed directory's", scope)
+		}
+	}
+
+	// A stage failing THERE NOW is a fresh fact, whatever the directory's state.
+	again := New(plugin, "test-hook", "SessionEnd", noon.Add(14*time.Minute), io.Discard)
+	again.FailIn(stageA, gone, "still broken")
+	again.Persist()
+	if !has(gone) {
+		t.Error("a failure recorded by this invocation was dropped")
+	}
+}
+
+// THE MESSAGE PROMISES AN EXPIRY ONLY WHERE THERE IS ONE.
+func TestOnlyAnEntryWithATimeLimitIsSaidToAgeOut(t *testing.T) {
+	for _, limited := range []bool{false, true} {
+		plugin, _ := isolate(t)
+		r := New(plugin, "test-hook", "PreToolUse", noon, io.Discard)
+		if limited {
+			r.FailTTL(TTLStage{Stage: stageA, TTL: time.Hour}, "conv", "broken")
+		} else {
+			r.Fail(stageA, "broken")
+		}
+		if msg := r.Settle(); msg == "" || strings.Contains(msg, "ages out") != limited {
+			t.Errorf("time limit %v: %q", limited, msg)
 		}
 	}
 }
