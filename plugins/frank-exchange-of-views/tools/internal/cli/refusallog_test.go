@@ -247,8 +247,8 @@ func TestARefusalLoggedBeforeTheRegisterDoesNotFailVerify(t *testing.T) {
 	}
 }
 
-// A REFUSAL BEFORE THE SEAT'S FIRST SITTING IS LOGGED TOO. The hook brackets every blue agent with
-// no seat — blue-researcher is every blue seat's agent type — so a lane's sitting opens only at its
+// A REFUSAL BEFORE THE SEAT'S FIRST SITTING IS LOGGED TOO. The hook brackets every lane's agent with
+// no seat — blue-lane is every lane's agent type — so a lane's sitting opens only at its
 // register, and a read before it opens none: #1601 smoke, blue-lane-1's `show report` before the base
 // was ingested (agent aba4ef6a5, its bracket at event 12, its register at 13) was refused and the
 // log held nothing of it.
@@ -259,7 +259,7 @@ func TestARefusalBeforeTheSeatsFirstSittingIsLogged(t *testing.T) {
 		&recordpb.Cast{SeatIds: []string{"red-lens-evidence", "red-chair", "blue-synthesize", "blue-lane-1", "blue-respond", "judge"}, LaneSeatIds: []string{"blue-lane-1"}}))
 	const agent = "agent_unnamed_lane"
 	if _, err := record.Append(record.Identity{Run: runtest.Open(t, runDir), SeatID: record.HarnessSeat},
-		&recordpb.SittingOpen{AgentId: proto.String(agent), AgentType: proto.String("frank-exchange-of-views:blue-researcher")}); err != nil {
+		&recordpb.SittingOpen{AgentId: proto.String(agent), AgentType: proto.String("frank-exchange-of-views:blue-lane")}); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv(seatenv.AgentVar, agent)

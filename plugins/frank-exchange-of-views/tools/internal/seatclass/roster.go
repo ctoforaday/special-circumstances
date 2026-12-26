@@ -75,7 +75,7 @@ func roster() map[string]Seat {
 		"red-chair":       {Role: "chair", Base: "red-chair", AgentType: AgentTypePrefix + "red-chair"},
 		"blue-respond":    {Role: "blue", Base: "blue-respond", AgentType: AgentTypePrefix + "blue-researcher"},
 		"blue-synthesize": {Role: "blue", Base: "blue-synthesize", AgentType: AgentTypePrefix + "blue-synthesizer"},
-		"frontier":        {Role: "blue", Base: "frontier", AgentType: AgentTypePrefix + "blue-researcher", CommonWord: true},
+		"frontier":        {Role: "blue", Base: "frontier", AgentType: AgentTypePrefix + "blue-frontier", CommonWord: true},
 		"judge":           {Role: "bench", Base: "judge", AgentType: runlive.BenchAgentType, CommonWord: true},
 		OperatorRole:      {Role: OperatorRole, CommonWord: true},
 	}

@@ -43,11 +43,18 @@ func TestTheOpeningEndRendersTheSeatsWorkList(t *testing.T) {
 	if err := Write(Sitting{RunDir: dir, Phase: Open, AgentID: "agent_01", AgentType: "frank-exchange-of-views:red-lens-evidence", TranscriptPath: ""}, &forSeat); err != nil {
 		t.Fatal(err)
 	}
-	// A LENS'S FIRST SITTING OPENS WITH THE WHOLE REPORT, so the opening end hands the one line that
-	// says report text arrives on its calls, and the list arrives after the report text has: the
-	// first item past it carries the standing the opening line held back.
-	if got := forSeat.String(); got != reportTextArrives("lens")+"\n" {
-		t.Fatalf("the opening end handed %q, want the one line that report text arrives on the seat's calls", got)
+	// A LENS'S FIRST SITTING OPENS WITH THE WHOLE REPORT, so the opening end hands its standing and says
+	// the text arrives on its calls, and the list arrives whole after the text: the first item past it
+	// carries the standing as it is then.
+	opening := deliveredOf(t, forSeat.String(), textArrives("lens"))
+	if lr := opening.Sitting.LastRead; lr == nil || lr.Kind != "first" {
+		t.Errorf("the opening end handed last_read %+v, want the lens's pin: first", lr)
+	}
+	if opening.Current == nil || opening.Current.Kind != record.ItemReportText {
+		t.Errorf("the opening end's current item is %+v, want the report text to come", opening.Current)
+	}
+	if strings.Contains(forSeat.String(), "One paragraph.") {
+		t.Errorf("the opening end handed report text:\n%s", forSeat.String())
 	}
 	var report, listed bytes.Buffer
 	if err := WriteNextItem(dir, "agent_01", "frank-exchange-of-views:red-lens-evidence", "claude", &report); err != nil {
@@ -115,18 +122,31 @@ func TestTheOpeningEndRendersTheSeatsWorkList(t *testing.T) {
 	}
 }
 
+// deliveredOf is the delivery handed under preamble.
+func deliveredOf(t *testing.T, text, preamble string) seatDelivery {
+	t.Helper()
+	body, ok := strings.CutPrefix(text, preamble)
+	if !ok {
+		t.Fatalf("handed under another preamble than %q:\n%s", preamble[:40], text)
+	}
+	var d seatDelivery
+	if err := json.Unmarshal([]byte(body), &d); err != nil {
+		t.Fatalf("what was handed is not a delivery (%v):\n%s", err, body)
+	}
+	return d
+}
+
 // A CONFIGURATION THAT SEATS SEVERAL GETS NOTHING, AND NOTHING IS THE HONEST ANSWER.
-// blue-researcher dispatches the frontier, the lanes and blue-respond, so only that seat's own
-// register can say which one sat. A list addressed to a guessed seat would be worse than silence:
+// blue-lane seats every lane, so only a lane's own register can say which one sat. A list addressed to a guessed seat would be worse than silence:
 // the seat would act on another seat's work.
 func TestAConfigurationSeatingSeveralIsHandedNothing(t *testing.T) {
 	dir := newRun(t)
 	var forSeat bytes.Buffer
-	if err := Write(Sitting{RunDir: dir, Phase: Open, AgentID: "agent_01", AgentType: "frank-exchange-of-views:blue-researcher", TranscriptPath: ""}, &forSeat); err != nil {
+	if err := Write(Sitting{RunDir: dir, Phase: Open, AgentID: "agent_01", AgentType: "frank-exchange-of-views:blue-lane", TranscriptPath: ""}, &forSeat); err != nil {
 		t.Fatal(err)
 	}
 	if forSeat.Len() != 0 {
-		t.Errorf("a configuration that seats three was handed a list anyway:\n%s", forSeat.String())
+		t.Errorf("a configuration that seats every lane was handed a list anyway:\n%s", forSeat.String())
 	}
 }
 
@@ -156,7 +176,7 @@ func TestAnUnreadableListSaysSoRatherThanReadingEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	var forSeat bytes.Buffer
-	injectWorkList(mustRun(t, dir), "agent_01", "frank-exchange-of-views:red-lens-evidence", &forSeat)
+	injectWorkList(mustRun(t, dir), "agent_01", "frank-exchange-of-views:red-lens-evidence", "", &forSeat)
 	out := forSeat.String()
 	for _, want := range []string{"COULD NOT BE READ", "NOT the same as nothing being open"} {
 		if !strings.Contains(out, want) {

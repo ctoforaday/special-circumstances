@@ -40,7 +40,7 @@ it, or with its sentence in a cut. Write for the reader; put what the machinery 
 
 There is no search index.
 
-**The report arrives on the work list** — every seat's work arrives one item at a time, and
+**The report arrives with the work** — every seat's work arrives one item at a time, and
 report text only after a tool call, never at dispatch. A lens is delivered blue's report
 whole, in context, at its first sitting and once more at its next — its full re-read — and at
 every other sitting each edit since its pin as the whole paragraphs it touched, before and after,

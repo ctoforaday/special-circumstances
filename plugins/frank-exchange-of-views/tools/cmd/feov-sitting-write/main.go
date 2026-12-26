@@ -29,7 +29,7 @@ func main() {
 	agentID := flag.String("agent-id", "", "the harness handle for the subagent")
 	agentType := flag.String("agent-type", "", "the agent configuration it was dispatched as (open, close and next)")
 	transcript := flag.String("transcript", "", "the finished seat's transcript, whose turns are ingested and whose path is recorded (SubagentStop only)")
-	engine := flag.String("engine", "", "the harness answering the hook (envelope and next): on antigravity no report text is delivered or held on")
+	engine := flag.String("engine", "", "the harness answering the hook (open, envelope and next): on antigravity no report text is delivered or held on")
 	entry := flag.String("entry", "", "what a hook saw happen to the seat's call — refused, or failed (refusal and failure only)")
 	flag.Parse()
 
@@ -54,7 +54,7 @@ func main() {
 		// subagent; a diagnostic printed to stdout would arrive in a seat's context as its work.
 		err = sittingwrite.Write(sittingwrite.Sitting{
 			RunDir: *run, Phase: sittingwrite.Phase(*phase),
-			AgentID: *agentID, AgentType: *agentType, TranscriptPath: *transcript,
+			AgentID: *agentID, AgentType: *agentType, TranscriptPath: *transcript, Engine: *engine,
 		}, os.Stdout)
 	}
 	if err != nil {

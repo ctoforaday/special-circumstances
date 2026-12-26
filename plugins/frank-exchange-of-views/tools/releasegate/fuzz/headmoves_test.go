@@ -25,7 +25,7 @@ func TestTheQueueOracleNamesWhatItFound(t *testing.T) {
 		{"the worked item is missing and nothing landed", map[string]bool{next: true}, 10, "the work list's defect", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := &runner{lensHead: map[string]string{sitting: worked}}
+			r := &runner{workedItem: map[string]string{sitting: worked}}
 			reads := queueReads{
 				before:   map[string]bool{worked: true, next: true},
 				beforeID: 10, writerID: 10,
@@ -43,8 +43,8 @@ func TestTheQueueOracleNamesWhatItFound(t *testing.T) {
 				t.Errorf("the oracle's failure is %q, want it to say %q", r.actErr, c.wantErr)
 			case c.wantErr != "" && !strings.Contains(r.actErr, `the writer stored as handed: {"key":"`+next+`"}`):
 				t.Errorf("the failure does not show what the writer stored: %q", r.actErr)
-			case c.wantHead != "" && r.lensHead[sitting] != c.wantHead:
-				t.Errorf("the head the oracle holds is %q, want %q", r.lensHead[sitting], c.wantHead)
+			case c.wantHead != "" && r.workedItem[sitting] != c.wantHead:
+				t.Errorf("the head the oracle holds is %q, want %q", r.workedItem[sitting], c.wantHead)
 			}
 		})
 	}
@@ -73,8 +73,8 @@ func TestTheQueueOracleForgetsAnItemThatLeftTheQueue(t *testing.T) {
 	if r.actErr != "" {
 		t.Errorf("the oracle failed the head of a queue its worked item had left: %q", r.actErr)
 	}
-	if r.lensHead[sitting] != cited {
-		t.Errorf("the head the oracle holds is %q, want %q", r.lensHead[sitting], cited)
+	if r.workedItem[sitting] != cited {
+		t.Errorf("the head the oracle holds is %q, want %q", r.workedItem[sitting], cited)
 	}
 }
 
