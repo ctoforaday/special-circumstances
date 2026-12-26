@@ -21,6 +21,9 @@
 // out after its TTL on any subsequent merge, and if it recovers before ever being shown it is
 // shown once as recovered and dropped immediately.
 //
+// An entry whose scope is a directory that no longer exists (a removed worktree) can never see its
+// stage work again, so once shown it is dropped on any subsequent merge.
+//
 // The events that display a top-level systemMessage are SessionStart, PreToolUse, PostToolUse,
 // PostToolUseFailure and Stop. Settle returns the message rather than printing it, because most
 // hooks here already emit a JSON document of their own and a second top-level object would corrupt
@@ -404,6 +407,10 @@ func (r *Recorder) merge(path string, pathErr error) (Record, error) {
 				changed = true
 				continue
 			}
+			if !f.Notified.IsZero() && scopeGone(f.Scope) {
+				changed = true
+				continue
+			}
 		}
 		kept = append(kept, f)
 	}
@@ -431,6 +438,17 @@ func (r *Recorder) merge(path string, pathErr error) (Record, error) {
 		}
 	}
 	return rec, nil
+}
+
+// scopeGone reports a scope that is a directory path and is not there. A scope that is not an
+// absolute path (a conversation, a unit's name) is never gone, and neither is one the stat could not
+// answer for: only a definite absence drops an entry.
+func scopeGone(scope string) bool {
+	if !filepath.IsAbs(scope) {
+		return false
+	}
+	_, err := os.Stat(scope)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // load reads the record; an absent file is an empty record. A file that does not parse is an ERROR
@@ -511,9 +529,13 @@ func sortFailures(fs []Failure) {
 func render(speaker string, due []Failure, path string, persistErr error) string {
 	var b strings.Builder
 	var failing, recovered int
+	ages := ""
 	for _, f := range due {
 		if f.Recovered.IsZero() {
 			failing++
+			if f.ExpiresAfter > 0 {
+				ages = " (or, for one with a time limit, ages out once shown)"
+			}
 		} else {
 			recovered++
 		}
@@ -547,11 +569,11 @@ func render(speaker string, due []Failure, path string, persistErr error) string
 	case failing == 0:
 		fmt.Fprintf(&b, "\nRecord: %s. Each recovered entry above has been cleared.", path)
 	case recovered > 0:
-		fmt.Fprintf(&b, "\nRecord: %s. Each recovered entry above has been cleared; each failing entry clears when its stage next works (or ages out after its TTL once shown) and is shown again after %d minutes.",
-			path, int(NotifyEvery.Minutes()))
+		fmt.Fprintf(&b, "\nRecord: %s. Each recovered entry above has been cleared; each failing entry clears when its stage next works%s and is shown again after %d minutes.",
+			path, ages, int(NotifyEvery.Minutes()))
 	default:
-		fmt.Fprintf(&b, "\nRecord: %s. Each entry clears when its stage next works (or ages out after its TTL once shown); a failing stage is shown again after %d minutes.",
-			path, int(NotifyEvery.Minutes()))
+		fmt.Fprintf(&b, "\nRecord: %s. Each entry clears when its stage next works%s; a failing stage is shown again after %d minutes.",
+			path, ages, int(NotifyEvery.Minutes()))
 	}
 	return b.String()
 }
