@@ -53,7 +53,7 @@ The p247 record is `~/.claude/scratch/universe-p247/src/research/2026-12-25_audi
 - Go 1.27, SQLite (modernc), protobuf-generated tables. Views are in `R/recordsql/views.go`. The engine is `F/skills/research-protocol/scripts/debate.js`, with `debate.py` for Antigravity.
 - Event schema: main is 89. Each PR that changes a table or a view takes the next free number when it is built.
 - Rules that bind the design: hooks and the engine do the tool work, and a seat reads its input and answers; derived facts live in views, with no stored copy; the tool never invents what a seat states; `feov-migrate` is the only upgrader and what it drops is stated; report text speaks only of the subject; a field needs a place in the report or a use between seats.
-- **Lands first: `feov/deliver-standing`**, which hands lenses and blue-respond their work at dispatch. Overlap: the lens and blue-respond prompts in `debate.js` (`lensPrompt` 882-895, `bluePrompt` 902-905), `T/sittingwrite/worklist.go` 56-98, `delivery.go`, `next.go` and `T/hookcmd`. It has two commits (`ff27289a1`, `8ca413169`) and is not merged. It gives the frontier an agent type of its own (`blue-frontier.md`, `fragments/blue-researcher-body.md`), and **this plan depends on that**: `AgentEnvelope` refuses nothing for an agent bound to no seat, so while one agent type covers two blue seats, a frontier that never registered could finish with no parts and nothing would refuse it. After it merges, rebase and re-run the §III.9 searches: the `blue-researcher.md` rows move.
+- **Lands first: `feov/deliver-standing`**, which hands lenses and blue-respond their work at dispatch. Overlap: the lens and blue-respond prompts in `debate.js` (`lensPrompt` 882-895, `bluePrompt` 902-905), `T/sittingwrite/worklist.go` 56-98, `delivery.go`, `next.go` and `T/hookcmd`. It is not merged and still moving (read at `8ca413169`). It gives the frontier an agent type of its own (`blue-frontier.md`, `fragments/blue-researcher-body.md`), and **this plan depends on that**: `AgentEnvelope` refuses nothing for an agent bound to no seat, so while one agent type covers two blue seats, a frontier that never registered could finish with no parts and nothing would refuse it. After it merges, rebase and re-run the §III.9 searches: the `blue-researcher.md` rows move.
 - It covers rows 1 and 2 of `lookup-sort/REPORT.md` only. Row 4, handing the logic lens the part and its hypotheses, belongs to this plan.
 
 ## III. Proposed Changes
@@ -64,6 +64,7 @@ The p247 record is `~/.claude/scratch/universe-p247/src/research/2026-12-25_audi
 
 - **Exactly one part, required on a proposal, refused on a fate.** A deferred hypothesis under two parts would print one limit twice. A question that serves two parts is two hypotheses.
 - **Parts and hypotheses stay two kinds of record.** A part is what the human asked, and nobody confirms or refutes it. A hypothesis is a guess with an outcome. Merging them would need a second set of fates for parts.
+- **New flags on `inquiry propose`.** It has neither `--reason` nor `--answers` today. `--reason` is for a late one (§III.5). `--answers` is mounted for every blue seat but a lane, as on `inquiry record`.
 - **A lane's hypothesis** follows the same rule: it names one of the parts the lane was handed.
 - **Filed under the wrong part:** decline it with that reason and propose it again under the right one. There is no re-file act. The report then prints the question twice, once under each fate, which is accepted.
 - **The retry match reads the part.** `ExistingProposalByText` (`R/replay.go` 405) matches seat, question and hypothesis, so today the re-proposal above, or one question asked under two parts, would return the first id, write nothing and exit 0. `part_id` joins the match. An identical retry still returns the first id, and now reports that hypothesis's current fate, where today it always says `proposed`.
@@ -79,13 +80,15 @@ No new fate and no new field. The meanings get sharper, because the tool now rea
 | proposed, underway | the question needs it; not finished | not yet | Future research directions `[MODIFY]`, today Research areas |
 | deferred | the question needs it; not tried to an answer | no | Future research directions |
 | abandoned | the question needs it; tried, and no answer came | no | Future research directions `[MODIFY]`, today Alternatives considered |
-| declined | weighed and set aside; **the question does not need it** | does not count | Alternatives considered |
+| declined | set aside, for one of two reasons the seat states: **the question does not need it**, or **another hypothesis on the record now asks it**, which the reason names in the subject's words | does not count | Alternatives considered |
 
 "Its sources could not be obtained" survives as blue's own reason on an abandoned or deferred hypothesis: which source, what was tried. It prints once, on that row. The stock sentence at the top of the report goes.
 
 So each section means one thing: Research areas is what was answered, Future research directions is what the question still needs, and Alternatives considered is what it does not need. That is the model's point 4. An unfinished hypothesis is on the final report only when a run ends without a PASS, since an open one holds the PASS; its row prints its fate, which is its reason. This replaces the rule in `reportheading.go` that `proposed` is a research area; the reason given there, that a recorded hypothesis must reach the reader, still holds. `Ran` narrows to confirmed and refuted, so only an answered row is labelled "Found" and every other row "Why" (`T/report/assemble.go` 798). The three empty-section sentences in `T/report/layout.go` are reworded to match: "No approach was put forward or pursued" would be false above a full Future research list.
 
-**`declined` no longer means "never ran".** Today its meaning says "you considered it and did NOT run it", and its help says "only for one you never ran". Both go. The test is whether the question needs the hypothesis, whatever was run: a wrong part is often found after its hypotheses were answered, and a broad one is declined after it was partly tried. The limit goes in its place: a hypothesis the question does need is never declined, whatever came of it. The logic lens judges that with each fate, as it judges fates now. These say the old meaning and change together: `record.proto` 627-643 (`declined`, and the lines that point to it), `T/cli/seat/help/record.md`, `T/cli/blue/inquiry.go` 34, `R/inquiry.go` 23 and 129, `T/reportheading/reportheading.go` 90, `T/report/assemble_test.go` 319 and the logic lens's fate duty (`red-lens-logic.md` 17). `LanesDisagree` keeps its behaviour: two lanes with different settled fates still disagree.
+**`declined` no longer means "never ran".** Today its meaning says "you considered it and did NOT run it", and its help says "only for one you never ran". Both go, because a wrong part is often found after its hypotheses were answered, and a broad one is declined after it was partly tried. The second reason in the table is there for three uses this plan relies on: filed under the wrong part, too broad, or under a bent part. The limit that replaces the old one: **a hypothesis the question needs, and that nothing else on the record asks, is never declined**, whatever came of it. The logic lens judges that with each fate, as it judges fates now. `LanesDisagree` keeps its behaviour: two lanes with different settled fates still disagree. Every text that teaches the old meaning is listed in §III.9, "What seats are told".
+
+If moving a hypothesis leaves its old part with nothing but declined ones, that part reads `set_aside`. Where the question does need that part, blue proposes under it as well. If blue does not, the split check is owed again and the lens objects (§III.4, last row).
 
 The `out_of_scope` gap is answered by declining, not by deferring.
 
@@ -109,7 +112,7 @@ Read the first row that matches. "Open gap" is an open material gap about the pa
 
 An open gap matters only when a run ends without a PASS, since a PASS cannot stand over one. `report.md`'s Risk matrix already prints every open gap with its problem and its fix, whatever the outcome (`riskMatrix`, `T/report/assemble.go`), so nothing new is written for those rows. The outcome table is not that place: it leaves material gaps out of a run that ended UNVERIFIED.
 
-**Set aside: a part the human did not ask for.** Declined already means "the question does not need it". When that is true of every hypothesis under a part, it is true of the part. So the act that removes a wrong part is the act blue already has, and no new one is built. A part set aside does not count toward the outcome. It stays on the list, so the reader can see it and blue cannot use it to hide a hard part: red judges it in the split check (§III.4).
+**Set aside: a part the human did not ask for.** When every hypothesis under a part is declined, nothing on the record says the question needs that part. So the act that removes a wrong part is the act blue already has, and no new one is built. A part set aside does not count toward the outcome. It stays on the list, so the reader can see it and blue cannot use it to hide a hard part: red judges it in the split check (§III.4).
 
 **One broad hypothesis is a trap.** If a hypothesis just repeats its part and one source is missing, it ends deferred and the part reads "not answered", although most of it was. Three things prevent that:
 
@@ -156,7 +159,7 @@ An open gap matters only when a run ends without a PASS, since a PASS cannot sta
 | a part bends the question | `coverage_misstated`, about that part, saying what the human asked instead | splits out the right part with that as its reason, re-proposes under it what still holds, and declines the old ones, the last naming the gap | the bent part is set aside; as above |
 | a part was wrongly set aside | `coverage_misstated`, about that part | records a new fate on a declined hypothesis, or proposes a different one under it, naming the gap. Proposing the same text again is a retry and records nothing | the part counts again |
 
-  `out_of_scope` widens from "an inquiry" to "an inquiry or a question part". While any open material gap is about the question or about any part, the split check waits: it is refused, it is no blocker and it blocks nobody's sitting. These are the same gaps that wake it. The gap itself holds the PASS meanwhile. No narrower rule is possible: nothing on the record says whether a gap is about a part's place in the question or about how it is covered.
+  `out_of_scope` widens from "an inquiry" to "an inquiry or a question part". While any open material gap is about the question or about any part, the split check waits: it is refused, it is no blocker and it blocks nobody's sitting. These are the same gaps that wake it. As for a part check, it is listed only when the sitting opened after its latest cause, so a gap minted by another lens mid-sitting never holds logic on a check the record would refuse. The gap itself holds the PASS meanwhile. No narrower rule is possible: nothing on the record says whether a gap is about a part's place in the question or about how it is covered.
 - **What is accepted:** a part with no hypothesis has nothing to decline, so blue proposes one and declines it. A changed reason under the same fate reopens that hypothesis's own check and not the split's; the same lens owns both. A bent part costs its hypotheses twice, once under each part. When a set-aside part comes back, only its own part check is owed again, not the split check: the lens that would object is the one that asked for it back, or blue has added research, not removed it.
 - This is **decision 3**.
 
@@ -313,10 +316,41 @@ git grep -lE 'Alternatives considered|Future research directions|Research areas'
 - **Change by hand:** `report_template.md`, `scripts/agentgen/src/red-lens-voice.md` 15. **Read, comment only:** `T/cli/blue/voice.go` 15.
 - **Tests that name a section:** `T/cli/` benchcells, rulingbars, sectionpair; `T/report/noloss`; `R/migrate/order`; `T/sittingwrite/composeddelivery`.
 - **Goldens, regenerated and read:** simulator prompt-blue-respond; difftest an_amended_gap_is_marked_on_its_row, bench_petitions_and_halt, carried_from_renders_as_carried, close_validation_and_archive, hostile_prose_via_file, mint_idempotency_on_crash_retry, mint_validation, missing_required_flags, multi_nonce_mtime_fallback, register_pointer_and_seq, regrade_history_is_recoverable.
-- **PR A also changes**, from the lists above: `reportheading.go`, `R/gapacts.go` (`fateActsOf` maps a fate to its section), `R/composedsource.go`, `R/answerssubject.go` 45-60, `record.proto` (fate meanings, `out_of_scope`), `T/report/layout.go`, `assemble.go`, `T/cli/blue/inquiry.go`, `debate.js` 195 and the generated copies.
+- **PR A also changes**, from the lists above: `reportheading.go`, `R/gapacts.go` (`fateActsOf` maps a fate to its section), `R/composedsource.go`, `R/answerssubject.go` 45-60, `record.proto` (fate meanings, `out_of_scope`), `T/report/layout.go`, `assemble.go`, `T/cli/blue/inquiry.go`, `debate.js` 195, every row marked A in the next table, and the generated copies.
 - **Read:** `F/README.md` 156 and `F/skills/research-protocol/references/run-directory.md` 34, which describe the report set without these names.
 
-**Outside all three searches:** `blue-lane.md` 3, 9, 43-49, `red-lens-voice.md` 15 and the fragments `blue-search.md`, `lens-audit-and-mint.md` 5, 19 in `scripts/agentgen/src/`; `report_template.md` 37; `F/requirements.json` (the epoch). `T/consistency/consistency.go` 273 and `T/dashboard` read fates only and do not change. A search of `T/capture` found no reader of coverage.
+**What seats are told: the sentences that teach the old model.** They are prose, so they compile and their goldens stay green if nobody edits them. Found with:
+
+```bash
+git grep -nEi 'declined|declining|deferring|took it up|never ran|never run|did not run|proposes? none|coverage of (the|a) part|part.s coverage|coverage recorded' -- plugins/frank-exchange-of-views scripts/agentgen/src ':!*_test.go' ':!*.golden' ':!*_gen.go' ':!*.pb.go' ':!*/testdata/*'
+```
+
+After this change, no sentence a seat reads may tie `declined` to "not run" or "not taken up", offer deferring as the answer to `out_of_scope`, forbid a proposal this plan asks for, or name recording a coverage as an act.
+
+| PR | Site | Says today | Becomes |
+|---|---|---|---|
+| A | `record.proto` 637-642, the fates | declined: "did NOT run it" | the §III.2 table |
+| A | `record.proto` 492-494, `out_of_scope` | "declined or deferred with why" | declined, with why |
+| A | `R/inquirycheck.go` 256, the synthesizer's item | "declined where nothing took it up" | deferred where the question needs it and nothing took it up; declined where it does not, or where another asks it |
+| A | `R/inquirycheck.go` 240, `R/passblockers.go` 651, 659 | "declined or deferred with why" | the same test, in the same words |
+| A | `T/cli/seat/help/record.md` 9, 23 | "`declined` only for one you never ran"; out of scope "by declining or deferring" | §III.2 |
+| A | `T/cli/seat/help/check.md` 7, 9 | "by declining or deferring it with why" | declining only; adds the limit as something to judge |
+| A | `T/cli/blue/inquiry.go` 34, 179; `R/inquiry.go` 23, 129; `T/reportheading/reportheading.go` 90 | "considered, never run" | §III.2 |
+| A | `debate.js` 218 `inquiryClause` | a declined inquiry whose reason reports a result is a false entry | it is false only where the question needs it and nothing else asks it |
+| A | `debate.js` 226-228 `steelmanClause` | "an approach printed as declined that a section carries" is a defect | a defect only where no other hypothesis asks it |
+| A | `debate.js` 195; `T/report/layout.go` 178-182 | which fates each section holds | §III.2 |
+| A | `scripts/agentgen/src/red-lens-logic.md` 17; `F/docs/seat-command-triggers.md` 126 | the fate duty; "declining or deferring" | §III.2 |
+| B | `debate.js` 792; `scripts/agentgen/src/blue-synthesizer.md` 53 | "it proposes none" | it may propose, for a part with no hypothesis or a missing piece, with the reason |
+| B | `debate.js` 768, 790; `blue-synthesizer.md` 41; `blue-researcher.md` 41, 79 | record each part's coverage | gone; hypotheses under each part |
+| B | `debate.js` 394 and `R/dispatch.go` 21 (one text, generated), 737-738; `R/passblockers.go` 704-747; `R/sitting.go` 367-368 | a part with no coverage recorded | a part with no hypothesis |
+| B | `R/answerssubject.go` 175; `T/cli/seat/verbs.go` 353; `lead-judge.md` 45; `R/record.go` 2007 | "a coverage of the part" as the act that answers | a proposal or a fate under the part |
+| B | `record.proto` 1297, `ABOUT_KIND_QUESTION` | an objection to the part's coverage, class `coverage_misstated` | an objection to how the part is covered, or to its place in the question; admits `out_of_scope` |
+| B | `record.proto` 319, 500; `question-check.md`, `question-split.md`; `T/cli/blue/question.go` 24-76, `T/cli/lens/question.go` 27; `T/seatprobe/boards.go` 264 | coverage as a recorded word | §III.3 and §III.4 |
+| B | `T/cli/seat/help/mint.md` | nothing about a part's wording | a part's wording is not a voice subject, since no act rewrites it: 9 of the 40 archived gaps about parts were `report_voice` |
+
+The Go sites that name the fates share one constant, so the item, the gate and the help pages cannot drift from each other.
+
+**Outside all of these searches:** `blue-lane.md` 3, 9, 43-49, `red-lens-voice.md` 15 and the fragments `blue-search.md`, `lens-audit-and-mint.md` 5, 19 in `scripts/agentgen/src/`; `report_template.md` 37; `F/requirements.json` (the epoch). `T/consistency/consistency.go` 273 and `T/dashboard` read fates only and do not change. A search of `T/capture` found no reader of coverage.
 
 ### 10. Decisions picked by gblock, 2026-12-26
 
@@ -421,7 +455,9 @@ for v in $(env | grep -o '^FEOV_[A-Z_]*'); do unset $v; done; export GOTOOLCHAIN
 2. **New tests, written first.** Each fails before its change:
    - a proposal with no part is refused live and admitted in replay; a proposal naming an unknown part is refused in both;
    - one row per line of the §III.3 table: the answer, the verdict, and that the reason prints in the place the table names;
-   - each row of the §III.4 defect table, from mint through blue's answer and the close to a standing split check and an outcome. The logic lens's envelope is admitted right after its mint. The added and bent rows start from a hypothesis already confirmed;
+   - each row of the §III.4 defect table, from mint through blue's answer and the close to a standing split check and an outcome. The logic lens's envelope is admitted right after its mint, and also when another lens mints about the question while logic is sitting. The added and bent rows start from a hypothesis already confirmed;
+   - the text of the `declined` meaning, the synthesizer's item, the gate message, `record` and `check` pages each states both reasons to decline and the limit, asserted on what the seat is shown;
+   - a hypothesis moved to another part, and a broad one replaced by narrower ones, are each declined, checked and pass;
    - a part with one confirmed and one declined hypothesis: its item marks the declined one as not counting;
    - the same question under two parts is two hypotheses; decline and re-propose under another part writes a new one; an identical retry writes nothing and reports the current fate;
    - another lens's gap closed, regraded or ruled by the bench after logic sat readies logic, for a part and for the split;
