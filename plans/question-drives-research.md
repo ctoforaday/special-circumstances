@@ -1,6 +1,6 @@
 # The question drives the research
 
-**Status:** proposal, 2026-12-26, written against `ce78d377b` (event schema 89). Three decisions are open for gblock (§III.10). The plan auditor has not run: the standard wants those decided first.
+**Status:** proposal, 2026-12-26, written against `ce78d377b` (event schema 89). The three decisions in §III.10 were picked by gblock on 2026-12-26. No decision is open.
 
 **The model, confirmed by gblock 2026-12-26** (typed: "Yes, that's the model"):
 
@@ -270,23 +270,25 @@ git grep -lE "$I" -- . ':!plans' ':!run-archive' ':!research'   # 168 files, 94 
 
 **Outside both searches:** `blue-lane.md` 3, 9, 43-49, `red-lens-voice.md` 15 and the fragments `blue-search.md`, `lens-audit-and-mint.md` 5, 19 in `scripts/agentgen/src/`; `report_template.md` 37; `F/requirements.json` (the epoch). `T/consistency/consistency.go` 273 and `T/dashboard` read fates only and do not change. A search of `T/capture` found no reader of coverage.
 
-### 10. Decisions for gblock
+### 10. Decisions picked by gblock, 2026-12-26
+
+Option A was picked for each. The other options are kept as the record of what was weighed.
 
 **Decision 1. What counts as future research?**
 
-- **A. Only what the question still needs, whether tried or not (recommended).** A side idea is declined and prints under Alternatives considered. *Reader:* Future research lists exactly what this report did not answer. *Seat:* blue asks one thing before deferring: does the question need this? *Cost:* an interesting but unneeded idea is filed as an alternative.
+- **A. Only what the question still needs, whether tried or not (picked).** A side idea is declined and prints under Alternatives considered. *Reader:* Future research lists exactly what this report did not answer. *Seat:* blue asks one thing before deferring: does the question need this? *Cost:* an interesting but unneeded idea is filed as an alternative.
 - **B. Anything worth doing later.** *Reader:* a longer list that mixes holes with ideas. *Seat:* somebody must also say which is which, so one more field and one more thing for red to judge.
 - **C. Leave the meanings alone and count every deferred or abandoned one as missing.** *Cost:* 7 of the 13 archived VERIFIED runs would have read QUALIFIED, "Is 91 prime?" among them.
 
-**Decision 2. What stands at the top of the report?** This replaces your 2026-11-11 ruling that the tool states each cause there.
+**Decision 2. What stands at the top of the report?** This replaces gblock's 2026-11-11 ruling that the tool states each cause there.
 
-- **A. Every part, numbered, with answered / answered in part / not answered here (recommended).** *Reader:* the shape of the answer at once, with what is missing one section away. *Cost:* the reason is not at the top, and a fully answered report still opens with the list.
+- **A. Every part, numbered, with answered / answered in part / not answered here (picked).** *Reader:* the shape of the answer at once, with what is missing one section away. *Cost:* the reason is not at the top, and a fully answered report still opens with the list.
 - **B. The same, with the missing pieces named.** *Reader:* no scrolling. *Cost:* each limit is stated twice.
 - **C. Only the parts not fully answered.** *Reader:* shorter. *Cost:* the reader cannot tell what the other parts were.
 
 **Decision 3. Does red check the split itself, every run?**
 
-- **A. Yes (recommended).** One more judgement by the logic lens at the opening, and one after each batch of late parts. *Reader:* the parts listed at the top are known to be the question asked. *Why:* red can object to the split today, and none of the 40 gaps about parts did.
+- **A. Yes (picked).** One more judgement by the logic lens at the opening, and one after each batch of late parts. *Reader:* the parts listed at the top are known to be the question asked. *Why:* red can object to the split today, and none of the 40 gaps about parts did.
 - **B. No, only by raising a gap.** *Cost:* silence could mean "fine" or "nobody looked", and everything now hangs from the split.
 
 **Decided here, reversible:** one part per hypothesis; no re-file act; lateness from the seat, not a field; the part check re-owed only when a fate's word changes; `open_part` and `coverage_misstated` keep their names; the frontier's sitting is held to its list; lanes dealt by part; the certification's part counts dropped. Each reason is given where it appears above. Two more:
@@ -330,7 +332,7 @@ What is lost, stated:
 
 | PR | Whole concept | Value and cost |
 |---|---|---|
-| **A. What the question still needs is future research** | `abandoned` moves section; the meanings of deferred, abandoned and declined; the `out_of_scope` answer; `INQUIRY_SECTIONS`, help, terms, template | all ten abandoned hypotheses I read, in the Eiffel and great wall runs, were real unanswered questions printed as "alternatives". Small, no table change. Needs decision 1 |
+| **A. What the question still needs is future research** | `abandoned` moves section; the meanings of deferred, abandoned and declined; the `out_of_scope` answer; `INQUIRY_SECTIONS`, help, terms, template | all ten abandoned hypotheses I read, in the Eiffel and great wall runs, were real unanswered questions printed as "alternatives". Small, no table change. Rests on decision 1 |
 | **B. The parts drive the research** | everything else | large. It cannot be cut further: without the derived answer the outcome is wrong, and without the link there is nothing to derive from |
 
 In PR B build in this order: frontier gate; link, view and verdict; answers, turns and tombstones; items and delivery; report; prompts and constitutions; migrate; fuzz and simulator.
@@ -403,4 +405,4 @@ for v in $(env | grep -o '^FEOV_[A-Z_]*'); do unset $v; done; export GOTOOLCHAIN
 
    A smoke is smaller than p247 and may use a cheaper model, so the two count rows are a sign, not a proof. If the smoke leaves no part `in_part`, criterion 6 is not shown: run it again on a question with a source known to be unreachable.
 9. **Elicit** the frontier and the logic lens after the smoke if either misread its duty (`/gray-area:elicitation-testing`).
-10. **Auditor gate**, once §III.10 is decided: `/prosthetic-conscience:plan-audit plans/question-drives-research.md`, to a second consecutive PASS.
+10. **Auditor gate**, before building: `/prosthetic-conscience:plan-audit plans/question-drives-research.md`, to a second consecutive PASS.
