@@ -1,6 +1,6 @@
 # The question drives the research
 
-**Status:** proposal, 2026-12-26, written against `ce78d377b` (event schema 89). The three decisions in §III.10 were picked by gblock on 2026-12-26. No decision is open. Two consecutive plan audits passed, at `f495353d8` and `b4f1350ad`.
+**Status:** approved for building by gblock 2026-12-26 (picked: "Build it, all four"), written against `ce78d377b` (event schema 89). The three decisions in §III.10 were picked by gblock on 2026-12-26. No decision is open. Two consecutive plan audits passed, at `f495353d8` and `b4f1350ad`.
 
 **The model, confirmed by gblock 2026-12-26** (typed: "Yes, that's the model"):
 
