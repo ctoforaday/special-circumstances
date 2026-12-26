@@ -34,7 +34,7 @@ func TestANoteThatCannotBeReadIsRecordedNotReadAsNoNote(t *testing.T) {
 	}
 
 	rec := hookfailures.New("prosthetic-conscience", "sc-sessionstart", "SessionStart", time.Now(), io.Discard)
-	if text, _ := compose(dir, "startup", rec); text != "" {
+	if text, _ := compose(dir, "startup", "", rec); text != "" {
 		t.Errorf("an unreadable note produced a digest: %q", text)
 	}
 	if msg := rec.Settle(); !strings.Contains(msg, "- "+string(StageNoteRead)+" in ") {
@@ -45,7 +45,7 @@ func TestANoteThatCannotBeReadIsRecordedNotReadAsNoNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = hookfailures.New("prosthetic-conscience", "sc-sessionstart", "SessionStart", time.Now().Add(time.Hour), io.Discard)
-	compose(dir, "startup", rec)
+	compose(dir, "startup", "", rec)
 	if msg := rec.Settle(); strings.Contains(msg, string(StageNoteRead)) {
 		t.Errorf("a readable note left the entry: %q", msg)
 	}

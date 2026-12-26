@@ -8,6 +8,9 @@
 //
 // Test-only, and it ships with the plugin because the plugin's tests are what need it: a consumer
 // who runs `go test ./...` in an installed tools/ tree must be protected by the same rule.
+//
+// It also holds hook payloads recorded from a client (Recorded), so the units that share an event
+// sequence are tested against one copy of it.
 package hooktest
 
 import (

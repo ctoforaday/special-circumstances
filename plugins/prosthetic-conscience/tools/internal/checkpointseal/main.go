@@ -6,6 +6,13 @@
 //	BEFORE a seam — a compaction, a session ending, or a seat finishing — it MUST
 //	seal the live CHECKPOINT.md to an immutable snapshot and prune the snapshot
 //	directory to a bounded size.
+//	A compaction or a session end that names an agent is THAT AGENT'S seam: it MUST
+//	act on the note only when the note's own agent_id names the same agent
+//	(checkpoint.Note.AnothersSeam), and otherwise do nothing — no snapshot, no row,
+//	no check, no steer. A subagent's own compaction fires PreCompact with its
+//	agent_id beside the parent's session_id, so the session id cannot tell that seam
+//	from the session's. A seat finishing is the session's seam as well as the seat's:
+//	SubagentStop seals the live note whoever wrote it, keyed by the seat.
 //	During the seal it MUST stay cheap and idempotent — auto-compaction thrashes
 //	under context pressure (measured: three compactions in three turns), so this
 //	hook can fire repeatedly in seconds.
@@ -608,6 +615,20 @@ func runWith(fixedEvent string, args []string, stdin io.Reader, stdout, stderr i
 			// skipped steering silently, so a compaction went unsteered and the record of WHY did
 			// not exist.
 			rec.FailIn(StageSteerNoteRead, projectDir, bin+": cannot read the checkpoint note for steering: "+err.Error())
+		}
+		// WHOSE SEAM, before anything is made of the note. A subagent's own compaction fires
+		// PreCompact with its agent_id beside the parent's session_id. The note is that agent's
+		// only when its frontmatter says so; otherwise it is the session's, and this is not the
+		// session's seam. Nothing is sealed, checked or recorded then, and nothing is steered: a
+		// steer built from the session's note asks the subagent's summarizer to preserve sections
+		// the subagent's conversation never established. No stage is settled either way, because
+		// none of them ran.
+		//
+		// SubagentStop is not asked. It always names the agent that finished, and a seat's return
+		// is a seam of the session's note too: the seal there is keyed by the seat, steers nothing
+		// and writes nothing a seat reads.
+		if event != evSubagentStop && checkpoint.Parse(body).AnothersSeam(in.AgentID) {
+			return hookcore.Respond(req, hookcore.Response{}, stdout, stderr, rec)
 		}
 		// Decided BEFORE the seal, because the ROW must record whether this boundary was
 		// steered. Written after, it could not: nothing distinguished a compaction the
