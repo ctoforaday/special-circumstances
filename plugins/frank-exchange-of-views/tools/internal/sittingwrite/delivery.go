@@ -467,7 +467,11 @@ func indexOf(w record.WorkJSON, q []record.QueueEntry, from int, skip ...int) []
 		for _, g := range list {
 			if !about[g.ID] {
 				about[g.ID] = true
-				out = append(out, fmt.Sprintf("%s · %s · %s · open", g.ID, g.Class, g.MintedBy))
+				state := "open"
+				if g.ActedOn {
+					state = "acted on"
+				}
+				out = append(out, fmt.Sprintf("%s · %s · %s · %s", g.ID, g.Class, g.MintedBy, state))
 			}
 		}
 	}

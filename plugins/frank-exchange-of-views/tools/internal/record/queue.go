@@ -48,8 +48,9 @@ type QueueEntry struct {
 //  1. the audit item, while no delivery to the lens has completed this sitting and its pin is behind
 //     the report's head, or it has none (last_read first or behind);
 //  2. every item the seat's own act clears (SittingJSON.Owed), in list order;
-//  3. each open gap the dispatch readies the seat on (your_turn) — material first, then by mass, then
-//     in mint order — with the non-blocking items about it folded in;
+//  3. each open gap the dispatch readies the seat on (your_turn) and the seat has not acted on as its
+//     author since that dispatch (acted_on) — material first, then by mass, then in mint order — with
+//     the non-blocking items about it folded in;
 //  4. the composed sources the voice lens has not had (composedItemsOf), all of them as one entry,
 //     while nothing above is queued.
 //
@@ -112,7 +113,7 @@ func QueueOf(w WorkJSON) []QueueEntry {
 	}
 	var readied []*WorkGapJSON
 	for i := range w.Open {
-		if w.Open[i].YourTurn {
+		if w.Open[i].YourTurn && !w.Open[i].ActedOn {
 			readied = append(readied, &w.Open[i])
 		}
 	}
