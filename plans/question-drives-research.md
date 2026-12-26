@@ -30,6 +30,8 @@ What the archives show. Only four runs have parts at all, so this is a small sam
 | 12-25 p247 auditing | yes (4, 9) | 3 of 8 | 42 (34) | 15 |
 
 - None of those 40 gaps was about the split as a whole. The route exists and no lens has used it.
+The p247 record is `~/.claude/scratch/universe-p247/src/research/2026-12-25_auditing-constitutions-gaps/records/record.db`. It is not in `run-archive/`. Archive it before building, since the figures below rest on it.
+
 - In p247, `report.md` says "its sources could not be obtained" three times, twice for the same limit.
 
 **The change.** A hypothesis names its part. The tool works out how far each part is answered from the fates under it. `question cover` and everything that supports it goes.
@@ -182,6 +184,8 @@ Example. **The record holds no link, so I assigned p247's hypotheses to its firs
 > 4. *Which gaps exist in the blue definitions and the audit skill?* — not answered here
 > 5. *Which improvements pay for their complexity?* — not answered here
 
+**This understates parts 4 and 5.** The run recorded both as covered, and the report does discuss them. No confirmed or refuted hypothesis says so, because the model was not in force: the one under each was deferred. Under the model, the logic lens finds that the hypotheses do not cover what the part asks, mints the gap, and blue records the answered piece as a hypothesis of its own.
+
 Part 1 shows the broad-hypothesis trap: its one hypothesis copies the part and was deferred, although the report quotes GAO and IIA rules. With the rule in §III.3, blue would hold one hypothesis per standard, and the same facts would print as:
 
 > 1. *Which duties do the IIA, GAO, ISA and PCAOB audit standards impose?* — answered in part
@@ -255,8 +259,8 @@ git grep -lE "$I" -- . ':!plans' ':!run-archive' ':!research'   # 168 files, 94 
 
 **Second search: the 94 files not already listed.**
 
-- **Change:** `R/inquiry.go`, `inquirycheck.go`, `envelope.go` 186, `sittinganswers.go` 226-245, `composedsource.go` 54-95 (comment), `refs.go`, `enumof.go`, `replay.go` *(compile only)*; `T/cli/blue/inquiry.go`, `T/cli/lens/close.go`, `T/cli/surface.go`, `T/cli/seat/help/propose.md`, `record.md`; `T/reportheading/reportheading.go`; `T/scorecard/scorecard.go`; `T/sittingwrite/worklist.go`, `next.go`; `T/flags/prose.go`; `R/testdata/shapes.golden`.
-- **Migrate:** `admission.go` 61 must keep giving archived frontier sittings no admission they never had; `valuerenames.go` *(no change)*; admission, inquiryfate, inquirymethod, remaplists tests.
+- **Change:** `R/inquiry.go`, `inquirycheck.go`, `envelope.go` 186, `sittinganswers.go` 226-245, `composedsource.go` 54-95 (reads `InquiriesOf`), `refs.go`, `enumof.go`, `replay.go` *(compile only)*; `T/cli/blue/inquiry.go`, `T/cli/lens/close.go`, `T/cli/surface.go`, `T/cli/seat/help/propose.md`, `record.md`; `T/reportheading/reportheading.go`; `T/scorecard/scorecard.go`; `T/sittingwrite/worklist.go`, `next.go`; `T/flags/prose.go`; `R/testdata/shapes.golden`.
+- **Migrate:** `admission.go` 26-75: an archived frontier sitting closed with no admission, and once the frontier is gated it would read as failed (`failedSittingsAt`, `R/sittinganswers.go` 228). Give it one at its close, by the rule `admissionBefore` already applies to older archives, with the same stated residue: finished and failed look alike; `valuerenames.go` *(no change)*; admission, inquiryfate, inquirymethod, remaplists tests.
 - **Tests that propose a hypothesis live now need a part first.** One helper in `recordtest` does both, and callers move to it. 77 test files propose somewhere; some are in the first list.
   - `T/cli/`: adversarial, answers, changesfates, cli, composedsection, counterparty, factfields, heldoutacts, helpcontract, idhandles, inquiry, inquiryvoice, integration, manual, mintabout, onegapperclass, outcomeclosed, proposeretry, refusallog, refusalteaches, seatprobe_fixture, seattextnotes, selectorcensus, stategraph, verbs, viewnaming.
   - `R/`: areachange, available, composedsource, enumvalue, fateanswer, idnamespace, inquiry, lanesdisagree, m37replay, m38heldout, m38replay, planstore, plansweep, queries_parity, replay, rulingnews, storedsitting, writelookups_parity; `recordsql/viewfamilies`.
@@ -285,7 +289,10 @@ git grep -lE "$I" -- . ':!plans' ':!run-archive' ':!research'   # 168 files, 94 
 - **A. Yes (recommended).** One more judgement by the logic lens at the opening, and one after each batch of late parts. *Reader:* the parts listed at the top are known to be the question asked. *Why:* red can object to the split today, and none of the 40 gaps about parts did.
 - **B. No, only by raising a gap.** *Cost:* silence could mean "fine" or "nobody looked", and everything now hangs from the split.
 
-**Decided here, reversible:** one part per hypothesis; no re-file act; lateness from the seat, not a field; the part check re-owed only when a fate's word changes; `open_part` and `coverage_misstated` keep their names; the frontier's sitting is held to its list; lanes dealt by part; the certification's part counts dropped. Each reason is given where it appears above.
+**Decided here, reversible:** one part per hypothesis; no re-file act; lateness from the seat, not a field; the part check re-owed only when a fate's word changes; `open_part` and `coverage_misstated` keep their names; the frontier's sitting is held to its list; lanes dealt by part; the certification's part counts dropped. Each reason is given where it appears above. Two more:
+
+- **`reason` is reused for lateness**, not a new field: it always says why the act was made. Its readers must skip a proposal's: `InquiriesOf`, so the report rows, the scorecard and the voice lens's list (`R/composedsource.go` 54-70) stay as they are. `fateActsOf` must act on a proposal by its part, not by its reason.
+- **Part text prints at the top with no voice audit**, because no act could answer the finding. The split check still judges it against the human's question. If parts read badly in the smoke, the fix is an act that rewrites one, not an audit with no remedy.
 
 **Rejected**
 
@@ -314,6 +321,7 @@ What is lost, stated:
 
 - An archived report prints no Coverage list. The three "not answered here" sentences on p247 are gone from a re-render; its three late parts still show in `run.md`.
 - Gaps about parts keep their closes but lose blue's recorded answer: 31, 17 and 34 in the three runs that recorded one.
+- No outcome flips. Of the four, only 12-15 holds a PASS; all ten of its parts were covered, and it derives VERIFIED before and after. The other three ended at their ceiling.
 - Re-rendered, abandoned hypotheses move to Future research directions.
 
 **Not established:** whether dropping those answers makes a later act in the 12-09 or 12-17 archive refuse. 12-09 has 13 closes of question gaps and one docketing on one. If one refuses, `lostacts.go` is the existing route for listing a dependent loss.
@@ -387,6 +395,7 @@ for v in $(env | grep -o '^FEOV_[A-Z_]*'); do unset $v; done; export GOTOOLCHAIN
    | first part's event before the first hypothesis | yes | no |
    | parts `in_part` | at least 1 | could not be said |
    | hand-written verdicts | 0 | 42 |
+   | parts reading `not_answered` that `report.md` answers | 0, by reading each one | parts 4 and 5, on the hand assignment |
    | late parts | fewer than 3, each with a reason | 3 |
    | gaps about parts | fewer than 15 | 15 |
    | one limit stated twice in `report.md` | no | yes |
