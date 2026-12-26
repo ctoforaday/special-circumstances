@@ -1,16 +1,20 @@
 # Native helpers are shared between commands: `feov-embed` first
 
-> STATUS: every fork is ruled by gblock (#2007, 2026-12-25): that it is built, P1 (commands wait their turn on one
+> STATUS: **P7 is open (§I.4): whether `feov-ocr` is shared at all, once its pages are read in parallel.** Every other
+> fork is ruled by gblock (#2007, 2026-12-25): that it is built, P1 (commands wait their turn on one
 > helper), P2 (an unused one stays 10 minutes), P6 (both residues accepted as stated), P3(a), P4(a), P5(a) and the
 > number of cores (§I.5). Every other choice is the author's, reversible, and disclosed in §I.5. Parts, in
-> order: A (`feov-embed` on Linux and macOS), B (`feov-ocr`), C (Windows). Part A is built; B and C are not started.
-> **Base.** Line numbers and censuses are against main at `8b5828494`, which holds #2068 (LiteRT) and #2075.
+> order: A (`feov-embed` on Linux and macOS), B (`feov-ocr`), C (Windows). Part A is built. Part B is specified, in two
+> steps: B1 (parallel pages, which P7 does not touch) and B2 (the shared `feov-ocr`). B and C are not started.
+> **Base.** Line numbers and censuses are against main at `8b5828494`, which holds #2068 (LiteRT) and #2075;
+> Part B's are against `fe608c43d`, which holds Part A.
 > **What it replaces.** The lifecycle half of `eb64207ba:plans/feov-embed-litert.md` (§I.4 L1–L7, §II.5–II.6,
 > §III.B.9–B.11, §V 9–12) and the lifecycle gaps its audit found (#2007). It amends `plans/native-helpers.md` §II: a
 > shared helper does not end on stdin EOF.
 > **Measurements** are from a working prototype on this machine (linux-amd64, 16 CPUs on 8 cores), with #2068's LiteRT
 > libraries and the released model, 2026-12-25: `~/.claude/scratch/persistent-2007/RESULTS.md`, prototype in `q/`.
-> macOS and Windows are unmeasured everywhere below.
+> macOS and Windows are unmeasured everywhere below. Part B's are from a prototype on the same machine, 2026-12-26:
+> `~/.claude/scratch/persistent-2007/partB/RESULTS.md`.
 > **Audit.** Round 1 FAIL, four gaps (a shared start-failure file, unbounded or undefined client outcomes, the command
 > served by a frozen helper, P3's facts), closed. Round 2 FAIL, three gaps (a helper that lost its name reported as a
 > failed start, a holder that could not tell it had lost its name, P3's costs), all closed. Round 3 PASS at
@@ -89,8 +93,9 @@ figure is lower. Embedding a source is about six times faster (a 200-text docume
 after). How many texts those runs embedded was not recorded, so no total is claimed.
 
 **OCR.** Keeping `feov-ocr` loaded saves almost nothing: it starts in 14 ms, and a page takes 1.8 s (median of 24).
-What sharing gives OCR is several pages at once under one machine-wide limit (#1715: 4.3 times faster with 4
-processes, 6–7 with 8), in §III Part B. The archived runs record 477 citations with a text origin, over 26 runs, and
+Reading four pages at once makes a scan 3.8 times as fast (24 pages: 53.5 s to 14.1 s; 78 pages: 203 s to 54 s), and it
+needs no sharing: a command can start four children (§III Part B1). What sharing adds is one limit on processes for the
+whole machine, and with it slower answers when several commands read scans at once (P7). The archived runs record 477 citations with a text origin, over 26 runs, and
 none is from OCR; a page read and never cited is not recorded, so real OCR use is **not measured**, only that no
 archived citation rests on it.
 
@@ -118,8 +123,12 @@ released model in `native-run` on linux-amd64, linux-arm64 and darwin-arm64.
   running is under 100 ms, where a helper per command takes about 500 in the same rounds (§V.4).
 - **E9. The bytes do not depend on the number of cores**, on each of the three targets.
 - **E10. No answer is lost where a helper cannot be shared** (§II.4).
+- **E11 (B1). A scan's pages are read four at a time, with the bytes of a serial read.** The 24-page scan takes at most
+  17 s on 16 CPUs, where main takes 53.5 (§V.10, §V.11).
+- **E12 (B2). A process of the helper that ends, hangs or is stopped costs at most the request it was serving**, and four
+  are at work again after it (§B2.4).
 
-### 4. The forks, ruled by gblock
+### 4. The forks: P7 is open, the rest are ruled by gblock
 
 - **P3. An update or a rebuild leaves the old helper running beside the new one. For how long? RULED (2026-12-25): (a).** Under every option
   new commands never reach the old one, because the name changes with the files (§II.2). The question is about the
@@ -164,6 +173,25 @@ released model in `native-run` on linux-amd64, linux-arm64 and darwin-arm64.
   - (b) All at once. Cost: Linux and macOS wait for Windows runners, and a wrong guess about Windows blocks both.
   - (c) Never on Windows. Cost: searches there stay at about 0.5 s and a burst at a helper per command.
 
+- **P7. Is `feov-ocr` shared at all? OPEN.** gblock ruled that sharing is generic and that OCR will use it. The
+  measurements show that the parallel reading #1715 asks for does not need it, so this asks again, for OCR alone.
+  - Facts (tables in §III Part B): one document is as fast either way. Two and four documents at once on 16 CPUs take
+    25 and 50 s shared, 15 and 22 s with children of their own; on 4 CPUs the two are equal. Sharing holds 400–830 MB
+    where the commands' own children hold 700–1,750 MB. A start costs 14 ms, so nothing is gained by staying loaded.
+    No archived citation rests on OCR, so how often two commands read scans at once is not known.
+  - (a) B1, then B2: every command's pages go to one helper that reads four at a time. Cost: a fork, a process pool and
+    its supervision in `native/frame` (about 140 lines of C++ and 50 of Go in the prototype, and 15 tests), several
+    documents take turns, and every cached vector is made once more, because `feov-embed` links the same frame code.
+  - **(b) B1 alone, for now; recommended.** Each command has up to four children of its own, on every target, Windows
+    included. Cost: nothing limits the machine as a whole. 16 commands reading scans at the same moment would start 64
+    processes and hold about 12 GB (computed), where today's 16 hold about 3 GB for documents of 24 pages. On 4 CPUs
+    each would run at a sixteenth of its speed: an ordinary page's longest op, 3.7 s, would take about 60 s, and the
+    largest page, 24 s an op, would pass its 120 s and fail, where with today's 16 it takes about 96 s. B2's
+    specification stays here, and it is built when a run shows commands reading scans at the same time.
+  - (c) B1, and a limit across commands: each child beyond a command's first needs one of a fixed number of lock files.
+    Cost: about 40 lines of Go and a second kind of lock; how pages are shared out when the slots are taken is
+    unmeasured.
+
 **Ruled on 2026-12-25.** P1: commands wait their turn on one helper. P2: 10 minutes idle. P6: both residues accepted, stated in
 §II.5. Declined under P1: each command starting its own when the helper is busy; the same with a cap.
 
@@ -178,13 +206,13 @@ released model in `native-run` on linux-amd64, linux-arm64 and darwin-arm64.
   42 ms, and beside 15 of them 6,388, 1,641 and 430 ms. Forty-eight texts take the same time in all three. `BatchSize`
   goes.
 - **A turn lasts at most 15 s for `feov-embed`.** The largest text takes 0.29 s on one quiet core here. Loading has
-  the same bound; it takes 0.35 s. A helper's own ops declare their bound; `feov-ocr` keeps 120 s.
+  the same bound; it takes 0.35 s. A helper's own ops declare their bound; `feov-ocr` keeps 120 s, and §B2.2 says what that changes.
 - **One process per model, not one for all.** One process would save about 12 MB (what a fresh `feov-ocr` holds). It
   would put a page of 1.8–4.2 s in front of every search, let a crash in one library end the others, and give all
   models one source digest: a change to any would re-read every scan and re-embed every text. The digests are what the
   caches are keyed by.
-- **Idle time is declared per helper.** `feov-embed` has gblock's 10 minutes. `feov-ocr` gets 10 seconds in Part B,
-  since a start costs it 14 ms and it grows to about 200 MB per process. So at rest only `feov-embed`'s 251 MB stays,
+- **Idle time is declared per helper.** `feov-embed` has gblock's 10 minutes. `feov-ocr` gets 10 seconds in Part B2,
+  since a start costs it 14 ms and it holds about 200 MB per process. So at rest only `feov-embed`'s 251 MB stays,
   and it is gone after 10 minutes. The total grows by one model at a time, as each is declared; there is no cap.
 - **AF_UNIX path sockets in `os.UserCacheDir()/feov/helpers`**, 0700. `$XDG_RUNTIME_DIR` and `$TMPDIR` differ between
   a harness's shells, and `/tmp` lets another user take the name first.
@@ -373,20 +401,19 @@ A helper is shared by one row in a table (name, idle time, turn bound, cores) an
 knows nothing else about it.
 
 **`feov-ocr`, measured** (v1.78.0's binary; 24 IEEE page scans at up to 432 kB): start and handshake 14 ms; a page is
-4 ops and 1.8 s, 4.2 s at most; the longest op 3.7 s. A fresh process holds 12 MB and grows to 186 MB over 24 pages,
-then stays (214 MB at its highest). A second pass, and a fresh process, give the same bytes.
+4 ops and 1.8 s, 4.2 s at most; the longest op 3.7 s. A fresh process holds 12 MB, 186 MB after 24 pages, and more
+the more pages it has read: 570 MB after 78. So it is replaced after a number of pages (§B1.2, §B2.1). A second pass, and a fresh process, give the same bytes.
 
 - **Nothing in the helper assumes one process per command.** Its engine already reads page after page. Its stderr
   capture is per process and per request, which is right as long as a process answers one request at a time.
-- **One request at a time per process is wrong for OCR, and the answer is more processes on the same socket.** N
-  helpers started with the same listening socket and the same lock each take the next waiting request. The capture,
-  the timer and the blame rules stay as they are, and a crash loses one page. Verified with `feov-embed` on one core
+- **One request at a time per process is wrong for OCR, and the answer is more processes on the same socket.**
+  Processes that hold the same listening socket each take the next waiting request. The capture and the blame rules
+  stay as they are, and a crash loses one page. One helper forks them and is alone in watching them (§B2.1). Verified with `feov-embed` on one core
   each: 1, 2, 4 and 8 processes answer 4.1, 8.1, 15.7 and 30.1 requests a second, killing one of four leaves the
   others serving, and the lock is free when the last one leaves. Several requests inside one process would need
   tesseract's and leptonica's process-wide stderr taken apart (#1715) and would lose every page in progress to one
   crash. `feov-embed` does not need it: its one process uses the cores itself.
-- **What must change on the Go side:** `captureDiagnostics` collects into one package variable (`tessocr/client.go`),
-  which mixes the pages of a parallel read, and `TessocrPageEngine` holds a mutex around `ReadPage`.
+- **What must change on the Go side** is what parallel reading needs with or without sharing: §B1.
 
 **Choices here that a later model could collide with.** None is a promise that they fit:
 
@@ -568,19 +595,366 @@ overwrite a running program (`native/feov-embed/build.sh:251` copies, and
 for 10 minutes after the last search, and `NATIVE_HELPER_SHARE=off` turns that off. Also `plans/native-helpers.md`'s
 status note, and `plans/README.md`'s row.
 
-### Part B: `feov-ocr` (its own PR, after Part A, with #1715)
+### Part B: `feov-ocr`, and a document's pages read in parallel (two PRs, B1 then B2; B1 closes #1715)
 
-It follows Part A rather than joining it. Alone it would save 14 ms a command, and with one process it would make two
-documents read at the same time queue behind each other, which today they do not. With several processes it is the
-parallel reading #1715 asks for, and that changes `readscanned.go`'s page loop, the diagnostics collector and the page
-engine's mutex, with 65 goldens to hold.
+Line numbers and the census are against main at `fe608c43d`, which holds Part A. Measured on this machine with a
+prototype of both steps (`~/.claude/scratch/persistent-2007/partB/`, results in its `RESULTS.md`): 24 and 78 page
+scans of IEEE 1012, from one PDF, through `ReadScanned`.
 
-1. The table gains `Processes`; the starter starts that many on one socket and one lock. A start has failed when none
-   of them loaded. `feov-ocr` is declared with 4, idle 10 s, turn 120 s, 1 core each. Memory while reading: up to
-   about 4 × 200 MB, and none 10 s after.
-2. `frame::share` in its `main`; the collector per page; pages in parallel, receipts and text in page order.
-3. Its checks: byte-identical goldens; #1715's measurement repeated; memory over a document of 80 pages, which is
-   unmeasured.
+**The two steps are separate because the speed does not come from sharing.** A page is read in parallel when a command
+has several children, and `feov-ocr` starts in 14 ms, so a command can start its own. **B1** does that on every
+target, in Go alone. **B2** gives those same requests to one shared helper that serves four at a time; what it adds is
+one limit for the whole machine. Whether B2 is built is P7 (§I.4).
+
+| 24 pages, seconds from opening the PDF to the record | 1 at once | 2 | 3 | 4 | 6 | 8 |
+|---|---:|---:|---:|---:|---:|---:|
+| 16 CPUs (8 cores) | 53.5 | 27.5 | 19.4 | 15.2 | 11.5 | 10.0 |
+| 4 CPUs, 4 cores | 53.7 | 27.5 | — | 15.1 | — | — |
+| 4 CPUs, 2 cores | 53.5 | 28.4 | — | 21.6 | — | — |
+| 2 CPUs, 2 cores | 53.5 | 27.5 | — | 27.6 | — | — |
+| 2 CPUs, 1 core | 53.7 | 41.2 | — | 41.4 | — | — |
+
+Two rounds, within 0.2 s of each other, with a shared helper. §B1.3's render ahead, added after this table, takes 4 at
+once from 15.2 to 14.1 s, and private children are as fast (14.1 s; 27.5 s for two on 2 CPUs). Every arm wrote the
+same bytes: the text, and the 76 page files (readings, engine logs, word boxes). Rendering a page takes 0.24 s on the
+one PDFium instance, against 2.0 s of reading, so beyond 8 at once rendering is the limit. 78 pages take 203 s one at
+a time and 54 s four at a time.
+
+| Several documents at once | A shared helper, 4 at a time (B2) | 4 private children each (B1) |
+|---|---:|---:|
+| 1 document of 24 pages, 16 CPUs | 14.1 s | 14.1 s |
+| 2 documents of 24 pages, 16 CPUs | 25–26 s, 580 MB | **15–16 s**, 890 MB |
+| 4 documents, 16 CPUs | 50 s, 830 MB | **22–23 s**, 1,750 MB |
+| 2 documents, 4 CPUs | 28 s, 400 MB | 28 s, 700 MB |
+| 4 documents, 4 CPUs | 55 s, 480 MB | 55 s, 1,370 MB |
+| 1 document of 78 pages (today: 203 s, 570 MB) | 54 s, 680 MB | 54 s, 760 MB |
+| 1 page, while another command reads 78 pages | 2.5–3.4 s | 2.4 s |
+
+The memory is the largest sum of `Pss` over the helpers' processes; the rows of 2 and 4 documents were measured before
+§B2.1's replacement of workers, which can only lower the shared column. Every document of a row ends within 6 % of the
+others in it, so neither form favours one command.
+
+B1 is complete alone, and B2 needs no change to B1's page loop.
+
+### Part B1: pages in parallel, with private children (Go only, all five targets)
+
+```text
+plugins/frank-exchange-of-views/tools/
+  internal/tessocr/client.go                     [MODIFY] an engine has its own client and its own diagnostics; AtOnce
+  internal/tessocr/page.go                       [MODIFY] ReadPage; four calls become methods
+  internal/fetchcache/pageread.go                [MODIFY] the pool of engines; readPages, used by both loops
+  internal/fetchcache/readscanned.go             [MODIFY] renderAndReadPages calls it
+  internal/cli/ocr.go                            [MODIFY] one phrase of `ocr read --help`
+  tests in tessocr, fetchcache and cli           [NEW, MODIFY] §B1.5
+.github/workflows/hooks.yml                      [MODIFY] must-pass names
+```
+
+#### B1.1 `tessocr`: one engine reads one page at a time
+
+- `New` makes the engine's own `nativehelper.Client`. The package's one client (`getClient`, `resetDefaultClient`,
+  `defaultClient`) goes. A `Client` answers one request at a time and stays so: several requests in flight are several
+  clients, which is what makes private children parallel with no change to `nativehelper`.
+- `DetectGrid`, `InkFraction`, `GridLines` and `RepairedRules` become methods of `Engine`. They are functions on the
+  package's client today.
+- The diagnostics collector is a buffer in the `Engine`. Each op appends its response's stderr to it, and `ReadPage`
+  empties it first and puts it in the result. The package variable, its mutex, `recordDiag` and `captureDiagnostics`
+  go. An engine is used by one goroutine at a time, so a page's log holds that page's lines alone, in the order of its
+  ops.
+- `tessocr.AtOnce()` is `min(4, GOMAXPROCS)`: how many pages a command reads at once.
+
+#### B1.2 `fetchcache`: the pool that replaces the mutex
+
+`PageEngine` gains `AtOnce() int`: how many `ReadPage` calls may run at once. `TessocrPageEngine` has that many
+places; `ReadPage` waits for one, takes the engine that was put back last, or makes one when none is free, and puts it
+back. A child is started only when a page needs it, so a one-page document starts one, and pages read one after
+another use one. The test fakes return 1 and keep their meaning: the nth call is page n.
+
+`PageEngine` gains `Close()` too, and `readPages` calls it at its end: it closes the engines that are free. The
+children then end with the document, not with the command, and leave no temporary directory (`client.go:508` makes one
+for each, and today nothing closes the page engine). An engine asked for after that is made again.
+
+**An engine is closed after 25 pages and its place gets a new one.** What a process holds grows with the pages it has
+read, by about 4 MB each: 24 pages leave it at 190 MB, and today's one child holds 570 MB after 78. A new child costs
+14 ms, so 25 pages keep each at about 200 MB whatever the length of the document. The readings are the same.
+
+#### B1.3 `fetchcache`: one loop for both readers
+
+`readPages(run, sha, n, page)` in `pageread.go` replaces the loops of `renderAndReadPages` and `ReadRenderedPages`.
+`page` returns one page's image and resolution: it renders it for a fetch and reads the file for `ocr read`.
+
+1. The calling goroutine makes the images, in page order, one at a time. PDFium has one instance and it stays on this
+   goroutine.
+2. It makes the next image, then waits for a free place, then starts a goroutine that runs `readPageStep` for the
+   page. Making the image before waiting saves 7 % (15.2 to 14.1 s).
+3. At most `AtOnce` images are being read and one more is ready. The largest of the 24 is 432 kB. One raster exists at
+   a time (#671).
+4. `readPageStep` does not change: evidence, then text, then receipt, for its own page. Pages finish in any order;
+   nothing reads one page's files for another's.
+5. When all have ended, results are put together in page order: render hashes, page rows, text. The assembled text and
+   the record are written last, as today.
+
+**When a page fails.** No further page is started. Those being read are finished and keep their text and receipt,
+which the next attempt uses. The error returned is that of the lowest page that failed. It is the error the serial
+loop would return: pages start in order, so every page below a failed one has been started and is waited for. A page
+that cannot be rendered is such a failure too. No record and no assembled text are written.
+
+**Cancellation.** No caller has a context that can end: `feov-record` runs on the background context, and an interrupt
+ends the process. So `readPages` takes none. An interrupted command leaves the receipts written so far; its private
+children see stdin close and leave after the op they are in.
+
+**A crash.** A panic in a page's goroutine ends the command with its trace, as today (`SetCrashOutput`, #1598). A
+crash of a child fails its page as above, with that child's stderr.
+
+#### B1.4 Where a private child is used
+
+Always, in B1. In B2: Windows, `NATIVE_HELPER_*` set, and every case of §II.4. **There a command has up to `AtOnce`
+children**, not one: the pool gives this without any code, and one child would need a rule of its own to withhold it.
+Each ends with the document (§B1.2).
+
+#### B1.5 Tests
+
+*Go*, with a fake engine whose `AtOnce` is 4 and which knows a page by its image's bytes:
+
+| Test | Holds |
+|---|---|
+| `TestPagesAreReadAtOnce` | 12 pages, on both readers: a call waits until 4 are in progress, so the test ends only if they are; more than 4 at any time fails it; at most one image beyond those is made |
+| `TestPagesComeBackInPageOrder` | later pages finish first: the record's rows and render hashes and the assembled text are in page order, and equal those of the same document read with `AtOnce` 1 |
+| `TestAFailingPageKeepsTheOthers` | page 4 fails, then page 2, while 3 is read: the error names page 2, page 3 has a text and a receipt, page 5 is not read, no record and no assembled text exist, and a second attempt reads only what has no receipt |
+| `TestAnEngineIsReplacedAfterItsPages` | (with a stand-in helper) 60 pages one after another: three children, all of them ended when `Close` returns, and no temporary directory left |
+| `TestTheErrorIsTheLowestPages` | a page that fails to render while a lower one is being read and then fails: the lower page's error is returned |
+
+In `native-run`, on every target:
+
+| Test | Holds |
+|---|---|
+| `TestDiagnosticsStayWithTheirPage` (`tessocr`) | two engines read `gridcrop.png` and a page with another log at once, 5 times each: every result's `Diagnostics` is what that page gives alone |
+| `TestCorpusGoldens` | unchanged in its text. Its pages run in parallel already and now reach 4 children, so the 65 goldens hold byte identity under parallel reading. The comment that names the mutex changes |
+| `TestReadPageCapturesDiagnosticsAndEvidence` | unchanged but for its comment |
+
+Every test of the four former functions calls them on an engine (`engine_test.go`, `engine_stub_test.go`,
+`deadline_test.go`). `identity_test.go` and `stubbuild_test.go` lose `resetDefaultClient` and `getClient`; the first
+makes its control's client with `New`. `TestARecoveredPanicLeavesStderrRestored` goes with the collector it holds. The
+fake engines (`fakeEngine`, `collapsingEngine`, `stubCLIEngine`) gain `AtOnce` and a `Close` that does nothing. `go
+test -race` runs on `fetchcache` and `tessocr` before the PR opens.
+
+#### B1.6 Text
+
+`pageread.go:50-66` (the engine, its mutex); `readscanned.go:25-37`, `:61`, `:126-150`, which say one page is held at
+a `corpus_test.go:73-76`; `.github/workflows/hooks.yml:725-727`, which tells a reader that the engine serializes every
+read; the status note of `plans/native-helpers.md`, whose `:218`, `:340` and `:1212` say one engine behind a mutex;
+
+`cli/ocr.go:245`, "one page at a time from that page's own resolution", which becomes "each page at its own
+resolution" and moves one line of `difftest`'s `manual` golden. The identity of the engine moves, because it hashes
+the package's source, so every golden changes on line 1 and an open run reads its scans once more.
+
+### Part B2: `feov-ocr` on the shared layer (Linux and macOS; if P7 is ruled (a))
+
+```text
+native/frame/frame.h, frame.cpp                  [MODIFY] a helper with several processes; the timer; the load's bound
+native/feov-ocr/main.cpp                         [MODIFY] claim and share before the engine is made
+native/feov-ocr/shim.h, shim.cpp                 [MODIFY] tessocr_diag_begin and tessocr_diag_end, which nothing calls, go
+tools/internal/nativehelper/shared.go            [MODIFY] the row; Workers; rule 5's bound; a served command sees a freeze
+tools/internal/nativehelper/start_unix.go        [MODIFY] one more number in NATIVE_HELPER_SERVE
+tools/internal/tessocr/                          [MODIFY] AtOnce reads the row; the tests of a shared pool
+tools/internal/{fetchcache,setup}/               [NEW, MODIFY] tests
+.github/workflows/hooks.yml, docs, README        [MODIFY] must-pass names; text
+```
+
+#### B2.1 One helper, several processes
+
+**The starter starts one child, exactly as Part A does.** The child loads the engine once, writes `ready`, and forks
+its workers. The first process is the helper; it answers nothing itself. Each worker accepts connections from the same
+socket and serves them one at a time with Part A's loop, so the capture, the frame and the blame rules hold in each.
+Workers that wait in `accept` are given connections in the order they arrive.
+
+- The table gains `Workers`: how many processes the helper forks to answer requests. **0 means it forks none and
+  answers itself**: `feov-embed`, which so has the process it has today. `feov-ocr` has at least 1, so on a machine
+  with one CPU, too, a worker answers and is replaced, and no process of `feov-ocr` answers more than 100 requests.
+  `NATIVE_HELPER_SERVE`'s first line becomes `<idle ms> <turn ms> <cores> <workers> <digest>`.
+- `turns` (one place per worker, and one for the helper's own load or, with no workers, its turns) and `answered` are
+  in memory the helper shares with its workers (`mmap`, anonymous, shared). **The timer reads every place.** It is the
+  one thing that decides anything:
+
+  | It sees | It does |
+  |---|---|
+  | a worker's turn past the bound | kills that worker |
+  | a worker that has ended | empties its place and forks another, within 0.5 s |
+  | no turn in any place, and no op answered for the idle time | kills the workers and leaves |
+  | the lock file is no longer its own | the same |
+  | its load past 16 s, or past the turn's bound when that is less | writes why, and leaves |
+
+- A worker has one duty beside serving: a thread that looks every 0.5 s whether its parent is still the helper, and
+  leaves if not. A killed helper so takes its workers with it, and the lock is free when the last has gone.
+- The timer is a thread during the load, as in Part A. With workers, that thread is woken, ended and joined before the
+  first fork (it does not sleep its half second out: a start stays 14 ms), and the helper's only thread does the
+  looking from then on, so every fork is made by a process with one thread.
+- **A worker leaves after 100 requests**, between two connections, and the helper forks another: the memory rule of
+  §B1.2, which matters more here, because a helper can outlive many documents. Without it four workers held 840,
+  1,140, 1,490 and 1,810 MB after one, two, three and four documents of 78 pages; with it, 410 to 480 MB, and 680 MB
+  at most, at the same speed and with the same bytes. `feov-embed`, which has no workers, does not do this.
+- **The helper signals only a process it has forked and not yet collected.** One thread forks, collects and signals,
+  so a process id is never one that was given to another. A place with no worker, one whose fork failed included, is
+  never signalled: a `kill` with 0 or −1 reaches a whole group or every process of the user.
+- The load's bound is its own constant, 16 s, no longer the turn's. For `feov-embed` it is the same number.
+
+**Why one parent and not four children of the command**, which is less native code. Four children with one lock cannot
+be refilled: while one lives the lock is held, so no command can start another, and each ends on its own idle time.
+Measured, four that serve 4 requests at once:
+
+| | Four children | One helper with four workers |
+|---|---|---|
+| One is killed, then a steady stream of requests | 3 at once for as long as the stream lasts | 4 again within 0.5 s |
+| One request each 1.6 s, with an idle time of 4 s | 2 left, and 2 is what the next long document gets | 4 |
+| A failed start | four exits and one shared stderr to judge | Part A's: one exit, one stderr |
+
+So the questions of a failed start keep Part A's answers: one child, one exit status, one `ready` line, one stderr
+file and one second descriptor of the lock file. A worker that cannot start is a worker that has ended, and is forked
+again at the next look.
+
+#### B2.2 What changes in §II.3
+
+Everything there holds with "the helper" read as the first process, and these are the only differences:
+
+| State of one worker | Ended by | Bound | The command being served | Commands waiting |
+|---|---|---|---|---|
+| Dies while serving | the kernel; replaced by the helper | 0.5 s | sends once more, three times at most | served by the others |
+| Its turn hangs, or it alone is stopped | the helper | 121 s, then replaced | reports `helper-deadline` at 120 s | served by the others, at three quarters of the speed |
+| Dies or is stopped while idle | replaced; a stopped one is ended with the helper | 0.5 s; the idle time | — | served by the others |
+| Is stopped between taking a connection and beginning its turn | the helper, when it leaves | none while others take turns | waits as in a queue | served by the others |
+
+"The others" are none when `Workers` is 1: a hung turn then holds the waiting commands for the 121 s. The last row is
+a stop aimed at one process within microseconds; accepted.
+
+Two states of the processes together:
+
+| State | What happens |
+|---|---|
+| The helper alone is stopped; its workers run | They go on answering (64 of 64, measured). Nothing ends a hung turn, an idle pool or a displaced one until it runs again; if a turn hangs meanwhile, or `.lock` is replaced, the commands move as rules 5 and 6 say. Accepted: it needs a stop aimed at one process |
+| The helper is killed; a worker is stopped | The worker still holds the lock and the socket: the next command waits rule 5's 17 s once |
+
+- **A turn of 120 s cannot also say when a helper is frozen.** Part A's formulas give a waiting command 122 s before
+  it replaces a frozen helper and 250 s before it gives up, and the default limit of a Bash call in Claude Code is 120
+  s. The turn cannot be shorter: the largest page takes 21 s on the linux-arm64 runner, and
+  `TestEveryOpFitsTheDeadline` holds each op to a quarter of the 120. So **the timer sets `.lock`'s time at every look
+  while a turn runs**, beside the start of each turn. The time then says "the helper is running and has work". A long
+  turn so counts as progress in rule 6 too. Rule 5 becomes 17 s and rule 6 40 s for every helper: `min(turn, 15 s) + 2
+  s`, and twice that plus 6. `feov-embed`'s numbers do not change.
+- **Rule 7 gains one clause: a command that is being served and sees rule 5's condition, or sees `.lock` replaced, has
+  lost its turn.** On rule 5's condition it goes straight to rule 5's removal: the 17 s it has just waited are not
+  waited again, whether or not anyone else is waiting. On a replaced `.lock` it reconnects at once. The third such
+  loss of one request is reported as `helper-deadline`, "the helper stopped during this request 3 times"; it is no
+  crash and does not count in rule 4. This matters for `feov-ocr` alone: `feov-embed`'s 15 s come first, so its freeze
+  still fails the one command being served (E4).
+- Rule 4 does not change. The helper that a command started does not end when a worker does, so a request that ends
+  its worker each time is reported at the third loss: `helper-crashed`, with this command's own capture. The detail
+  says "a process of the helper ended during this request 3 times".
+- `helper-digest-mismatch`: the worker that answers it leaves with status 1, and so the helper must leave too, or it
+  would serve another build's name until it is idle. The helper compares its own digest with the one it was given
+  before it forks, and exits after the first command has been told, as in Part A: with a wrong digest it forks nothing
+  and serves alone.
+
+Measured with four workers and requests of 0.3 to 2 s:
+
+| What was done | Result |
+|---|---|
+| One worker killed in its turn, 8 commands | 48 of 48 answered, 2.8 s at most |
+| The helper killed; all five killed | 48 of 48; 48 of 48 |
+| One worker stopped while idle | 48 of 48, 3 at once |
+| One worker stopped in its turn, bound 5 s | 111 of 112; the served one reports `helper-deadline`; 4 at once again after it |
+| All stopped (a frozen cgroup), 4 being served and 4 waiting, bound 120 s | 24 of 24, 23.6 s at most |
+| All stopped while idle, then 8 commands | 8 of 8, 17.6 s |
+| A request of 20 s with 8 commands waiting | nobody takes the helper for frozen |
+
+#### B2.3 `feov-ocr`, the client and the row
+
+- `main.cpp` calls `claim`, then `share`, then makes the engine. Today `claim` runs inside `serve`, after the engine
+  has read its data. A refusal writes its reason and exits 1.
+- The row: `"feov-ocr": {Idle: 10 * time.Second, Turn: DefaultDeadline, Cores: 1, Workers: min(4, GOMAXPROCS)}`, and
+  `"feov-embed"` gets `Workers: 0`. `tessocr.AtOnce` returns the row's `Workers`, through `nativehelper.AtOnce(name)`,
+  so the pages a command has in progress and the requests a helper takes are one number. A command that starts the
+  helper under a smaller CPU limit sets a smaller helper for all, as §II.6 accepts for cores.
+- `Close`, the latches and `Start` do not change. Each of a command's engines is a client of its own; the first to
+  find no listener starts the helper, and the lock makes it one.
+- **Two documents at once.** Each command has four requests in the queue at most, so they take turns, and each gets
+  half. A one-page document behind a long one waits for at most four requests.
+- **Memory.** A helper that has loaded holds 12 MB, which the workers share. Four workers hold 680 MB at most (§B2.1),
+  and ten seconds after the last page nothing.
+- `setup` starts the helper for a moment and prints `feov-ocr: available`, or why it is not shared.
+
+#### B2.4 Tests
+
+In files that do not compile on Windows. `selftest-sleep` answers with the id of the process that slept, so that a
+test can signal a worker; it signals only a worker of a helper its own client started. In `nativehelper`'s tests with
+the real `feov-ocr`, and in `NATIVE_RUN_MUST_PASS_UNIX`, unless the table says otherwise:
+
+| Test | Holds |
+|---|---|
+| `TestFourRequestsAreServedAtOnce` | four `selftest-sleep`s sent together answer with four ids; eight answer with the same four |
+| `TestAWorkerThatEndsIsReplaced` | one is killed in its turn: its command answers, and four sent together a second later get four ids, one of them new |
+| `TestAPoolDoesNotShrink` | one request at a time, spaced so that each worker alone would pass its idle time: four together still get four ids, and the helper leaves its idle time after the last |
+| `TestAStoppedWorkerIsEnded` | one is stopped in its turn: the others go on answering, its command reports `helper-deadline`, and it has ended when four ids answer again |
+| `TestAWorkerLeavesAfterItsRequests` | 450 short requests, four at a time: more than four ids answered, none of them more than 100 times, no request is lost, one start. The same with `Workers: 1`, one at a time |
+| `TestAHungTurnEndsItsWorkerAlone` | the helper's first worker hangs past the bound: the helper is still the client's child, and the seven others' requests are answered. It fails when the helper takes the first worker's place for its own |
+| `TestAKilledHelperTakesItsWorkers` | after a kill of the helper with four workers idle, and with four in a turn: the lock can be taken within 5 s |
+| `TestAnIdleHelperTakesItsWorkers` | the same after an idle exit with one worker stopped |
+| `TestALongTurnIsNotAFreeze` | a request of 20 s with others waiting, bound 120 s: one start |
+| `TestAFrozenHelperLosesNoPage` | helper and workers are stopped in four turns, bound 120 s: every command answers from one replacement, in less than 25 s, once with four others waiting and once with none |
+| `TestARequestThatEndsItsWorkerFailsAlone` | the worker is killed at each try: `helper-crashed` after three, with that request's own stderr; six others answer |
+| `TestAnotherBuildLeaves` (`feov-ocr` too) | a helper with workers and another digest is reported and has ended |
+| `TestTheSharedCorpus` (`fetchcache`) | the corpus read in parallel through one shared helper gives the target's goldens, from one start |
+| `TestTheWaitingRules`, `TestTheHelpersSettings` (*Go*) | two cases more (a time that moves during a turn; a time that stops during it); the new number in the settings |
+| `TestReleaseLayoutFindsItsHelper` (`seatprobe`) | unchanged, but it runs a built `feov-record` without `NATIVE_HELPER_DIR`, which now shares `feov-ocr`: it calls `sharetest.Home` |
+| `TestSetupSaysWhyAHelperIsNotShared` | `feov-ocr`'s line now says why, too |
+
+Part A's tests run as they are for `feov-embed`: with no workers nothing of theirs moves.
+
+#### B2.5 Text
+
+`frame.h:16-24`, `:87-108`, `:142-155` (a helper with workers; the settings); `shared.go:20-30` (one connection at a
+time), its table and `frozenAfter`'s comments; `feov-ocr/main.cpp:1-6` ("until stdin EOF");
+`docs/local-development.md:359-380`, where `feov-ocr` joins `feov-embed`, `pgrep -ax feov-ocr` shows up to five
+processes, and the lock's time is also set while a turn runs; `plugins/frank-exchange-of-views/README.md:13`, one
+sentence: while a scanned document is read, and for 10 s after, up to four processes of about 200 MB each. `kVersion`
+does not change: the frames are the same.
+
+#### B, decided here, and what would reverse each
+
+- **Four at once, fewer on fewer CPUs** (`min(4, GOMAXPROCS)`). On 2 CPUs two is as fast as four and holds half the
+  memory; on 4 CPUs four is 1.3 times (2 cores) to 1.8 times (4 cores) as fast as two. Eight would read the 24 pages
+  in 10.0 s and not 15.2, for twice the memory. Half of the CPUs, as `feov-embed` has, would leave a 2-CPU machine at
+  today's speed. Reversed by: a machine where OCR at this width is found to disturb other work.
+- **A helper that forks, and not one that starts itself again.** A fork takes the loaded engine with it and needs no
+  path to a file that an update may have replaced. Reversed by: macOS refusing it (first commit of B2, §V.12). There
+  `feov-ocr` then has private children, as on Windows, and nothing else changes.
+- **Idle 10 s.** A start costs 14 ms, so the time only has to cover the pauses inside one document.
+- **Several requests inside one process stay rejected** (§II.7): the libraries write to the process's own stderr, and
+  one crash would lose every page in progress.
+- **Part C is not extended.** Windows has no `fork`, and with B1 its pages are read in parallel already.
+
+#### Part B's census
+
+```bash
+R=fe608c43d; F=plugins/frank-exchange-of-views
+git grep -nE '\b(DetectGrid|InkFraction|GridLines|RepairedRules)\(' $R -- $F/tools                                  # B-C1
+git grep -nE 'getClient|resetDefaultClient|recordDiag|captureDiagnostics|diagAccum|tessocr_diag_' $R -- $F           # B-C2
+git grep -nE 'ReadPage\(|TessocrPageEngine|readPageStep|renderAndReadPages|ReadRenderedPages\(' $R -- $F/tools       # B-C3
+git grep -niE 'one page at a time|serializes every read|one mutex|engine is serialized' $R -- $F docs scripts .github # B-C4
+git grep -nE 'NATIVE_HELPER_SERVE|serveEnv|frozenAfter|giveUpAfter|sharedHelpers|SharedTurn' $R -- $F docs scripts   # B-C5
+git grep -nE 'feov-ocr: available|"feov-ocr"' $R -- $F/tools                                                         # B-C6
+```
+
+- **B-C1, the four functions that become methods:** 24 hits; `client.go`, `page.go` and the three test files of §B1.5.
+- **B-C2, the package's client and collector:** 35 hits in 8 files. All go but `shim.{h,cpp}`'s 6, which are B2's.
+- **B-C3, readers of pages:** 71 hits. `pageread.go` and `readscanned.go` change. `cli/ocr.go:282` and the tests that
+  call `ReadRenderedPages` do not: its signature stays. The fakes are §B1.5's. The rest call `Engine.ReadPage`, which
+  stays.
+- **B-C4, text that says one at a time:** 7 hits: §B1.6's, and `shim.cpp:114`, which is B2's.
+- **B-C5, the settings and bounds:** 36 hits. B2 changes `frame.{h,cpp}`, `shared.go`, `start_unix.go` and
+  `shared_test.go`. `errors.go` and `vecembed/realhelper_test.go` do not change.
+- **B-C6, who names the helper:** the tests that find it with `Require` set `NATIVE_HELPER_DIR`, which turns sharing
+  off. Two do not: `seatprobe/releaselayout_test.go` and `setup/helper_shared_test.go`, both in §B2.4.
+- **New names** (`readPages`, `AtOnce`, `Workers`): 0 hits as identifiers in the Go tree and `native/`.
+- **What the digests move.** B1: `feov-ocr`'s does not; the engine identity does. B2: both helpers'.
 
 ### Part C: Windows (its own PR; P5)
 
@@ -612,6 +986,8 @@ git ls-tree -r --name-only $R -- $F/tools/internal/tessocr/testdata/corpus | gre
 git grep -nE 'BatchSize|SetNumThreads|one.thread|one intra-op' $R -- $F docs .github scripts                         # C8
 git grep -niE 'shared helper|ShareHelpers|NATIVE_HELPER_S(ERVE|HARE)|sharetest' $R -- plugins scripts shared docs     # C9
 ```
+
+Part B has its own census, at its end.
 
 - **C1, who constructs a client.** 8 hits.
   - `vecembed/vecembed.go:49`, reached from `cli/seat/reportsearch.go:60` and `fetchcache/sourcevectors.go:128`,
@@ -660,6 +1036,12 @@ L × I is likelihood × impact; the last column is the cost to mitigate.
 | R9 | A request that crashes only a shared helper is hidden by its one repeat | L × L | the repeat's failure is reported in full. Residue: a crash that never repeats is not reported | — |
 | R10 | The accepted code-execution residue reaches more texts (P6) | L × H | the pin check before parsing; P4(a) | — |
 
+| R12 | Four processes for every command that reads a scan take the machine's CPUs and memory (B1) | L × M | at most the number of CPUs; an engine is replaced after 25 pages; P7 | — |
+| R13 | A page's log, text or receipt lands on another page | L × H | an engine belongs to one page at a time; results are placed by page number; `TestPagesComeBackInPageOrder`, `TestDiagnosticsStayWithTheirPage`, the 65 goldens | S |
+| R14 | `fork`, shared memory or waking from `accept` behaves otherwise on macOS (B2) | M × M | the first commit of B2 runs them there alone (§V.12); if they fail, `feov-ocr` has private children there | S |
+| R15 | The helper ends a process that is not its worker (B2) | L × H | only unreaped children are signalled, by the thread that reaps; a place without one is never signalled (§B2.1) | — |
+| R16 | Four of the largest pages at once hold much more memory: 3.8 GB, 1.15 GB each (10288×14690 pixels, measured; the longest op stays at 24 s) | L × M | a document of such pages is not known; today one holds 1.15 GB. Reversed by: one that is found, and then a page over a size takes all the places | — |
+
 ## V. Verification Plan (the checklist)
 
 1. **Local gates.** `unset $(env | grep -o '^FEOV_[A-Z_]*')`, then `go -C scripts run ./check`: 0 failures by the fail
@@ -695,9 +1077,22 @@ L × I is likelihood × impact; the last column is the cost to mitigate.
    runs on the PR: green, with the released model's sha256 unchanged. Re-armed by: either file.
 8. **Release fuzz.** The four parts and the tally on the PR's final head, never locally. Re-armed by: any push.
 9. **Part C's first step** before any other Windows code. Re-armed by: the Windows runner images.
-10. **Plan gate.** `/prosthetic-conscience:plan-audit plans/feov-embed-persistent.md`, again on any change to
+10. **B1, before its PR leaves draft.** Check 1; `go test -race -count=5` on `./internal/fetchcache ./internal/tessocr`;
+   the 65 goldens differ from main on line 1 only, on every target; both readers give the 24-page document's record,
+   text and evidence files byte for byte as main does, `engine` identity aside. Re-armed by: `fetchcache/**`,
+   `tessocr/**`.
+11. **B1's speed and memory**, with the branch's own binaries, samples over load 8 void: the 24-page scan on 16, 4 and 2
+   CPUs within a fifth of Part B's first table; and the 78-page scan's highest memory (under 1 GB). The
+   scans are `d24.pdf` and `d78.pdf` in the scratch directory of Part B. Re-armed by: `AtOnce`, the pool, `native/feov-ocr/**`.
+12. **B2, if P7 is (a).** First commit, a draft with `frame.{h,cpp}`, `main.cpp`, the row, `TestFourRequestsAreServedAtOnce`,
+   `TestAWorkerThatEndsIsReplaced`, `TestAKilledHelperTakesItsWorkers` and `TestAFrozenHelperLosesNoPage`: read darwin-arm64's leg
+   before the rest. Then checks 1 to 3 for both helpers (`pgrep -x feov-ocr` too), 6, 8, §B2.2's table repeated, and
+   the 78-page scan four times over one helper: the memory after each is within a fifth of the first. Re-armed by:
+   `native/frame/**`, `native/feov-ocr/**`, `nativehelper/*.go`.
+13. **Plan gate.** `/prosthetic-conscience:plan-audit plans/feov-embed-persistent.md`, again on any change to
    the design.
 
 **Unverified when written:** everything §II.6 lists; a second local user (§II.5); the bytes across cores on arm64
-(E9); the speed on 2 or 3 CPUs (§I.2, computed); the number of texts a run embeds and its real OCR use (§I.2). Each is
+(E9); the speed on 2 or 3 CPUs (§I.2, computed); Part B on macOS, Windows and arm64; Part A's tests against B2's frame,
+since the prototype rebuilt `feov-ocr` alone; a pool of one worker; the number of texts a run embeds and its real OCR use (§I.2). Each is
 a check above or a residue stated where it matters.
