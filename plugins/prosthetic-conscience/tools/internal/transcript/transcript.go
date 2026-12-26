@@ -29,6 +29,7 @@ package transcript
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -72,6 +73,9 @@ func Written(transcriptPath, projectDir string) []string {
 	return paths
 }
 
+// ErrNoRecords is a transcript that exists and holds nothing.
+var ErrNoRecords = errors.New("transcript held no records")
+
 // Read is Written plus the reason it found nothing.
 //
 // TWO SILENCES THAT LOOK IDENTICAL AND ARE NOT. "the session wrote nothing" and "I could
@@ -81,23 +85,25 @@ func Written(transcriptPath, projectDir string) []string {
 // (gray-area's capture hook records what produced every manifest row for exactly that
 // reason), so "I could not read it" is a live possibility, not a theoretical one.
 //
-// unreadable is empty when the transcript was read successfully, whatever it contained.
-func Read(transcriptPath, projectDir string) (paths []string, unreadable string) {
+// unreadable is nil when the transcript was read successfully, whatever it contained. A missing file
+// satisfies errors.Is(err, fs.ErrNotExist) and an empty one errors.Is(err, ErrNoRecords), because
+// whether either is a fault depends on the event, which only the caller knows.
+func Read(transcriptPath, projectDir string) (paths []string, unreadable error) {
 	if transcriptPath == "" {
-		return nil, "" // nothing was offered; that is not a failure
+		return nil, nil // nothing was offered; that is not a failure
 	}
 	if projectDir == "" {
-		return nil, ""
+		return nil, nil
 	}
 	f, err := os.Open(transcriptPath)
 	if err != nil {
-		return nil, "transcript could not be opened: " + err.Error()
+		return nil, fmt.Errorf("transcript could not be opened: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 
 	absProject, err := filepath.Abs(projectDir)
 	if err != nil {
-		return nil, "project dir could not be resolved: " + err.Error()
+		return nil, fmt.Errorf("project dir could not be resolved: %w", err)
 	}
 
 	seen := map[string]bool{}
@@ -146,13 +152,13 @@ func Read(transcriptPath, projectDir string) (paths []string, unreadable string)
 
 	switch {
 	case lines == 0:
-		return out, "transcript held no records"
+		return out, ErrNoRecords
 	// Every line failing to parse is a FORMAT change, not a corrupt session. One bad
 	// line is noise; all of them means this reader no longer understands the file.
 	case unparsed == lines:
-		return out, fmt.Sprintf("none of the transcript's %d record(s) parsed — the harness format has moved", lines)
+		return out, fmt.Errorf("none of the transcript's %d record(s) parsed — the harness format has moved", lines)
 	}
-	return out, ""
+	return out, nil
 }
 
 // toolUses returns the tool_use blocks of one transcript line, or nothing at all when the
