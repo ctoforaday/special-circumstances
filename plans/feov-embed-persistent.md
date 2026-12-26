@@ -22,6 +22,9 @@
 > Both rounds' non-blocking notes are folded in. What round 4 added is not in the prototype: the second descriptor of
 > §II.3's rule 3 and the 100 ms wait there, and a freeze that extends only the bound it fell in. Part A's tests hold
 > each. The design it replaces (a helper per busy command) was audited three times.
+> Part B: round 1 FAIL, three gaps (one worker never replaced, a second wait after a freeze, a missed comment), closed.
+> Round 2 FAIL, one gap in B2 (two processes on one capture file), closed in the text and not audited again. B1 has no
+> open gap.
 
 ## I. Summary & Goals
 
@@ -104,14 +107,15 @@ For a helper that starts in S seconds and is called N times within its idle limi
 
 ### 3. Success criteria
 
-Each names its test in §III.A.6. Tests marked *Go* run in every `go test`; the others run the real helper and the
+E1 to E10 name their tests in §III.A.6; E11 and E12 name theirs. Tests marked *Go* run in every `go test`; the others run the real helper and the
 released model in `native-run` on linux-amd64, linux-arm64 and darwin-arm64.
 
 - **E1. One helper per name at every moment**, a burst of 16 commands with none running included. The exceptions are
   those §II.3's memory bound lists.
 - **E2. Identity.** The first command after the helper or model file changes is answered by a helper started from the
   files now on disk, or refused by it with the reason.
-- **E3. Every state ends.** Each bound in §II.3 is tested.
+- **E3. Every state ends.** Each bound in §II.3 is tested. The exceptions are two states of B2 that need a stop aimed at
+  one process (§B2.2): they end when it runs again.
 - **E4. Nobody fails for another's request.** A helper killed while loading or serving costs the commands using it a
   restart, and all of them answer. The one exception is a freeze: the command being served then fails (§I.2).
 - **E5. Own words only.** An error's `Stderr` is what the helper wrote during that command's own request, or while
@@ -397,7 +401,7 @@ existing code that tests, developer tools and the off switch need anyway; it is 
 
 ### 7. OCR and later models: what the shared layer allows
 
-A helper is shared by one row in a table (name, idle time, turn bound, cores) and one call in its `main`. The layer
+A helper is shared by one row in a table (name, idle time, turn bound, cores, and from Part B2 workers) and one call in its `main`. The layer
 knows nothing else about it.
 
 **`feov-ocr`, measured** (v1.78.0's binary; 24 IEEE page scans at up to 432 kB): start and handshake 14 ms; a page is
@@ -646,7 +650,7 @@ plugins/frank-exchange-of-views/tools/
   internal/fetchcache/readscanned.go             [MODIFY] renderAndReadPages calls it
   internal/cli/ocr.go                            [MODIFY] one phrase of `ocr read --help`
   tests in tessocr, fetchcache and cli           [NEW, MODIFY] §B1.5
-.github/workflows/hooks.yml                      [MODIFY] must-pass names
+.github/workflows/hooks.yml                      [MODIFY] must-pass names; one comment
 ```
 
 #### B1.1 `tessocr`: one engine reads one page at a time
@@ -739,13 +743,14 @@ test -race` runs on `fetchcache` and `tessocr` before the PR opens.
 
 #### B1.6 Text
 
-`pageread.go:50-66` (the engine, its mutex); `readscanned.go:25-37`, `:61`, `:126-150`, which say one page is held at
-a `corpus_test.go:73-76`; `.github/workflows/hooks.yml:725-727`, which tells a reader that the engine serializes every
-read; the status note of `plans/native-helpers.md`, whose `:218`, `:340` and `:1212` say one engine behind a mutex;
-
-`cli/ocr.go:245`, "one page at a time from that page's own resolution", which becomes "each page at its own
-resolution" and moves one line of `difftest`'s `manual` golden. The identity of the engine moves, because it hashes
-the package's source, so every golden changes on line 1 and an open run reads its scans once more.
+- `pageread.go:50-66` (the engine, its mutex); `readscanned.go:25-37`, `:61` and `:126-150`, which say one page is held
+  at a time; `corpus_test.go:73-76`; `.github/workflows/hooks.yml:725-727`, which tells a reader that the engine
+  serializes every read; the status note of `plans/native-helpers.md`, whose `:218`, `:340` and `:1212` say one engine
+  behind a mutex.
+- `cli/ocr.go:245`, "one page at a time from that page's own resolution", becomes "each page at its own resolution" and
+  moves one line of `difftest`'s `manual` golden.
+- The identity of the engine moves, because it hashes the package's source, so every golden changes on line 1 and an
+  open run reads its scans once more.
 
 ### Part B2: `feov-ocr` on the shared layer (Linux and macOS; if P7 is ruled (a))
 
@@ -842,9 +847,14 @@ Two states of the processes together:
 - **Rule 7 gains one clause: a command that is being served and sees rule 5's condition, or sees `.lock` replaced, has
   lost its turn.** On rule 5's condition it goes straight to rule 5's removal: the 17 s it has just waited are not
   waited again, whether or not anyone else is waiting. On a replaced `.lock` it reconnects at once. The third such
-  loss of one request is reported as `helper-deadline`, "the helper stopped during this request 3 times"; it is no
-  crash and does not count in rule 4. This matters for `feov-ocr` alone: `feov-embed`'s 15 s come first, so its freeze
-  still fails the one command being served (E4).
+  loss of one request is reported as `helper-deadline`, "the helper stopped or was
+  replaced during this request 3 times"; it is no crash and does not count in rule 4. Rule 5's condition matters for
+  `feov-ocr` alone: `feov-embed`'s 15 s come first, so its freeze still fails the one command being served (E4). A
+  replaced `.lock` is the same for both.
+- **A try that is given up while its helper may still live leaves its capture file to that helper: the next try gets a new
+  one.** This is so after a loss under rule 7's clause and after rule 5's removal, where the old helper may hold the
+  waiting connection. The open file is shared with its offset, so an old process that runs again would cut or mix the
+  new one's lines. After rules 3 and 4 the connection has closed and the file is used again, as in Part A.
 - Rule 4 does not change. The helper that a command started does not end when a worker does, so a request that ends
   its worker each time is reported at the third loss: `helper-crashed`, with this command's own capture. The detail
   says "a process of the helper ended during this request 3 times".
@@ -898,7 +908,7 @@ the real `feov-ocr`, and in `NATIVE_RUN_MUST_PASS_UNIX`, unless the table says o
 | `TestAKilledHelperTakesItsWorkers` | after a kill of the helper with four workers idle, and with four in a turn: the lock can be taken within 5 s |
 | `TestAnIdleHelperTakesItsWorkers` | the same after an idle exit with one worker stopped |
 | `TestALongTurnIsNotAFreeze` | a request of 20 s with others waiting, bound 120 s: one start |
-| `TestAFrozenHelperLosesNoPage` | helper and workers are stopped in four turns, bound 120 s: every command answers from one replacement, in less than 25 s, once with four others waiting and once with none |
+| `TestAFrozenHelperLosesNoPage` | helper and workers are stopped in four turns, bound 120 s: every command answers from one replacement, in less than 25 s, once with four others waiting and once with none. The old helper is continued while the replacement serves: each answer's stderr is its own, whole. The same after `.lock` is replaced in a turn |
 | `TestARequestThatEndsItsWorkerFailsAlone` | the worker is killed at each try: `helper-crashed` after three, with that request's own stderr; six others answer |
 | `TestAnotherBuildLeaves` (`feov-ocr` too) | a helper with workers and another digest is reported and has ended |
 | `TestTheSharedCorpus` (`fetchcache`) | the corpus read in parallel through one shared helper gives the target's goldens, from one start |
@@ -1040,7 +1050,7 @@ L × I is likelihood × impact; the last column is the cost to mitigate.
 | R13 | A page's log, text or receipt lands on another page | L × H | an engine belongs to one page at a time; results are placed by page number; `TestPagesComeBackInPageOrder`, `TestDiagnosticsStayWithTheirPage`, the 65 goldens | S |
 | R14 | `fork`, shared memory or waking from `accept` behaves otherwise on macOS (B2) | M × M | the first commit of B2 runs them there alone (§V.12); if they fail, `feov-ocr` has private children there | S |
 | R15 | The helper ends a process that is not its worker (B2) | L × H | only unreaped children are signalled, by the thread that reaps; a place without one is never signalled (§B2.1) | — |
-| R16 | Four of the largest pages at once hold much more memory: 3.8 GB, 1.15 GB each (10288×14690 pixels, measured; the longest op stays at 24 s) | L × M | a document of such pages is not known; today one holds 1.15 GB. Reversed by: one that is found, and then a page over a size takes all the places | — |
+| R16 | Four of the largest pages at once hold much more memory: 3.8 GB, 1.15 GB each (10288×14690 pixels, measured; the longest op stays at 24 s), beside up to five page images in `feov-record`, 38 MB for the corpus's largest | L × M | a document of such pages is not known; today one holds 1.15 GB. Reversed by: one that is found, and then a page over a size takes all the places | — |
 
 ## V. Verification Plan (the checklist)
 
@@ -1081,8 +1091,8 @@ L × I is likelihood × impact; the last column is the cost to mitigate.
    the 65 goldens differ from main on line 1 only, on every target; both readers give the 24-page document's record,
    text and evidence files byte for byte as main does, `engine` identity aside. Re-armed by: `fetchcache/**`,
    `tessocr/**`.
-11. **B1's speed and memory**, with the branch's own binaries, samples over load 8 void: the 24-page scan on 16, 4 and 2
-   CPUs within a fifth of Part B's first table; and the 78-page scan's highest memory (under 1 GB). The
+11. **B1's speed and memory**, with the branch's own binaries, samples over load 8 void: the 24-page scan within E11 on 16 CPUs, and on 4 and
+   2 within a fifth of Part B's first table; and the 78-page scan's highest memory (under 1 GB). The
    scans are `d24.pdf` and `d78.pdf` in the scratch directory of Part B. Re-armed by: `AtOnce`, the pool, `native/feov-ocr/**`.
 12. **B2, if P7 is (a).** First commit, a draft with `frame.{h,cpp}`, `main.cpp`, the row, `TestFourRequestsAreServedAtOnce`,
    `TestAWorkerThatEndsIsReplaced`, `TestAKilledHelperTakesItsWorkers` and `TestAFrozenHelperLosesNoPage`: read darwin-arm64's leg
