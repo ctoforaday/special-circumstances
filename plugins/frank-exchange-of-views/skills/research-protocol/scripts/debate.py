@@ -47,7 +47,7 @@ if lanes < 3 and not lane_floor_override:
     )
 
 # BEGIN GENERATED SEATS — go -C plugins/frank-exchange-of-views/tools run ./devcmd/enginegen writes this from the record's roster. DO NOT EDIT BY HAND.
-SEATS = json.loads("{\"blue-respond\":{\"agentType\":\"blue-researcher\",\"role\":\"blue\",\"tier\":\"bulk\"},\"blue-synthesize\":{\"agentType\":\"blue-synthesizer\",\"role\":\"blue\",\"tier\":\"judgment\"},\"frontier\":{\"agentType\":\"blue-researcher\",\"role\":\"blue\",\"tier\":\"bulk\"},\"judge\":{\"agentType\":\"lead-judge\",\"role\":\"bench\",\"tier\":\"judgment\"},\"red-chair\":{\"agentType\":\"red-chair\",\"role\":\"chair\",\"tier\":\"judgment\"},\"red-lens-adversary\":{\"agentType\":\"red-lens-adversary\",\"area\":\"adversary\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-architecture\":{\"agentType\":\"red-lens-architecture\",\"area\":\"architecture\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-computation\":{\"agentType\":\"red-lens-computation\",\"area\":\"computation\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-dark-side\":{\"agentType\":\"red-lens-dark-side\",\"area\":\"dark-side\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-evidence\":{\"agentType\":\"red-lens-evidence\",\"area\":\"evidence\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-logic\":{\"agentType\":\"red-lens-logic\",\"area\":\"logic\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-voice\":{\"agentType\":\"red-lens-voice\",\"area\":\"voice\",\"role\":\"lens\",\"tier\":\"bulk\"}}")
+SEATS = json.loads("{\"blue-respond\":{\"agentType\":\"blue-researcher\",\"role\":\"blue\",\"tier\":\"bulk\"},\"blue-synthesize\":{\"agentType\":\"blue-synthesizer\",\"role\":\"blue\",\"tier\":\"judgment\"},\"frontier\":{\"agentType\":\"blue-frontier\",\"role\":\"blue\",\"tier\":\"bulk\"},\"judge\":{\"agentType\":\"lead-judge\",\"role\":\"bench\",\"tier\":\"judgment\"},\"red-chair\":{\"agentType\":\"red-chair\",\"role\":\"chair\",\"tier\":\"judgment\"},\"red-lens-adversary\":{\"agentType\":\"red-lens-adversary\",\"area\":\"adversary\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-architecture\":{\"agentType\":\"red-lens-architecture\",\"area\":\"architecture\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-computation\":{\"agentType\":\"red-lens-computation\",\"area\":\"computation\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-dark-side\":{\"agentType\":\"red-lens-dark-side\",\"area\":\"dark-side\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-evidence\":{\"agentType\":\"red-lens-evidence\",\"area\":\"evidence\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-logic\":{\"agentType\":\"red-lens-logic\",\"area\":\"logic\",\"role\":\"lens\",\"tier\":\"bulk\"},\"red-lens-voice\":{\"agentType\":\"red-lens-voice\",\"area\":\"voice\",\"role\":\"lens\",\"tier\":\"bulk\"}}")
 LANE = json.loads("{\"agentType\":\"blue-lane\",\"prefix\":\"blue-lane-\",\"role\":\"lane\",\"tier\":\"bulk\"}")
 OCCASION = json.loads("{\"assemble\":\"assemble\",\"docket\":\"docket\",\"petition\":\"petition\",\"position\":\"position\",\"terminal\":\"terminal\"}")
 MASS_MAPPING_VERSION = json.loads("\"v2\"")
@@ -307,7 +307,7 @@ async def sit(seat_id, prompt, schema, role_title):
 
     open_res = await asyncio.to_thread(
         _run_sitting_write,
-        ["-run", run_dir, "-phase", "open", "-agent-id", agent_id, "-agent-type", agent_type],
+        ["-run", run_dir, "-phase", "open", "-agent-id", agent_id, "-agent-type", agent_type, "-engine", "antigravity"],
     )
     if open_res.returncode != 0:
         log(f"{seat_id} sitting open failed: {open_res.stderr.strip()}")
@@ -525,7 +525,7 @@ async def run_debate():
         for sid, gaps, again in blue_sittings:
             prompt = (
                 f"Blue response, topic: \"{topic}\" (epoch {epoch}). "
-                f"Address gaps: {', '.join(gaps) if gaps else 'per work list'}.{record_clause(sid)} "
+                f"Engaged gaps: {', '.join(gaps) if gaps else 'none'}.{record_clause(sid)} "
                 "Return the blue envelope."
             )
             env = await sit(sid, prompt, BLUE_ENVELOPE, f"{sid} · ep{epoch}")

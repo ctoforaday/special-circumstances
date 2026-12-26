@@ -15,9 +15,11 @@ import (
 // and the bulk of each delivery was other lenses' open gaps — every one with its passage, backing
 // and problem. A delivery over the harness's 10,000-character cap is not delivered at all: it is
 // spilled to a file in the PARENT session, and the seat sees a two-kilobyte preview (measured on
-// claude 2.1.318). So a seat is handed a header, the head of its queue (record.QueueOf) in full,
+// claude 2.1.358, at SubagentStart and PostToolUse: 10,000 decoded characters arrive whole, 10,050 do
+// not, and each hook on the event has the cap to itself). So a seat is handed a header, the head of its queue (record.QueueOf) in full,
 // and one line for everything else, and the next item arrives after the call that discharged this
-// one (WriteNextItem). Report text is handed the same way, one item per call, and never at dispatch.
+// one (WriteNextItem). Report text is handed the same way, one item per call, and never at dispatch: a
+// seat whose queue opens with it is handed its standing then, and the first item of text on its first call.
 
 // DeliveryBudget is the most a seat's delivery may hold, in bytes of additionalContext, below the
 // harness's 10,000-character cap with room for the document that carries it. A delivery over it
@@ -30,19 +32,23 @@ const clipContext = 400
 const (
 	// dispatchArrived is the preamble on a seat's delivery at dispatch. It names no command: the surface
 	// owns the verbs, and the whole list is where the seat finds everything else.
-	dispatchArrived = "YOUR WORK, read from this run's record at the moment you were dispatched, and handed to you " +
+	dispatchArrived = "YOUR WORK, read from this run's record as it is handed to you, " +
 		"one item at a time. `current` is the item to work now, in full, with the gap it is about; `index` " +
 		"is one line for each other item queued for you and each other open gap on the board, and " +
-		"`estopped` one line for each bench ruling you may not re-raise. `sitting` is your standing: " +
-		"whether anything blocks you finishing, a lens's pin, the items " +
-		"that are not queued (`notes`), the bench's holdings (`declarations`), each gap one names beside " +
-		"where the board says it stands now, and granted relief (`relief`). A count in a field ending " +
-		"`_omitted` is that many entries left out to keep this delivery whole; your work list holds them. A field " +
-		"ending `_clipped` marks a part of the current gap cut short for the same reason: a clipped `backing` is its anchors " +
+		"`estopped` one line for each bench ruling you may not re-raise. " + standingFields +
+		" A field ending `_clipped` marks a part of the current gap cut short for the same reason: a clipped `backing` is its anchors " +
 		"without their readings, which the evidence view gives an anchor at a time, and a clipped `edited_since` is each " +
 		"edit's epoch and editor without its text, which the changes view gives for the gap; a clipped passage, problem, " +
 		"fix or check is whole on your work list. The next item arrives after the call of yours that the " +
 		"record shows discharged this one. Your whole work list is on your own surface when you want it."
+
+	// standingFields says what a delivery's `sitting` holds, and what a cut in it looks like.
+	standingFields = "`sitting` is your standing: " +
+		"whether anything blocks you finishing, a lens's pin (`last_read`), the items " +
+		"that are not queued (`notes`), the bench's holdings (`declarations`), each gap one names beside " +
+		"where the board says it stands now, granted relief (`relief`), and each gap blue is engaged on that its lens closed " +
+		"before blue sat (`found_closed`), which owes no answer. A count in a field ending " +
+		"`_omitted` is that many entries left out to keep this delivery whole; your work list holds them."
 
 	// nextArrived is the preamble on the item handed after a call that discharged the one before it.
 	nextArrived = "YOUR NEXT ITEM: the record shows the one you were working discharged, or gone from your list. " +
@@ -52,6 +58,16 @@ const (
 	changedArrived = "YOUR CURRENT ITEM CHANGED on the record since it was handed to you " +
 		"(`changed_since_delivered`): it is still the item to work, and this is it as it stands now."
 )
+
+// textArrives is the preamble on a seat's delivery at dispatch when its work opens with report text: the
+// text is `current` and arrives on the seat's calls, so the standing it is worked under comes ahead of it.
+func textArrives(role string) string {
+	return "YOUR STANDING, read from this run's record as it is handed to you. YOUR WORK THIS SITTING OPENS WITH REPORT TEXT (`current`), " +
+		"and it arrives one item after each of your tool calls, whichever tool — the first after your first call. Work each item as it arrives; " + record.DeliveryHolds(role) +
+		" wait until all of the report text owed to you has been delivered, and the rest of your work follows it on the same chain. " + standingFields +
+		" `index` is one line for each other item queued for you, and `estopped` one line for each bench ruling you may not re-raise; the other open gaps on the board come as one line each with the first item after the text. " +
+		"Your whole work list is on your own surface when you want it."
+}
 
 // seatDelivery is what a seat is handed: its standing, the current item, and the index.
 type seatDelivery struct {
@@ -84,11 +100,15 @@ type seatStanding struct {
 	Notes        any `json:"notes"`
 	Declarations any `json:"declarations"`
 	Relief       any `json:"relief"`
-	// NotesOmitted, DeclarationsOmitted and ReliefOmitted count the lines cut from the end of each to
+	// FoundClosed is one line for each gap blue's dispatch engages it on that its lens closed before
+	// blue sat (EngagedJSON.FoundClosed): the gap, the seat that closed it, and the fate it gave.
+	FoundClosed []string `json:"found_closed,omitempty"`
+	// NotesOmitted, DeclarationsOmitted, ReliefOmitted and FoundClosedOmitted count the lines cut from the end of each to
 	// keep the delivery within DeliveryBudget; the work list on the seat's surface holds them all.
 	NotesOmitted        int `json:"notes_omitted,omitempty"`
 	DeclarationsOmitted int `json:"declarations_omitted,omitempty"`
 	ReliefOmitted       int `json:"relief_omitted,omitempty"`
+	FoundClosedOmitted  int `json:"found_closed_omitted,omitempty"`
 	// w is the list the standing was read from, for the one-line forms; never rendered.
 	w record.WorkJSON
 }
@@ -150,14 +170,20 @@ const inlineHoldings = 1500
 // of its queue (record.QueueOf) in full, and the index.
 func RenderDispatchDelivery(w record.WorkJSON) string { return renderDispatch(w, record.QueueOf(w)) }
 
-// renderDispatch is RenderDispatchDelivery over the queue already read off w.
+// renderDispatch is RenderDispatchDelivery over the queue already read off w. Where the queue opens with
+// report text, the index is the seat's own queue and no more: the other open gaps are the board's, and
+// come with the list handed whole after the text (WriteNextItem).
 func renderDispatch(w record.WorkJSON, q []record.QueueEntry) string {
+	if len(q) > 0 && q[0].Kind == record.ItemReportText {
+		return fitted(textArrives(w.Sitting.Role), seatDelivery{Sitting: standingOf(w, q), Current: itemOf(q[0], false),
+			Index: queueLines(q, 0), Estopped: estoppedLines(w)})
+	}
 	return renderDispatchAt(w, q, 0)
 }
 
 // renderDispatchAt is renderDispatch with the entry at at as the current item.
 func renderDispatchAt(w record.WorkJSON, q []record.QueueEntry, at int) string {
-	d := seatDelivery{Sitting: standingOf(w, q), Index: indexOf(w, q, -1, at), Estopped: estoppedLines(w)}
+	d := seatDelivery{Sitting: standingOf(w, q), Index: indexOf(w, q, at), Estopped: estoppedLines(w)}
 	if at < len(q) {
 		d.Current = itemOf(q[at], false)
 	}
@@ -166,7 +192,7 @@ func renderDispatchAt(w record.WorkJSON, q []record.QueueEntry, at int) string {
 
 // renderNext is the item handed after a call: the current entry, and the index of the rest.
 func renderNext(w record.WorkJSON, q []record.QueueEntry, at int, changed bool) string {
-	d := seatDelivery{Current: itemOf(q[at], changed), Index: indexOf(w, q, -1, at)}
+	d := seatDelivery{Current: itemOf(q[at], changed), Index: indexOf(w, q, at)}
 	preamble := nextArrived
 	if changed {
 		preamble = changedArrived
@@ -182,7 +208,7 @@ func renderNext(w record.WorkJSON, q []record.QueueEntry, at int, changed bool) 
 //  1. the current gap's passage is cut to its anchor's sentence and the context around it;
 //  2. the header's notes, declarations and relief become one line an entry;
 //  3. lines are cut from the end of the index, then of the estopped lines, then of the notes,
-//     the declarations and the relief, each cut counted in its *_omitted field;
+//     the declarations, the relief and the gaps found closed, each cut counted in its *_omitted field;
 //  4. the current gap's passage is cut to its location alone;
 //  5. its backing becomes its anchor ids (backing_clipped), and its edited_since each edit's epoch and
 //     editor (edited_since_clipped) — what a seat needs to ask the evidence and changes views;
@@ -237,7 +263,10 @@ func fitted(preamble string, d seatDelivery) string {
 		}{&decls, &s.DeclarationsOmitted}, struct {
 			lines   *[]string
 			omitted *int
-		}{&relief, &s.ReliefOmitted})
+		}{&relief, &s.ReliefOmitted}, struct {
+			lines   *[]string
+			omitted *int
+		}{&s.FoundClosed, &s.FoundClosedOmitted})
 	}
 	for _, c := range cuts {
 		for len(*c.lines) > 0 {
@@ -386,6 +415,11 @@ func standingOf(w record.WorkJSON, q []record.QueueEntry) *seatStanding {
 	}
 	s.Notes = notes
 	s.Declarations, s.Relief = holdingsOf(w)
+	if w.Engaged != nil {
+		for _, c := range w.Engaged.FoundClosed {
+			s.FoundClosed = append(s.FoundClosed, fmt.Sprintf("%s · closed by %s · %s", c.ID, c.ClosedBySeat, c.Fate))
+		}
+	}
 	return s
 }
 
@@ -437,17 +471,11 @@ func itemOf(e record.QueueEntry, changed bool) *deliveredItem {
 	return d
 }
 
-// indexOf is one line per queue entry other than the ones at skip, then one per open gap no entry is
-// about. from is the first entry listed (1 at dispatch, where entry 0 is current), or -1 for every
-// entry not skipped.
-func indexOf(w record.WorkJSON, q []record.QueueEntry, from int, skip ...int) []string {
+// queueLines is one line per queue entry other than the one at current.
+func queueLines(q []record.QueueEntry, current int) []string {
 	out := []string{}
-	about := map[string]bool{}
 	for i, e := range q {
-		if e.Gap != nil {
-			about[e.Gap.ID] = true
-		}
-		if (from >= 0 && i < from) || containsInt(skip, i) {
+		if i == current {
 			continue
 		}
 		state := "open"
@@ -462,6 +490,18 @@ func indexOf(w record.WorkJSON, q []record.QueueEntry, from int, skip ...int) []
 			continue
 		}
 		out = append(out, fmt.Sprintf("%s · %s", e.Key, state))
+	}
+	return out
+}
+
+// indexOf is queueLines, then one line per open gap no queue entry is about.
+func indexOf(w record.WorkJSON, q []record.QueueEntry, current int) []string {
+	out := queueLines(q, current)
+	about := map[string]bool{}
+	for _, e := range q {
+		if e.Gap != nil {
+			about[e.Gap.ID] = true
+		}
 	}
 	for _, list := range [][]record.WorkGapJSON{w.Open, w.ClosingsOwed} {
 		for _, g := range list {
@@ -542,13 +582,4 @@ func clip(s string, n int) string {
 		return string(r[:n]) + "…"
 	}
 	return s
-}
-
-func containsInt(xs []int, x int) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
 }

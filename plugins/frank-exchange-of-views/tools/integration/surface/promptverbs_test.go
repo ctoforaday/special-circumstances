@@ -649,6 +649,7 @@ var promptCatalogue = map[string]int{
 	// recordClause carries the manual directive — every command's --help, in one call — that
 	// replaces the catalogue.
 	"skills/research-protocol/scripts/debate.js": 0,
+	"agents/blue-frontier.md":                    0,
 	"agents/blue-researcher.md":                  0,
 	"agents/blue-synthesizer.md":                 0,
 	"agents/lead-judge.md":                       0,

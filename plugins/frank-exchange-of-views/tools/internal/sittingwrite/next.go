@@ -57,7 +57,7 @@ type delivered struct {
 //   - nothing changed: nothing.
 //
 // A sitting with no record of what it was handed — the file lost, or a dispatch the opening end did
-// not hand a queue — is handed the head of its queue. A list that cannot be read prints the
+// not hand a queue — is handed what a dispatch hands: its standing, the head of its queue and the index. A list that cannot be read prints the
 // unreadable statement, never silence: "I could not tell" and "nothing changed" are not the same
 // bytes.
 func WriteNextItem(runDir, agentID, agentType, engine string, out io.Writer) error {
@@ -88,13 +88,7 @@ func WriteNextItem(runDir, agentID, agentType, engine string, out io.Writer) err
 		fmt.Fprintf(out, "%s\n\n%v\n", unreadable, err)
 		return nil
 	}
-	q := record.QueueOf(w)
-	// REPORT TEXT IS HANDED ONLY WHERE IT REACHES THE SEAT'S CONTEXT AT ONCE: under Antigravity the
-	// answer waits in hookcore's queue for the seat's next PreInvocation, so report-text entries are
-	// passed over there and every other item is handed as here.
-	if !DeliversReportText(engine) {
-		q = slices.DeleteFunc(q, func(e record.QueueEntry) bool { return e.Kind == record.ItemReportText })
-	}
+	q := deliverable(record.QueueOf(w), engine)
 	path := deliveryPath(runDir, agentID, w.SittingID())
 	if len(q) > 0 && q[0].Kind == record.ItemReportText {
 		return handReportItem(run, seat, w, q, path, out)
@@ -113,18 +107,19 @@ func WriteNextItem(runDir, agentID, agentType, engine string, out io.Writer) err
 	}
 	var text string
 	var now delivered
-	if had && prev.Report != nil && !prev.Listed {
-		// THE LIST ARRIVES WHOLE ONCE A SITTING AFTER ITS REPORT TEXT: the opening end held it back behind
-		// the text, or the text pre-empted the item the seat was working, so the first item after the text
-		// carries the standing and the index with it. Its current item is the one the text pre-empted
+	if !had || prev.Report != nil && !prev.Listed {
+		// THE LIST ARRIVES WHOLE ONCE A SITTING, TO A SEAT ITS DISPATCH HANDED NOTHING — a lane, a resumed
+		// dispatch — AND AGAIN AFTER REPORT TEXT: the text pre-empted the item the seat was working, and the
+		// standing it opened under is many calls old. So the first item carries the standing and the index
+		// with it. Its current item is the one the text pre-empted
 		// while it is still queued, and otherwise the head of the queue.
 		at := slices.IndexFunc(q, func(e record.QueueEntry) bool { return prev.Key != "" && e.Key == prev.Key })
-		text, now = renderDispatchAt(w, q, max(at, 0)), delivered{Queue: queueKeys(q), Listed: true}
+		text, now = renderDispatchAt(w, q, max(at, 0)), delivered{Queue: queueKeys(q), Listed: prev.Report != nil}
 		if len(q) > 0 {
 			now.Key, now.Digest = q[max(at, 0)].Key, q[max(at, 0)].Digest
 		}
 	} else {
-		text, now = nextOf(w, q, prev, had)
+		text, now = nextOf(w, q, prev)
 		now.Listed = prev.Listed
 	}
 	if text == "" {
@@ -136,6 +131,17 @@ func WriteNextItem(runDir, agentID, agentType, engine string, out io.Writer) err
 	}
 	_, err = io.WriteString(out, text)
 	return err
+}
+
+// deliverable is the entries of q that the harness named engine can hand. REPORT TEXT IS HANDED ONLY WHERE
+// IT REACHES THE SEAT'S CONTEXT AT ONCE: under Antigravity a PostToolUse answer waits in hookcore's queue
+// for the seat's next PreInvocation, so report-text entries are passed over there and every other item is
+// handed as anywhere.
+func deliverable(q []record.QueueEntry, engine string) []record.QueueEntry {
+	if DeliversReportText(engine) {
+		return q
+	}
+	return slices.DeleteFunc(q, func(e record.QueueEntry) bool { return e.Kind == record.ItemReportText })
 }
 
 // handReportItem hands the seat the next item of its sitting's report text. EVERY FAILURE HERE IS A
@@ -189,12 +195,12 @@ func queueKeys(q []record.QueueEntry) []string {
 
 // nextOf decides what is handed after a call, given what was handed before, and what is then on
 // record as handed.
-func nextOf(w record.WorkJSON, q []record.QueueEntry, prev delivered, had bool) (string, delivered) {
+func nextOf(w record.WorkJSON, q []record.QueueEntry, prev delivered) (string, delivered) {
 	keys := make([]string, len(q))
 	at := -1
 	for i, e := range q {
 		keys[i] = e.Key
-		if had && e.Key == prev.Key && prev.Key != "" {
+		if e.Key == prev.Key && prev.Key != "" {
 			at = i
 		}
 	}
@@ -215,14 +221,10 @@ func nextOf(w record.WorkJSON, q []record.QueueEntry, prev delivered, had bool) 
 			delivered{Key: prev.Key, Digest: prev.Digest, Queue: keys}
 	case len(q) > 0:
 		return renderNext(w, q, 0, false), delivered{Key: q[0].Key, Digest: q[0].Digest, Queue: keys}
-	case had && prev.Key == "":
+	case prev.Key == "":
 		return "", prev
 	default:
-		gone := "nothing is queued for you"
-		if had {
-			gone = prev.Key + " left your list, and nothing more is queued for you"
-		}
-		return fmt.Sprintf("%s: whether anything blocks you finishing is `complete` on your work list (now %v).\n", gone, w.Sitting.Complete),
+		return fmt.Sprintf("%s left your list, and nothing more is queued for you: whether anything blocks you finishing is `complete` on your work list (now %v).\n", prev.Key, w.Sitting.Complete),
 			delivered{Queue: []string{}}
 	}
 }

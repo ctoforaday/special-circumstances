@@ -226,7 +226,7 @@ test('the plan is what dispatches: the parties it names sit, in role order — l
   assert.equal(out.epochs, 2, 'two chair sittings')
 })
 
-test('a lens is told to read its pin from its work list; one engaged on gaps is told which, and that silence is a null turn', async () => {
+test('a lens is told its pin is handed to it at dispatch; one engaged on gaps is told which, and that silence is a null turn', async () => {
   const world = makeWorld(makeResponder({
     chair: [chairEnv({ plan: plan([party('red-lens-evidence'), party('red-lens-logic', 'G-00000003', 'G-00000004')], { head: 7 }) }), passChair()],
   }))
@@ -234,7 +234,9 @@ test('a lens is told to read its pin from its work list; one engaged on gaps is 
   const evidence = firstPrompt(world, 'red-lens-evidence')
   const logic = firstPrompt(world, 'red-lens-logic')
   for (const [name, p] of [['evidence', evidence], ['logic', logic]]) {
-    assert.ok(/YOUR PIN IS ON YOUR WORK LIST: read `sitting\.last_read` first/.test(p), `${name}: the sitting is read from the record`)
+    assert.ok(/YOUR STANDING AND YOUR CURRENT ITEM ARE HANDED TO YOU AT DISPATCH.*YOUR PIN IS `sitting\.last_read`: its kind decides your audit/s.test(p), `${name}: the pin arrives from the record`)
+    // THE STANDING ARRIVES; NO SENTENCE SENDS A LENS TO FETCH IT (gblock, 2026-12-25: a seat reads its input).
+    assert.ok(!/work list/i.test(p), `${name}: a sentence sends the lens to its work list: ${(p.match(/.{60}work list.{60}/i) || [''])[0]}`)
     for (const kind of ['first', 'behind', 'unchanged', 'served', 'undispatched']) assert.ok(p.includes(`\`${kind}\``), `${name}: the ${kind} kind is explained`)
     assert.ok(/why you missed it then/.test(p), `${name}: a fresh gap on already-read text owes why it was missed`)
     assert.ok(!/head 7/.test(p) && !/HEAD MOVED/.test(p), `${name}: no head clause is built from the relay`)
@@ -618,7 +620,7 @@ test('the chair is told a lens sits again only when the head passes its pin and 
   const chairMd = readFileSync(new URL('../../agents/red-chair.md', import.meta.url), 'utf8')
   assert.ok(chairMd.includes('A lens with no gap engaged is readied when it has never sat, when it owes the whole report — the tool delivers a lens the whole report at its first sitting and once more at its next, its full re-read, and a lens owing either is ready at an unmoved head until it has it — or when its pin is behind the head, and not otherwise: its pin is the head of the latest report text the tool delivered to it, in a sitting it sat through — a delivery outside any sitting counts as sat through — so a lens whose sitting ended before its delivery at the head completed is readied again.') && chairMd.includes('Three sittings in a row in which a lens mints no fresh material, closes no gap, records no reading and checks no computation or inquiry retire a lens that owes nothing'), 'ready only on a moved head or an owed whole delivery, retired at three owing nothing')
   assert.ok(/permits a PASS only when no lens is ready — every lens has had its delivery at the head, its full re-read included, or has retired — and nothing another seat must clear holds it\./.test(chairMd), 'the no-lens-ready PASS condition')
-  assert.ok(/BEFORE a PASS, the changes behind each stale area's pin that you have not borne arrive on your work list/.test(chairMd) && /Read them and record one spot-check for each area, giving each change behind its pin one bearing, in the order they were numbered/.test(chairMd) && /A `re_ready` readies the lens, and the PASS waits for its sitting/.test(chairMd), 'the stale areas')
+  assert.ok(/BEFORE a PASS, the changes behind each stale area's pin that you have not borne arrive one item after each call/.test(chairMd) && /Read them and record one spot-check for each area, giving each change behind its pin one bearing, in the order they were numbered/.test(chairMd) && /A `re_ready` readies the lens, and the PASS waits for its sitting/.test(chairMd), 'the stale areas')
   assert.ok(/The spot-check is owed before a PASS and at no other time: one for each stale area the plan lists/.test(chairMd), 'the spot-check is owed before a PASS, one for each stale area')
   assert.ok(/a change to the report outside its own area does not ready a retired lens\. A change in its area does, and it owes that change until the tool has delivered it/.test(chairMd), 'a retired lens is readied by a change in its own area')
   assert.ok(/ASK AGAIN AS YOUR LAST ACT when you have filed a motion or readied a lens since you asked/.test(p), 'a re_ready bearing sends the chair back to the record')
@@ -633,7 +635,7 @@ test('the lens mints its own gaps, screens first, and closes as the originator',
   const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('red-lens-evidence'), party('red-lens-logic'), party('red-lens-dark-side')]) }), passChair()] }))
   await world.run(script, ARGS)
   const evidence = firstPrompt(world, 'red-lens-evidence')
-  for (const want of ['YOU MINT YOUR OWN GAPS', 'read the board first', 'then mint', 'or the catch-all with the reason none does', 'a closed gap stays closed', "says so in the check's kind", 'THE MINTER CLOSES',
+  for (const want of ['YOU MINT YOUR OWN GAPS', 'the record refuses a second gap of one class on one subject', 'a board search where in doubt', 'then mint', 'or the catch-all with the reason none does', 'a closed gap stays closed', "says so in the check's kind", 'THE MINTER CLOSES',
     'ASK FOR THE ANSWER TO BE PRODUCED, NOT ASSERTED', 'DOCUMENT-PROBE', 'LIVE-PROBE', 'BELIEVE NO BYTES', 'PRESCRIBE TEXT ONLY WHERE THE DEFECT IS TEXTUAL',
     // A FIX BLUE CANNOT MAKE HOLDS THE GATE ON NOTHING.
     'A REQUIRED FIX AND ITS ACCEPTANCE CHECK NAME ONLY WHAT THE ANSWERING SEAT CAN CHANGE', 'close as a defect owed elsewhere, and log',
@@ -699,7 +701,7 @@ test('a plan that engages blue alone on a gap sits no lens, and the lens sits on
   assert.ok(lens.includes('YOU ARE ENGAGED ON: G-00000001 —'), 'the lens is told the gap it sits on')
 })
 
-test('blue is engaged on named gaps, works from the report and its work list, and files the closings its work list names', async () => {
+test('blue is engaged on named gaps, works from the report and the items handed to it, and files the closings they name', async () => {
   const owed = [{ kind: 'material_gap', subject: 'G-00000001', owner: 'red-lens-logic' }, { kind: 'closing_owed', subject: 'G-00000002', owner: 'blue-respond' },
     { kind: 'closing_owed', subject: 'G-00000002', owner: 'red-lens-logic' }, { kind: 'docketed', subject: 'G-00000002', owner: 'judge' }]
   const world = makeWorld(makeResponder({
@@ -708,8 +710,8 @@ test('blue is engaged on named gaps, works from the report and its work list, an
   await world.run(script, ARGS)
   const [first, second] = labelsOf(world, 'blue-respond').map((c) => c.prompt)
   assert.ok(/You are engaged on: G-00000001\./.test(first))
-  for (const want of ['READ YOUR MANUAL FIRST', 'together, in one message', 'the report and your work list', 'YOUR WORK LIST CARRIES YOUR GAPS, EACH AS ONE WORK ITEM', 'that text beside the span it replaces',
-    'the work items carry it, and the record is authoritative', 'the gaps the bench has ruled closed are on the list too', 'your work list names each one, with the seat that closed it and its fate',
+  for (const want of ['READ YOUR MANUAL FIRST, then the report', 'YOUR CURRENT ITEM ARE HANDED TO YOU AT DISPATCH', 'EACH GAP YOU ARE ENGAGED ON IS HANDED TO YOU AS ONE WORK ITEM', 'THE NEXT GAP ARRIVES ONCE YOU HAVE ACTED ON THE CURRENT ONE', 'that text beside the span it replaces',
+    'the work items carry it, and the record is authoritative', 'each bench ruling you may not reopen is a line of `estopped`', 'your standing names each one (`found_closed`), with the seat that closed it and its fate',
     'REMANDED comes with a stated research direction you owe', 'YOU MAY COMPUTE AN ANSWER', 'DOCUMENT-PROBE', 'deferred acceptance test',
     'AN OPEN INQUIRY HOLDS THE PASS', 'owes a fate that settles it', 'checked by the logic lens against its latest fate', 're-opens that check', 'THREE paths', 'ESTOPS', 'OWNERSHIP BINDS, AS IT DID AT SYNTHESIS', "TL;DR, Catechism, the report's own sections, open questions, your citations", 'and the report carries no list of them', 'an edit answers only the gap whose subject it changes', 'an edit at another site answers no gap', 'by proposing the regrade you hold right', 'Compact and reorganize prose', 'through an edit on the record',
     'PROPAGATE EVERY CORRECTION TO ALL SITES', 'NULL TURN', 'AUDIT YOUR OWN REPAIRS BEFORE YOU SUBMIT THEM', 'lens re-audits each repair',
@@ -718,13 +720,13 @@ test('blue is engaged on named gaps, works from the report and its work list, an
   }
   // BLUE'S WORKING SET IS THE REPORT AND ITS WORK ITEMS (gblock's ruling, 2026-10-09): no sentence sends
   // it to the board, and none to red's argument for a gap — the lens's reason and the basis of a regrade.
-  for (const banned of [/READ THE BOARD/, /the board and work projections/, /the board shows/, /the board you read/, /red's argument for it/, /basis of each change of grade/]) {
-    assert.ok(!banned.test(first), `blue is sent to the board or to red's argument: ${banned}`)
+  for (const banned of [/READ THE BOARD/, /the board and work projections/, /the board shows/, /the board you read/, /red's argument for it/, /basis of each change of grade/, /pull your working set/, /read your work list/i, /YOUR WORK LIST CARRIES/]) {
+    assert.ok(!banned.test(first), `blue is sent to the board, to its work list or to red's argument: ${banned}`)
   }
-  // WHICH CLOSINGS ARE OWED IS THE WORK LIST'S, read live: the prompt is composed from the plan at the
+  // WHICH CLOSINGS ARE OWED IS THE RECORD'S, read as blue sits: the prompt is composed from the plan at the
   // epoch's start, which a seat sitting earlier in the epoch can already have overtaken (#1663 smoke,
-  // ev530, ev608). The dispatch sends a seat the plan holds one owed by to its list, and names no gap.
-  assert.ok(/WHERE YOUR WORK LIST SAYS A CLOSING ARGUMENT IS OWED FROM YOU, the gap is before the bench/.test(first), 'blue is not sent to its list for its closing')
+  // ev530, ev608). The prompt of a seat the plan holds one owed by says an item brings it, and names no gap.
+  assert.ok(/WHERE AN ITEM HANDED TO YOU SAYS A CLOSING ARGUMENT IS OWED FROM YOU, the gap is before the bench/.test(first), 'blue is not told of its closing')
   assert.ok(!/A CLOSING ARGUMENT IS OWED/.test(second), 'a plan that holds blue to no closing tells it of one')
   for (const prompt of [first, second]) assert.ok(!/OWED ON/.test(prompt) && !/G-00000002/.test(prompt), 'the dispatch names a gap a closing is owed on')
   for (const seat of ['blue-researcher', 'red-lens-logic']) {
@@ -758,15 +760,15 @@ test('the bench rules on docketed gaps from the closings, the transcript and the
 
 // THE BENCH'S RULINGS AND ORDERS REACH THE SEATS FROM THE RECORD (gblock, 2026-10-30). No envelope
 // relays one, no prompt carries a ruling row or an order, and the run returns no copy of either:
-// every party prompt states the duty and sends the seat to its work list, which carries them.
-test('no ruling or order travels through the engine: every party is told they bind it, from its work list', async () => {
+// every party prompt states the duty, and the seat's delivery carries them.
+test('no ruling or order travels through the engine: every party is told they bind it, and that they are handed to it', async () => {
   const world = makeWorld(makeResponder({
     chair: [chairEnv({ plan: plan([party('blue-respond', 'G-00000001')]) }), chairEnv({ plan: plan([party('judge', 'G-00000001')], { docket: ['G-00000001'] }) }),
       chairEnv({ plan: plan([party('red-lens-evidence', 'G-00000001'), party('blue-respond', 'G-00000001')], { remand_owed: [{ gap_id: 'G-00000001', direction: 'THE RECORD DIRECTION' }] }) }), passChair()],
   }))
   const out = await world.run(script, ARGS)
   for (const c of world.calls.filter((c) => /^(red-lens|red-chair|blue-respond)/.test(c.opts.label))) {
-    assert.ok(c.prompt.includes('ITS RULINGS AND ORDERS WHAT YOU DO; each is on your work list'), `${c.opts.label} is not told the bench's orders and rulings bind it`)
+    assert.ok(c.prompt.includes('ITS RULINGS AND ORDERS WHAT YOU DO; each is handed to you with your work'), `${c.opts.label} is not told the bench's orders and rulings bind it`)
     assert.ok(!/GAPS THE BENCH HAS RULED|BENCH RELIEF IN EFFECT|THE RECORD DIRECTION/.test(c.prompt), `${c.opts.label} carries a ruling row, an order or a direction in its prompt`)
   }
 })
@@ -1319,7 +1321,7 @@ test('W2j: a bench holding reaches a seat from the record alone — every prompt
   assert.ok(world.calls.length > 0, 'nothing was dispatched')
   for (const c of world.calls) {
     assert.ok(!c.prompt.includes(stray), `${c.opts.label} carries a holding the envelope returned`)
-    assert.ok(c.prompt.includes("THIS RUN'S BENCH HOLDINGS BIND HOW YOU READ THE RECORD, ITS RULINGS AND ORDERS WHAT YOU DO; each is on your work list"), `${c.opts.label} is not told what a recorded holding obliges`)
+    assert.ok(c.prompt.includes("THIS RUN'S BENCH HOLDINGS BIND HOW YOU READ THE RECORD, ITS RULINGS AND ORDERS WHAT YOU DO; each is handed to you with your work"), `${c.opts.label} is not told what a recorded holding obliges`)
     assert.ok(c.prompt.includes('the board, not a holding, says where a gap stands'), `${c.opts.label} is not told which wins`)
   }
   for (const seat of ['red-chair #1', 'red-chair #2', 'red-lens-evidence', 'blue-respond', 'judge · assemble']) {
@@ -1436,7 +1438,7 @@ test('T-B55: the closing duty is stated to the sitting the plan dispatched, and 
   const world = makeWorld(makeResponder({ chair: [chairEnv({ plan: plan([party('blue-respond', 'G-77cc033b')], { blockers }) }), passChair()], blueRespond }))
   await world.run(script, ARGS)
   const [first, second] = world.calls.filter((c) => /^blue-respond /.test(c.opts.label)).map((c) => c.prompt)
-  assert.ok(first.includes('WHERE YOUR WORK LIST SAYS A CLOSING ARGUMENT IS OWED FROM YOU'), 'the dispatched sitting is not sent to its list for its closing')
+  assert.ok(first.includes('WHERE AN ITEM HANDED TO YOU SAYS A CLOSING ARGUMENT IS OWED FROM YOU'), 'the dispatched sitting is not told of its closing')
   assert.ok(second && !second.includes('A CLOSING ARGUMENT IS OWED'), 'the second sitting is told of a closing')
 })
 test('T-B55: a gap found closed with no engagement on the record sits blue once', async () => {

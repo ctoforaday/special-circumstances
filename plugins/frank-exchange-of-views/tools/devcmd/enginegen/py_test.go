@@ -78,6 +78,8 @@ def make_env(scenario, args_dict, conv_id="lead-conv-sim", agent_conv_id=None):
         if phase_name == "open":
             at = args_list[args_list.index("-agent-type") + 1]
             agent_types[agent_id] = at
+            # THE WRITER IS TOLD WHICH HARNESS IT HANDS WORK FOR: report text reaches no seat here.
+            assert args_list[args_list.index("-engine") + 1] == "antigravity", args_list
             if scenario == "open_fail" and at.endswith("red-lens-logic"):
                 return _FakeCompleted(stderr="open boom", returncode=1)
             return _FakeCompleted(stdout="WORK LIST")
@@ -179,6 +181,8 @@ res = asyncio.run(ns["run_debate"]())
 assert res["verdict"] == "PASS" and res["epochs"] == 2, res
 assert phases == ["Frontier", "Blue", "Debate", "Assemble"], phases
 assert all(":" not in c["type_name"] for c in calls), calls
+# WHAT THE OPENING END PRINTS IS IN EVERY SEAT'S PROMPT: its standing and its current item.
+assert calls and all("WORK LIST" in c["prompt"] for c in calls), [c["type_name"] for c in calls if "WORK LIST" not in c["prompt"]]
 journal_file = os.path.join(tmp_run, ".agy-workflow", "journal.jsonl")
 assert os.path.exists(journal_file) and len(open(journal_file).read().splitlines()) >= 6
 sittings_dir = os.path.join(tmp_run, ".agy-sittings")

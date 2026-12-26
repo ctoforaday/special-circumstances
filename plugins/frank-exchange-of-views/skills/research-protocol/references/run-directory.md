@@ -47,7 +47,7 @@ verb that WRITES each one are in each role's help, which that role's agent defin
 full — generated from the command tree, so it cannot disagree with it. A catalogue here would
 be a second copy that can.
 
-  a seat's work list — what it reads first, and again before it stops: everything open to that
+  a seat's work list — what its items are cut from, handed to it one at a time from its dispatch on: everything open to that
   seat, each item saying whether it is what blocks the seat closing, plus whether the sitting may
   close at all. `complete: true` with items still open means the gates are satisfied, NOT that
   the seat is done.

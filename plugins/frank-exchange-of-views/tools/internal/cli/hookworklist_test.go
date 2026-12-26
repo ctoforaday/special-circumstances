@@ -19,12 +19,11 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/testbuild"
 )
 
-// AT DISPATCH A SEAT IS HANDED THE HEAD OF ITS QUEUE, OR ONE LINE WHEN THAT HEAD IS REPORT TEXT, AND
-// NEVER REPORT TEXT (constitution-gaps §III.3.2, ruling 2026-11-14). The SubagentStart hook spawns
+// AT DISPATCH A SEAT IS HANDED ITS STANDING AND THE HEAD OF ITS QUEUE, AND NEVER REPORT TEXT (constitution-gaps §III.3.2, ruling 2026-11-14). The SubagentStart hook spawns
 // feov-sitting-write's opening end; it hands a seat its configuration names the head of its queue, as
 // the record queues it — not the whole list, which `show work` still prints — and where that head is
-// report text, the one line saying it arrives one item per tool call. A configuration that
-// seats several seats is handed nothing. The bench is handed no report text at all: its queue's head
+// report text, its standing and the statement that the text arrives one item per tool call. The
+// configuration that seats every lane is handed nothing. The bench is handed no report text at all: its queue's head
 // at a docket sitting is the sitting it was dispatched for, then the docketings in row order. The
 // writer is driven as the process the hook spawns, so what is asserted is what the shipped binary
 // hands.
@@ -64,14 +63,14 @@ func TestTheOpeningEndHandsTheHeadOfTheQueueAndNeverReportText(t *testing.T) {
 		return q[0]
 	}
 
-	// THE LENS'S HEAD IS REPORT TEXT: it is handed the one line, and none of the text.
+	// THE LENS'S HEAD IS REPORT TEXT: it is handed its standing, its pin in it, and none of the text.
 	lensType := seatclass.Seats[lensSeat].AgentType
 	lens := open("agent_lens_01", lensType)
 	if h := head(lensSeat); h.Kind != record.ItemReportText {
 		t.Fatalf("the fixture's lens is owed no report text at its new sitting, so its arm measures nothing: %+v", h)
 	}
-	if strings.TrimSpace(lens) == "" || strings.Contains(lens, "{") || strings.Contains(lens, sentence) || strings.Count(strings.TrimSpace(lens), "\n") != 0 {
-		t.Errorf("the lens was handed more than the one line saying its report text arrives one item per call:\n%s", lens)
+	if !strings.Contains(lens, `"last_read"`) || strings.Contains(lens, sentence) {
+		t.Errorf("the lens was not handed its standing, or was handed report text:\n%s", lens)
 	}
 
 	// THE BENCH'S HEAD IS NO REPORT TEXT: it is handed that item, under its standing, and not the list. The gap is
@@ -109,8 +108,8 @@ func TestTheOpeningEndHandsTheHeadOfTheQueueAndNeverReportText(t *testing.T) {
 	}
 
 	// A CONFIGURATION THAT SEATS SEVERAL SEATS IS HANDED NOTHING.
-	if blue := open("agent_blue_01", "frank-exchange-of-views:blue-researcher"); blue != "" {
-		t.Errorf("blue-researcher's dispatch was handed %q; a configuration that seats several gets nothing", blue)
+	if lane := open("agent_lane_01", seatclass.Lane.AgentType); lane != "" {
+		t.Errorf("a lane's dispatch was handed %q; a configuration that seats several gets nothing", lane)
 	}
 }
 
