@@ -14,7 +14,10 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
 )
 
-var mailboxID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json`)
+var (
+	mailboxID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json`)
+	reqIDRe   = regexp.MustCompile(`req-[0-9a-f]{8}`)
+)
 
 // writeTranscript gives conv a transcript of the given step lines.
 func (w *sendWorld) writeTranscript(t *testing.T, conv string, lines ...string) string {
@@ -119,6 +122,7 @@ func TestSendQueuedCauseGoldens(t *testing.T) {
 				out = strings.ReplaceAll(out, filepath.ToSlash(from), names[from])
 			}
 			out = mailboxID.ReplaceAllString(out, "<MESSAGE-ID>.json")
+			out = reqIDRe.ReplaceAllString(out, "<REQ-ID>")
 			assertGolden(t, "send-queued-"+tc.cause, out)
 		})
 	}

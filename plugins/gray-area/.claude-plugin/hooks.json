@@ -1,5 +1,5 @@
 {
-  "description": "Trajectory capture: the manifest at SubagentStop and SessionStart, the catalogue at Stop and SessionEnd; why is in hooks/README.md.",
+  "description": "Trajectory capture and ledger sweep: the manifest at SubagentStop and SessionStart, the catalogue at Stop and SessionEnd, and dead-letter ledger reaping in SessionStart sweep; why is in hooks/README.md.",
   "hooks": {
     "SubagentStop": [
       {

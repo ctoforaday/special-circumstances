@@ -50,6 +50,7 @@ func TestExitCodes(t *testing.T) {
 func TestAMissingStoreIsWordedNotEmpty(t *testing.T) {
 	env := Env{
 		Store:       filepath.Join(t.TempDir(), "absent.db"),
+		Ledger:      filepath.Join(t.TempDir(), "absent-ledger.db"),
 		ProjectsDir: t.TempDir(),
 		SessionsDir: t.TempDir(),
 		Now:         func() time.Time { return frozen },
@@ -224,7 +225,7 @@ func TestEveryVerbIsDocumented(t *testing.T) {
 	}
 	// The roster itself. A verb removed by accident is as much a regression as one added
 	// undocumented, and nothing else in this package would notice.
-	want := []string{"agents", "agy-provision", "agy-wake", "backfill", "search", "send", "session", "sql", "touched"}
+	want := []string{"agents", "agy-provision", "agy-wake", "backfill", "inbox", "search", "send", "session", "sql", "touched"}
 	if strings.Join(sorted(seen), " ") != strings.Join(want, " ") {
 		t.Errorf("the verb set is %v, want %v", sorted(seen), want)
 	}
@@ -246,7 +247,7 @@ func sorted(s []string) []string {
 // on four verbs and not the fifth is the kind of thing nobody finds until they need it.
 func TestTheSharedFlagsArePersistent(t *testing.T) {
 	root := NewRoot(Defaults())
-	for _, f := range []string{"store", "projects", "sessions"} {
+	for _, f := range []string{"store", "ledger", "projects", "sessions"} {
 		if root.PersistentFlags().Lookup(f) == nil {
 			t.Errorf("--%s is not a persistent flag", f)
 		}
@@ -292,15 +293,32 @@ func TestExitCodeMapping(t *testing.T) {
 func TestTheDefaultShownIsNotTheDefaultUsed(t *testing.T) {
 	env := Defaults()
 	root := NewRoot(env)
-	shown := root.PersistentFlags().Lookup("store").DefValue
-	if !strings.Contains(shown, "$XDG_STATE_HOME") {
-		t.Errorf("--store no longer documents the rule it resolves by: %q", shown)
+	for _, tc := range []struct {
+		flag string
+		val  string
+	}{
+		{"store", env.Store},
+		{"ledger", env.Ledger},
+	} {
+		shown := root.PersistentFlags().Lookup(tc.flag).DefValue
+		if !strings.Contains(shown, "$XDG_STATE_HOME") {
+			t.Errorf("--%s no longer documents the rule it resolves by: %q", tc.flag, shown)
+		}
+		if tc.val == "" || strings.Contains(tc.val, "$") {
+			t.Fatalf("the resolved %s path is %q — the display override reached the real value", tc.flag, tc.val)
+		}
+		if !filepath.IsAbs(tc.val) {
+			t.Errorf("the resolved %s path is not absolute: %q", tc.flag, tc.val)
+		}
 	}
-	if env.Store == "" || strings.Contains(env.Store, "$") {
-		t.Fatalf("the resolved store path is %q — the display override reached the real value", env.Store)
-	}
-	if !filepath.IsAbs(env.Store) {
-		t.Errorf("the resolved store path is not absolute: %q", env.Store)
+}
+
+func TestEmptyLedgerPathIsRefused(t *testing.T) {
+	h := newColdHarness(t)
+	h.env.Ledger = ""
+	_, errOut, code := h.run(t, "inbox", "--all")
+	if code != 1 || !strings.Contains(errOut, "ledger path is empty") {
+		t.Errorf("empty Env.Ledger: exit %d, stderr %q, want exit 1 refusing empty path", code, errOut)
 	}
 }
 

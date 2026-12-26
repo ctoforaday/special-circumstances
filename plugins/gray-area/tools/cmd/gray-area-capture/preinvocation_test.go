@@ -29,6 +29,7 @@ func TestPreInvocationWritesNoRowAndInjectsNothing(t *testing.T) {
 	t.Setenv("PLUGIN_ROOT", root)
 	t.Setenv("PLUGIN_DATA", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("GRAY_AREA_LEDGER", "")
 
 	const conv = "1a2b3c4d-0000-4000-8000-00000000000f"
 	dir := t.TempDir()

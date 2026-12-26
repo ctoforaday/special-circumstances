@@ -2,6 +2,7 @@ package telecli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
+	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/ledger"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
 )
 
@@ -33,59 +35,75 @@ func newSendCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "send <session-id> <message|->",
 		Short: "deliver a message to another agent session, Claude Code or Antigravity",
-		Long: `Delivers a message to another running agent session on this box, whichever
-harness runs it. The id is a session id or any unique prefix of one; "-" reads the
-message from stdin. The message arrives prefixed with who sent it and the command
-that replies. When the recipient is an Antigravity conversation with a local annotation
-file, its current title is printed beside the id in the delivery report (display only;
-titles are never accepted as targets).
+		Long: `Delivers a message to another agent session on this box, whichever harness runs
+it. The id is a session id or any unique prefix of one; "-" reads the message
+from stdin. The message arrives prefixed with who sent it and the command that
+replies. When the recipient is an Antigravity conversation with a local
+annotation file, its current title is printed beside the id in the delivery
+report (display only; titles are never accepted as targets).
 
 WHICH ROUTE CARRIED IT IS PRINTED, because the routes promise different things:
 
-  claude-socket        a running Claude Code session's inbox socket. The session's
-                       inbound controls then decide: by default the text reaches it
-                       between tool calls, or starts a turn if it is idle; a session
-                       that bypasses permission prompts HOLDS it for its human's
-                       approval; crossSessionInbound "refuse" drops it unseen.
-  antigravity-mailbox  the conversation's on-disk mailbox, ALWAYS, for every
-                       Antigravity message. The text is QUEUED: the conversation reads
-                       it at the start of its next turn, whatever starts that turn.
+  claude-socket        a running Claude Code session's inbox socket. Untracked by
+                       ledger.db: the session's own inbound controls decide
+                       (by default the text reaches it between tool calls or
+                       starts an idle turn; a session that bypasses permission
+                       prompts HOLDS it for its human's approval;
+                       crossSessionInbound "refuse" drops it unseen). Requests
+                       to Claude Code recipients can still be lost at compaction.
+  antigravity-mailbox  recorded FIRST in ledger.db (state: pending, id req-<8hex>,
+                       7-day expiry) and then queued in the conversation's on-disk
+                       mailbox. The mailbox delivers the body at the conversation's
+                       next turn (or next model step if running); the ledger
+                       preserves explicit intake state (ack, defer, done, decline)
+                       and drives a ~100-token turn-start reminder pointer across
+                       compactions for top-level conversations via ` + selfPath() + ` inbox.
+                       If ledger.db cannot be opened or written (locked >1s, newer
+                       schema, corrupt, or unwritable), send still queues the
+                       message in the mailbox, prints NOT RECORDED with the cause,
+                       and exits 0.
 
-A QUEUED message is then WOKEN when it can be: send asks Antigravity's remote-control
+A QUEUED Antigravity message is then WOKEN: send asks Antigravity's remote-control
 daemon to start the conversation's turn now, with a fixed wake message ("You have
 queued messages.") that asks for nothing; the turn it starts reads the mailbox
-first. The text itself never travels live, so it cannot arrive twice. Printed under
-QUEUED: "woken" and the daemon's address, or "not woken" and why, with when the
-daemon started and when the conversation last recorded a step.
+first. The text itself never travels live, so it cannot arrive twice. Printed
+under QUEUED: "woken" and the daemon's address, or "not woken" and why, with when
+the daemon started and when the conversation last recorded a step.
 
 A wake needs, in this order: Linux; a conversation under the CLI daemon root
 (~/.gemini/antigravity-cli); the daemon's token in
 ~/.config/gray-area/antigravity-daemon.env, which the human provisions with
 ` + selfPath() + ` agy-provision (it is read before any network contact; under a
 $XDG_CONFIG_HOME other than ~/.config, where agy-provision writes nothing, no token
-is read and the message says so); a running daemon; its HTTP port, read from /proc and
-checked again just before the token is sent; and no process but the daemon holding
-the conversation — its presence/<id>.lock, or its conversations/<id>.db open. A
-conversation another process holds gets no wake, because a language server sent a
-message for a conversation another holds adopts it and the two then write it at
-once; that holder's next turn reads the mailbox. A wake that fails leaves the message
-queued and says why. A conversation hosted anywhere but the daemon (a standalone
-agy, a TUI, the IDE) is read at its own next turn. At each daemon start the
-provisioned daemon runs agy's install of telepathy with agy-wake, which wakes every
-conversation with mail waiting whose earlier wakes its turns have been reading;
-` + selfPath() + ` agents lists every conversation with messages still waiting.
+is read and the message says so); a running daemon; its HTTP port, read from /proc
+and checked again just before the token is sent; and no process but the daemon
+holding the conversation — its presence/<id>.lock, or its conversations/<id>.db
+open. A conversation another process holds gets no wake, because a language server
+sent a message for a conversation another holds adopts it and the two then write
+it at once; that holder's next turn reads the mailbox. A wake that fails leaves
+the message queued and says why. A conversation hosted anywhere but the daemon
+(a standalone agy, a TUI, the IDE) is read at its own next turn. At each daemon
+start the provisioned daemon runs agy's install of telepathy with agy-wake, which
+wakes every conversation with mail waiting whose earlier wakes its turns have been
+reading; ` + selfPath() + ` agents lists mailbox mail and open/dead-letter ledger
+requests.
 
-WHAT IT CANNOT TELL YOU. Delivery is not reading: no route reports that the recipient
-acted on the message, a wake that answered 200 does not say the turn ran, and the
-Claude Code socket does not report a hold or a drop. The holder check sees only the
+WHAT IT CANNOT TELL YOU. Delivery is not acting: a wake that answered 200 does
+not say the turn ran, and the Claude Code socket does not report a hold or a
+drop. Requests to Claude Code recipients are untracked and can still be lost at
+compaction. For Antigravity recipients, inspect intake state with ` + selfPath() + ` inbox --sent.
+Turn-start reminder pointers run on top-level Antigravity conversations only (not
+subagents or run_workflow child conversations). The holder check sees only the
 processes of send's own pid namespace and the locks of this host, and not a server
-that has resumed the conversation without yet opening its database. A process outside
-the namespace that has the conversation open is invisible, and so is a lock taken on
-another host through a FUSE client of a distributed filesystem: from a container
-that shares Antigravity's data with the host, or over such a filesystem, a wake can
-create a second writer. A Claude Code session that is not running has no inbox and
-is refused; ` + selfPath() + ` agents shows which are. On native Windows a Claude Code inbox
-takes posts only from its own session, so sending to one is refused there.`,
+that has resumed the conversation without yet opening its database. A process
+outside the namespace that has the conversation open is invisible, and so is a
+lock taken on another host through a FUSE client of a distributed filesystem: from
+a container that shares Antigravity's data with the host, or over such a
+filesystem, a wake can create a second writer. A Claude Code session that is not
+running has no inbox and is refused; ` + selfPath() + ` agents shows which are. On
+native Windows a Claude Code inbox takes posts only from its own session, so
+sending to one is refused there. Retrying send manually creates a new request row
+(no idempotency key).`,
 		Example: "  " + selfPath() + ` send 8a3d5199 "PR #1730 conflicts with mine; rebase after it merges"` + "\n" +
 			"  git diff --stat | " + selfPath() + " send f13f9d4f -",
 		Args: cobra.ExactArgs(2),
@@ -106,24 +124,41 @@ takes posts only from its own session, so sending to one is refused there.`,
 				return err
 			}
 			from, reply := env.sender()
-			body := fmt.Sprintf("[telepathy] message from %s; %s\n\n%s", from, reply, text)
 			if title == "" {
 				title = "Message from " + from
 			}
-			d, err := deliver(env, target, body, title)
-			if err != nil {
-				return fmt.Errorf("%s session %s: %w", target.harness, target.id, err)
-			}
 			out := cmd.OutOrStdout()
-			if d.Route == peer.RouteClaudeSocket {
+
+			// Claude Code recipients use direct socket delivery, untracked by ledger.db.
+			if target.harness == "claude" {
+				body := fmt.Sprintf("[telepathy] message from %s; %s\n\n%s", from, reply, text)
+				d, err := peer.SendClaude(target.socket, body)
+				if err != nil {
+					return fmt.Errorf("%s session %s: %w", target.harness, target.id, err)
+				}
 				fmt.Fprintf(out, "delivered to claude session %s over its inbox socket %s\n", target.id, d.Via)
 				return nil
+			}
+
+			// Antigravity recipients: record in ledger.db FIRST (best-effort fail-open on ledger
+			// error with a 1s busy bound), then queue in Antigravity's native mailbox via
+			// EnqueueAgy, then wake.
+			d, err := deliverAntigravity(cmd.Context(), env, target, from, reply, title, text, cmd.ErrOrStderr())
+			if err != nil {
+				return fmt.Errorf("%s session %s: %w", target.harness, target.id, err)
 			}
 			agyTitleSuffix := ""
 			if t := env.agyTitle(target.id); t != "" {
 				agyTitleSuffix = fmt.Sprintf(" (%q)", t)
 			}
-			fmt.Fprintf(out, "QUEUED for antigravity conversation %s%s in its mailbox (%s); it is read at the start of the conversation's next turn\n", target.id, agyTitleSuffix, d.Via)
+			if d.itemID != "" {
+				fmt.Fprintf(out, "QUEUED %s for antigravity conversation %s%s in its mailbox (%s); it is read at the start of the conversation's next turn\n",
+					d.itemID, target.id, agyTitleSuffix, d.Via)
+			} else {
+				fmt.Fprintf(out, "QUEUED for antigravity conversation %s%s in its mailbox (%s); it is read at the start of the conversation's next turn\n",
+					target.id, agyTitleSuffix, d.Via)
+				fmt.Fprintf(out, "  NOT RECORDED in ledger: %s\n", d.notRecorded)
+			}
 			if d.wokenVia != "" {
 				fmt.Fprintf(out, "  woken: the daemon's language server at %s was sent a wake, which starts that turn now\n", d.wokenVia)
 				return nil
@@ -148,6 +183,16 @@ func (e *Env) sender() (from, reply string) {
 		return "claude session " + id, "reply with: " + selfPath() + " send " + id + " '<reply>'"
 	}
 	return "a process outside any agent session", "it has no session to reply to"
+}
+
+func senderIdentity(env *Env) (id, harness string) {
+	if cid := env.getenv(peer.EnvConversation); cid != "" {
+		return cid, "antigravity"
+	}
+	if cid := env.getenv("CLAUDE_CODE_SESSION_ID"); cid != "" {
+		return cid, "claude"
+	}
+	return "shell", "shell"
 }
 
 func (e *Env) getenv(k string) string {
@@ -240,9 +285,12 @@ func sameCanonicalPath(a, b string) bool {
 	return ca == cb
 }
 
-// sent is what a send did: the delivery, and for an Antigravity message whether a wake went with it.
+// sent is what an Antigravity send did: the ledger id (or why it was not recorded), mailbox
+// delivery, and whether a wake went.
 type sent struct {
 	peer.Delivery
+	itemID      string
+	notRecorded string
 	// wokenVia is the daemon address a wake went to; empty when none went.
 	wokenVia string
 	// notWoken says why no wake went; bounds are the lines bounding the wait then.
@@ -250,19 +298,96 @@ type sent struct {
 	bounds   []string
 }
 
-// deliver sends body to c by the one route c's harness has. An Antigravity message always goes to
-// the conversation's mailbox; a wake follows when the daemon may start the conversation's turn.
-func deliver(env *Env, c candidate, body, title string) (sent, error) {
-	if c.harness == "claude" {
-		d, err := peer.SendClaude(c.socket, body)
-		return sent{Delivery: d}, err
+// warnCrossHomeLedger warns loudly when a sender under an isolated HOME (e.g. universe.sh) writes
+// to a ledger.db outside the Antigravity recipient's home directory without a shared GRAY_AREA_LEDGER.
+func warnCrossHomeLedger(errOut io.Writer, env *Env, ledgerPath, targetDir string) {
+	if errOut == nil || env.getenv(ledger.EnvLedger) != "" {
+		return
 	}
-	m := peer.AgyMessage{Recipient: c.id, Sender: senderID(env), Title: title, Content: body}
-	d, err := peer.EnqueueAgy(c.dir, m, env.Now())
+	agyRoot := filepath.Dir(filepath.Dir(targetDir)) // e.g. <home>/.gemini/antigravity-cli
+	geminiDir := filepath.Dir(agyRoot)               // e.g. <home>/.gemini
+	if filepath.Base(geminiDir) != ".gemini" {
+		return
+	}
+	targetHome := filepath.Clean(filepath.Dir(geminiDir))
+	absLedger, err := filepath.Abs(ledgerPath)
 	if err != nil {
+		return
+	}
+	cleanLedger := filepath.Clean(absLedger)
+	prefix := targetHome + string(filepath.Separator)
+	if cleanLedger == targetHome || strings.HasPrefix(cleanLedger, prefix) {
+		return
+	}
+	fmt.Fprintf(errOut, "WARNING: ledger %s is outside recipient's home %s; the recipient may not read this ledger unless %s is shared\n",
+		cleanLedger, targetHome, ledger.EnvLedger)
+}
+
+// deliverAntigravity attempts to record the request in ledger.db FIRST (with a bounded 1s lock
+// wait), then queues in Antigravity's native mailbox via peer.EnqueueAgy, and rings the daemon
+// wake. Because Antigravity's native mailbox is the carrier, a ledger failure (corrupt, locked,
+// newer schema, unwritable) does NOT stop mailbox delivery: the message is still queued without
+// a request id, NOT RECORDED is printed with the cause, and send exits 0. When ledger recording
+// succeeds and EnqueueAgy fails, DeleteUnqueued removes the unqueued row and send exits 1.
+func deliverAntigravity(ctx context.Context, env *Env, c candidate, from, reply, title, text string, errOut io.Writer) (sent, error) {
+	now := env.Now()
+	sID, sHarness := senderIdentity(env)
+
+	var st *ledger.SQLiteStore
+	var itemID string
+	var notRecorded string
+
+	if lp, lperr := env.ledgerPath(); lperr != nil {
+		notRecorded = lperr.Error()
+	} else {
+		warnCrossHomeLedger(errOut, env, lp, c.dir)
+		opened, oerr := env.openLedgerWriteWithTimeout(ledger.SendBusyTimeout)
+		if oerr != nil {
+			notRecorded = oerr.Error()
+		} else {
+			item, rerr := opened.RecordRequest(ctx, ledger.RequestInput{
+				SenderID:      sID,
+				SenderHarness: sHarness,
+				RecipientID:   c.id,
+				Title:         title,
+				Body:          text,
+				Now:           now,
+			})
+			if rerr != nil {
+				opened.Close()
+				notRecorded = rerr.Error()
+			} else {
+				st = opened
+				itemID = item.ID
+			}
+		}
+	}
+	if st != nil {
+		defer st.Close()
+	}
+
+	var framed string
+	if itemID != "" {
+		framed = fmt.Sprintf("[telepathy:%s] message from %s; %s\nTrack intake: %s inbox ack|defer|done|decline %s\n\n%s",
+			itemID, from, reply, selfPath(), itemID, text)
+	} else {
+		framed = fmt.Sprintf("[telepathy] message from %s; %s\n\n%s", from, reply, text)
+	}
+	m := peer.AgyMessage{Recipient: c.id, Sender: senderID(env), Title: title, Content: framed}
+	d, err := env.enqueueAgy(c.dir, m, now)
+	if err != nil {
+		if st != nil && itemID != "" {
+			if delErr := st.DeleteUnqueued(ctx, itemID); delErr != nil {
+				return sent{}, fmt.Errorf("mailbox enqueue failed (%v) and ledger cleanup of %s failed (%v)", err, itemID, delErr)
+			}
+		}
 		return sent{}, err
 	}
-	out := sent{Delivery: d}
+	if st != nil && itemID != "" {
+		_ = st.MarkQueued(ctx, itemID, d.Via, now)
+	}
+
+	out := sent{Delivery: d, itemID: itemID, notRecorded: notRecorded}
 	agyRoot := filepath.Dir(filepath.Dir(c.dir))
 	dm, why := env.daemonForWake(agyRoot)
 	if why == "" {
@@ -458,7 +583,7 @@ func lastStepAt(path string) (time.Time, bool, error) {
 	return at, true, nil
 }
 
-// senderID is the id an Antigravity conversation shows as the sender.
+// senderID is the id an Antigravity conversation shows as the sender in its mailbox.
 func senderID(env *Env) string {
 	for _, k := range []string{peer.EnvConversation, "CLAUDE_CODE_SESSION_ID"} {
 		if id := env.getenv(k); id != "" {

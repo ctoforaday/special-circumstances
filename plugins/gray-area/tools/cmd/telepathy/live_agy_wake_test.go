@@ -14,11 +14,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/ledger"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/telecli"
 	"github.com/ctoforaday/special-circumstances/shared/testhome"
@@ -46,7 +48,7 @@ import (
 func TestLiveAntigravityMailboxWake(t *testing.T) {
 	r := newWakeRig(t)
 	host := r.createConv()
-	b, c, m, w, s := r.createConv(), r.createConv(), r.createConv(), r.createConv(), r.createConv()
+	b, c, m, w, s, d, mt := r.createConv(), r.createConv(), r.createConv(), r.createConv(), r.createConv(), r.createConv(), r.createConv()
 	srv := r.startServer(host, r.token)
 	daemon := peer.ServerIdentity{PID: srv.pid}
 
@@ -147,9 +149,138 @@ func TestLiveAntigravityMailboxWake(t *testing.T) {
 		}
 	})
 
-	// Every conversation was created by agy -p, and host, b, c and m then resumed on another server.
+	// Required Test (a): send -> defer -> real `/compact` (assert CHECKPOINT) -> next turn's
+	// PreInvocation(0) injects the deferred req-<id> reminder and the model quotes it.
+	t.Run("DeferSurvivesCompaction", func(t *testing.T) {
+		out := r.send(t, nil, d, "Queued request before compaction: review PR #4242.")
+		reqID := regexp.MustCompile(`req-[0-9a-f]{8}`).FindString(out)
+		if reqID == "" {
+			t.Fatalf("send did not print req-<8hex>: %s", out)
+		}
+		var dOut, dErr bytes.Buffer
+		root := telecli.NewRoot(r.env(nil))
+		root.SetOut(&dOut)
+		root.SetErr(&dErr)
+		root.SetArgs([]string{"inbox", "defer", reqID, "--session", d, "--note", "after compaction"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("inbox defer: %v\n%s", err, dErr.String())
+		}
+		t.Logf("deferred: %s", strings.TrimSpace(dOut.String()))
+
+		ds := r.startServer(d, "")
+		defer ds.stop()
+
+		// Run one short turn so the conversation has live turns before /compact.
+		beforeFirst := len(r.transcript(d))
+		ds.prompt("Reply with the single word READY, then stop.")
+		r.waitIdle(d, beforeFirst, 120*time.Second)
+
+		// Trigger real compaction via /compact and wait for a CHECKPOINT record in the transcript.
+		beforeCompact := len(r.transcript(d))
+		ds.prompt("/compact")
+		if !waitFor(120*time.Second, func() bool {
+			for _, st := range r.transcript(d)[beforeCompact:] {
+				if st["type"] == "CHECKPOINT" {
+					return true
+				}
+			}
+			return false
+		}) {
+			t.Fatalf("real /compact did not write a CHECKPOINT step; steps:%s", r.describe(d, beforeCompact))
+		}
+		r.waitIdle(d, beforeCompact, 60*time.Second)
+
+		// Next turn after compaction: PreInvocation(0) must inject the deferred reqID reminder
+		// STRICTLY AFTER the CHECKPOINT step and the model must see and quote it.
+		afterCompact := len(r.transcript(d))
+		ds.prompt("What deferred telepathy request id (starting with req-) was mentioned in your turn-start system or ephemeral context? Reply with ONLY that req-id.")
+		if !waitFor(120*time.Second, func() bool {
+			_, pl := r.stepsWith(d, afterCompact, reqID)
+			return len(pl) > 0
+		}) {
+			t.Fatalf("post-compaction turn did not quote deferred %s; steps:%s", reqID, r.describe(d, afterCompact))
+		}
+		// Inspect transcript_full.jsonl step-by-step: locate the last CHECKPOINT step and assert
+		// a hook-injected (non-PLANNER_RESPONSE) step carrying `[telepathy]` and `<reqID>(deferred)`
+		// appears STRICTLY AFTER that CHECKPOINT step (never satisfied by pre-compaction turns).
+		fullPath := filepath.Join(r.agyDir, "brain", d, ".system_generated", "logs", "transcript_full.jsonl")
+		fullBytes, err := os.ReadFile(fullPath)
+		if err != nil {
+			t.Fatalf("read transcript_full.jsonl: %v", err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(fullBytes)), "\n")
+		checkpointLine := -1
+		for i, line := range lines {
+			var step struct {
+				Type string `json:"type"`
+			}
+			if json.Unmarshal([]byte(line), &step) == nil && step.Type == "CHECKPOINT" {
+				checkpointLine = i
+			}
+		}
+		if checkpointLine < 0 {
+			t.Fatalf("transcript_full.jsonl has no CHECKPOINT step (%d lines)", len(lines))
+		}
+		foundPostCheckpointReminder := false
+		for i := checkpointLine + 1; i < len(lines); i++ {
+			var step struct {
+				Type string `json:"type"`
+			}
+			_ = json.Unmarshal([]byte(lines[i]), &step)
+			if step.Type == "PLANNER_RESPONSE" {
+				continue
+			}
+			if strings.Contains(lines[i], "[telepathy]") && strings.Contains(lines[i], reqID+"(deferred)") {
+				foundPostCheckpointReminder = true
+				break
+			}
+		}
+		if !foundPostCheckpointReminder {
+			t.Fatalf("no PreInvocation(0) reminder for %s(deferred) found AFTER CHECKPOINT step %d (total %d lines); steps:%s",
+				reqID, checkpointLine, len(lines), r.describe(d, afterCompact))
+		}
+		r.waitIdle(d, afterCompact, 60*time.Second)
+	})
+
+	// Required Test (b): send mid-turn while Antigravity is running a tool call; assert the native
+	// mailbox body reaches the model at the next step and clears its undelivered marker.
+	t.Run("MidTurnReachesNextStep", func(t *testing.T) {
+		ms := r.startServer(mt, "")
+		defer ms.stop()
+
+		gate := filepath.Join(r.work, "midturn-started-"+r.suffix())
+		release := filepath.Join(r.work, "midturn-go-"+r.suffix())
+		token := "MIDTURN_" + r.suffix()
+
+		from := len(r.transcript(mt))
+		ms.prompt(fmt.Sprintf(
+			"Run this exact shell command: touch %q && for i in $(seq 1 60); do [ -f %q ] && break; sleep 0.5; done; echo GATE_DONE . After the command finishes, if any queued message arrived during the turn, include its exact MIDTURN_ token in your reply.",
+			gate, release,
+		))
+		if !waitFor(90*time.Second, func() bool {
+			_, err := os.Stat(gate)
+			return err == nil
+		}) {
+			t.Fatalf("mid-turn tool call never created gate file; steps:%s", r.describe(mt, from))
+		}
+
+		// Send while the tool call is actively running (no daemon wake needed; ms holds mt).
+		r.send(t, nil, mt, "Mid-turn queued message: include the exact token "+token+" in your reply.")
+		writeLiveFile(t, release, "go\n", 0o644)
+
+		if !waitFor(120*time.Second, func() bool {
+			inj, pl := r.stepsWith(mt, from, token)
+			return len(inj) > 0 && len(pl) > 0 && len(r.markers(mt)) == 0
+		}) {
+			t.Fatalf("mid-turn queued message (%s) did not reach the next step; markers=%v; steps:%s",
+				token, r.markers(mt), r.describe(mt, from))
+		}
+		r.waitIdle(mt, from, 60*time.Second)
+	})
+
+	// Every conversation was created by agy -p, and host, b, c, m, d, and mt then resumed on another server.
 	t.Run("SessionRowOnce", func(t *testing.T) {
-		for _, conv := range []string{host, b, c, m, w, s} {
+		for _, conv := range []string{host, b, c, m, w, s, d, mt} {
 			if n := r.sessionRows(conv); n != 1 {
 				t.Errorf("conversation %s has %d session rows, want SessionStart's one and none on resume", conv, n)
 			}
@@ -161,6 +292,7 @@ func TestLiveAntigravityMailboxWake(t *testing.T) {
 type wakeRig struct {
 	t                         *testing.T
 	agy, home, agyDir, work   string
+	stateDir, ledgerPath      string
 	env0                      []string
 	token, tokenFile, scratch string
 }
@@ -184,7 +316,9 @@ func newWakeRig(t *testing.T) *wakeRig {
 	r.agyDir = filepath.Join(r.home, ".gemini", "antigravity-cli")
 	writeLiveFile(t, filepath.Join(r.agyDir, "settings.json"), `{"toolPermission":"always-proceed"}`, 0o644)
 	r.installGrayArea()
-	r.env0 = testhome.LiveEnv(t, r.home, "XDG_RUNTIME_DIR="+t.TempDir(), "XDG_CONFIG_HOME="+t.TempDir(), "XDG_STATE_HOME="+t.TempDir())
+	r.stateDir = t.TempDir()
+	r.ledgerPath = filepath.Join(r.stateDir, "special-circumstances", "gray-area", "ledger.db")
+	r.env0 = testhome.LiveEnv(t, r.home, "XDG_RUNTIME_DIR="+t.TempDir(), "XDG_CONFIG_HOME="+t.TempDir(), "XDG_STATE_HOME="+r.stateDir, ledger.EnvLedger+"="+r.ledgerPath)
 	r.token = "live-" + r.suffix() + r.suffix()
 	// Outside the home: an agent in it that ran telepathy would find no token there.
 	r.tokenFile = filepath.Join(r.scratch, "gray-area", "antigravity-daemon.env")
@@ -246,15 +380,21 @@ func (r *wakeRig) suffix() string {
 // env is the in-process Env of a send or agy-wake in this home, its daemon the stand-in (nil: none).
 func (r *wakeRig) env(daemon *peer.ServerIdentity) telecli.Env {
 	return telecli.Env{
-		Store:            filepath.Join(r.scratch, "absent.db"),
-		ProjectsDir:      r.scratch,
-		SessionsDir:      filepath.Join(r.scratch, "sessions"),
-		BrainDirs:        []string{filepath.Join(r.agyDir, "brain")},
-		AnnotationsDirs:  []string{filepath.Join(r.agyDir, "annotations")},
-		Now:              time.Now,
-		DaemonRoot:       r.agyDir,
-		TokenFile:        r.tokenFile,
-		Getenv:           func(string) string { return "" },
+		Store:           filepath.Join(r.scratch, "absent.db"),
+		Ledger:          r.ledgerPath,
+		ProjectsDir:     r.scratch,
+		SessionsDir:     filepath.Join(r.scratch, "sessions"),
+		BrainDirs:       []string{filepath.Join(r.agyDir, "brain")},
+		AnnotationsDirs: []string{filepath.Join(r.agyDir, "annotations")},
+		Now:             time.Now,
+		DaemonRoot:      r.agyDir,
+		TokenFile:       r.tokenFile,
+		Getenv: func(k string) string {
+			if k == ledger.EnvLedger {
+				return r.ledgerPath
+			}
+			return ""
+		},
 		CurrentDaemon:    func() (peer.ServerIdentity, bool) { return derefDaemon(daemon) },
 		ConversationBusy: peer.ConversationBusy,
 		DaemonAddress:    peer.DaemonAddress,

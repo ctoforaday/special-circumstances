@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -28,6 +29,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
+	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/ledger"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
 	"github.com/ctoforaday/special-circumstances/shared/agydaemon"
 	"github.com/ctoforaday/special-circumstances/shared/buildid"
@@ -52,6 +54,7 @@ func selfPath() string { return progpath.Of("telepathy") }
 // supplies a fixture corpus and a frozen clock, and then exercises the SAME code path a user gets.
 type Env struct {
 	Store           string   // the catalogue database
+	Ledger          string   // the durable peer-request ledger (ledger.db)
 	ProjectsDir     string   // ~/.claude/projects — the transcripts, which we read and never write
 	SessionsDir     string   // ~/.claude/sessions — the client's liveness advertisements
 	BrainDirs       []string // Antigravity brain directories
@@ -84,6 +87,9 @@ type Env struct {
 	ConversationBusy func(agyRoot, conversation string, excludePID int) peer.Holder
 	DaemonAddress    func(client *http.Client, pid int) (string, error)
 	DaemonListens    func(pid int, addr string) (bool, error)
+	EnqueueAgy       func(conversationDir string, m peer.AgyMessage, now time.Time) (peer.Delivery, error)
+	ProcStart        func(pid int) (string, bool)
+	LocalPidDomain   func() string
 	RunProgram       func(path string, args ...string) error
 	GOOS             string
 	SendTimeout      time.Duration
@@ -106,6 +112,9 @@ func Defaults() Env {
 	}
 	if dir, err := catalogue.DefaultDir(); err == nil {
 		e.Store = filepath.Join(dir, "catalogue.db")
+	}
+	if p, err := ledger.DefaultPath(); err == nil {
+		e.Ledger = p
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		e.ProjectsDir = filepath.Join(home, ".claude", "projects")
@@ -156,6 +165,65 @@ func (e *Env) sleep(d time.Duration) {
 		return
 	}
 	time.Sleep(d)
+}
+
+func (e *Env) ledgerPath() (string, error) {
+	p := strings.TrimSpace(e.Ledger)
+	if p == "" {
+		return "", errors.New("ledger path is empty — pass --ledger or set " + ledger.EnvLedger)
+	}
+	return p, nil
+}
+
+// openLedgerRead opens ledger.db read-only if it exists, returning (nil, false, nil) when absent
+// so read-only verbs never create ledger.db.
+func (e *Env) openLedgerRead() (*ledger.SQLiteStore, bool, error) {
+	p, err := e.ledgerPath()
+	if err != nil {
+		return nil, false, err
+	}
+	if _, err := os.Stat(p); errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	} else if err != nil {
+		return nil, false, fmt.Errorf("ledger: %w", err)
+	}
+	st, err := ledger.OpenRead(p)
+	if err != nil {
+		return nil, false, err
+	}
+	return st, true, nil
+}
+
+// openLedgerWrite opens (or creates) ledger.db for writing with the default CLI timeout.
+func (e *Env) openLedgerWrite() (*ledger.SQLiteStore, error) {
+	return e.openLedgerWriteWithTimeout(ledger.DefaultBusyTimeout)
+}
+
+func (e *Env) openLedgerWriteWithTimeout(timeout time.Duration) (*ledger.SQLiteStore, error) {
+	p, err := e.ledgerPath()
+	if err != nil {
+		return nil, err
+	}
+	return ledger.Open(p, timeout)
+}
+
+func (e *Env) dispatchEnv() ledger.DispatchEnv {
+	return ledger.DispatchEnv{
+		SessionsDir:    e.SessionsDir,
+		BrainDirs:      e.BrainDirs,
+		TelepathyBin:   selfPath(),
+		Now:            e.Now,
+		LocalPidDomain: e.LocalPidDomain,
+		ProcStart:      e.ProcStart,
+		EnqueueAgy:     e.EnqueueAgy,
+	}
+}
+
+func (e *Env) enqueueAgy(dir string, m peer.AgyMessage, now time.Time) (peer.Delivery, error) {
+	if e.EnqueueAgy != nil {
+		return e.EnqueueAgy(dir, m, now)
+	}
+	return peer.EnqueueAgy(dir, m, now)
 }
 
 // agyTitle reads the Antigravity conversation's current title at display time from its .pbtxt
@@ -222,6 +290,7 @@ func NewRoot(env Env) *cobra.Command {
 			"  " + selfPath() + " agents --lost\n" +
 			"  " + selfPath() + " search 1024\n" +
 			"  " + selfPath() + ` send 8a3d5199 "your branch conflicts with mine"` + "\n" +
+			"  " + selfPath() + " inbox\n" +
 			"  " + selfPath() + " touched internal/catalogue/schema.go\n" +
 			"  " + selfPath() + ` sql "SELECT tool, count(*) n FROM v_action GROUP BY 1 ORDER BY 2 DESC"`,
 		Version: buildid.Line("telepathy"),
@@ -237,6 +306,8 @@ func NewRoot(env Env) *cobra.Command {
 	// the golden tests do, and what anyone debugging a colleague's exported transcripts needs.
 	root.PersistentFlags().StringVar(&env.Store, "store", env.Store,
 		"the catalogue database the hooks write and every read verb queries")
+	root.PersistentFlags().StringVar(&env.Ledger, "ledger", env.Ledger,
+		"the durable peer-request ledger (ledger.db) for Antigravity recipients")
 	root.PersistentFlags().StringVar(&env.ProjectsDir, "projects", env.ProjectsDir,
 		"the transcript root, which this reads and never writes")
 	root.PersistentFlags().StringVar(&env.SessionsDir, "sessions", env.SessionsDir,
@@ -244,7 +315,7 @@ func NewRoot(env Env) *cobra.Command {
 
 	// THE HELP STATES THE RULE, NOT THIS MACHINE'S ANSWER TO IT.
 	//
-	// pflag prints each flag's resolved default, so `--help` carried three absolute paths out of
+	// pflag prints each flag's resolved default, so `--help` carried absolute paths out of
 	// the caller's own home directory — different on every machine, and quoted with %q, so on
 	// Windows they arrived with escaped separators. Help that varies per machine cannot be a
 	// contract, and the resolved value is not the useful half anyway: a reader wants to know WHERE
@@ -252,6 +323,7 @@ func NewRoot(env Env) *cobra.Command {
 	// ("no store at ..."). DefValue is display only; the values above are the actual defaults.
 	for flag, rule := range map[string]string{
 		"store":    "$XDG_STATE_HOME/special-circumstances/catalogue/catalogue.db",
+		"ledger":   ledger.DisplayDefaultPath,
 		"projects": "~/.claude/projects",
 		"sessions": "~/.claude/sessions",
 	} {
@@ -266,6 +338,7 @@ func NewRoot(env Env) *cobra.Command {
 		newSQLCmd(&env),
 		newBackfillCmd(&env),
 		newSendCmd(&env),
+		newInboxCmd(&env),
 		newAgyProvisionCmd(&env),
 		newAgyWakeCmd(&env),
 	)

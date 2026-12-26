@@ -60,38 +60,22 @@ The manifest answers *where is this session's trajectory*. **`telepathy`** answe
 every agent on the box — Gray Area is the ship, and telepathy is what it does:
 
 ```
-$GA/telepathy agents              who is running, in which worktree, doing what — after a restart, what it cut off — and which Antigravity conversations have mail waiting
+$GA/telepathy agents              who is running, in which worktree, doing what — after a restart, what it cut off — and which Antigravity conversations have mail waiting or open ledger requests
 $GA/telepathy touched <path>      is anyone else acting on this file
 $GA/telepathy session <id>        one session's calls and errors, by tool
 $GA/telepathy search <term>        search every local transcript: who, when, where, and the text
 $GA/telepathy sql '<SELECT …>'    read-only, over v_session / v_action / v_word / v_thought / v_skip / v_transcript
 $GA/telepathy backfill            read the existing corpus in; safe to repeat
-$GA/telepathy send <id> <msg>     deliver a message to a Claude Code or Antigravity session
+$GA/telepathy send <id> <msg>     deliver a message to a Claude Code or Antigravity session (Antigravity tracked in ledger.db)
+$GA/telepathy inbox               inspect and acknowledge durable peer requests to Antigravity (list, show, dead-letter, claim, ack, defer, done, decline, --sent)
 $GA/telepathy agy-provision       the human runs it: gives the Antigravity daemon the token send wakes it with
 $GA/telepathy agy-wake            systemd runs it at each daemon start: wakes conversations with mail waiting
 ```
 
-`send` reaches a Claude Code session through its inbox socket. An Antigravity message always goes
-to the conversation's on-disk mailbox (route `antigravity-mailbox`), which the conversation reads
-at the start of its next turn; the text never travels live, so it cannot arrive twice. On Linux,
-for a conversation under `~/.gemini/antigravity-cli`, `send` then sends the remote-control daemon a
-fixed wake message ("You have queued messages.") that starts that turn now, once it finds no process
-but the daemon holding the conversation (`presence/<id>.lock`, or `conversations/<id>.db` open): a
-language server sent a message for a conversation another process holds adopts it, and the two then
-write it at once. The daemon's token reaches no hook, MCP server or agent shell, so the daemon gets
-it from `~/.config/gray-area/antigravity-daemon.env`, which the human provisions with
-`$GA/telepathy agy-provision` (a systemd drop-in, and a restart that ends every running turn). The
-same drop-in runs Antigravity's own `~/.gemini/config/plugins/gray-area/libexec/telepathy agy-wake` after each daemon start, which wakes every conversation with
-mail waiting, except one whose mailbox already holds two unread wakes: its turns fail before they read
-anything, so it is named instead, and only a new `send` wakes it. A message not woken prints the cause, when the daemon started and when the
-conversation last recorded a step; `$GA/telepathy agents` lists every conversation with mail its client
-has not read, and says when the drop-in's agy-wake program is no longer where the drop-in names it. The holder check sees only `send`'s own pid namespace and this host's locks: from a
-container sharing Antigravity's data with the host, a holder on the host is invisible, and so is a
-lock taken on another host through a FUSE client of a distributed filesystem; either way a wake can
-create a second writer.
+`send` reaches a Claude Code session directly through its inbox socket (untracked by `ledger.db`; requests to Claude Code recipients can still be lost at compaction). An Antigravity message is recorded **first** in `$XDG_STATE_HOME/special-circumstances/gray-area/ledger.db` (state `pending`, id `req-<8hex>`, fixed 7-day expiry, bounded 1 s lock wait; if `ledger.db` is unavailable, `send` still queues in the mailbox, prints `NOT RECORDED in ledger`, and exits 0) and then queued in the conversation's on-disk mailbox (route `antigravity-mailbox`), which delivers the text at the start of the conversation's next turn (or next model step if running); the text never travels live, so it cannot arrive twice. On Antigravity, `PreInvocation(0)` emits a strictly read-only turn-start reminder pointer (~100 tokens including wrapper; 0 tokens when no requests are open; top-level conversations only) so open or deferred requests survive compaction, and `$GA/telepathy inbox` inspects and updates intake state (`list`, `--sent`, `dead-letter`, and `show` in `<= 10,000`-byte nonce-delimited peer-framed pages are 100% read-only; `ack`, `defer` restarting the 7-day deadline, `done`, `decline`, and `claim`). Expired unclosed requests enter the shared `dead_letter` list where any session can inspect, `claim`, or close them, and an at-most-once truthful dead-letter notice per expiry goes to the sender via its live Claude inbox socket (retried at later sweeps if offline) or its Antigravity native mailbox (never repeating every turn; marked dispatched before posting so a kill in that window or a failed reset can drop the notice, while `inbox --sent` remains authoritative). On Linux, for a conversation under `~/.gemini/antigravity-cli`, `send` then sends the remote-control daemon a fixed wake message ("You have queued messages."), once it finds no process but the daemon holding the conversation (`presence/<id>.lock`, or `conversations/<id>.db` open): a language server sent a message for a conversation another process holds adopts it, and the two then write it at once. The daemon's token reaches no hook, MCP server or agent shell, so the daemon gets it from `~/.config/gray-area/antigravity-daemon.env`, which the human provisions with `$GA/telepathy agy-provision` (a systemd drop-in, and a restart that ends every running turn). The same drop-in runs Antigravity's own `~/.gemini/config/plugins/gray-area/libexec/telepathy agy-wake` after each daemon start, which wakes every conversation with mail waiting, except one whose mailbox already holds two unread wakes: its turns fail before they read anything, so it is named instead, and only a new `send` wakes it. A message not woken prints the cause, when the daemon started and when the conversation last recorded a step; `$GA/telepathy agents` lists every conversation with mail its client has not read, open/dead-letter ledger requests when `ledger.db` exists, and says when the drop-in's agy-wake program is no longer where the drop-in names it. The holder check sees only `send`'s own pid namespace and this host's locks: from a container sharing Antigravity's data with the host, a holder on the host is invisible, and so is a lock taken on another host through a FUSE client of a distributed filesystem; either way a wake can create a second writer.
 
 Every verb takes `--help`, and the help is where each one states what it *cannot* tell you.
-`--store`, `--projects` and `--sessions` point the tool at somewhere other than this box's own
+`--store`, `--ledger`, `--projects` and `--sessions` point the tool at somewhere other than this box's own
 state — which is how the tests drive it, and how you read a colleague's exported transcripts.
 `sql` takes `--limit` (default 200) and says so when it truncates.
 
