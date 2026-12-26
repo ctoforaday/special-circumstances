@@ -325,7 +325,7 @@ async def sit(seat_id, prompt, schema, role_title):
         for attempt in range(ENVELOPE_REFUSAL_RETRIES + 1):
             env_res = await asyncio.to_thread(
                 _run_sitting_write,
-                ["-run", run_dir, "-phase", "envelope", "-agent-id", agent_id],
+                ["-run", run_dir, "-phase", "envelope", "-agent-id", agent_id, "-engine", "antigravity"],
                 json.dumps(env if isinstance(env, dict) else {}),
             )
             if not env_res.stdout or not env_res.stdout.strip():

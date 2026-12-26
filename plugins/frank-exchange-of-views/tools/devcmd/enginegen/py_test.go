@@ -73,6 +73,10 @@ def make_env(scenario, args_dict, conv_id="lead-conv-sim", agent_conv_id=None):
         phase_name = args_list[args_list.index("-phase") + 1]
         agent_id = args_list[args_list.index("-agent-id") + 1]
         sitting_writes.append((phase_name, agent_id))
+        # The writer holds a sitting for report text, and Antigravity delivers none: a step that does not
+        # name the harness makes a lens wait for text no call can hand it.
+        if phase_name == "envelope":
+            assert args_list[args_list.index("-engine") + 1] == "antigravity", f"envelope names no harness: {args_list}"
         if phase_name == "close":
             close_calls.append(list(args_list))
         if phase_name == "open":
