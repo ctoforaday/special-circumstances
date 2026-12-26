@@ -39,14 +39,14 @@ The p247 record is `~/.claude/scratch/universe-p247/src/research/2026-12-25_audi
 **Success criteria**
 
 1. On a new run, no hypothesis exists without a part, and every part's event comes before every hypothesis under it. The write path refuses anything else.
-2. `question cover`, its enum and its three columns are gone from the tree (the §III.9 search returns no live hit).
+2. `question cover`, its enum and its two columns are gone from the tree (the §III.9 search returns no live hit).
 3. Each unanswered piece is explained once in `report.md`.
 4. "Answered in part" is printed without any seat recording it.
 5. The three archives above migrate with zero refusals and no invented link.
 6. A smoke run on a multi-part question ends with at least one part that is "answered in part" because one hypothesis was answered and another was deferred or abandoned, with no open material gap about the part, and that missing piece printed under Future research directions.
 7. In that run no part check or split check is left owed by a lens that has sat since and is not readied again.
 
-**Value case.** The naive version adds a part id to hypotheses and keeps `question cover`. It leaves two accounts of one fact, one by hand, and the arguments about whether they agree. This plan removes one verb, one enum, three columns and one duty from two seats. It adds one column (`part_id` on a hypothesis), one blocker kind and one use of an existing check. The cost is a wide edit: about 250 files name one of the two concepts (§III.9), most of them tests and generated text.
+**Value case.** The naive version adds a part id to hypotheses and keeps `question cover`. It leaves two accounts of one fact, one by hand, and the arguments about whether they agree. This plan removes one verb, one enum, two columns and one duty from two seats. It adds one column (`part_id` on a hypothesis), one blocker kind and one use of an existing check. The cost is a wide edit: about 250 files name one of the two concepts (§III.9), most of them tests and generated text.
 
 ## II. Technical Context
 
@@ -83,7 +83,9 @@ No new fate and no new field. The meanings get sharper, because the tool now rea
 
 "Its sources could not be obtained" survives as blue's own reason on an abandoned or deferred hypothesis: which source, what was tried. It prints once, on that row. The stock sentence at the top of the report goes.
 
-So each section means one thing: Research areas is what was answered, Future research directions is what the question still needs, and Alternatives considered is what it does not need. That is the model's point 4. An unfinished hypothesis is on the final report only when a run stops at a ceiling or a halt, since an open one holds the PASS; its row prints its fate, which is its reason. This replaces the rule in `reportheading.go` that `proposed` is a research area; the reason given there, that a recorded hypothesis must reach the reader, still holds.
+So each section means one thing: Research areas is what was answered, Future research directions is what the question still needs, and Alternatives considered is what it does not need. That is the model's point 4. An unfinished hypothesis is on the final report only when a run ends without a PASS, since an open one holds the PASS; its row prints its fate, which is its reason. This replaces the rule in `reportheading.go` that `proposed` is a research area; the reason given there, that a recorded hypothesis must reach the reader, still holds. `Ran` narrows to confirmed and refuted, so only an answered row is labelled "Found" and every other row "Why" (`T/report/assemble.go` 798). The three empty-section sentences in `T/report/layout.go` are reworded to match: "No approach was put forward or pursued" would be false above a full Future research list.
+
+**`declined` no longer means "never ran".** Today its meaning says "you considered it and did NOT run it", and its help says "only for one you never ran". Both go. The test is whether the question needs the hypothesis, whatever was run: a wrong part is often found after its hypotheses were answered, and a broad one is declined after it was partly tried. The limit goes in its place: a hypothesis the question does need is never declined, whatever came of it. The logic lens judges that with each fate, as it judges fates now. These say the old meaning and change together: `record.proto` 627-643 (`declined`, and the lines that point to it), `T/cli/seat/help/record.md`, `T/cli/blue/inquiry.go` 34, `R/inquiry.go` 23 and 129, `T/reportheading/reportheading.go` 90, `T/report/assemble_test.go` 319 and the logic lens's fate duty (`red-lens-logic.md` 17). `LanesDisagree` keeps its behaviour: two lanes with different settled fates still disagree.
 
 The `out_of_scope` gap is answered by declining, not by deferring.
 
@@ -97,15 +99,15 @@ Read the first row that matches. "Open gap" is an open material gap about the pa
 
 | Hypotheses under the part | Open gap? | `answer` | The reader sees | Where the reason prints |
 |---|---|---|---|---|
-| none | either | NULL | not taken up here | nowhere else; only at a ceiling or a halt |
+| none | either | NULL | not taken up here | nowhere else; only when a run ends without a PASS |
 | all declined | no | `set_aside` | set aside | Alternatives considered: each one's reason |
-| all declined | yes | `not_answered` | not answered here | the outcome table: the open gap |
+| all declined | yes | `not_answered` | not answered here | the Risk matrix: the open gap |
 | none confirmed or refuted, at least one deferred, abandoned or unfinished | either | `not_answered` | not answered here | Future research directions |
 | some confirmed or refuted, at least one deferred, abandoned or unfinished | either | `in_part` | answered in part | Future research directions |
-| some confirmed or refuted, every other one declined | yes | `in_part` | answered in part | the outcome table: the open gap |
+| some confirmed or refuted, every other one declined | yes | `in_part` | answered in part | the Risk matrix: the open gap |
 | some confirmed or refuted, every other one declined | no | `answered` | answered | no reason needed |
 
-An open gap matters only when a run stops at a ceiling or a halt, since a PASS cannot stand over one. `report.md`'s outcome table already prints each such gap with its class and the part's text (`T/report/basis.go`), so nothing new is written for those rows.
+An open gap matters only when a run ends without a PASS, since a PASS cannot stand over one. `report.md`'s Risk matrix already prints every open gap with its problem and its fix, whatever the outcome (`riskMatrix`, `T/report/assemble.go`), so nothing new is written for those rows. The outcome table is not that place: it leaves material gaps out of a run that ended UNVERIFIED.
 
 **Set aside: a part the human did not ask for.** Declined already means "the question does not need it". When that is true of every hypothesis under a part, it is true of the part. So the act that removes a wrong part is the act blue already has, and no new one is built. A part set aside does not count toward the outcome. It stays on the list, so the reader can see it and blue cannot use it to hide a hard part: red judges it in the split check (§III.4).
 
@@ -133,10 +135,10 @@ An open gap matters only when a run stops at a ceiling or a halt, since a PASS c
 
 ### 4. Red's audit
 
-**Does the set cover the part?** `question check --id S-` stays with one narrower question: taken together, do these hypotheses cover what the part asks? It does not judge the fates again; `inquiry check` does that.
+**Does the set cover the part?** `question check --id S-` stays with one narrower question: do the hypotheses that are not declined, taken together, cover what the part asks? A declined one counts as absent, as it does in §III.3. So blue cannot confirm an easy hypothesis, decline the hard one and have the part pass as covered. It does not judge the fates again; `inquiry check` does that.
 
 - It is owed when the part has a hypothesis that is not declined, none is unfinished, no open material gap is about the part, and no check is later than `moved_seq` and the latest gap about the part.
-- **Its item carries the part's text and each hypothesis's id, question and fate**, so the lens looks nothing up. Reasons are left out: the lens gets them with each fate. On p247 one part's item is under 2,000 characters, and the delivery limit is 9,000. A list over the limit follows the rule in §III.6.
+- **Its item carries the part's text and each hypothesis's id, question and fate**, so the lens looks nothing up. Declined ones are listed apart, marked as not counting. Reasons are left out: the lens gets them with each fate. On p247 one part's item is under 2,000 characters, and the delivery limit is 9,000. A list over the limit follows the rule in §III.6.
 - **Every hypothesis is answered but the part is not.** The lens mints `coverage_misstated` about the part, naming the missing piece. The class keeps its name and its meaning is reworded. Blue answers by proposing the missing piece as a hypothesis naming that gap, then researches it or defers it with the reason. The part becomes "answered in part" by itself.
 - Kept rather than made gap-only, because "nobody looked" and "looked and it was fine" would then read the same.
 
@@ -152,10 +154,10 @@ An open gap matters only when a run stops at a ceiling or a halt, since a PASS c
 | a piece was dropped | `coverage_misstated`, about the question with no part named | `question split --answers G-`, as today, then hypotheses under the new part | the raiser closes; the split check is owed and can stand |
 | a part was added that nobody asked for | `out_of_scope`, about that part | declines each hypothesis under it, naming the gap | the part is set aside; as above |
 | a part bends the question | `coverage_misstated`, about that part, saying what the human asked instead | splits out the right part with that as its reason, re-proposes under it what still holds, and declines the old ones, the last naming the gap | the bent part is set aside; as above |
-| a part was wrongly set aside | `coverage_misstated`, about that part | proposes under it, naming the gap | the part counts again |
+| a part was wrongly set aside | `coverage_misstated`, about that part | records a new fate on a declined hypothesis, or proposes a different one under it, naming the gap. Proposing the same text again is a retry and records nothing | the part counts again |
 
-  `out_of_scope` widens from "an inquiry" to "an inquiry or a question part". Until the check stands, `unchecked_split` waits for an open material gap about the question or about a part's place in it, as the part check waits.
-- **What is accepted:** a bent part costs its hypotheses twice, once under each part. When a set-aside part comes back, only its own part check is owed again, not the split check: the lens that would object is the one that asked for it back, or blue has added research, not removed it.
+  `out_of_scope` widens from "an inquiry" to "an inquiry or a question part". While any open material gap is about the question or about any part, the split check waits: it is refused, it is no blocker and it blocks nobody's sitting. These are the same gaps that wake it. The gap itself holds the PASS meanwhile. No narrower rule is possible: nothing on the record says whether a gap is about a part's place in the question or about how it is covered.
+- **What is accepted:** a part with no hypothesis has nothing to decline, so blue proposes one and declines it. A changed reason under the same fate reopens that hypothesis's own check and not the split's; the same lens owns both. A bent part costs its hypotheses twice, once under each part. When a set-aside part comes back, only its own part check is owed again, not the split check: the lens that would object is the one that asked for it back, or blue has added research, not removed it.
 - This is **decision 3**.
 
 **Who is woken.** Dispatch skips an owner that has sat since the event that made its check owed. For a part that event is only its latest verdict or gap today, so a check can be owed with nobody to do it:
@@ -226,7 +228,7 @@ Part 1 shows the broad-hypothesis trap: its one hypothesis copies the part and w
 The IESBA limit now appears once.
 
 - **Links:** none from the top list. Heading anchors differ between renderers.
-- **A part with no hypothesis** prints "not taken up here". This can happen only at a ceiling or a halt.
+- **A part with no hypothesis** prints "not taken up here". This can happen only when a run ends without a PASS.
 - **An archived record**, where no hypothesis names a part, prints no Coverage list and no part numbers. `run.md` says in words that the record links no hypothesis to a part, so a missing list is never mistaken for a clean one.
 - **`run.md`'s table** gains the late mark, its reason, and the hypotheses with their fates. None of that goes in `report.md`.
 - The certification line drops its count of parts by coverage (`T/report/assemble.go` 1320-1356). The table beside it says the same, and keeping the count would need a second, point-in-time copy of the rule in §III.3.
@@ -397,7 +399,7 @@ In PR B build in this order: frontier gate; link, view and verdict; answers, tur
 | 6 | The logic lens slows down | medium × low × low | 5 part checks on p247 under this rule (its five original parts, linked by hand; proposing missing pieces would add some), against 10 recorded over eight parts; items carry the text |
 | 7 | Conflict with `feov/deliver-standing` | high × low × low | it lands first; re-read `debate.js` and `sittingwrite` before starting |
 | 8 | The fuzz stops reaching QUALIFIED and stays green | medium × high × low | the drive leaves one hypothesis deferred; `sweeptally` requires at least one run of each part state |
-| 9 | Blue sets a hard part aside to reach VERIFIED | low × high × low | the split check is owed again and lists it with blue's reasons; the report still shows it |
+| 9 | Blue sets a hard part aside, or declines the hard hypothesis under one, to reach VERIFIED | low × high × low | the part check counts a declined hypothesis as absent; the split check is owed again and lists it with blue's reasons; the report still shows it |
 
 No step needs elevated rights, touches a live run or deletes data. Archives are read-only inputs.
 
@@ -419,7 +421,8 @@ for v in $(env | grep -o '^FEOV_[A-Z_]*'); do unset $v; done; export GOTOOLCHAIN
 2. **New tests, written first.** Each fails before its change:
    - a proposal with no part is refused live and admitted in replay; a proposal naming an unknown part is refused in both;
    - one row per line of the §III.3 table: the answer, the verdict, and that the reason prints in the place the table names;
-   - each row of the §III.4 defect table, from mint through blue's answer and the close to a standing split check and an outcome;
+   - each row of the §III.4 defect table, from mint through blue's answer and the close to a standing split check and an outcome. The logic lens's envelope is admitted right after its mint. The added and bent rows start from a hypothesis already confirmed;
+   - a part with one confirmed and one declined hypothesis: its item marks the declined one as not counting;
    - the same question under two parts is two hypotheses; decline and re-propose under another part writes a new one; an identical retry writes nothing and reports the current fate;
    - another lens's gap closed, regraded or ruled by the bench after logic sat readies logic, for a part and for the split;
    - migrate admits a late part with neither a gap nor a reason;
