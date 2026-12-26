@@ -88,7 +88,8 @@ func WriteNextItem(runDir, agentID, agentType, engine string, out io.Writer) err
 		fmt.Fprintf(out, "%s\n\n%v\n", unreadable, err)
 		return nil
 	}
-	q := deliverable(record.QueueOf(w), engine)
+	w = deliverable(w, engine)
+	q := record.QueueOf(w)
 	path := deliveryPath(runDir, agentID, w.SittingID())
 	if len(q) > 0 && q[0].Kind == record.ItemReportText {
 		return handReportItem(run, seat, w, q, path, out)
@@ -111,8 +112,8 @@ func WriteNextItem(runDir, agentID, agentType, engine string, out io.Writer) err
 		// THE LIST ARRIVES WHOLE ONCE A SITTING, TO A SEAT ITS DISPATCH HANDED NOTHING — a lane, a resumed
 		// dispatch — AND AGAIN AFTER REPORT TEXT: the text pre-empted the item the seat was working, and the
 		// standing it opened under is many calls old. So the first item carries the standing and the index
-		// with it. Its current item is the one the text pre-empted
-		// while it is still queued, and otherwise the head of the queue.
+		// with it. Its current item is the one the text pre-empted while it is still queued, and otherwise
+		// the head of the queue.
 		at := slices.IndexFunc(q, func(e record.QueueEntry) bool { return prev.Key != "" && e.Key == prev.Key })
 		text, now = renderDispatchAt(w, q, max(at, 0)), delivered{Queue: queueKeys(q), Listed: prev.Report != nil}
 		if len(q) > 0 {
@@ -133,15 +134,16 @@ func WriteNextItem(runDir, agentID, agentType, engine string, out io.Writer) err
 	return err
 }
 
-// deliverable is the entries of q that the harness named engine can hand. REPORT TEXT IS HANDED ONLY WHERE
-// IT REACHES THE SEAT'S CONTEXT AT ONCE: under Antigravity a PostToolUse answer waits in hookcore's queue
-// for the seat's next PreInvocation, so report-text entries are passed over there and every other item is
-// handed as anywhere.
-func deliverable(q []record.QueueEntry, engine string) []record.QueueEntry {
-	if DeliversReportText(engine) {
-		return q
+// deliverable is w as the harness named engine can hand it. REPORT TEXT IS HANDED ONLY WHERE IT REACHES
+// THE SEAT'S CONTEXT AT ONCE: under Antigravity a PostToolUse answer waits in hookcore's queue for the
+// seat's next PreInvocation, so report-text items leave the list there, the queue cut from it and the
+// notes alike — a seat is told of no text that will not arrive — and every other item is handed as
+// anywhere. `complete` still reads the whole list.
+func deliverable(w record.WorkJSON, engine string) record.WorkJSON {
+	if !DeliversReportText(engine) {
+		w.Sitting.Open = slices.DeleteFunc(slices.Clone(w.Sitting.Open), func(it record.Item) bool { return it.Kind == record.ItemReportText })
 	}
-	return slices.DeleteFunc(q, func(e record.QueueEntry) bool { return e.Kind == record.ItemReportText })
+	return w
 }
 
 // handReportItem hands the seat the next item of its sitting's report text. EVERY FAILURE HERE IS A

@@ -74,7 +74,8 @@ func injectSeatWork(run record.Run, agentID, seat, engine string, out io.Writer)
 		fmt.Fprintf(out, "%s\n\n%v\n", unreadable, err)
 		return
 	}
-	q := deliverable(record.QueueOf(w), engine)
+	w = deliverable(w, engine)
+	q := record.QueueOf(w)
 	if !record.WorkArrivesAsItems(role, seat) && len(q) == 0 {
 		return
 	}

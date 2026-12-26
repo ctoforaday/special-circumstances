@@ -72,7 +72,13 @@ func dispatches(t *testing.T, cwd, lead, agent, seat string) handed {
 	if err := json.Unmarshal(out, &doc); err != nil {
 		t.Fatalf("%s was handed nothing at dispatch (%v): %q; %s", seat, err, out, stderr.String())
 	}
-	h := handed{text: doc.H.Context}
+	return readHanded(t, seat, doc.H.Context)
+}
+
+// readHanded is a delivery read as the seat it is for reads it, held to what the harness hands whole.
+func readHanded(t *testing.T, seat, text string) handed {
+	t.Helper()
+	h := handed{text: text}
 	if n := utf8.RuneCountInString(h.text); n > harnessCap {
 		t.Errorf("%s was handed %d characters, past the %d the harness hands whole", seat, n, harnessCap)
 	}
@@ -140,6 +146,18 @@ func TestTheSubagentStartHookHandsALensItsPinAndBlueItsGaps(t *testing.T) {
 		if strings.Contains(lens.text, first) || strings.Contains(lens.text, "Costs rose sharply") {
 			t.Errorf("%s: the lens was handed another lens's gap, or report text, at dispatch:\n%s", agent, lens.text)
 		}
+	}
+
+	// UNDER ANTIGRAVITY the engine runs the writer itself (debate.py, whose argv devcmd/enginegen's test
+	// holds) and appends what it prints to the prompt: no report text reaches a seat there, so the lens is
+	// handed its pin and the audit, and is told of no text to come.
+	argv := []string{"-run", runDir, "-phase", "open", "-agent-id", "agy_lens_01", "-agent-type", seatclass.Seats[other].AgentType, "-engine", "antigravity"}
+	printed, err := exec.Command(testbuild.Binary(t, "feov-sitting-write"), argv...).Output()
+	if err != nil {
+		t.Fatalf("the writer under antigravity: %v", err)
+	}
+	if lens := readHanded(t, other, string(printed)); lens.Sitting.LastRead == nil || lens.Current == nil || lens.Current.Kind != record.ItemAudit || strings.Contains(lens.text, "report_text") {
+		t.Errorf("under antigravity the lens was handed, want its pin and the audit, and no report text promised:\n%s", lens.text)
 	}
 
 	blue := dispatches(t, cwd, lead, "blue_01", "blue-respond")
