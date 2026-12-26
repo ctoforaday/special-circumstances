@@ -99,6 +99,24 @@ func (st *stage) lockName(t *testing.T) *stand {
 	return h
 }
 
+// takeName gives the name to another holder while a command waits, in displace's order: the socket goes
+// first, so a command that sees the lock replaced finds no old listener to wait on. The new lock file is
+// held before it is at the path, so the command cannot take it in between.
+func (st *stage) takeName(t *testing.T) *stand {
+	t.Helper()
+	f, err := os.CreateTemp(filepath.Dir(st.base), "lock-")
+	if err != nil {
+		t.Error(err)
+		return nil
+	}
+	if err := errors.Join(flock(f), os.Remove(st.sock()), os.Rename(f.Name(), st.shared.lock())); err != nil {
+		t.Error(err)
+	}
+	h := &stand{lock: f}
+	t.Cleanup(h.end)
+	return h
+}
+
 func (st *stage) listen(t *testing.T, h *stand, serve func(n int, c *net.UnixConn)) {
 	t.Helper()
 	os.Remove(st.sock())
@@ -421,7 +439,7 @@ func TestTheWaitingRules(t *testing.T) {
 			h := st.lockName(t)
 			st.listen(t, h, nil)
 			time.AfterFunc(500*time.Millisecond, func() {
-				h2 := st.lockName(t)
+				h2 := st.takeName(t)
 				st.listen(t, h2, st.serveOne(t, h2))
 			})
 			f, took, err := st.ask(1)

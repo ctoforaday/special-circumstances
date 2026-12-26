@@ -242,7 +242,7 @@ func newOCRRead() *cobra.Command {
 		Use:   "read",
 		Short: "read the rendered pages with the local OCR engine, and record the reading",
 		Long: "read runs the standalone `feov-ocr` helper (tesseract + leptonica, statically linked) over each page image rendered by `ocr pages`. The assembled text is written to <run>/cache/<sha>.ocr.txt and each page's own reading beside its image. " +
-			"FULLY LOCAL AND DETERMINISTIC: no model, no credentials, no network. The record keys the reading to the engine identity and the exact image hashes, so an audit can re-derive it byte for byte. It reads any page rendered between 300 and 600 DPI — the band the detector's constants are derived over, one page at a time from that page's own resolution — and refuses a page outside it; re-render if the images are lower. " +
+			"FULLY LOCAL AND DETERMINISTIC: no model, no credentials, no network. The record keys the reading to the engine identity and the exact image hashes, so an audit can re-derive it byte for byte. It reads any page rendered between 300 and 600 DPI — the band the detector's constants are derived over, each page at its own resolution — and refuses a page outside it; re-render if the images are lower. " +
 			"A page with a ruled table is detected and reconstructed into |-separated rows, with confidence stats as fields on the record; a reconstruction that cannot place its marks falls back to plain text WITH the failure stated, never a plausible half-table. Pages already read are never derived twice — each carries a receipt validated against its image hash — and --force discards the receipts for a full re-read.",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,

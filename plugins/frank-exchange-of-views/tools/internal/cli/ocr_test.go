@@ -186,6 +186,8 @@ type stubCLIEngine struct {
 }
 
 func (s *stubCLIEngine) Identity() string { return "fake@test" }
+func (s *stubCLIEngine) AtOnce() int      { return 1 }
+func (s *stubCLIEngine) Close()           {}
 
 func (s *stubCLIEngine) ReadPage(_ []byte, _ int) (tessocr.PageResult, error) {
 	s.n++

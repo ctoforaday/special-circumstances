@@ -70,10 +70,9 @@ func TestCorpusGoldens(t *testing.T) {
 	outDir := os.Getenv("FEOV_OCR_CORPUS_OUT")
 	var mu sync.Mutex
 	var results []corpus.Result
-	// The pages run in parallel, and the ceiling is stated rather than assumed: the shipped engine
-	// serializes every read on one process-wide mutex (TessocrPageEngine.ReadPage), so what actually
-	// overlaps here is the PDFium render, the fetch and the comparison. Wall-clock parallelism across
-	// the whole corpus is a CI-level fan-out, not a -parallel flag.
+	// The pages run in parallel, and the shipped engine reads up to tessocr.AtOnce of them at once
+	// (TessocrPageEngine), whatever -parallel says. So these goldens hold a page's bytes while others
+	// are read beside it.
 	t.Run("pages", func(t *testing.T) {
 		for _, c := range cases {
 			c := c

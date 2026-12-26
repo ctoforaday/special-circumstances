@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"sync"
+	"runtime"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/nativehelper"
 )
@@ -35,76 +35,26 @@ var Ops = map[nativehelper.Op]string{
 	kSelftestLibc:        "selftest-libc",
 }
 
-var (
-	defaultClientMu sync.Mutex
-	defaultClient   *nativehelper.Client
+// maxAtOnce is how many pages a command reads at once on a machine with the CPUs for it. Each is a
+// feov-ocr process of about 200 MB; past eight, making the page images is what takes the time.
+const maxAtOnce = 4
 
-	diagMu    sync.Mutex
-	diagAccum *bytes.Buffer
-)
+// AtOnce is how many pages a command reads at once, each on an engine of its own.
+func AtOnce() int { return min(maxAtOnce, runtime.GOMAXPROCS(0)) }
 
-func getClient() (*nativehelper.Client, error) {
-	defaultClientMu.Lock()
-	defer defaultClientMu.Unlock()
-	if defaultClient == nil {
-		c, err := nativehelper.New("feov-ocr")
-		if err != nil {
-			return nil, err
-		}
-		defaultClient = c
-	}
-	return defaultClient, nil
-}
-
-func resetDefaultClient() {
-	defaultClientMu.Lock()
-	defer defaultClientMu.Unlock()
-	if defaultClient != nil {
-		_ = defaultClient.Close()
-		defaultClient = nil
-	}
-}
-
-func recordDiag(stderr []byte) {
-	if len(stderr) == 0 {
-		return
-	}
-	diagMu.Lock()
-	defer diagMu.Unlock()
-	if diagAccum != nil {
-		diagAccum.Write(stderr)
-	}
-}
-
-// captureDiagnostics runs fn, collecting the diagnostics captured by the helper during fn.
-func captureDiagnostics(fn func() error) (string, error) {
-	diagMu.Lock()
-	prev := diagAccum
-	buf := &bytes.Buffer{}
-	diagAccum = buf
-	diagMu.Unlock()
-
-	defer func() {
-		diagMu.Lock()
-		diagAccum = prev
-		diagMu.Unlock()
-	}()
-
-	if err := fn(); err != nil {
-		return "", err
-	}
-	return buf.String(), nil
-}
-
-// Engine is an OCR client instance for feov-ocr.
+// Engine is one feov-ocr process and what it says about the page it is reading. One goroutine uses it
+// at a time: pages read at once are read by as many engines.
 type Engine struct {
-	c      *nativehelper.Client
+	c *nativehelper.Client
+	// diag is the stderr of the requests made since the page being read began. It belongs to the engine,
+	// so a page's log never holds the lines of a page read beside it.
+	diag   bytes.Buffer
 	closed bool
 }
 
-// New initializes an engine connected to feov-ocr.
+// New starts a feov-ocr process of the engine's own.
 func New() (*Engine, error) {
-	c, err := getClient()
+	c, err := nativehelper.New("feov-ocr")
 	if err != nil {
 		return nil, err
 	}
@@ -128,30 +78,26 @@ func (en *Engine) Close() error {
 	return en.c.Close()
 }
 
-func (en *Engine) client() (*nativehelper.Client, error) {
-	if en != nil && en.c != nil {
-		return en.c, nil
+// do sends one request and keeps the helper's stderr for the page being read.
+func (en *Engine) do(op nativehelper.Op, fields ...[]byte) (nativehelper.Response, error) {
+	if en.closed {
+		return nativehelper.Response{}, errors.New("tessocr: engine is closed")
 	}
-	return getClient()
+	resp, err := en.c.Do(op, fields...)
+	en.diag.Write(resp.Stderr)
+	return resp, err
 }
 
 // KillHelperForTest kills the running helper process without clearing the client, simulating a crash.
 func (en *Engine) KillHelperForTest() {
-	if en != nil && en.c != nil {
+	if en.c != nil {
 		en.c.KillProcessForTest()
 	}
 }
 
 // SelftestTraineddata queries the helper for the sha256 of its embedded eng.traineddata.
 func (en *Engine) SelftestTraineddata() (string, error) {
-	if en != nil && en.closed {
-		return "", errors.New("tessocr: engine is closed")
-	}
-	c, err := en.client()
-	if err != nil {
-		return "", err
-	}
-	resp, err := c.Do(kSelftestTraineddata)
+	resp, err := en.do(kSelftestTraineddata)
 	if err != nil {
 		return "", opError("selftest-traineddata", err)
 	}
@@ -163,15 +109,7 @@ func (en *Engine) SelftestTraineddata() (string, error) {
 
 // SelftestLibc runs libc self-test probes in the helper (Linux only).
 func (en *Engine) SelftestLibc() error {
-	if en != nil && en.closed {
-		return errors.New("tessocr: engine is closed")
-	}
-	c, err := en.client()
-	if err != nil {
-		return err
-	}
-	_, err = c.Do(kSelftestLibc)
-	if err != nil {
+	if _, err := en.do(kSelftestLibc); err != nil {
 		return opError("selftest-libc", err)
 	}
 	return nil
@@ -207,18 +145,10 @@ func opError(op string, err error) error {
 
 // PageTSV OCRs a PNG page to level-5 word TSV under the given segmentation mode.
 func (en *Engine) PageTSV(png []byte, psm PSM) (string, error) {
-	if en != nil && en.closed {
-		return "", errors.New("tessocr: engine is closed")
-	}
-	c, err := en.client()
-	if err != nil {
-		return "", err
-	}
 	if len(png) == 0 {
 		return "", errors.New("tessocr: empty image")
 	}
-	resp, err := c.Do(kPageTSV, png, putU32(uint32(psm)))
-	recordDiag(resp.Stderr)
+	resp, err := en.do(kPageTSV, png, putU32(uint32(psm)))
 	if err != nil {
 		return "", opError("tsv", err)
 	}
@@ -230,18 +160,10 @@ func (en *Engine) PageTSV(png []byte, psm PSM) (string, error) {
 
 // RotatedBand crops (x,y,w,h), rotates 90 degrees clockwise, and OCRs it.
 func (en *Engine) RotatedBand(png []byte, x, y, w, h int) (string, error) {
-	if en != nil && en.closed {
-		return "", errors.New("tessocr: engine is closed")
-	}
-	c, err := en.client()
-	if err != nil {
-		return "", err
-	}
 	if len(png) == 0 {
 		return "", errors.New("tessocr: empty image")
 	}
-	resp, err := c.Do(kRotatedBand, png, putU32(uint32(x)), putU32(uint32(y)), putU32(uint32(w)), putU32(uint32(h)))
-	recordDiag(resp.Stderr)
+	resp, err := en.do(kRotatedBand, png, putU32(uint32(x)), putU32(uint32(y)), putU32(uint32(w)), putU32(uint32(h)))
 	if err != nil {
 		return "", opError("rotated band", err)
 	}
@@ -252,16 +174,11 @@ func (en *Engine) RotatedBand(png []byte, x, y, w, h int) (string, error) {
 }
 
 // DetectGrid measures rule pixels on a page.
-func DetectGrid(png []byte, t GridThresholds) (GridStats, error) {
+func (en *Engine) DetectGrid(png []byte, t GridThresholds) (GridStats, error) {
 	if len(png) == 0 {
 		return GridStats{}, errors.New("tessocr: empty image")
 	}
-	c, err := getClient()
-	if err != nil {
-		return GridStats{}, err
-	}
-	resp, err := c.Do(kGridStats, png, putU32(uint32(t.SEL)))
-	recordDiag(resp.Stderr)
+	resp, err := en.do(kGridStats, png, putU32(uint32(t.SEL)))
 	if err != nil {
 		return GridStats{}, opError("grid detection", err)
 	}
@@ -275,16 +192,11 @@ func DetectGrid(png []byte, t GridThresholds) (GridStats, error) {
 }
 
 // InkFraction measures the share of a page's pixels that are ink.
-func InkFraction(png []byte) (float64, error) {
+func (en *Engine) InkFraction(png []byte) (float64, error) {
 	if len(png) == 0 {
 		return 0, errors.New("tessocr: empty image")
 	}
-	c, err := getClient()
-	if err != nil {
-		return 0, err
-	}
-	resp, err := c.Do(kInk, png)
-	recordDiag(resp.Stderr)
+	resp, err := en.do(kInk, png)
 	if err != nil {
 		return 0, opError("ink measurement", err)
 	}
@@ -300,16 +212,11 @@ func InkFraction(png []byte) (float64, error) {
 }
 
 // GridLines returns the rule geometry bounding boxes.
-func GridLines(png []byte, t GridThresholds) (Lattice, error) {
+func (en *Engine) GridLines(png []byte, t GridThresholds) (Lattice, error) {
 	if len(png) == 0 {
 		return Lattice{}, errors.New("tessocr: empty image")
 	}
-	c, err := getClient()
-	if err != nil {
-		return Lattice{}, err
-	}
-	resp, err := c.Do(kGridLines, png, putU32(uint32(t.SEL)))
-	recordDiag(resp.Stderr)
+	resp, err := en.do(kGridLines, png, putU32(uint32(t.SEL)))
 	if err != nil {
 		return Lattice{}, opError("grid geometry", err)
 	}
@@ -320,16 +227,11 @@ func GridLines(png []byte, t GridThresholds) (Lattice, error) {
 }
 
 // RepairedRules returns rule geometry for rules drawn as dashes.
-func RepairedRules(png []byte, t GridThresholds) (Lattice, error) {
+func (en *Engine) RepairedRules(png []byte, t GridThresholds) (Lattice, error) {
 	if len(png) == 0 {
 		return Lattice{}, errors.New("tessocr: empty image")
 	}
-	c, err := getClient()
-	if err != nil {
-		return Lattice{}, err
-	}
-	resp, err := c.Do(kRepairedRules, png, putU32(uint32(t.DashGap)), putU32(uint32(t.DashGap)), putU32(uint32(t.SEL)))
-	recordDiag(resp.Stderr)
+	resp, err := en.do(kRepairedRules, png, putU32(uint32(t.DashGap)), putU32(uint32(t.DashGap)), putU32(uint32(t.SEL)))
 	if err != nil {
 		return Lattice{}, opError("repaired rule geometry", err)
 	}
