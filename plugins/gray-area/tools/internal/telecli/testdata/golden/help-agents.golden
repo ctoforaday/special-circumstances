@@ -38,6 +38,12 @@ reading, so none is shown. A message whose file is missing or does not parse is
 counted as unreadable, never dropped; a directory that cannot be listed is said to
 be unmeasured, never shown as an empty list. --lost does not print it.
 
+Below that, when ledger.db exists and holds open or dead-letter requests for
+Antigravity recipients, 'open in ledger' summarizes each owner's open durable
+requests (pending, acked, deferred) and 'dead-letter in ledger' reports how many
+expired unclosed requests await inspection via /plugin-dir/telepathy inbox dead-letter.
+Read-only: never creates ledger.db when absent. --lost does not print it.
+
 Last, when this box's Antigravity daemon carries the drop-in agy-provision writes,
 and the program that drop-in runs agy-wake with is not at the path it names, or is
 not an executable file, it says so and names the remedy: the daemon then starts
@@ -57,6 +63,7 @@ Flags:
       --window duration   how long before the newest pre-boot activity a session may have gone quiet and still be listed (default 48h0m0s)
 
 Global Flags:
+      --ledger string     the durable peer-request ledger (ledger.db) for Antigravity recipients (default "$XDG_STATE_HOME/special-circumstances/gray-area/ledger.db")
       --projects string   the transcript root, which this reads and never writes (default "~/.claude/projects")
       --sessions string   where the client advertises live sessions, which is the only source of liveness (default "~/.claude/sessions")
       --store string      the catalogue database the hooks write and every read verb queries (default "$XDG_STATE_HOME/special-circumstances/catalogue/catalogue.db")

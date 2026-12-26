@@ -26,6 +26,7 @@ import (
 // build`, and under the sandboxed HOME that build downloaded the module graph, read-only, into the
 // sandbox, which then could not be removed — 72 directories, 18.5 GB, in /tmp on 2026-11-22.
 func TestMain(m *testing.M) {
+	os.Unsetenv("GRAY_AREA_LEDGER")
 	os.Exit(testhome.Run(m, "gray-area-capture-test-"))
 }
 

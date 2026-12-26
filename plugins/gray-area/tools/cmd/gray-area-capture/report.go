@@ -21,6 +21,7 @@ const (
 	stageManifest        hookfailures.Stage = "manifest"
 	stageProjectRoot     hookfailures.Stage = "project-root"
 	stageSessionPath     hookfailures.Stage = "session-transcript-path"
+	stageLedger          hookfailures.Stage = "ledger"
 )
 
 // report is the recorder plus the stderr the ROUTINE lines keep using — a repaired torn tail and a

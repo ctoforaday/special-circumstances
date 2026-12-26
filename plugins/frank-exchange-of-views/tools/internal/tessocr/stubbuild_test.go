@@ -12,7 +12,6 @@ import (
 // the engine refuses loudly with helper-absent.
 func TestDefaultBuildRefusesWithoutHelper(t *testing.T) {
 	t.Setenv("NATIVE_HELPER_DIR", "none")
-	resetDefaultClient()
 
 	en, err := New()
 	if err == nil {

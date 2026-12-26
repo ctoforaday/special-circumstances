@@ -29,6 +29,7 @@ type harness struct {
 	projects string
 	sessions string
 	store    string
+	ledger   string
 }
 
 // newColdHarness builds the fixture world WITHOUT projecting it, for the tests that are about the
@@ -39,10 +40,11 @@ func newColdHarness(t *testing.T) *harness {
 		projects: writeCorpus(t),
 		sessions: filepath.Join(t.TempDir(), "sessions"),
 		store:    filepath.Join(t.TempDir(), "catalogue.db"),
+		ledger:   filepath.Join(t.TempDir(), "ledger.db"),
 	}
 	sessionFile(t, h.sessions, 4242, alphaID, alphaCWD)
 	sessionFile(t, h.sessions, 4243, betaID, betaCWD)
-	h.env = Env{Store: h.store, ProjectsDir: h.projects, SessionsDir: h.sessions,
+	h.env = Env{Store: h.store, Ledger: h.ledger, ProjectsDir: h.projects, SessionsDir: h.sessions,
 		Now: func() time.Time { return frozen }, Boot: func() (int64, bool) { return bootAt.Unix(), true }}
 	return h
 }
@@ -179,8 +181,11 @@ func (h *harness) run(t *testing.T, args ...string) (stdout, stderr string, code
 // comparison rather than stabilising it.
 func (h *harness) scrub(s string) string {
 	for _, sub := range []struct{ path, name string }{
-		{h.projects, "<CORPUS>"}, {h.sessions, "<SESSIONS>"}, {h.store, "<STORE>"},
+		{h.projects, "<CORPUS>"}, {h.sessions, "<SESSIONS>"}, {h.store, "<STORE>"}, {h.ledger, "<LEDGER>"},
 	} {
+		if sub.path == "" {
+			continue
+		}
 		// The %q-ESCAPED form first. Anything cobra renders through %q — a flag default, a
 		// quoted argument in an error — arrives with its separators doubled on Windows, so it
 		// does not match the plain path and survives to the line below, which turns `\` into
@@ -297,7 +302,7 @@ func TestGoldenOutput(t *testing.T) {
 // leaves every verb working and every caller worse informed, and no functional test would notice.
 func TestGoldenHelp(t *testing.T) {
 	h := newHarness(t)
-	for _, name := range []string{"", "agents", "session", "touched", "search", "sql", "backfill", "send", "agy-provision", "agy-wake"} {
+	for _, name := range []string{"", "agents", "session", "touched", "search", "sql", "backfill", "send", "inbox", "agy-provision", "agy-wake"} {
 		label := "help-root"
 		args := []string{"--help"}
 		if name != "" {

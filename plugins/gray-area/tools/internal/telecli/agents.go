@@ -1,6 +1,7 @@
 package telecli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -74,6 +75,12 @@ same whether or not the recipient runs telepathy. The client records no time of
 reading, so none is shown. A message whose file is missing or does not parse is
 counted as unreadable, never dropped; a directory that cannot be listed is said to
 be unmeasured, never shown as an empty list. --lost does not print it.
+
+Below that, when ledger.db exists and holds open or dead-letter requests for
+Antigravity recipients, 'open in ledger' summarizes each owner's open durable
+requests (pending, acked, deferred) and 'dead-letter in ledger' reports how many
+expired unclosed requests await inspection via ` + selfPath() + ` inbox dead-letter.
+Read-only: never creates ledger.db when absent. --lost does not print it.
 
 Last, when this box's Antigravity daemon carries the drop-in agy-provision writes,
 and the program that drop-in runs agy-wake with is not at the path it names, or is
@@ -243,6 +250,7 @@ func printAgents(out io.Writer, env *Env, rows []catalogue.Agent, rep catalogue.
 		fmt.Fprintf(out, "\n  %v to list the sessions a restart cut off.\n", errBootUnmeasured)
 	}
 	printWaiting(out, env)
+	printLedger(out, env)
 	printWakeOff(out, env)
 }
 
@@ -358,6 +366,57 @@ func printWaiting(out io.Writer, env *Env) {
 	}
 	for _, err := range errs {
 		fmt.Fprintf(out, "waiting messages not measured: %v\n", err)
+	}
+}
+
+// printLedger prints open and dead-letter peer requests from ledger.db (strictly read-only;
+// never creates ledger.db when absent).
+func printLedger(out io.Writer, env *Env) {
+	st, exists, err := env.openLedgerRead()
+	if err != nil {
+		fmt.Fprintf(out, "\nledger requests not measured: %v\n", err)
+		return
+	}
+	if !exists {
+		return
+	}
+	defer st.Close()
+	ctx := context.Background()
+	now := env.Now()
+	caller, _ := senderIdentity(env)
+	waiting, wErr := st.WaitingCounts(ctx, caller, now)
+	dead, dErr := st.DeadLetterList(ctx, now)
+	if wErr != nil {
+		fmt.Fprintf(out, "\nledger requests not measured: %v\n", wErr)
+		return
+	}
+	if dErr != nil {
+		fmt.Fprintf(out, "\nledger dead-letter requests not measured: %v\n", dErr)
+	}
+	if len(waiting) == 0 && len(dead) == 0 {
+		return
+	}
+	if len(waiting) > 0 {
+		fmt.Fprintln(out, "\nopen in ledger — durable peer requests awaiting intake or closure:")
+		fmt.Fprintf(out, "%-10s %7s %5s  %-23s  %s\n", "SESSION", "PENDING", "OPEN", "OLDEST", "NOTE")
+		for _, w := range waiting {
+			var note []string
+			if w.Yours > 0 {
+				note = append(note, fmt.Sprintf("%d yours", w.Yours))
+			}
+			if w.FromShell > 0 {
+				note = append(note, fmt.Sprintf("%d from a shell", w.FromShell))
+			}
+			if len(note) == 0 {
+				note = []string{"—"}
+			}
+			fmt.Fprintf(out, "%-10s %7d %5d  %-23s  %s\n",
+				catalogue.Short(w.OwnerSessionID), w.Pending, w.Open, utc(w.OldestCreatedAt), strings.Join(note, ", "))
+		}
+	}
+	if len(dead) > 0 {
+		fmt.Fprintf(out, "\ndead-letter in ledger: %d expired unclosed request(s) — run `%s inbox dead-letter` to inspect, claim, or close\n",
+			len(dead), selfPath())
 	}
 }
 

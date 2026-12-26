@@ -516,7 +516,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 	// PREINVOCATION runs the version check on every turn start (invocationNum == 0, never mid-turn)
 	// so resumed conversations and mid-conversation plugin updates both heal stale hook binaries.
 	if *event == "PreInvocation" {
-		var healed string
+		var healed, pointer string
 		if req.Engine == hookcore.EngineAntigravity && hookcore.IsTurnStartPreInvocation(req.Raw) {
 			r := newReport(*event, now, stderr)
 			msg, err := ensure("PreInvocation")
@@ -525,9 +525,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 			} else {
 				r.OK(hookfailures.StageEnsure)
 			}
+			pointer = preInvocationLedgerPointer(req, now, r)
 			healed = hookfailures.JoinMessages(msg, r.Settle())
 		}
-		return hookcore.Respond(req, hookcore.Response{Say: healed}, stdout, stderr, nil)
+		return hookcore.Respond(req, hookcore.Response{Say: healed, AdditionalContext: pointer}, stdout, stderr, nil)
 	}
 	var in hookInput
 	_ = json.Unmarshal(req.Raw, &in)
@@ -643,7 +644,7 @@ func capture(in hookInput, raw []byte, event, phase, projectDir string, now time
 			// below when combined — a missing transcript_path is a reason not to write this
 			// session's row, not a reason to stop maintaining the store. It registers this session
 			// before closing others.
-			sweep(in, r)
+			sweep(in, now, r)
 		}
 		if phase == "sweep" {
 			return

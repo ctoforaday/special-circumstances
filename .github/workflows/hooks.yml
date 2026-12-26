@@ -441,6 +441,7 @@ jobs:
         TestEngineOCRRealCrop
         TestInkFractionMeasuresThePixelsAndReadPageCarriesIt
         TestReadPageCapturesDiagnosticsAndEvidence
+        TestDiagnosticsStayWithTheirPage
         TestTextCellGoldens
         TestTextCellTableKeepsItsRowsThroughTheEngine
         TestScannedFixtureSpanIsFoundOnPage1ByTheRealEngine
@@ -722,9 +723,8 @@ jobs:
         run: |
           # -v so the per-page subtests are named in the log: a corpus page that starts or stops
           # meeting its expect block is the finding, and a bare ok line hides which one moved.
-          # The pages run parallel, but the engine serializes every read on one mutex, so the
-          # overlap is the render and the comparison — stated so nobody raises -parallel expecting
-          # more.
+          # The pages run parallel, and the engine reads up to tessocr.AtOnce of them at once whatever
+          # -parallel says.
           go test -count=1 -v \
             -run '^TestCorpusGoldens$' ./internal/fetchcache/ | tee "$RUNNER_TEMP/corpus.txt"
           grep -q '^--- PASS: TestCorpusGoldens ' "$RUNNER_TEMP/corpus.txt"
