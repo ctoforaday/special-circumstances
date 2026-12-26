@@ -287,14 +287,21 @@ type peak struct {
 	agent  string
 	peak   int
 	window int
+	// model is the model that served the peak request, as its response reports it.
+	model string
 }
 
 // ContextUse is each seat's largest prompt against its model's context window. The prompt is a
 // REQUEST's — read by seatturn.Parse, the reader seat_turn and cost.md share — and the window is the
 // model's own, from the cost package's model table: Haiku 5.5's is 1M where Haiku 4.5's was 200K, and
 // a window guessed from the tier name put a 118K Haiku 5.5 seat at 59% of a window it does not have.
+//
+// A SEAT WHOSE MODEL HAS NO ROW IN THAT TABLE IS NOT MEASURED, AND IS NAMED. Its peak has no window
+// to be a share of, so it carries no percentage and counts toward neither the measured seats nor
+// the tripwire; the audit names the model and each such seat's peak, and never passes with one. A
+// run none of whose seats can be measured reads NOT MEASURED.
 func ContextUse(transcripts []record.Transcript) Audit {
-	var peaks []peak
+	var peaks, unmeasured []peak
 	for _, tr := range transcripts {
 		b, err := os.ReadFile(tr.Path)
 		if err != nil {
@@ -310,12 +317,23 @@ func ContextUse(transcripts []record.Transcript) Audit {
 				}
 			}
 		}
-		if pk > 0 {
-			peaks = append(peaks, peak{agent: tr.AgentID, peak: pk, window: cost.WindowOf(model)})
+		if pk == 0 {
+			continue
+		}
+		p := peak{agent: tr.AgentID, peak: pk, model: model}
+		if w, ok := cost.WindowOf(model); ok {
+			p.window = w
+			peaks = append(peaks, p)
+		} else {
+			unmeasured = append(unmeasured, p)
 		}
 	}
-	if len(peaks) == 0 {
+	if len(peaks) == 0 && len(unmeasured) == 0 {
 		return Audit{Check: "context-use", Verdict: "SKIP", Detail: "no usage records found"}
+	}
+	notMeasured := contextUseNotMeasured(unmeasured)
+	if len(peaks) == 0 {
+		return Audit{Check: "context-use", Verdict: "SKIP", Detail: "NOT MEASURED — " + notMeasured}
 	}
 	sort.SliceStable(peaks, func(i, j int) bool {
 		return float64(peaks[i].peak)/float64(peaks[i].window) > float64(peaks[j].peak)/float64(peaks[j].window)
@@ -340,7 +358,37 @@ func ContextUse(transcripts []record.Transcript) Audit {
 	detail := fmt.Sprintf("peak %sk = %s%% of its %dk window (agent %s); %d seats measured; %d over the 50%% tripwire%s",
 		jsToFixed0(float64(top.peak)/1000), jsToFixed0(float64(top.peak)/float64(top.window)*100), top.window/1000, top.agent,
 		len(peaks), len(flagged), tail)
+	if len(unmeasured) > 0 {
+		v = "WARN"
+		detail += "\n  NOT MEASURED — " + notMeasured
+	}
 	return Audit{Check: "context-use", Verdict: v, Detail: detail}
+}
+
+// contextUseNotMeasured says which seats' context use has no window to be measured against: the
+// models the cost package's table has no row for, and each seat's peak prompt beside its agent. It
+// is empty when every seat was measured.
+func contextUseNotMeasured(unmeasured []peak) string {
+	if len(unmeasured) == 0 {
+		return ""
+	}
+	models := map[string]bool{}
+	var seats []string
+	for _, p := range unmeasured {
+		m := p.model
+		if m == "" {
+			m = "a model its transcript does not name"
+		}
+		models[m] = true
+		seats = append(seats, fmt.Sprintf("    - %s: %sk on %s", p.agent, jsToFixed0(float64(p.peak)/1000), m))
+	}
+	names := make([]string, 0, len(models))
+	for m := range models {
+		names = append(names, m)
+	}
+	sort.Strings(names)
+	return fmt.Sprintf("%d %s served by a model with no row in the cost package's price table (%s), so no context window to measure the peak prompt against:\n%s",
+		len(unmeasured), plural(len(unmeasured), "seat was", "seats were"), strings.Join(names, ", "), strings.Join(seats, "\n"))
 }
 
 // ---- AUDIT 5: assembly regression screen ----
@@ -1217,8 +1265,7 @@ func ModelTierAudit(run record.Run, transcripts []record.Transcript) Audit {
 			continue
 		}
 		row := cost.ScanTranscript(string(b))
-		bind := bindings[tr.AgentID]
-		row.SeatID, row.Epoch = bind.SeatID, bind.Epoch
+		row.Bind(bindings[tr.AgentID])
 		rows = append(rows, row)
 	}
 	findings := cost.DedupTierFindings(cost.TierMismatch(rows, seatsCfg))

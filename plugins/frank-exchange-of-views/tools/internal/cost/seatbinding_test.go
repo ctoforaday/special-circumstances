@@ -136,3 +136,64 @@ func TestReportLeavesAnAgentWhoseLatestBracketNamesNoSeatUnbound(t *testing.T) {
 		t.Errorf("the unbound agent's row must read the dash, in no epoch:\n%s", out)
 	}
 }
+
+// longTopicFrontierHead is the first line of a frontier transcript whose topic is long: the prompt
+// states the topic before the words that name the seat, so they fall outside the 2000 bytes the
+// scan classifies, and the head names no seat.
+func longTopicFrontierHead() string {
+	topic := strings.Repeat("whether the report is a typed tree or marked text, ", 60)
+	return `{"message":{"role":"user","content":"Research debate opening for topic: \"` + topic + `\".\nFormulate 3-5 frontier hypotheses"}}` + "\n"
+}
+
+// A BOUND AGENT'S SEAT IS THE RECORD'S, WHATEVER ITS PROMPT HEAD NAMES. The 2026-12-26 run's
+// frontier seat was registered on the record and counted as `other`, its tier unchecked: its topic
+// ran past the head. The binding names the seat, so the row is the frontier's and the tier check
+// has nothing to warn of.
+func TestReportCountsABoundAgentUnderTheSeatTheRecordNames(t *testing.T) {
+	head := longTopicFrontierHead()
+	if got := ScanTranscript(head).Seat; got != "other" {
+		t.Fatalf("the fixture's head classifies as %q; it must name no seat for this test to mean anything", got)
+	}
+	runDir := recordtest.TmpRun(t)
+	recordtest.Seed(t, runDir, register(t, "frontier", "F1"), register(t, "red-lens-voice", "L1"), register(t, "blue-lane-2", "B2"))
+	if err := os.MkdirAll(filepath.Join(runDir, "inputs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(runDir, "inputs", "run-config.json"),
+		[]byte(`{"seats":{"frontier":{"harness":"claude","model":"claude-opus-5-6"},"red-lens-voice":{"harness":"claude","model":"claude-opus-5-6"},"blue-lane":{"harness":"claude","model":"claude-opus-5-6"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run, err := record.NewRun(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage := usageLine("claude-opus-5-6", 1000000, 0, 0, 0) + "\n"
+	var b bytes.Buffer
+	if err := Report(transcriptsOf(t, map[string]string{"F1": head + usage, "L1": head + usage, "B2": head + usage, "STRAY": head + usage}), run, &b); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	// A fixed seat, a generated lens seat and a lane each land under their base; the agent the
+	// record never bound is still `other`, and still warned of.
+	for _, want := range []string{"| frontier | opus | 1 |", "| red-lens | opus | 1 |", "| blue-lane | opus | 1 |", "| — | other | opus | 1 |"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("cost.md lacks %q:\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "could not be identified"); n != 1 {
+		t.Errorf("the tier check warns of %d unidentified seat(s), want 1 — the agent the record binds to no seat:\n%s", n, out)
+	}
+}
+
+// Bind leaves the head's answer where the record binds the agent to no seat.
+func TestBindKeepsTheHeadsSeatForAnUnboundAgent(t *testing.T) {
+	row := Row{Seat: "judge"}
+	row.Bind(record.SeatBinding{})
+	if row.Seat != "judge" || row.SeatID != "" || row.Epoch != 0 {
+		t.Errorf("an unbound agent's row = %+v, want the head's judge, no seat id, no epoch", row)
+	}
+	row.Bind(record.SeatBinding{SeatID: "blue-lane-3", Epoch: 2})
+	if row.Seat != "blue-lane" || row.SeatID != "blue-lane-3" || row.Epoch != 2 {
+		t.Errorf("a bound agent's row = %+v, want blue-lane / blue-lane-3 / epoch 2", row)
+	}
+}
