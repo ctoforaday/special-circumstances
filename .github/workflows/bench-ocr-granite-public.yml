@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        job: [hf-0, lite-0, hf-corpus, lite-corpus, feov-1, feov-2, feov-3, feov-4]
+        job: [lite-0]
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
         with:
