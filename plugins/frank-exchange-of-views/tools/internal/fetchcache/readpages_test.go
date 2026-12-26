@@ -131,6 +131,8 @@ func within(c <-chan struct{}, what string) error {
 
 // TestPagesAreReadAtOnce: a page's read ends only when four are in progress, so the document is read
 // only if they are, and never are more.
+//
+//racescope:covers internal/fetchcache/pageread.go:readPages
 func TestPagesAreReadAtOnce(t *testing.T) {
 	for _, reader := range bothReaders {
 		t.Run(reader, func(t *testing.T) {
