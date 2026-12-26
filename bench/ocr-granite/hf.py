@@ -7,7 +7,7 @@ from transformers import AutoModelForImageTextToText, AutoProcessor
 name, route, which = sys.argv[1:4]
 P = '/tmp/pages'
 meta = json.load(open(f'{P}/meta.json'))
-pages = {'corpus': [k for k in meta if not k.startswith('fixture')],
+pages = {'corpus': [k for k in meta if not k.startswith('fixture') and not k.endswith(('.h1', '.h2'))],
          'fixtures': [k for k in meta if k.startswith('fixture')]}.get(which) or which.split(',')
 torch.set_num_threads(os.cpu_count())
 t = time.time()

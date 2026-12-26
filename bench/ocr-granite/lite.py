@@ -1,4 +1,4 @@
-"""lite.py <run-name> <mode> <threads> <pages> : one engine, one conversation a page, greedy.
+"""lite.py <run-name> <mode> <threads> <pages> [cache dir] : one engine, one conversation a page, greedy.
 
 mode: stock (the file's own template), squash, pad (one tile), native (the model's own tile grid in one prompt),
 crops (every tile its own prompt). pages: all, corpus, fixtures or a comma list."""
@@ -9,8 +9,8 @@ from importlib.metadata import version
 name, mode, threads, which = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 P = '/tmp/pages'
 meta = json.load(open(f'{P}/meta.json'))
-pages = {'all': list(meta), 'corpus': [k for k in meta if not k.startswith('fixture')],
-         'fixtures': [k for k in meta if k.startswith('fixture')]}.get(which) or which.split(',')
+pages = {'all': list(meta), 'corpus': [k for k in meta if not k.startswith('fixture') and not k.endswith(('.h1', '.h2'))],
+         'fixtures': [k for k in meta if k.startswith('fixture')], 'halves': [k for k in meta if k.endswith(('.h1', '.h2'))]}.get(which) or which.split(',')
 FAKE = '<fake_token_around_image>'
 # The file's own template, with the image slot's tags moved into the message so a page can hold several tiles.
 TEMPLATE = ("{%- for message in messages -%}{{- '<|start_of_role|>' + message['role'] + '<|end_of_role|>' -}}"
@@ -65,7 +65,7 @@ t = time.time()
 CPU = litert_lm.Backend.CPU
 engine = litert_lm.Engine('/inputs/model/granite.litertlm', backend=CPU(thread_count=threads),
                           vision_backend=CPU(thread_count=threads), max_num_images=64,
-                          cache_dir=os.environ.get('CACHE', ':nocache'), enable_benchmark=True)
+                          cache_dir=sys.argv[5] if len(sys.argv) > 5 else ':nocache', enable_benchmark=True)
 head = {'run': name, 'mode': mode, 'threads': threads, 'load_s': round(time.time() - t, 2),
         'cpu': cpuinfo('model name', 'CPU part'), 'cores': os.cpu_count(), 'version': version('litert-lm-api'),
         'isa': [f for f in cpuinfo('flags', 'Features').split() if f.startswith(('avx', 'amx', 'asimddp', 'i8mm', 'sve'))],

@@ -60,6 +60,17 @@ for slug in sorted(os.listdir('/inputs/corpus')):
         views[slug + '@ccw'] = img.transpose(Image.ROTATE_90)
 for f in sorted(os.listdir('/inputs/fixtures')):
     views['fixture-' + f[:-4]] = Image.open(f'/inputs/fixtures/{f}').convert('RGB')
+for name, im in list(views.items()):  # two halves, cut at the row with the least ink near the middle
+    if name.startswith('fixture') or name.endswith('@ccw') or name == 'nbs602-blank':
+        continue
+    g = im.convert('L').resize((im.width // 4, im.height), Image.BOX)
+    raw, w = g.tobytes(), g.width
+    lo, hi = im.height * 42 // 100, im.height * 58 // 100
+    ink = [sum(255 - b for b in raw[y * w:(y + 1) * w]) for y in range(lo, hi)]
+    ink = [sum(ink[max(0, i - 6):i + 7]) / len(ink[max(0, i - 6):i + 7]) for i in range(len(ink))]
+    cut = lo + ink.index(min(ink))
+    views[name + '.h1'], views[name + '.h2'] = im.crop((0, 0, im.width, cut)), im.crop((0, cut, im.width, im.height))
+    print(name, 'cut at', cut, 'of', im.height)
 for name, im in views.items():
     im.save(f'{OUT}/{name}.png')
     cols, rows = tiles(im, f'{OUT}/{name}.tiles')
