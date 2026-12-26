@@ -638,19 +638,23 @@ func TestTheStarterTakesItsHelperWithIt(t *testing.T) {
 	t.Logf("shared target=%s starts=%d ms=%d", target(), n, time.Since(begun).Milliseconds())
 }
 
-// TestASearchWaitsForTexts: 15 commands embed 50 texts each, and a search arrives. It waits for a text of
-// each at most, not for their documents.
+// TestASearchWaitsForTexts: 15 commands embed text after text, and a search arrives. It waits for a text of
+// each at most, not for their documents, which go on until the last search is answered. Nothing here is timed:
+// a helper that hangs fails the documents by the client's own rules.
 func TestASearchWaitsForTexts(t *testing.T) {
 	bin := standIn(t)
 	sharetest.Home(t, sharetest.Limits{})
 	texts := len200Texts(t)
-	const documents, each = 15, 50
+	const documents = 15
 	var answered atomic.Int32
-	done := make(chan []error, 1)
+	var searched atomic.Bool
+	var errs []error
+	ended := make(chan struct{})
 	go func() {
-		done <- together(documents, func(i int) error {
+		defer close(ended)
+		errs = together(documents, func(i int) error {
 			e := sharer(t, bin)
-			for n := range each {
+			for n := 0; !searched.Load(); n++ {
 				if err := embedOne(e, texts[(i*7+n)%len(texts)]); err != nil {
 					return fmt.Errorf("text %d: %w", n, err)
 				}
@@ -659,12 +663,20 @@ func TestASearchWaitsForTexts(t *testing.T) {
 			return nil
 		})
 	}()
-	until(t, "every document under way", func() bool { return answered.Load() >= 2*documents })
+	defer func() {
+		searched.Store(true)
+		<-ended
+		noneFailed(t, "document", errs)
+	}()
+	for answered.Load() < 2*documents {
+		select {
+		case <-ended:
+			t.Fatal("the documents ended before every one was under way")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
 	for i := range 5 {
 		before := answered.Load()
-		if before > documents*each-5*documents {
-			t.Fatalf("%d of the texts were answered before search %d, so little was ahead of it", before, i)
-		}
 		if err := embedOne(sharer(t, bin), "a query"); err != nil {
 			t.Fatal(err)
 		}
@@ -676,7 +688,6 @@ func TestASearchWaitsForTexts(t *testing.T) {
 			t.Logf("search %d: %d texts answered while it waited", i, ahead)
 		}
 	}
-	noneFailed(t, "document", <-done)
 }
 
 // TestAStreamOfBadRequests: 10 commands, one after another, whose request ends the helper each time, beside 8
