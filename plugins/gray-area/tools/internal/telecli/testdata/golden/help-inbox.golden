@@ -6,9 +6,16 @@ Running /plugin-dir/telepathy inbox (or /plugin-dir/telepathy inbox list) prints
 one-line summaries of open requests (pending, acked, deferred) for the calling
 session (from ANTIGRAVITY_CONVERSATION_ID or CLAUDE_CODE_SESSION_ID), or across
 all sessions with --all. Pass --sent to list requests you sent, including their
-current state (or 'unconfirmed' if a crash interrupted queueing before the mailbox
-write completed). Outside an agent session, pass --session <id> or --all. List
-outputs are capped under 10,000 bytes with --offset pagination.
+current state (or 'unconfirmed' if queueing may or may not have completed —
+interrupted before mailbox confirmation or MarkQueued failed). Outside an agent
+session, pass --session <id> or --all. List outputs are capped under 10,000
+bytes with --offset pagination.
+
+Expired unclosed requests move to the shared dead-letter list and send an
+at-most-once dead-letter notice per expiry to the sender (marked dispatched
+before transport posting, so a kill between marking and posting, or a failed
+reset after transport failure, can drop the notice; inbox --sent remains
+authoritative).
 
 Subcommands:
   list                  list open requests (100% read-only; no bodies printed)
@@ -24,12 +31,12 @@ Subcommands:
 
 OWNERSHIP & ACCESS. list, --sent, dead-letter, and show are 100% read-only and
 never mutate request state. show refuses unrelated agent sessions reading a live
-non-dead-letter item (allowed for owner, sender, human plain shell, or anyone on
+non-dead-letter item (allowed for owner, sender, plain shell, or anyone on
 a dead-letter item). ack and defer enforce owner identity and refuse dead-letter
 items (use claim first). done and decline enforce owner identity on live items,
 allow any caller to close a dead-letter item for everyone, and refuse flipping an
 already closed item. An agent session cannot pass --session to act as another
-session; a human plain shell may pass --session and is recorded as 'shell'.
+session; a plain shell may pass --session and is recorded as 'shell'.
 
 WHAT IT CANNOT TELL YOU. Only requests sent to Antigravity recipients live here.
 Read-only verbs never create ledger.db when absent and compute effective

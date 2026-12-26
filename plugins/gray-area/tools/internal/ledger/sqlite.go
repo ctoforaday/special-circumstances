@@ -31,7 +31,6 @@ CREATE TABLE IF NOT EXISTS items (
     created_at     INTEGER NOT NULL,
     expires_at     INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS idx_items_recipient ON items(recipient_id, expires_at);
 CREATE INDEX IF NOT EXISTS idx_items_sender    ON items(sender_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_items_expires   ON items(expires_at);
 
@@ -60,7 +59,7 @@ CREATE TABLE IF NOT EXISTS dead_letter_notices (
     dispatched_at  INTEGER NOT NULL DEFAULT 0,
     UNIQUE(item_id, expiry_seq)
 );
-CREATE INDEX IF NOT EXISTS idx_dln_sender_owed ON dead_letter_notices(sender_id, dispatched_at);
+CREATE INDEX IF NOT EXISTS idx_dln_owed ON dead_letter_notices(dispatched_at);
 `
 
 var expectedTables = []string{"dead_letter_notices", "deliveries", "items"}
@@ -382,7 +381,7 @@ func effectiveState(st State, expiresAt, nowUnix int64) State {
 // Shared across ReapDeadLetters, Claim, and SetState so expiry materialization has a single home.
 func materializeExpiredInTx(ctx context.Context, tx *sql.Tx, nowUnix int64) error {
 	rows, err := tx.QueryContext(ctx, `
-		SELECT i.id, i.sender_id, i.sender_harness, i.recipient_id, d.expiry_count
+		SELECT i.id, i.sender_id, i.sender_harness, i.recipient_id, i.expires_at, d.expiry_count
 		FROM items i
 		JOIN deliveries d ON d.item_id = i.id
 		WHERE d.state IN ('pending', 'acked', 'deferred')
@@ -394,12 +393,13 @@ func materializeExpiredInTx(ctx context.Context, tx *sql.Tx, nowUnix int64) erro
 	}
 	type expRow struct {
 		id, senderID, senderHarness, recipientID string
+		expiresAt                                int64
 		expiryCount                              int
 	}
 	var expired []expRow
 	for rows.Next() {
 		var er expRow
-		if err := rows.Scan(&er.id, &er.senderID, &er.senderHarness, &er.recipientID, &er.expiryCount); err != nil {
+		if err := rows.Scan(&er.id, &er.senderID, &er.senderHarness, &er.recipientID, &er.expiresAt, &er.expiryCount); err != nil {
 			rows.Close()
 			return fmt.Errorf("ledger: scanning expired row: %w", err)
 		}
@@ -423,7 +423,7 @@ func materializeExpiredInTx(ctx context.Context, tx *sql.Tx, nowUnix int64) erro
 			INSERT OR IGNORE INTO dead_letter_notices (
 				item_id, expiry_seq, sender_id, sender_harness, recipient_id, expired_at, dispatched_at
 			) VALUES (?, ?, ?, ?, ?, ?, 0)`,
-			er.id, seq, er.senderID, er.senderHarness, er.recipientID, nowUnix); err != nil {
+			er.id, seq, er.senderID, er.senderHarness, er.recipientID, er.expiresAt); err != nil {
 			return fmt.Errorf("ledger: inserting dead-letter notice %s: %w", er.id, err)
 		}
 	}
@@ -1008,14 +1008,12 @@ func (s *SQLiteStore) SetState(ctx context.Context, idPrefix, expectedOwnerID, r
 			return Record{}, err
 		}
 		if expectedOwnerID != rec.Delivery.OwnerSessionID {
-			err = fmt.Errorf("item %s belongs to %s, not %s: %w",
-				rec.Item.ID, rec.Delivery.OwnerSessionID, expectedOwnerID, ErrNotOwner)
+			err = notOwnerErr(rec.Item.ID, rec.Delivery.OwnerSessionID, expectedOwnerID)
 			return Record{}, err
 		}
 	case StateDone, StateDeclined:
 		if rec.Delivery.State != StateDeadLetter && expectedOwnerID != rec.Delivery.OwnerSessionID {
-			err = fmt.Errorf("item %s belongs to %s, not %s: %w",
-				rec.Item.ID, rec.Delivery.OwnerSessionID, expectedOwnerID, ErrNotOwner)
+			err = notOwnerErr(rec.Item.ID, rec.Delivery.OwnerSessionID, expectedOwnerID)
 			return Record{}, err
 		}
 	}

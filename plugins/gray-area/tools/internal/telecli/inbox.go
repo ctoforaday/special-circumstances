@@ -8,8 +8,9 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"regexp"
+	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -29,22 +30,17 @@ const (
 	maxEchoNoteBytes        = 80
 )
 
-// ansiEscapeRe strips ANSI CSI and OSC escape sequences before control-character stripping so peer
-// text in headers, notes, or table rows cannot clear the terminal or forge framing.
-var ansiEscapeRe = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
-
 func sanitizeSingleLine(s string, maxBytes int) string {
-	s = ansiEscapeRe.ReplaceAllString(s, "")
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
 		switch {
 		case r == '\r' || r == '\n' || r == '\t' || r == '\u2028' || r == '\u2029' || r == '\u0085':
 			b.WriteByte(' ')
-		case r < 0x20 || r == 0x7f:
-			// Strip remaining ASCII control chars including lone ESC.
-		case (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) || r == 0x200e || r == 0x200f:
-			// Strip Unicode bidi override/isolate controls.
+		case unicode.IsControl(r):
+			// Strip C0 (0x00..0x1F incl. ESC), DEL (0x7F), and C1 (0x80..0x9F incl. U+009B).
+		case r == '\u200b' || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) || r == 0x200e || r == 0x200f:
+			// Strip zero-width space and Unicode bidi override/isolate controls.
 		default:
 			b.WriteRune(r)
 		}
@@ -70,11 +66,50 @@ func validateSessionFlag(sid string) error {
 		return usagef("--session is too long (%d bytes; max %d)", len(sid), maxDisplayIDBytes)
 	}
 	for _, r := range sid {
-		if r < 0x20 || r == 0x7f || r == '\u2028' || r == '\u2029' || r == '\u0085' {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || r == '\u200b' ||
+			(r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) || r == 0x200e || r == 0x200f {
 			return usagef("--session contains control characters")
 		}
 	}
 	return nil
+}
+
+// inferSessionHarness inspects local Antigravity brain directories and Claude session/transcript
+// locations to classify a session id supplied via plain-shell `inbox claim --session <id>`.
+func inferSessionHarness(env *Env, sid string) string {
+	if sid == "" || strings.ContainsAny(sid, `/\`) {
+		return "unknown"
+	}
+	for _, root := range env.BrainDirs {
+		if root == "" {
+			continue
+		}
+		if st, err := os.Stat(filepath.Join(root, sid)); err == nil && st.IsDir() {
+			return "antigravity"
+		}
+	}
+	if env.SessionsDir != "" {
+		if files, err := catalogue.ReadSessionFiles(env.SessionsDir); err == nil {
+			for _, sf := range files {
+				if sf.SessionID == sid {
+					return "claude"
+				}
+			}
+		}
+	}
+	if env.ProjectsDir != "" {
+		if entries, err := os.ReadDir(env.ProjectsDir); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() {
+					continue
+				}
+				if _, err := os.Stat(filepath.Join(env.ProjectsDir, e.Name(), sid+".jsonl")); err == nil {
+					return "claude"
+				}
+			}
+		}
+	}
+	return "unknown"
 }
 
 func randomBoundary() string {
@@ -175,9 +210,16 @@ Running ` + selfPath() + ` inbox (or ` + selfPath() + ` inbox list) prints compa
 one-line summaries of open requests (pending, acked, deferred) for the calling
 session (from ANTIGRAVITY_CONVERSATION_ID or CLAUDE_CODE_SESSION_ID), or across
 all sessions with --all. Pass --sent to list requests you sent, including their
-current state (or 'unconfirmed' if a crash interrupted queueing before the mailbox
-write completed). Outside an agent session, pass --session <id> or --all. List
-outputs are capped under 10,000 bytes with --offset pagination.
+current state (or 'unconfirmed' if queueing may or may not have completed —
+interrupted before mailbox confirmation or MarkQueued failed). Outside an agent
+session, pass --session <id> or --all. List outputs are capped under 10,000
+bytes with --offset pagination.
+
+Expired unclosed requests move to the shared dead-letter list and send an
+at-most-once dead-letter notice per expiry to the sender (marked dispatched
+before transport posting, so a kill between marking and posting, or a failed
+reset after transport failure, can drop the notice; inbox --sent remains
+authoritative).
 
 Subcommands:
   list                  list open requests (100% read-only; no bodies printed)
@@ -193,12 +235,12 @@ Subcommands:
 
 OWNERSHIP & ACCESS. list, --sent, dead-letter, and show are 100% read-only and
 never mutate request state. show refuses unrelated agent sessions reading a live
-non-dead-letter item (allowed for owner, sender, human plain shell, or anyone on
+non-dead-letter item (allowed for owner, sender, plain shell, or anyone on
 a dead-letter item). ack and defer enforce owner identity and refuse dead-letter
 items (use claim first). done and decline enforce owner identity on live items,
 allow any caller to close a dead-letter item for everyone, and refuse flipping an
 already closed item. An agent session cannot pass --session to act as another
-session; a human plain shell may pass --session and is recorded as 'shell'.
+session; a plain shell may pass --session and is recorded as 'shell'.
 
 WHAT IT CANNOT TELL YOU. Only requests sent to Antigravity recipients live here.
 Read-only verbs never create ledger.db when absent and compute effective
@@ -301,7 +343,7 @@ request state.`,
 			if err != nil {
 				return mapLedgerErr(err)
 			}
-			// Access check: allowed for owner, sender, human plain shell (callerID == ""),
+			// Access check: allowed for owner, sender, plain shell (callerID == ""),
 			// or anyone when item is dead_letter. Unrelated agent sessions are refused.
 			callerID, _ := callerIdentity()
 			if callerID != "" &&
@@ -333,7 +375,8 @@ request state.`,
 			}
 			callerID, callerHarness := callerIdentity()
 			if callerID != "" && sid != "" && sid != callerID {
-				return fmt.Errorf("session %s cannot pass --session %s to claim as another session", callerID, sid)
+				return fmt.Errorf("session %s cannot pass --session %s to claim as another session",
+					sanitizeSingleLine(callerID, maxDisplayIDBytes), sanitizeSingleLine(sid, maxDisplayIDBytes))
 			}
 			realActor := callerID
 			ownerID := callerID
@@ -344,7 +387,7 @@ request state.`,
 					return usagef("not inside an agent session — pass --session <id>")
 				}
 				ownerID = sid
-				ownerHarness = "antigravity"
+				ownerHarness = inferSessionHarness(env, sid)
 			}
 			p, err := env.ledgerPath()
 			if err != nil {
@@ -396,7 +439,8 @@ request state.`,
 				}
 				callerID, _ := callerIdentity()
 				if callerID != "" && sid != "" && sid != callerID {
-					return fmt.Errorf("session %s cannot pass --session %s to act as another session", callerID, sid)
+					return fmt.Errorf("session %s cannot pass --session %s to act as another session",
+						sanitizeSingleLine(callerID, maxDisplayIDBytes), sanitizeSingleLine(sid, maxDisplayIDBytes))
 				}
 				expectedOwner := callerID
 				realActor := callerID

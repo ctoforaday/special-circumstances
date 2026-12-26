@@ -68,16 +68,19 @@ in `ledger.db`.
   `woken` under it means the daemon was sent a wake that starts that turn now; `not woken` gives
   the cause, when the daemon started and when the conversation last recorded a step, so do not wait
   on a reply. Delivery is not acting: for Antigravity recipients, check intake state with
-  `inbox --sent` (an interrupted send whose mailbox write did not complete shows as `unconfirmed`).
+  `inbox --sent` (a send whose mailbox write may or may not have completed — interrupted before
+  mailbox confirmation or `MarkQueued` failed — shows as `unconfirmed`).
 - AFTER receiving a tracked peer request (`[telepathy:req-<8hex>]`) in an Antigravity conversation,
   YOU MUST record intake explicitly with `inbox ack <id>`, `inbox defer <id> --note "..."` (restarts
   the 7-day expiry deadline from now so it survives compaction), `inbox done <id>`, or
   `inbox decline <id>`. `inbox list`, `inbox --sent`, `inbox dead-letter`, and `inbox show <id>`
   (<= 10,000 bytes per nonce-delimited page, peer-framed) are strictly read-only and never change
   state. Closed items cannot be flipped. Unclosed requests past expiry move to the shared
-  `dead_letter` list, and one truthful dead-letter notice per expiry goes to the sender (over its
-  live Claude inbox socket, retried at later sweeps if offline, or via its Antigravity native
-  mailbox — never repeating every turn) where any session can inspect (`inbox dead-letter`), take
+  `dead_letter` list, and an at-most-once truthful dead-letter notice per expiry goes to the sender
+  (over its live Claude inbox socket, retried at later sweeps if offline, or via its Antigravity
+  native mailbox — never repeating every turn; marked dispatched before posting so a kill in that
+  window or a failed reset after transport failure can drop the notice, while `inbox --sent` always
+  remains authoritative) where any session can inspect (`inbox dead-letter`), take
   ownership (`inbox claim <id>`), or close them (`inbox done|decline <id>`). Note: messages sent
   from an older binary without ledger support still arrive in the mailbox and wake normally, but
   are untracked in `ledger.db`.

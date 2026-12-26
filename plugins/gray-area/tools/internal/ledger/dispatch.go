@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/catalogue"
 	"github.com/ctoforaday/special-circumstances/plugins/gray-area/tools/internal/peer"
@@ -29,14 +30,17 @@ type DispatchEnv struct {
 // (used by `gray-area-capture` SessionStart sweeps and any CLI caller).
 //
 // Properties:
-//   - One notice per expiry (`dead_letter_notices(item_id, expiry_seq)`), claimed atomically so
-//     concurrent sweeps never double-deliver.
+//   - At-most-once notice per expiry (`dead_letter_notices(item_id, expiry_seq)`), claimed
+//     atomically (`dispatched_at = now`) BEFORE transport posting so concurrent sweeps never
+//     double-deliver. If the process is killed between marking and posting, or if ResetNoticeOwed
+//     fails after a transport error, that notice can be lost; `inbox --sent` remains authoritative.
 //   - Truthful wording: reads the delivery's current state/owner/actor inside the claim transaction
 //     so an item claimed or closed before dispatch says "expired at <T> and has since been claimed/marked ...".
 //   - Offline retry: a Claude sender that is not live (or whose socket fails) and an unreachable
 //     Antigravity sender keep `dispatched_at = 0` so a later sweep delivers the notice once reachable.
-//   - Antigravity senders receive their ONE notice through their native mailbox (never repeating
-//     on every PreInvocation turn start); Claude senders receive theirs over their live inbox socket.
+//   - Antigravity senders receive their at-most-once notice through their native mailbox (never
+//     repeating on every PreInvocation turn start); Claude senders receive theirs over their live
+//     inbox socket.
 //   - Notice text carries no reply command, preventing notice loops.
 func DispatchDeadLetterNotices(ctx context.Context, st *SQLiteStore, owed []DeadLetterNotice, env DispatchEnv) int {
 	if st == nil || len(owed) == 0 {
@@ -153,15 +157,54 @@ func findAgyConversationDir(brainDirs []string, convID string) string {
 	return ""
 }
 
+const maxCleanIDBytes = 128
+
+// cleanID strips control, zero-width, and bidi characters from an environment-supplied session ID
+// and bounds it to maxCleanIDBytes so hostile IDs cannot inject multi-line framing into notices
+// or error messages.
+func cleanID(s string) string {
+	var b strings.Builder
+	b.Grow(min(len(s), maxCleanIDBytes))
+	for _, r := range s {
+		switch {
+		case r == '\r' || r == '\n' || r == '\t' || r == '\u2028' || r == '\u2029' || r == '\u0085':
+			b.WriteByte(' ')
+		case unicode.IsControl(r):
+			// Strip C0 (incl. ESC), DEL, and C1 (incl. U+009B).
+		case r == '\u200b' || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) || r == 0x200e || r == 0x200f:
+			// Strip zero-width space and Unicode bidi override/isolate controls.
+		default:
+			b.WriteRune(r)
+		}
+	}
+	clean := b.String()
+	if len(clean) <= maxCleanIDBytes {
+		return clean
+	}
+	const ellipsis = "..."
+	chunk, _ := SliceUTF8(clean, 0, maxCleanIDBytes-len(ellipsis))
+	return chunk + ellipsis
+}
+
+func notOwnerErr(itemID, ownerID, expectedOwnerID string) error {
+	cleanOwner := cleanID(ownerID)
+	if expectedOwnerID == "" {
+		return fmt.Errorf("item %s belongs to %s (no session specified): %w", itemID, cleanOwner, ErrNotOwner)
+	}
+	return fmt.Errorf("item %s belongs to %s, not %s: %w", itemID, cleanOwner, cleanID(expectedOwnerID), ErrNotOwner)
+}
+
 // FormatNoticeMessage formats one truthful dead-letter notice reflecting the delivery's current
 // state at dispatch time, with no reply command so no notice loop can form.
 func FormatNoticeMessage(n DeadLetterNotice, telepathyBin string) string {
 	expUTC := time.Unix(n.ExpiredAt, 0).UTC().Format("2006-01-02 15:04:05 UTC")
+	itemID := cleanID(n.ItemID)
+	recipientID := cleanID(n.RecipientID)
 	switch n.CurrentState {
 	case StateDeadLetter:
 		return fmt.Sprintf(
 			"[telepathy] dead-letter: your request %s to antigravity conversation %s expired unclosed at %s; inspect with %s inbox show %s (or %s inbox --sent)",
-			n.ItemID, n.RecipientID, expUTC, telepathyBin, n.ItemID, telepathyBin,
+			itemID, recipientID, expUTC, telepathyBin, itemID, telepathyBin,
 		)
 	case StateAcked, StateDeferred:
 		owner := n.CurrentOwner
@@ -170,7 +213,7 @@ func FormatNoticeMessage(n DeadLetterNotice, telepathyBin string) string {
 		}
 		return fmt.Sprintf(
 			"[telepathy] dead-letter: your request %s to antigravity conversation %s expired at %s and has since been claimed by %s (state: %s); inspect with %s inbox show %s (or %s inbox --sent)",
-			n.ItemID, n.RecipientID, expUTC, owner, n.CurrentState, telepathyBin, n.ItemID, telepathyBin,
+			itemID, recipientID, expUTC, cleanID(owner), n.CurrentState, telepathyBin, itemID, telepathyBin,
 		)
 	case StateDone, StateDeclined:
 		actor := n.CurrentActor
@@ -179,12 +222,12 @@ func FormatNoticeMessage(n DeadLetterNotice, telepathyBin string) string {
 		}
 		return fmt.Sprintf(
 			"[telepathy] dead-letter: your request %s to antigravity conversation %s expired at %s and has since been marked %s by %s; inspect with %s inbox show %s (or %s inbox --sent)",
-			n.ItemID, n.RecipientID, expUTC, n.CurrentState, actor, telepathyBin, n.ItemID, telepathyBin,
+			itemID, recipientID, expUTC, n.CurrentState, cleanID(actor), telepathyBin, itemID, telepathyBin,
 		)
 	default:
 		return fmt.Sprintf(
 			"[telepathy] dead-letter: your request %s to antigravity conversation %s expired at %s (current state: %s); inspect with %s inbox show %s (or %s inbox --sent)",
-			n.ItemID, n.RecipientID, expUTC, n.CurrentState, telepathyBin, n.ItemID, telepathyBin,
+			itemID, recipientID, expUTC, n.CurrentState, telepathyBin, itemID, telepathyBin,
 		)
 	}
 }
