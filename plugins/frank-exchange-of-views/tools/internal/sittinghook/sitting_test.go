@@ -245,7 +245,7 @@ func TestMain(m *testing.M) {
 //
 //   - the writer's stdout reaches the seat VERBATIM, through a JSON string, so a list carrying a
 //     quoted claim survives — every gap location quotes the sentence it challenges;
-//   - nothing is emitted for an empty payload, because blue's configuration seats three seats and an
+//   - nothing is emitted for an empty payload, because the lanes' configuration seats several and an
 //     empty additionalContext is a document that says nothing;
 //   - the writer's STDERR never reaches the seat. The streams were merged, and a diagnostic line
 //     merged into the other would arrive in a seat's context as its work.

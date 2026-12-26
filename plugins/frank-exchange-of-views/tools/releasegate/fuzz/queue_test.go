@@ -6,7 +6,11 @@ import (
 	"sort"
 	"strings"
 
+	"google.golang.org/protobuf/encoding/prototext"
+
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/sittingwrite"
 )
 
@@ -16,13 +20,14 @@ var subjectlessOwed = map[record.ItemKind]bool{
 	record.ItemRegisterOwed: true, record.ItemVerdictOwed: true,
 }
 
-// queueHolds holds a lens's work list, on whatever board the sweep reached, to its delivery one item
+// queueHolds holds a seat's work list — a lens's, or blue-respond's — on whatever board the sweep reached, to its delivery one item
 // at a time: every item carries a kind; every item it owes carries a subject (bar the run-scoped
 // kinds) and is on its queue (record.QueueOf) under a key no other entry holds; its delivery at
 // dispatch fits sittingwrite.DeliveryBudget, in bytes as the writer measures it. The item the writer
-// hands it as current, after each of its calls to the record, is held by headMovesOnlyOnDischarge.
+// hands it as current, after each of its calls to the record, is held by headMovesOnlyOnDischarge, and
+// a gap off the queue while the dispatch still readies the seat on it by actedOnHolds.
 func (r *runner) queueHolds(seatID string) {
-	w, err := record.WorkOfSeat(r.run(), "lens", seatID)
+	w, err := record.WorkOfSeat(r.run(), seatclass.RoleOfSeat(seatID), seatID)
 	if err != nil {
 		r.noteActErr("queue oracle: " + seatID + "'s work list does not read: " + err.Error())
 		return
@@ -57,9 +62,70 @@ owed:
 		r.noteActErr(fmt.Sprintf("queue oracle: %s's delivery is %d bytes, over the budget of %d (%s)", seatID, len(text), sittingwrite.DeliveryBudget, sectionBytes(text)))
 		return
 	}
+	r.actedOnHolds(seatID, w, q)
 }
 
-// queueReads is what the queue oracle reads around one call of the writer's (handNext): the lens's
+// actedOnHolds holds the queue to what the seat DID, read off the record's events and never off the
+// list's own acted_on: a gap the dispatch readies the seat on (your_turn) is off its queue only where
+// the seat recorded an event naming that gap since the dispatch its sitting opened under, and an edit
+// or computation of the seat's that answers it takes it off. The first failing is a gap a party owed an
+// answer on and was never handed; the second is a queue that does not move on from a gap answered.
+func (r *runner) actedOnHolds(seatID string, w record.WorkJSON, q []record.QueueEntry) {
+	m, err := record.MergedEvents(r.run())
+	if err != nil {
+		r.noteActErr("queue oracle: the record does not read for " + seatID + "'s acts: " + err.Error())
+		return
+	}
+	if w.SittingID() == 0 {
+		return
+	}
+	id := func(e *record.Event) int64 { return m.At.Of(e).ID }
+	since := int64(0)
+	for _, e := range m.Events {
+		if d, ok := recordpb.BodyAs[*recordpb.Dispatch](e); ok && d.GetSeatId() == seatID && id(e) < w.SittingID() {
+			since = id(e)
+		}
+	}
+	named, answered := map[string]bool{}, map[string]bool{}
+	for _, e := range m.Events {
+		if e.GetSeatId() != seatID || id(e) <= since {
+			continue
+		}
+		b, ok := recordpb.Body(e)
+		if !ok {
+			r.noteActErr(fmt.Sprintf("queue oracle: event %d of %s carries no body", id(e), seatID))
+			return
+		}
+		text := prototext.Format(b)
+		for _, g := range w.Open {
+			named[g.ID] = named[g.ID] || strings.Contains(text, g.ID)
+		}
+		switch b := b.(type) {
+		case *recordpb.BlueEdit:
+			answered[b.GetAnswers()] = true
+		case *recordpb.Computation:
+			answered[b.GetAnswers()] = true
+		}
+	}
+	queued := map[string]bool{}
+	reaudit := map[string]bool{}
+	for _, e := range q {
+		if e.Gap != nil {
+			queued[e.Gap.ID] = true
+			reaudit[e.Gap.ID] = reaudit[e.Gap.ID] || e.Kind == record.ItemReaudit
+		}
+	}
+	for _, g := range w.Open {
+		if g.YourTurn && !queued[g.ID] && !named[g.ID] {
+			r.noteActErr(fmt.Sprintf("queue oracle: the dispatch readies %s on %s, no act of its names it since event %d, and it is not queued", seatID, g.ID, since))
+		}
+		if g.MintedBy != seatID && reaudit[g.ID] && answered[g.ID] {
+			r.noteActErr(fmt.Sprintf("queue oracle: %s answered %s since event %d and it is still queued as the gap to work", seatID, g.ID, since))
+		}
+	}
+}
+
+// queueReads is what the queue oracle reads around one call of the writer's (handNext): the seat's
 // queue before it runs and the record's last event id before that read, the last event id when the
 // writer returns, and — made only where the oracle needs them — the queue after it with the last event
 // id after that read, the writer's stored delivery, and the events between two ids. The ids and the
@@ -74,7 +140,7 @@ type queueReads struct {
 	between  func(a, b int64) string
 }
 
-// headMovesOnlyOnDischarge holds the current item the writer named in text, what it handed the lens
+// headMovesOnlyOnDischarge holds the current item the writer named in text, what it handed the seat
 // after one of its calls to the record (handNext), to the one handed before while that one is still
 // queued. sitting keys what was handed: a new sitting starts from the head of its queue.
 //
@@ -99,7 +165,7 @@ func (r *runner) headMovesOnlyOnDischarge(seatID, sitting, text string, reads qu
 		}
 	}
 	r.mu.Lock()
-	prevHead := r.lensHead[sitting]
+	prevHead := r.workedItem[sitting]
 	r.mu.Unlock()
 	fail := func(what string, afterID int64) {
 		landed := "no event landed between the oracle's reads"
@@ -136,18 +202,18 @@ func (r *runner) headMovesOnlyOnDischarge(seatID, sitting, text string, reads qu
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.lensHead == nil {
-		r.lensHead = map[string]string{}
+	if r.workedItem == nil {
+		r.workedItem = map[string]string{}
 	}
 	switch {
 	case handed:
-		r.lensHead[sitting] = current
+		r.workedItem[sitting] = current
 	case prevHead != "" && !reads.before[prevHead]:
 		// THE WORKED ITEM LEFT THE QUEUE, and the writer handed no item in its place: the queue it read
 		// held none, or nothing moved. Demanded again, it arrives afresh behind whatever is queued, as
 		// the writer hands it (WriteNextItem), so the oracle holds nothing as worked until the next
 		// handing names an item.
-		delete(r.lensHead, sitting)
+		delete(r.workedItem, sitting)
 	}
 }
 

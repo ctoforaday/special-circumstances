@@ -72,9 +72,10 @@ func admit(req hookcore.Request, rec *hookfailures.Recorder) {
 // the record this binary may not).
 //
 // EVERY SEAT'S CALL SPAWNS THE WRITER, whichever tool it used: report text owed to a seat arrives on
-// the calls it makes anyway — the reads it does its work with — and a seat never makes a call only to
-// be handed its next item. The writer takes the delivery's lock and reads the record once per call;
-// a call that finds nothing new hands nothing.
+// whatever call it makes. A SEAT STILL OWED TEXT WITH NO OTHER CALL TO MAKE MAKES ONE FOR THE ITEM ALONE:
+// 15 of the 77 lens sittings of universe-p247 made 53 `echo` calls for nothing else. One item a call is
+// the floor on a sitting's calls, whatever the seat needs. The writer takes the delivery's lock and reads
+// the record once per call; a call that finds nothing new hands nothing.
 //
 // THE DELIVERY IS additionalContext ON THE CALL'S RESULT, which reaches a Workflow seat's context as it
 // reaches an Agent subagent's. A delivery of report text that cannot advance ends the seat's turn

@@ -1,4 +1,4 @@
-prompt sha256: 551234cc6a5fd0f8d63870ea93cbcd95ed51a108f9192e44bc154268f16415e1
+prompt sha256: b15c657f180b30e62de15d43a3ef97fcf23d1e959f522422239366a2851b909a
 
 Blue synthesis for topic: "the seat prompt contract".
 The lanes have recorded their parts of the report, and the report is those parts, joined in the order they were recorded.
@@ -36,7 +36,7 @@ SEAT_ID: blue-synthesize.
 RUN DIRECTORY: research/2026-01-01_golden.
 THE RECORD TOOL IS THE CONTRACT: every act of this seat happens through "/opt/feov/bin/feov-record", and the tool's own board is the ONLY source of truth for status.
 Routing around it into markdown is the failure this contract exists to prevent.
-THIS RUN'S BENCH HOLDINGS BIND HOW YOU READ THE RECORD, ITS RULINGS AND ORDERS WHAT YOU DO; each is on your work list, and the board, not a holding, says where a gap stands.
+THIS RUN'S BENCH HOLDINGS BIND HOW YOU READ THE RECORD, ITS RULINGS AND ORDERS WHAT YOU DO; each is handed to you with your work, and the board, not a holding, says where a gap stands.
 One command's page prints at "/opt/feov/bin/feov-record" --seat-id blue-synthesize <command> --help.
 The projection names, this prompt's words for a concept, and the command that writes it are three different vocabularies and they do not always agree.
 The help alone is authoritative; this prompt names the JOB, never the flags.
