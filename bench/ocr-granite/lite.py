@@ -61,6 +61,8 @@ def cpuinfo(*keys):
 
 out = f'/out/{name}'
 os.makedirs(out)
+if len(sys.argv) > 5:
+    os.makedirs(sys.argv[5], exist_ok=True)
 t = time.time()
 CPU = litert_lm.Backend.CPU
 engine = litert_lm.Engine('/inputs/model/granite.litertlm', backend=CPU(thread_count=threads),

@@ -27,93 +27,20 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - name: lite-x86-a
+          - name: lite-cache-1
             os: ubuntu-24.04
             kind: lite
             steps: |
               lite.py native-a native 4 corpus
-              lite.py native-b native 4 corpus
-          - name: lite-x86-b
-            os: ubuntu-24.04
-            kind: lite
-            steps: |
-              lite.py native-a native 4 corpus
-              lite.py squash squash 4 corpus
-              lite.py pad pad 4 corpus
-          - name: lite-x86-c
-            os: ubuntu-24.04
-            kind: lite
-            steps: |
-              lite.py native-a native 4 corpus
-              lite.py native-t1 native 1 nbs602-contents,usgs-openfile-jbig2,nbs602-dashed-matrix,nbs602-blank
-              lite.py native-t8 native 8 corpus
-          - name: lite-x86-d
-            os: ubuntu-24.04
-            kind: lite
-            steps: |
-              lite.py native-a native 4 corpus
-              lite.py halves native 4 halves
               lite.py cache-cold native 4 nbs602-contents,usgs-openfile-jbig2,nbs602-dashed-matrix,nbs602-blank /tmp/cache
               lite.py cache-warm native 4 nbs602-contents,usgs-openfile-jbig2,nbs602-dashed-matrix,nbs602-blank /tmp/cache
-          - name: lite-x86-e
+          - name: lite-cache-2
             os: ubuntu-24.04
             kind: lite
             steps: |
               lite.py native-a native 4 corpus
-              lite.py crops crops 4 gpo-record-threecolumn,doe-dotmatrix-listing,nbs602-dashed-matrix
-          - name: lite-arm-a
-            os: ubuntu-24.04-arm
-            kind: lite
-            steps: |
-              lite.py native-a native 4 corpus
-              lite.py native-t1 native 1 nbs602-contents,usgs-openfile-jbig2,nbs602-dashed-matrix,nbs602-blank
-              lite.py native-t8 native 8 corpus
-          - name: lite-arm-b
-            os: ubuntu-24.04-arm
-            kind: lite
-            steps: |
-              lite.py native-a native 4 corpus
-              lite.py halves native 4 halves
-          - name: hf-coarse-1
-            os: ubuntu-24.04
-            kind: hf
-            steps: |
-              hf.py coarse coarse nbs602-blank,nbs602-contents,nbs602-cover-photo,usgs-openfile-jbig2
-          - name: hf-coarse-2
-            os: ubuntu-24.04
-            kind: hf
-            steps: |
-              hf.py coarse coarse nbs602-dashed-matrix,nbs602-form,usfs-birds-markgrid
-          - name: hf-coarse-3
-            os: ubuntu-24.04
-            kind: hf
-            steps: |
-              hf.py coarse coarse gpo-record-threecolumn,usgs-bibliography-jpeg,doe-equations-figure
-          - name: hf-coarse-4
-            os: ubuntu-24.04
-            kind: hf
-            steps: |
-              hf.py coarse coarse usgs-landscape-table,usgs-landscape-table@cw,doe-dotmatrix-listing,loc-yiddish-mixedscript
-          - name: hf-fine-1
-            os: ubuntu-24.04
-            kind: hf
-            steps: |
-              hf.py fine fine nbs602-blank,nbs602-contents,nbs602-cover-photo,usgs-openfile-jbig2
-          - name: hf-fine-2
-            os: ubuntu-24.04
-            kind: hf
-            steps: |
-              hf.py fine fine nbs602-dashed-matrix,nbs602-form,usfs-birds-markgrid
-          - name: hf-fine-3
-            os: ubuntu-24.04
-            kind: hf
-            steps: |
-              hf.py fine fine gpo-record-threecolumn,usgs-bibliography-jpeg,doe-equations-figure
-          - name: hf-fine-4
-            os: ubuntu-24.04
-            kind: hf
-            steps: |
-              hf.py fine fine usgs-landscape-table,usgs-landscape-table@cw,doe-dotmatrix-listing,loc-yiddish-mixedscript
+              lite.py cache-cold native 4 nbs602-contents,usgs-openfile-jbig2,nbs602-dashed-matrix,nbs602-blank /tmp/cache
+              lite.py cache-warm native 4 nbs602-contents,usgs-openfile-jbig2,nbs602-dashed-matrix,nbs602-blank /tmp/cache
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
         with:
