@@ -1,6 +1,6 @@
 # The question drives the research
 
-**Status:** proposal, 2026-12-26, written against `ce78d377b` (event schema 89). The three decisions in §III.10 were picked by gblock on 2026-12-26. No decision is open.
+**Status:** proposal, 2026-12-26, written against `ce78d377b` (event schema 89). The three decisions in §III.10 were picked by gblock on 2026-12-26. No decision is open. Two consecutive plan audits passed, at `f495353d8` and `b4f1350ad`.
 
 **The model, confirmed by gblock 2026-12-26** (typed: "Yes, that's the model"):
 
@@ -68,7 +68,7 @@ The p247 record is `~/.claude/scratch/universe-p247/src/research/2026-12-25_audi
 - **A lane's hypothesis** follows the same rule: it names one of the parts the lane was handed.
 - **Filed under the wrong part:** decline it with that reason and propose it again under the right one. There is no re-file act. The report then prints the question twice, once under each fate, which is accepted.
 - **The retry match reads the part.** `ExistingProposalByText` (`R/replay.go` 405) matches seat, question and hypothesis, so today the re-proposal above, or one question asked under two parts, would return the first id, write nothing and exit 0. `part_id` joins the match. An identical retry still returns the first id, and now reports that hypothesis's current fate, where today it always says `proposed`.
-- **Where the refusal lives.** "A proposal names a part" goes in `judgeAct` (`R/actjudge.go`), which only live writes run. "The part it names exists" goes in `validate`, which every writer runs. If the first went in `validate`, migrate would drop every archived hypothesis and everything hanging from it.
+- **Where the refusal lives.** A proposal is a record with no `supersedes_status`, never one whose word is `proposed`, since `inquiry record --as proposed` is a legal fate. "A proposal names a part" goes in `judgeAct` (`R/actjudge.go`), which only live writes run. "The part it names exists" goes in `validate`, which every writer runs. If the first went in `validate`, migrate would drop every archived hypothesis and everything hanging from it.
 
 ### 2. What a fate means
 
@@ -127,7 +127,7 @@ An open gap matters only when a run ends without a PASS, since a PASS cannot sta
 | Job today | New home |
 |---|---|
 | answers a gap about a part (`R/answerssubject.go` 60-95) | a proposal under that part, or a new fate under it, naming the gap. `requireInquiryAnswers` (25-66) refuses `answers` on a proposal today; it admits a gap about the proposal's own part |
-| gives the gap's raiser its turn (`R/gapacts.go` 100-180) | a proposal or a changed fate acts on the gaps about its part |
+| gives the gap's raiser its turn (`R/gapacts.go` 100-180) | a proposal or a changed fate acts on the gaps about its part. "Changed" keeps its meaning there: the word, the reason or the method. Only `moved_seq` reads the word alone |
 | makes the part's check owed again (view, `check_stands`) | `moved_seq`, below |
 | ends a bench ruling's bar on the part (`R/tombstone.go` 168) | the same proposal or fate |
 | shows in the change views (`R/changesjson.go` 220-229, `T/view/changes.go`) | the hypothesis row, with its part |
@@ -180,11 +180,13 @@ Hypotheses avoid this already: `inquiryJudgementsOf` counts every event that mov
 - It returns the empty envelope, as it already does in `debate.py` 433, and `blueQuestionItemsOf` gives it a blocking item while the question has no part and one for each part with no hypothesis (today it returns none once any part exists). `EnvelopeRefusal` reads blocking items alone, so the hook then holds the sitting. This is how the synthesizer is held today.
 - `WorkArrivesAsItems` stays false for the frontier, as it is for the synthesizer. **Accepted:** a frontier sitting that fails is seen by the engine and not listed as failed on the record. In return, migrate needs no made-up admission for archived frontier sittings.
 - If the sitting still fails, the engine sits it again, up to `NO_PROGRESS_EPOCHS`, then stops before paying for lanes, as it does for the synthesis (794-799).
+- **A second sitting never splits twice.** A failed frontier is not re-sat today, so this is new. `question split` has no retry match and nothing removes a part, so an identical split text from the same seat returns the first id, as a proposal does, and the hook hands a re-sat frontier the parts and hypotheses already recorded, with the lanes' delivery.
+- **Both engines.** `debate.py` sits the frontier once and goes on when it returns nothing. It gets the same re-sit and stop: in neither engine is a lane dispatched while the record has no part. The smoke runs only on Claude, so tests cover this.
 - Build this first, with tests that a frontier with no split, one with a part that has no hypothesis, and one that never registers cannot finish.
 
 **Late is worked out, not stored.** A part is late when any seat but the frontier split it. A hypothesis is late when it was proposed by the synthesizer or blue-respond; a lane's is part of the opening research. The seat is already on every event.
 
-**A late one states why.** It names the gap it answers, or gives a `reason`. Both messages already have that field. The refusal goes in `judgeAct`, which only live writes run: archived late parts hold neither (6 on 12-09, 3 on p247), and in `validate` it would make migrate drop them. A proposal that is not late refuses a reason. The report's reader of `reason` must take it from fates only, or the lateness note would print as a finding: a test covers that.
+**A late one states why.** It names the gap it answers, or gives a `reason`. Both messages already have that field. `question split` gains `--reason`, and the refusal of a reason on a split (`requireQuestionPart`) goes. The refusal goes in `judgeAct`, which only live writes run: archived late parts hold neither (6 on 12-09, 3 on p247), and in `validate` it would make migrate drop them. A proposal that is not late refuses a reason. The report's reader of `reason` must take it from fates only, or the lateness note would print as a finding: a test covers that.
 
 **What keeps late from becoming normal:**
 
@@ -423,6 +425,8 @@ What is lost, stated:
 | **A. What the question still needs is future research** | `abandoned`, `proposed` and `underway` move section; the meanings of deferred, abandoned and declined; the `out_of_scope` answer; `INQUIRY_SECTIONS`, help, terms, template | all ten abandoned hypotheses I read, in the Eiffel and great wall runs, were real unanswered questions printed as "alternatives". Small, no table change. Rests on decision 1 |
 | **B. The parts drive the research** | everything else | large. It cannot be cut further: without the derived answer the outcome is wrong, and without the link there is nothing to derive from |
 
+**PR A's tests** are the ones in §V.2 on what `declined` means, plus: abandoned, proposed and underway print under Future research directions, labelled "Why"; and the every-archive test, since `requireInquiryAnswers` runs in migrate too and reads the section a fate prints under. PR A's text says "another hypothesis asks it" and nothing about parts, since no hypothesis has one yet.
+
 In PR B build in this order: frontier gate; link, view and verdict; answers, turns and tombstones; items and delivery; report; prompts and constitutions; migrate; fuzz and simulator.
 
 ## IV. Risk & Mitigation
@@ -459,6 +463,8 @@ for v in $(env | grep -o '^FEOV_[A-Z_]*'); do unset $v; done; export GOTOOLCHAIN
 2. **New tests, written first.** Each fails before its change:
    - a proposal with no part is refused live and admitted in replay; a proposal naming an unknown part is refused in both;
    - one row per line of the §III.3 table: the answer, the verdict, and that the reason prints in the place the table names;
+   - a frontier sat again after recording three parts adds none it already holds; with no part on the record, neither engine dispatches a lane;
+   - a fate with the same word, a new reason and no named gap still gives the raiser its turn; `inquiry record --as proposed` needs no part and keeps its reason;
    - each row of the §III.4 defect table, from mint through blue's answer and the close to a standing split check and an outcome. The logic lens's envelope is admitted right after its mint, and also when another lens mints about the question while logic is sitting. The added and bent rows start from a hypothesis already confirmed;
    - the text of the `declined` meaning, the synthesizer's item, the gate message, `record` and `check` pages each states both reasons to decline and the limit, asserted on what the seat is shown;
    - a hypothesis moved to another part, and a broad one replaced by narrower ones, are each declined, checked and pass;
