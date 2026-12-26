@@ -15,16 +15,20 @@ var (
 	// ErrDigestMismatch: the handshake reported another source digest, or this binary pins no
 	// sha256 for one of the helper's assets on its arch.
 	ErrDigestMismatch = errors.New("helper-digest-mismatch")
-	// ErrCrashed: the helper's stream ended or the process exited during a request.
+	// ErrCrashed: the helper's stream ended or the process exited during a request; a shared helper's
+	// during each try of it, or while this client's own was starting.
 	ErrCrashed = errors.New("helper-crashed")
-	// ErrDeadline: a request overran its deadline; the helper was killed.
+	// ErrDeadline: a request overran its deadline, and the helper is ended: a private child by its client,
+	// a shared one by its own timer, or by a waiting command that takes its name when it is not running.
+	// Also no command's turn on a shared helper began for long (sharing.giveUpAfter).
 	ErrDeadline = errors.New("helper-deadline")
 	// ErrProtocol: a frame the client refuses, or a protocol version other than ProtocolVersion.
 	ErrProtocol = errors.New("helper-protocol")
 )
 
 // ErrRequestTooLarge is a request the client refuses to send: its frame exceeds MaxPayload or
-// MaxFields. It is none of the five failures: nothing is written, and the helper stays up.
+// MaxFields. It is none of the five failures: nothing is written, and the helper, private or shared,
+// stays up.
 var ErrRequestTooLarge = errors.New("request-too-large")
 
 // Error carries the details each failure names. Kind is one of the five sentinels above.
@@ -38,18 +42,20 @@ type Error struct {
 	Want, Got string
 	// What names the compared value: "source digest", or an asset's file name and arch.
 	What string
-	// Exit is the process's exit status (ErrCrashed).
+	// Exit is the process's exit status (ErrCrashed), or "ended" for a shared helper lost during a
+	// request, whose status only the command that started it learns.
 	Exit string
-	// Stderr is the helper's stderr (ErrCrashed): the capture of the request it died in, then what
-	// it wrote to the stderr pipe, each its last StderrKeep bytes.
+	// Stderr is the helper's stderr (ErrCrashed): the capture of the request it died in, then what a
+	// private child wrote to the stderr pipe, each its last StderrKeep bytes. A shared helper's is the
+	// capture alone, or what it wrote while starting; never another command's.
 	Stderr []byte
 	// Op and Elapsed name the request (ErrDeadline, ErrCrashed, ErrProtocol).
 	Op      Op
 	Elapsed time.Duration
 	// Detail is the rest: the lookup rule, the decoder's complaint.
 	Detail string
-	// Handshake is set when the helper never came up: the failure came before its handshake was
-	// accepted, and the client has latched it.
+	// Handshake is set when no helper came up for this client: the failure came before a handshake was
+	// accepted. The client has latched it, unless it is the deadline of waiting for a shared helper.
 	Handshake bool
 }
 
@@ -72,7 +78,7 @@ func (e *Error) Error() string {
 	case ErrCrashed:
 		fmt.Fprintf(&b, " at %s: %s during %s (%s)", e.Path, e.Exit, e.Op, e.Elapsed.Round(time.Millisecond))
 	case ErrDeadline:
-		fmt.Fprintf(&b, " at %s: %s ran %s, over the deadline; killed", e.Path, e.Op, e.Elapsed.Round(time.Millisecond))
+		fmt.Fprintf(&b, " at %s: %s ran %s, over the deadline; ended", e.Path, e.Op, e.Elapsed.Round(time.Millisecond))
 	case ErrProtocol:
 		fmt.Fprintf(&b, " at %s: %s", e.Path, e.Op)
 	}

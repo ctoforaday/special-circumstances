@@ -20,9 +20,10 @@ import (
 // present. The three that measure run only where FEOV_NATIVE_MEASURE=1 (native-run's dedicated
 // runners); each logs its numbers on one line that starts with its bar's name.
 
-// requestBound is a quarter of the client's deadline: every request the client can send finishes
-// inside it on the slowest target, so a slower runner still has three quarters in hand.
-const requestBound = nativehelper.DefaultDeadline / 4
+// requestBound is a quarter of a shared helper's turn, which bounds its load too, and is far shorter than
+// a private child's deadline: the start, and every request the client can send, finish inside it on the
+// slowest target, so a slower runner still has three quarters in hand.
+var requestBound = nativehelper.SharedTurn(HelperName) / 4
 
 // The S5 and S6 bars (plans/vector-search.md §I.4, G2 and G3), at the values plans/feov-embed-litert.md
 // rules for feov-embed on LiteRT: S5's by its K4, S6's speed bar, one for every CPU, by its K5. On
@@ -139,9 +140,9 @@ func TestEmbedSpeedMeetsS6(t *testing.T) {
 }
 
 // TestEveryEmbedOpFitsTheDeadline sends every op in this package's op table its largest client request,
-// BatchSize texts of MaxIDs ids each, and times spawn to handshake reply (the model's hash and the
-// interpreter's load and allocation included) first. Each must finish under a quarter of the deadline. An op in the table
-// with no case here fails, so a new op cannot pass by being absent. It measures time, so it runs
+// one text of MaxIDs ids, and times spawn to handshake reply (the model's hash and the interpreter's load
+// and allocation included) first. Each must finish under requestBound. An op in the table with no case here
+// fails, so a new op cannot pass by being absent. It measures time, so it runs
 // only on native-run's dedicated runners, where FEOV_NATIVE_MEASURE=1.
 func TestEveryEmbedOpFitsTheDeadline(t *testing.T) {
 	measured(t)
@@ -160,11 +161,7 @@ func TestEveryEmbedOpFitsTheDeadline(t *testing.T) {
 			if n := len(DefaultTokenizer().Encode(text)); n != MaxIDs {
 				t.Fatalf("the largest request's text is %d ids, want %d", n, MaxIDs)
 			}
-			batch := make([]string, BatchSize)
-			for i := range batch {
-				batch[i] = text
-			}
-			_, err := e.Embed(batch)
+			_, err := e.Embed([]string{text})
 			return err
 		},
 	}
@@ -187,7 +184,7 @@ func TestEveryEmbedOpFitsTheDeadline(t *testing.T) {
 		case d > requestBound:
 			t.Errorf("%s on its largest request took %s, over %s", name, d.Round(time.Millisecond), requestBound)
 		default:
-			t.Logf("deadline target=%s op=%s request=%dx%d ms=%d", target(), name, BatchSize, MaxIDs, d.Milliseconds())
+			t.Logf("deadline target=%s op=%s request=1x%d ms=%d", target(), name, MaxIDs, d.Milliseconds())
 		}
 	}
 }

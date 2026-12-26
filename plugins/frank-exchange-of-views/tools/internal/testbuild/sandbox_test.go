@@ -1,9 +1,11 @@
 package testbuild
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -43,6 +45,43 @@ func TestTheSandboxHomeIsRemovedEvenWhenReadOnly(t *testing.T) {
 	}
 	if _, err := os.Stat(h); !os.IsNotExist(err) {
 		t.Fatalf("the sandbox HOME %s is still there after its undo (stat: %v)", h, err)
+	}
+}
+
+// THE SANDBOX HOLDS THE USER CACHE TOO, whatever variable names it: with both of them set to a directory
+// of the developer's, what a command under test puts in its user cache lands in the sandbox and leaves
+// that directory as it was.
+func TestTheSandboxHoldsTheUserCache(t *testing.T) {
+	sentinel := t.TempDir()
+	t.Setenv(homeKey(), os.Getenv(homeKey()))
+	t.Setenv("GOMODCACHE", os.Getenv("GOMODCACHE"))
+	t.Setenv("GOCACHE", os.Getenv("GOCACHE"))
+	for _, key := range []string{"XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(key, sentinel)
+	}
+	undo, err := sandboxHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rel, err := filepath.Rel(os.Getenv(homeKey()), cache); err != nil || !filepath.IsLocal(rel) {
+		t.Errorf("the user cache directory is %s, outside the sandbox %s", cache, os.Getenv(homeKey()))
+	}
+	if err := errors.Join(os.MkdirAll(cache, 0o755), os.WriteFile(filepath.Join(cache, "written"), nil, 0o644), undo()); err != nil {
+		t.Fatal(err)
+	}
+	left, err := os.ReadDir(sentinel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 0 {
+		t.Errorf("the developer's cache directory holds %d entries after the sandbox, want none", len(left))
+	}
+	if cache, err := os.UserCacheDir(); err != nil || runtime.GOOS != "darwin" && cache != sentinel {
+		t.Errorf("after the undo the user cache directory is %s (%v), want %s back", cache, err, sentinel)
 	}
 }
 

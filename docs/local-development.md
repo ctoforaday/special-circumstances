@@ -363,6 +363,25 @@ reading — and `setup` prints one line per helper saying which is unavailable. 
 at the built helper.
 [`c-stack.md`](c-stack.md) covers helper builds and why zig is used.
 
+**`feov-embed` is shared between commands on Linux and macOS.** `feov-record` starts one when none runs for the files
+it finds beside itself, and that one answers every later command of the user until it has been idle for 10 minutes
+(`internal/nativehelper/shared.go`). No test and no developer tool shares: only `cmd/feov-record` turns it on, and a
+test that needs it goes through `sharetest.Home`.
+
+- **See it:** `pgrep -ax feov-embed`. Each has a `<name>.sock` and a `<name>.lock` in `feov/helpers` under the user
+  cache (`${XDG_CACHE_HOME:-~/.cache}` on Linux, `~/Library/Caches` on macOS); the lock's time is when the last
+  command's turn began. `setup` prints `feov-embed: available`, or `available; not shared: <why>`.
+- **Turn it off:** `NATIVE_HELPER_SHARE=off`. Any variable whose name starts with `NATIVE_HELPER_` does the same, with
+  any value, `on` too: a command with one set has a private child that ends with it. `NATIVE_HELPER_DIR` is one, so a
+  command pointed at a built helper never shares it.
+- **End it:** delete `feov/helpers`. Every shared helper of yours leaves within a second, one that is answering too,
+  and the command it was answering asks another.
+- **Rebuild over a live install:** Linux refuses to overwrite a program that is running, and `native/build.sh` and
+  `native/feov-embed/build.sh` copy onto their output. Build elsewhere and rename the file into place. The next
+  command starts a helper from the new file; the old one goes after its 10 minutes.
+- **What is measured where:** the helper's states run on every `native-run` target but Windows. Whether a helper
+  outlives the tool call that started it is measured on Linux alone, in Claude Code and Antigravity.
+
 **The box is shared.** Other sessions run their own gates here. Check `uptime` before timing
 anything: a load average of 30 on four cores makes `go test` hit its 600s timeout and look like a
 hang. Gates are void if the tree changes or the branch switches under them, and two gates writing

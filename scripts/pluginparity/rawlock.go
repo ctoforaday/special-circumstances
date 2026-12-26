@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -23,6 +24,16 @@ var rawLockCalls = map[string]map[string]bool{
 	"golang.org/x/sys/windows": {"LockFileEx": true, "UnlockFileEx": true},
 }
 
+// rawLockHandedOver is every call gofrs/flock cannot make, by file and name, with the reason. gofrs keeps
+// the descriptor it locks to itself, and unlocks on Close, so a lock that is to belong to another process
+// is taken on a descriptor of the caller's own. Each entry allows one reference, and must be flock(2),
+// which is what gofrs takes on Unix. An entry whose file no longer makes the call is a finding.
+var rawLockHandedOver = map[string]string{
+	// The lock on a shared helper's name is the helper's until it dies: the command that starts the helper
+	// passes it the locked descriptor.
+	"plugins/frank-exchange-of-views/tools/internal/nativehelper/start_unix.go": "syscall.Flock",
+}
+
 // rawLockRoots are the trees whose Go code ships to a consumer.
 var rawLockRoots = []string{"plugins", "shared"}
 
@@ -37,6 +48,7 @@ func rawLockProblems(root string) []string {
 	var problems []string
 	add := func(format string, a ...any) { problems = append(problems, fmt.Sprintf(format, a...)) }
 	read := 0
+	handed := map[string]int{}
 	for _, top := range rawLockRoots {
 		err := filepath.WalkDir(filepath.Join(root, top), func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -62,12 +74,22 @@ func rawLockProblems(root string) []string {
 			}
 			read++
 			for _, f := range rawLockCallsIn(fset, file) {
+				if call := rawLockHandedOver[rel]; call != "" && strings.Contains(f, " names "+call+",") {
+					if handed[rel]++; handed[rel] == 1 {
+						continue
+					}
+				}
 				add("%s:%s. File locks go through github.com/gofrs/flock (flock.New, then Lock, RLock or TryLockContext): one primitive keeps every plugin's locks interlocking.", rel, f)
 			}
 			return nil
 		})
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			add("%s: could not be walked for raw lock calls: %v", top, err)
+		}
+	}
+	for rel, call := range rawLockHandedOver {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil && handed[rel] == 0 {
+			add("%s: rawLockHandedOver allows it %s, and it makes no such call: delete the entry.", rel, call)
 		}
 	}
 	if read == 0 {

@@ -3,7 +3,7 @@
 > STATUS: every fork is ruled by gblock (#2007, 2026-12-25): that it is built, P1 (commands wait their turn on one
 > helper), P2 (an unused one stays 10 minutes), P6 (both residues accepted as stated), P3(a), P4(a), P5(a) and the
 > number of cores (§I.5). Every other choice is the author's, reversible, and disclosed in §I.5. Parts, in
-> order: A (`feov-embed` on Linux and macOS), B (`feov-ocr`), C (Windows). None is started.
+> order: A (`feov-embed` on Linux and macOS), B (`feov-ocr`), C (Windows). Part A is built; B and C are not started.
 > **Base.** Line numbers and censuses are against main at `8b5828494`, which holds #2068 (LiteRT) and #2075.
 > **What it replaces.** The lifecycle half of `eb64207ba:plans/feov-embed-litert.md` (§I.4 L1–L7, §II.5–II.6,
 > §III.B.9–B.11, §V 9–12) and the lifecycle gaps its audit found (#2007). It amends `plans/native-helpers.md` §II: a
@@ -287,7 +287,9 @@ beside it.
    again on a helper this command started, or a third time on any. A helper that another command started can die for
    that command's reasons (§II.6); one's own cannot.
 5. *17 s without progress:* the helper is not running, since its own timer would have ended it. Remove `.sock` and
-   `.lock` and start again. The 17 s, not the 40, start again when a connection of its own is closed, since that
+   `.lock` and start again. The commands that waited reach this at about the same moment, so the removal is one step
+   under a lock on the directory, and only while `.lock` is still the file this command was watching: a late one
+   would otherwise take the name from the replacement. The 17 s, not the 40, start again when a connection of its own is closed, since that
    helper has gone, and when it starts a helper itself. *`.lock` is gone or is another file:* another command has just
    done that; reconnect at once.
 6. *40 s without any command's turn beginning:* report `helper-deadline`, "no helper has begun a command's turn". A
@@ -427,7 +429,7 @@ docs/local-development.md                        [MODIFY] see, turn off and end 
 
 - `bool feov::frame::share(std::string* err)`: called by a helper right after `claim`, before it reads or opens
   anything. `NATIVE_HELPER_SERVE` unset: it returns true and the helper is a private child, as today. Set, the value
-  is three lines: `<idle ms> <turn ms> <cores> <digest>`, the executable's path, the lock's path; malformed, it
+  is two lines: `<idle ms> <turn ms> <cores> <digest>`, and the lock's path; malformed, it
   returns false with the reason. The listening socket is descriptor 3 and the locked file 4. It closes every other
   descriptor above 2 but the frame's (a shell's lock or pipe must not outlive the call; measured with a `flock` on 9),
   ignores `SIGPIPE`, exits if descriptor 4 is not the file at the lock's path (`fstat` against `stat`), and starts the

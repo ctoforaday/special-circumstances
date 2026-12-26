@@ -7,15 +7,29 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <sstream>
 
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
 #else
+#include <dirent.h>
 #include <fcntl.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <csignal>
+#include <system_error>
+#include <thread>
 #endif
 
 namespace feov {
@@ -43,10 +57,11 @@ void put32(std::string* s, uint32_t v) {
 HANDLE g_frame = INVALID_HANDLE_VALUE;
 #else
 int g_frame = -1;
+int g_in = 0;  // stdin, or a shared helper's connection
 #endif
 bool g_claimed = false;
 
-// read_full reads exactly n bytes from stdin. It returns n, 0 on EOF before any byte, or -1.
+// read_full reads exactly n bytes of the request stream. It returns n, 0 on EOF before any byte, or -1.
 long read_full(uint8_t* p, size_t n, std::string* err) {
   size_t got = 0;
   while (got < n) {
@@ -54,16 +69,16 @@ long read_full(uint8_t* p, size_t n, std::string* err) {
     unsigned want = static_cast<unsigned>(n - got > (1u << 30) ? (1u << 30) : n - got);
     int r = _read(0, p + got, want);
 #else
-    ssize_t r = read(0, p + got, n - got);
+    ssize_t r = read(g_in, p + got, n - got);
     if (r < 0 && errno == EINTR) continue;
 #endif
     if (r < 0) {
-      *err = std::string("reading stdin: ") + std::strerror(errno);
+      *err = std::string("reading a request: ") + std::strerror(errno);
       return -1;
     }
     if (r == 0) {
       if (got == 0) return 0;
-      *err = "stdin ended inside a frame";
+      *err = "the request stream ended inside a frame";
       return -1;
     }
     got += static_cast<size_t>(r);
@@ -256,7 +271,7 @@ int read_frame(Frame* f, std::string* err) {
   if (h.length > 0) {
     r = read_full(reinterpret_cast<uint8_t*>(&payload[0]), h.length, err);
     if (r == 0) {
-      *err = "stdin ended inside a frame";
+      *err = "the request stream ended inside a frame";
       return -1;
     }
     if (r < 0) return -1;
@@ -358,6 +373,14 @@ bool Capture::begin(std::string* err) {
   return true;
 }
 
+Capture::~Capture() {
+#ifdef _WIN32
+  if (file_ >= 0) _close(file_);
+#else
+  if (file_ >= 0) close(file_);
+#endif
+}
+
 std::string Capture::end() {
   flush_all();
   std::string out;
@@ -394,12 +417,276 @@ std::string Capture::end() {
   return out;
 }
 
+namespace {
+
+// answer runs req's op under cap, which has begun, and is its response frame.
+Frame answer(const Frame& req, const std::string& digest, const Handler& handler, Capture* cap) {
+  std::vector<std::string> result;
+  Status st = kOK;
+  switch (req.op) {
+    case kHandshake:
+      result.push_back(digest);
+      break;
+    case kSelftestStdout:
+      selftest_stdout(&result);
+      break;
+    case kSelftestSleep:
+      if (req.fields.size() != 1 || req.fields[0].size() != 4) {
+        st = kOpError;
+        result.push_back("selftest-sleep takes one 4-byte field");
+        break;
+      }
+      sleep_ms(get32(reinterpret_cast<const uint8_t*>(req.fields[0].data())));
+      break;
+    default:
+      if (req.op >= kFirstHelperOp && handler) {
+        st = handler(req.op, req.fields, &result);
+      } else {
+        st = kUnknownOp;
+      }
+      if (st == kUnknownOp) result.assign(1, "unknown op " + std::to_string(req.op));
+  }
+  Frame resp;
+  resp.op = req.op;
+  resp.id = req.id;
+  resp.fields.reserve(2 + result.size());
+  resp.fields.emplace_back(1, static_cast<char>(st));
+  resp.fields.push_back(cap->end());
+  for (auto& x : result) resp.fields.push_back(std::move(x));
+  return resp;
+}
+
+#ifndef _WIN32
+
+constexpr int kListener = 3, kLock = 4;
+constexpr long long kLookMs = 500;  // how often the timer looks
+constexpr long long kGapMs = 1000;  // two looks further apart than this were not both on time: the process was not running
+constexpr int kClientSeconds = 5;   // one read or write on a connection
+
+// Shared is what share was given, and what the serving loop tells the timer. The timer's thread reads
+// it until the process ends, so it is never destroyed: a refusal that leaves through std::exit runs
+// the destructors of every other static while that thread is still running.
+struct Shared {
+  long long idle_ms = 0, turn_ms = 0;
+  int cores = 1;
+  std::string digest, lock;
+  // began is when the load or the turn now running began, or kNone between turns.
+  static constexpr long long kNone = -1;
+  std::atomic<long long> began{kNone};
+  std::atomic<long long> answered{0};  // when an op was last answered ok; the start, before any
+  std::atomic<bool> loaded{false};
+};
+Shared* g_shared = nullptr;
+
+long long now_ms() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// holds_name reports whether the file at the lock's path is the one this process holds.
+bool holds_name() {
+  struct stat held, there;
+  return fstat(kLock, &held) == 0 && stat(g_shared->lock.c_str(), &there) == 0 && held.st_ino == there.st_ino &&
+         held.st_dev == there.st_dev;
+}
+
+// watch is the timer: the one thing that ends a shared helper besides a crash and the check of its digest. last is
+// when the load began: this thread's own first look would come after a freeze that is over before it first runs.
+void watch(long long last) {
+  Shared& s = *g_shared;
+  long long bound = Shared::kNone, frozen = 0;  // the load or turn last seen running, and the time in it the process was not
+  for (;;) {
+    sleep_ms(static_cast<uint32_t>(kLookMs));
+    const long long now = now_ms(), began = s.began;
+    if (began != bound) {
+      bound = began;
+      frozen = 0;
+    }
+    // After a gap, what began within kGapMs of the last look was running when the gap began. What began
+    // later began after it, and gets its bound and not the frozen time as well.
+    if (now - last > kGapMs && began != Shared::kNone && began <= last + kGapMs) frozen += now - last - kLookMs;
+    last = now;
+    // The clock comes before the disk: a disk that does not answer must not hold up an end already due.
+    if (began != Shared::kNone && now - began - frozen > s.turn_ms) {
+      if (!s.loaded) {
+        std::fprintf(stderr, "the start ran past %lld ms\n", s.turn_ms);
+        std::fflush(stderr);
+      }
+      _exit(1);
+    }
+    if (began == Shared::kNone && now - s.answered > s.idle_ms) _exit(0);
+    if (!holds_name()) _exit(0);
+  }
+}
+
+// drop_inherited closes every descriptor this process was started with but 0, 1, 2, the two it was
+// handed, and the frame descriptor: a lock or a pipe of the shell the starting command ran in must not
+// stay held for as long as this process lives.
+void drop_inherited() {
+  std::vector<int> fds;
+  if (DIR* d = opendir("/dev/fd")) {
+    while (const dirent* e = readdir(d)) {
+      const int fd = std::atoi(e->d_name);
+      if (fd != dirfd(d)) fds.push_back(fd);
+    }
+    closedir(d);
+  } else {
+    rlimit most{};
+    const long long n = getrlimit(RLIMIT_NOFILE, &most) == 0 ? static_cast<long long>(std::min<rlim_t>(most.rlim_cur, 65536)) : 65536;
+    for (int fd = 0; fd < n; fd++) fds.push_back(fd);
+  }
+  for (const int fd : fds) {
+    if (fd > kLock && fd != g_frame) close(fd);
+  }
+}
+
+// greet reads a connection's handshake, taking the capture's descriptor beside it, and answers it. The
+// answer begins the command's turn.
+bool greet(int conn, const std::string& digest, Capture* cap) {
+  uint8_t hb[kHeaderSize];
+  alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))];
+  iovec io{hb, sizeof hb};
+  msghdr m{};
+  m.msg_iov = &io;
+  m.msg_iovlen = 1;
+  m.msg_control = control;
+  m.msg_controllen = sizeof control;
+  ssize_t n;
+  do {
+    n = recvmsg(conn, &m, 0);
+  } while (n < 0 && errno == EINTR);
+  if (n <= 0) return false;
+  bool given = false;
+  for (cmsghdr* c = CMSG_FIRSTHDR(&m); c != nullptr; c = CMSG_NXTHDR(&m, c)) {
+    if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+    const size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+    for (size_t i = 0; i < count; i++) {
+      int fd;
+      std::memcpy(&fd, CMSG_DATA(c) + i * sizeof fd, sizeof fd);
+      if (given) {
+        close(fd);
+      } else {
+        cap->use(fd);
+        given = true;
+      }
+    }
+  }
+  std::string err;
+  const size_t left = sizeof hb - static_cast<size_t>(n);
+  if (left > 0 && read_full(hb + n, left, &err) != static_cast<long>(left)) return false;
+  Header h;
+  if (!decode_header(hb, &h, &err) || h.version != kVersion || h.op != kHandshake || h.length != 0) return false;
+  Frame resp;
+  resp.id = h.id;
+  resp.fields = {std::string(1, static_cast<char>(kOK)), "", digest};
+  g_shared->began = now_ms();
+  if (!write_frame(resp, &err)) return false;
+  futimens(kLock, nullptr);  // the waiting commands watch this time: a turn has begun
+  // The name holds the digest every command of it accepts, so none of them can use this helper.
+  if (digest != g_shared->digest) _exit(1);
+  return true;
+}
+
+// serve_one serves one connection: the handshake, one request, its response.
+void serve_one(int conn, const std::string& digest, const Handler& handler) {
+  Capture cap;
+  std::string err;
+  Frame req;
+  if (!greet(conn, digest, &cap) || read_frame(&req, &err) != 1 || req.version != kVersion || !cap.begin(&err)) return;
+  const Frame resp = answer(req, digest, handler, &cap);
+  const bool ok = resp.fields[0][0] == static_cast<char>(kOK);
+  if (write_frame(resp, &err) && ok && req.op != kHandshake) g_shared->answered = now_ms();
+}
+
+[[noreturn]] void serve_shared(const std::string& digest, const Handler& handler) {
+  flush_all();
+  std::fputs("ready\n", stderr);
+  std::fflush(stderr);
+  if (const int null = open("/dev/null", O_RDWR); null >= 0) {
+    dup2(null, 1);
+    dup2(null, 2);
+    if (null > 2) close(null);
+  }
+  g_shared->loaded = true;
+  g_shared->answered = now_ms();
+  g_shared->began = Shared::kNone;
+  for (;;) {
+    const int conn = accept(kListener, nullptr, nullptr);
+    if (conn < 0) {
+      if (errno != EINTR && errno != ECONNABORTED) sleep_ms(10);
+      continue;
+    }
+    fcntl(conn, F_SETFD, FD_CLOEXEC);
+    fcntl(conn, F_SETFL, fcntl(conn, F_GETFL) & ~O_NONBLOCK);
+    const timeval bound{kClientSeconds, 0};
+    setsockopt(conn, SOL_SOCKET, SO_RCVTIMEO, &bound, sizeof bound);
+    setsockopt(conn, SOL_SOCKET, SO_SNDTIMEO, &bound, sizeof bound);
+    g_in = g_frame = conn;
+    serve_one(conn, digest, handler);
+    g_shared->began = Shared::kNone;
+    close(conn);
+  }
+}
+
+#endif
+
+}  // namespace
+
+#ifdef _WIN32
+
+bool share(std::string* err) {
+  if (std::getenv("NATIVE_HELPER_SERVE") == nullptr) return true;
+  *err = "NATIVE_HELPER_SERVE is set, and a helper is not shared on Windows";
+  return false;
+}
+
+int cores() { return 1; }
+
+#else
+
+bool share(std::string* err) {
+  const char* v = std::getenv("NATIVE_HELPER_SERVE");
+  if (v == nullptr) return true;
+  Shared* s = new Shared;
+  std::istringstream in(v);
+  std::string limits, rest;
+  if (!std::getline(in, limits) || !std::getline(in, s->lock) || std::getline(in, rest) || s->lock.empty()) {
+    *err = "NATIVE_HELPER_SERVE is not two lines: the limits, the lock's path";
+    return false;
+  }
+  std::istringstream l(limits);
+  if (!(l >> s->idle_ms >> s->turn_ms >> s->cores >> s->digest) || l >> rest || s->idle_ms <= 0 || s->turn_ms <= 0 || s->cores <= 0) {
+    *err = "NATIVE_HELPER_SERVE's first line is not <idle ms> <turn ms> <cores> <digest>: " + limits;
+    return false;
+  }
+  g_shared = s;
+  drop_inherited();
+  std::signal(SIGPIPE, SIG_IGN);
+  fcntl(kListener, F_SETFL, fcntl(kListener, F_GETFL) & ~O_NONBLOCK);
+  if (!holds_name()) _exit(0);
+  const long long start = now_ms();
+  s->began = s->answered = start;
+  try {
+    std::thread(watch, start).detach();
+  } catch (const std::system_error& e) {
+    *err = std::string("starting the timer: ") + e.what();
+    return false;
+  }
+  return true;
+}
+
+int cores() { return g_shared == nullptr ? 1 : g_shared->cores; }
+
+#endif
+
 int serve(const std::string& digest, const Handler& handler) {
   std::string err;
   if (!claim(&err)) {
     std::fprintf(stderr, "frame: %s\n", err.c_str());
     return 2;
   }
+#ifndef _WIN32
+  if (g_shared != nullptr) serve_shared(digest, handler);
+#endif
   // NATIVE_HELPER_SELFTEST_STDOUT makes the helper write to stdout outside any request: once here,
   // before the first request, and again after each response. Those writes reach stderr only
   // through claim()'s and Capture::end()'s fd 1 moves, which no request's capture covers.
@@ -433,38 +720,7 @@ int serve(const std::string& digest, const Handler& handler) {
       std::fprintf(stderr, "frame: %s\n", err.c_str());
       return 4;
     }
-    std::vector<std::string> result;
-    Status st = kOK;
-    switch (req.op) {
-      case kHandshake:
-        result.push_back(digest);
-        break;
-      case kSelftestStdout:
-        selftest_stdout(&result);
-        break;
-      case kSelftestSleep:
-        if (req.fields.size() != 1 || req.fields[0].size() != 4) {
-          st = kOpError;
-          result.push_back("selftest-sleep takes one 4-byte field");
-          break;
-        }
-        sleep_ms(get32(reinterpret_cast<const uint8_t*>(req.fields[0].data())));
-        break;
-      default:
-        if (req.op >= kFirstHelperOp && handler) {
-          st = handler(req.op, req.fields, &result);
-        } else {
-          st = kUnknownOp;
-        }
-        if (st == kUnknownOp) result.assign(1, "unknown op " + std::to_string(req.op));
-    }
-    Frame resp;
-    resp.op = req.op;
-    resp.id = req.id;
-    resp.fields.reserve(2 + result.size());
-    resp.fields.emplace_back(1, static_cast<char>(st));
-    resp.fields.push_back(cap.end());
-    for (auto& x : result) resp.fields.push_back(std::move(x));
+    const Frame resp = answer(req, digest, handler, &cap);
     if (!write_frame(resp, &err)) {
       std::fprintf(stderr, "frame: %s\n", err.c_str());
       return 5;

@@ -5,8 +5,8 @@ package nativehelper
 // helpers is each helper's source digest and asset sha256s, recomputed by
 // TestNativeDigestMatchesSources.
 var helpers = map[string]Pins{
-	"feov-embed": {Digest: "e894c9f2f5bf8b94b0f528b901118359015cfe85a2d44dfb8a9e884cf97d2b60", Assets: []AssetPin{{File: "gte-small.int8.tflite", SHA256: "b622d48edba66e518a7b0eeec40fac56e3183e601b79f6cc789b136be7fe4771"}}},
-	"feov-ocr":   {Digest: "bcc5e434d6d0b3207cf72e6cb5f64ae439eef6cad41c3db82b5eb1e56b9f6005"},
+	"feov-embed": {Digest: "89a3493ed7f104395d48e5c110da0999454c7e0aefc3c14bda487acefbf4a757", Assets: []AssetPin{{File: "gte-small.int8.tflite", SHA256: "b622d48edba66e518a7b0eeec40fac56e3183e601b79f6cc789b136be7fe4771"}}},
+	"feov-ocr":   {Digest: "1eb994db4e59e80037e257fa7552de2bb751fff4d0a50851e565b475a66eb319"},
 }
 
 // OCREngine is feov-ocr's engine pins, from native/feov-ocr/PINS.txt.

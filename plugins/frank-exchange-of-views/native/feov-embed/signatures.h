@@ -133,11 +133,12 @@ inline std::unique_ptr<tflite::FlatBufferModel> load(const char* bytes, size_t n
   return model;
 }
 
-// build is the interpreter over the resolver, on one thread.
-inline std::unique_ptr<tflite::Interpreter> build(const tflite::FlatBufferModel& model, const tflite::OpResolver& resolver) {
+// build is the interpreter over the resolver, on up to cores threads. Their number does not change a byte of a vector
+// (vecembed's TestCoresDoNotChangeTheBytes).
+inline std::unique_ptr<tflite::Interpreter> build(const tflite::FlatBufferModel& model, const tflite::OpResolver& resolver, int cores) {
   std::unique_ptr<tflite::Interpreter> ip;
   tflite::InterpreterBuilder builder(model, resolver);
-  if (builder.SetNumThreads(1) != kTfLiteOk || builder(&ip) != kTfLiteOk || !ip) refuse("interpreter build failed: " + tflite_error.text);
+  if (builder.SetNumThreads(cores) != kTfLiteOk || builder(&ip) != kTfLiteOk || !ip) refuse("interpreter build failed: " + tflite_error.text);
   return ip;
 }
 
@@ -263,8 +264,8 @@ inline void check_plans(const tflite::Interpreter& ip) {
 
 // start is every startup check, in order, over a loaded model: the interpreter's build, the declared
 // signatures, allocation and the tensors' sizes, then the plan.
-inline std::unique_ptr<tflite::Interpreter> start(const tflite::FlatBufferModel& model, const tflite::OpResolver& resolver) {
-  auto ip = build(model, resolver);
+inline std::unique_ptr<tflite::Interpreter> start(const tflite::FlatBufferModel& model, const tflite::OpResolver& resolver, int cores) {
+  auto ip = build(model, resolver, cores);
   check_structure(*ip);
   allocate(*ip);
   check_plans(*ip);

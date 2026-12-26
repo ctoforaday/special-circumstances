@@ -323,10 +323,10 @@ func TestMissingOrMismatchedHelperRefusesByName(t *testing.T) {
 	}
 }
 
-// TestEmbedSplitsAtTheBatch: 1,000 texts, some far over MaxIDs, go to the helper as ceil(1000/16)
-// = 63 requests, none over BatchSize texts or MaxIDs ids in a text, and every text comes back once.
+// TestEmbedSendsOneTextPerRequest: 200 texts, some far over MaxIDs, go to the helper as 200 requests of
+// one text of at most MaxIDs ids, and every text comes back once.
 // The fake helper logs each request it receives.
-func TestEmbedSplitsAtTheBatch(t *testing.T) {
+func TestEmbedSendsOneTextPerRequest(t *testing.T) {
 	dir := t.TempDir()
 	nativehelpertest.Install(t, dir, HelperName, nativehelpertest.Spec{
 		Digest: nativehelper.HelperDigest(HelperName),
@@ -337,7 +337,7 @@ func TestEmbedSplitsAtTheBatch(t *testing.T) {
 	t.Setenv("FAKEHELPER_EMBED_LOG", log)
 
 	long := strings.Repeat("the measured interval between transits widens ", 150)
-	in := make([]string, 1000)
+	in := make([]string, 200)
 	over := 0
 	for i := range in {
 		in[i] = fmt.Sprintf("text %d about orbital resonance", i)
@@ -364,31 +364,21 @@ func TestEmbedSplitsAtTheBatch(t *testing.T) {
 		t.Fatalf("the fake helper logged no embed request: %v", err)
 	}
 	reqs := strings.Split(strings.TrimSpace(string(b)), "\n")
-	if want := (len(in) + BatchSize - 1) / BatchSize; len(reqs) != want {
-		t.Errorf("%d requests, want %d", len(reqs), want)
+	if len(reqs) != len(in) {
+		t.Errorf("%d requests, want %d", len(reqs), len(in))
 	}
-	sent, capped := 0, 0
+	capped := 0
 	for i, r := range reqs {
-		counts := strings.Fields(r)
-		if len(counts) > BatchSize {
-			t.Errorf("request %d carries %d texts, over %d", i, len(counts), BatchSize)
+		n, err := strconv.Atoi(strings.TrimSpace(r))
+		if err != nil {
+			t.Fatalf("request %d logged %q, want the ids of one text", i, r)
 		}
-		for _, c := range counts {
-			n, err := strconv.Atoi(c)
-			if err != nil {
-				t.Fatalf("request %d logged %q", i, r)
-			}
-			if n > MaxIDs {
-				t.Errorf("request %d carries a text of %d ids, over %d", i, n, MaxIDs)
-			}
-			if n == MaxIDs {
-				capped++
-			}
+		if n > MaxIDs {
+			t.Errorf("request %d carries a text of %d ids, over %d", i, n, MaxIDs)
 		}
-		sent += len(counts)
-	}
-	if sent != len(in) {
-		t.Errorf("the requests carried %d texts, want %d", sent, len(in))
+		if n == MaxIDs {
+			capped++
+		}
 	}
 	if capped != over {
 		t.Errorf("%d texts went at the %d-id cap, want the %d long ones", capped, MaxIDs, over)

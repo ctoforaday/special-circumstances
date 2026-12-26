@@ -421,7 +421,7 @@ func Run(cfg Config, stdout, stderr io.Writer) int {
 			}
 		} else {
 			_ = client.Close()
-			fmt.Fprintf(stdout, "  %s: available\n", h)
+			fmt.Fprintf(stdout, "  %s: available%s\n", h, notSharedDetail(client.NotShared()))
 		}
 	}
 	fmt.Fprintf(stdout, "  run-live marker: %s\n", marker)
@@ -485,6 +485,15 @@ func helperPreflightDetail(ne *nativehelper.Error) string {
 		return ne.Kind.Error()
 	}
 	return ne.Kind.Error() + ", " + strings.Join(parts, " — ")
+}
+
+// notSharedDetail ends the line of a helper that came up: why each command has a private one, or nothing
+// where commands share it, or where it is not a helper that is shared.
+func notSharedDetail(why string) string {
+	if why == "" {
+		return ""
+	}
+	return "; not shared: " + why
 }
 
 // lastLine is b's last non-blank line, trimmed, or "".

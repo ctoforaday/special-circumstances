@@ -29,6 +29,7 @@ func rawLockFixture(t *testing.T, files map[string]string) string {
 // platform, an aliased import, golang.org/x/sys/unix, a dot import, and shared/. A test file, a
 // testdata file, gofrs/flock itself, and an unrelated selector named Flock are not.
 func TestARawLockCallIsAFinding(t *testing.T) {
+	const handedOver = "plugins/frank-exchange-of-views/tools/internal/nativehelper/start_unix.go"
 	const clean = "package lock\n\nimport \"github.com/gofrs/flock\"\n\nfunc L(p string) error { return flock.New(p).Lock() }\n"
 	for _, c := range []struct {
 		name  string
@@ -56,6 +57,12 @@ func TestARawLockCallIsAFinding(t *testing.T) {
 				"plugins/a/tools/other/other.go":     "package other\n\ntype t struct{}\n\nfunc (t) Flock() {}\n\nvar syscall t\n\nfunc F() { syscall.Flock() }\n",
 				"plugins/a/tools/flockpkg/flockp.go": "package flockpkg\n\nimport \"github.com/gofrs/flock\"\n\nvar Flock = flock.New\n",
 			}},
+		{name: "the one call that hands its lock to another process, and a second beside it",
+			files: map[string]string{handedOver: "package nativehelper\n\nimport \"syscall\"\n\nvar take = syscall.Flock\n\nvar again = syscall.Flock\n"},
+			want:  []string{"start_unix.go:7 names syscall.Flock"}},
+		{name: "that file without the call",
+			files: map[string]string{handedOver: "package nativehelper\n"},
+			want:  []string{"start_unix.go: rawLockHandedOver allows it syscall.Flock, and it makes no such call"}},
 		{name: "an empty tree is not a pass",
 			files: map[string]string{"plugins/a/README.md": "no Go here\n"},
 			want:  []string{"no Go file was read"}},
@@ -77,8 +84,8 @@ func TestARawLockCallIsAFinding(t *testing.T) {
 	}
 }
 
-// THE REPOSITORY HAS NO RAW LOCK CALL: every file lock in plugins/ and shared/ goes through
-// gofrs/flock.
+// THE REPOSITORY HAS NO RAW LOCK CALL but the ones rawLockHandedOver names: every other file lock in
+// plugins/ and shared/ goes through gofrs/flock.
 func TestTheTreeTakesNoRawLock(t *testing.T) {
 	root, err := gitx.Root()
 	if err != nil {

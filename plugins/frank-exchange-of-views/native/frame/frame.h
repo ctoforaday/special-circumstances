@@ -12,7 +12,14 @@
 //
 // The helper writes frames on a private descriptor that only this codec writes: claim() moves
 // fd 1 there and points fd 1 at fd 2 before any library is initialised, so a library's stdout
-// write lands in stderr — and, during a request, in that request's capture — never in a frame.
+// write lands in stderr — and, during a request, in that request's capture — never in a frame. A
+// shared helper's frames cross the connection of the command it is serving instead, and between
+// requests fd 1 and fd 2 are the null device.
+//
+// A helper is one of two kinds, and which is decided by its starter (nativehelper's client.go and
+// shared.go). A PRIVATE CHILD answers one command over stdin and stdout and ends on stdin EOF. A
+// SHARED HELPER is started with NATIVE_HELPER_SERVE set, answers every command that connects to the
+// listening socket it was handed, one connection at a time, and ends itself (share).
 #ifndef FEOV_NATIVE_FRAME_H
 #define FEOV_NATIVE_FRAME_H
 
@@ -80,18 +87,42 @@ bool encode(const Frame& f, std::string* out, std::string* err);
 // library is initialised. False with *err set when a descriptor call fails.
 bool claim(std::string* err);
 
-// read_frame reads one request from stdin. It returns 1 for a frame, 0 for a clean EOF before a
-// frame begins, -1 for an error (*err set).
+// share makes this process a shared helper when NATIVE_HELPER_SERVE is set; unset, it returns true
+// and the helper is a private child. Call it right after claim, before the helper reads or opens
+// anything. The variable is two lines: "<idle ms> <turn ms> <cores> <digest>", and the lock file's
+// path. Descriptor 3 is the listening socket and descriptor 4 the lock
+// file, locked: this process holds both until it dies, and holds no other descriptor above 2 it
+// was started with. False with *err set when the variable is malformed, and on Windows whenever it
+// is set. It exits the process when descriptor 4 is not the file at the lock's path: the name was
+// given to another helper.
+//
+// From here on a timer ends the process when a load or a turn runs past <turn ms>, when it has
+// answered no op for <idle ms> and is in no turn, and when the lock file is no longer the one it
+// holds. The bounds count only the time the process was running.
+bool share(std::string* err);
+
+// cores is how many CPU cores a request may use: the number share was given, 1 for a private child.
+int cores();
+
+// read_frame reads one request from stdin, or from a shared helper's connection. It returns 1 for a
+// frame, 0 for a clean EOF before a frame begins, -1 for an error (*err set).
 int read_frame(Frame* f, std::string* err);
 
-// write_frame writes one frame whole on the frame descriptor.
+// write_frame writes one frame whole on the frame descriptor, or on a shared helper's connection.
 bool write_frame(const Frame& f, std::string* err);
 
-// Capture points fd 1 and fd 2 together at the capture file for one request, and restores both:
-// fd 2 to stderr, fd 1 to fd 2. The capture file is NATIVE_HELPER_CAPTURE when set, else a
-// temporary file deleted when the helper exits.
+// Capture points fd 1 and fd 2 together at the capture file for one request, and restores both to
+// where fd 2 pointed: stderr, or the null device in a shared helper. The capture file is the
+// descriptor given to use, else NATIVE_HELPER_CAPTURE when set, else a temporary file deleted when
+// the helper exits.
 class Capture {
  public:
+  Capture() = default;
+  Capture(const Capture&) = delete;
+  Capture& operator=(const Capture&) = delete;
+  ~Capture();
+  // use takes the open descriptor fd as the capture file, and closes it with this object.
+  void use(int fd) { file_ = fd; }
   bool begin(std::string* err);
   // end restores the descriptors and returns the last kStderrKeep bytes written during the
   // request; when more was written, they follow the line "frame: <n> earlier bytes of stderr
@@ -108,11 +139,18 @@ class Capture {
 using Handler = std::function<Status(uint16_t op, const std::vector<std::string>& args,
                                      std::vector<std::string>* result)>;
 
-// serve is a helper's main loop: claim, then answer the handshake (the digest), the
-// self-test ops and the handler's ops until stdin ends, each under a Capture. It returns the
-// process exit status: 0 on EOF, non-zero on a protocol or descriptor error. With
-// NATIVE_HELPER_SELFTEST_STDOUT=1 in its environment it also writes to stdout, as selftest-stdout
-// does, before the first request and after each response, where no capture covers the write.
+// serve is a helper's main loop: claim, then answer the handshake (the digest), the self-test ops
+// and the handler's ops, each under a Capture.
+//
+// For a private child it runs until stdin ends and returns the process exit status: 0 on EOF,
+// non-zero on a protocol or descriptor error. With NATIVE_HELPER_SELFTEST_STDOUT=1 in its
+// environment it also writes to stdout, as selftest-stdout does, before the first request and after
+// each response, where no capture covers the write.
+//
+// For a shared helper it writes the line "ready" to stderr, the last one its starter reads, and never
+// returns. It takes one connection at a time from the listening socket: the handshake, with the
+// command's capture file as a descriptor beside it; its answer, which begins the command's turn; one
+// request and its response. A connection that breaks a step is closed and costs only itself.
 int serve(const std::string& digest, const Handler& handler);
 
 }  // namespace frame
