@@ -322,7 +322,7 @@ git grep -lE 'Alternatives considered|Future research directions|Research areas'
 **What seats are told: the sentences that teach the old model.** They are prose, so they compile and their goldens stay green if nobody edits them. Found with:
 
 ```bash
-git grep -nEi 'declined|declining|deferring|took it up|never ran|never run|did not run|proposes? none|coverage of (the|a) part|part.s coverage|\bcoverage\b|was not run' -- plugins/frank-exchange-of-views scripts/agentgen/src ':!*_test.go' ':!*.golden' ':!*_gen.go' ':!*.pb.go' ':!*/testdata/*'
+git grep -nEi 'declined|declining|deferring|took it up|never ran|never run|did not run|proposes? none|coverage of (the|a) part|part.s coverage|\bcoverage\b|was not run' -- plugins/frank-exchange-of-views scripts/agentgen/src ':!plugins/frank-exchange-of-views/agents' ':!plugins/frank-exchange-of-views/agents-claude' ':!*_test.go' ':!*.golden' ':!*_gen.go' ':!*.pb.go' ':!*/testdata/*'
 ```
 
 After this change, no sentence a seat reads may tie `declined` to "not run" or "not taken up", offer deferring as the answer to `out_of_scope`, forbid a proposal this plan asks for, or name recording a coverage as an act.
@@ -348,7 +348,7 @@ After this change, no sentence a seat reads may tie `declined` to "not run" or "
 | B | `record.proto` 1297, `ABOUT_KIND_QUESTION` | an objection to the part's coverage, class `coverage_misstated` | an objection to how the part is covered, or to its place in the question; admits `out_of_scope` |
 | B | `record.proto` 319, 500; `question-check.md`, `question-split.md`; `T/cli/blue/question.go` 24-76, `T/cli/lens/question.go` 27; `T/seatprobe/boards.go` 264 | coverage as a recorded word | §III.3 and §III.4 |
 | B | `T/cli/seat/help/mint.md` | 11 and 21: "the question part's next coverage" and "a fate, a part or its coverage" as the acts that answer; nothing about a part's wording | a proposal or a changed fate under the part; and a part's wording is not a voice subject, since no act rewrites it |
-| B | `R/tombstone.go` 80, 483; `T/terms/terms.json` 976, the tombstone term | a bench bar ends with "the question part's next coverage" | it ends with the next proposal or changed fate under the part |
+| B | `R/tombstone.go` 80, 483; `T/terms/terms.json` 976, the tombstone term | a bench bar ends with "the question part's next coverage" | it ends with the next proposal or fate under the part, changed or not, as a bar on a hypothesis does today |
 
 **The table is the known list; the search is the test.** Each PR's author re-runs the search on the final tree, reads every hit in text a seat or a reader sees, and lists in the PR body each hit that stays and why. Line numbers here will have moved.
 
