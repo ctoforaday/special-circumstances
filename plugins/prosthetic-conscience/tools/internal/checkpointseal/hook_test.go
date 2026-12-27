@@ -106,21 +106,21 @@ func TestSealsTheNoteAndSteersTheSummary(t *testing.T) {
 	writeNote(t, filepath.Join(dir, ".claude", "checkpoints", "CHECKPOINT.md"), sampleNote)
 
 	stdout, stderr, code := call(t, input(t, hookInput{
-		Trigger: "auto", SessionID: "sess-1", AgentID: "seat-a",
+		Trigger: "auto", SessionID: "sess-1",
 	}), dir, noon, "-event", "PreCompact")
 
 	if code != 0 {
 		t.Fatalf("exit %d, stderr=%q", code, stderr)
 	}
 	snaps := snapshots(t, dir)
-	if len(snaps) != 1 || snaps[0] != "20260728T120000Z-auto-seat-a.md" {
+	if len(snaps) != 1 || snaps[0] != "20260728T120000Z-auto.md" {
 		t.Fatalf("snapshot names = %v", snaps)
 	}
 	sealed, err := os.ReadFile(filepath.Join(dir, ".claude", "checkpoints", snaps[0]))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"event=PreCompact", "occasion=auto", "session=sess-1", "agent=seat-a", "## Validation loop"} {
+	for _, want := range []string{"event=PreCompact", "occasion=auto", "session=sess-1", "agent= at=", "## Validation loop"} {
 		if !strings.Contains(string(sealed), want) {
 			t.Errorf("sealed snapshot missing %q", want)
 		}

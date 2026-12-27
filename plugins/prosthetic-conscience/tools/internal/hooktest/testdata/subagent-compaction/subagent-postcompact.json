@@ -1,0 +1,11 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/work/.claude/projects/-work-project/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/work/project",
+  "prompt_id": "00000000-0000-4000-8000-000000000002",
+  "agent_id": "a0000000000000001",
+  "agent_type": "general-purpose",
+  "hook_event_name": "PostCompact",
+  "trigger": "auto",
+  "compact_summary": "<summary>\n1. Primary Request and Intent:\n   The user asked for every line of a set of large files to be read.\n</summary>"
+}

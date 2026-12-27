@@ -76,6 +76,40 @@ type Section struct {
 // Front returns a frontmatter value, or "" when absent.
 func (n Note) Get(key string) string { return n.Front[key] }
 
+// AnothersSeam reports whether an event is some other agent's seam rather than this note's.
+// eventAgent is the agent the event's payload names, "" when it names none.
+//
+// A subagent's own context compacts, and the client fires that compaction's events with the
+// subagent's agent_id beside the PARENT's session_id and transcript_path (recorded from Claude
+// Code 2.1.358: PreCompact, SessionStart with source compact, PostCompact, and SubagentStop). The
+// session id therefore cannot tell a subagent's seam from the session's; the agent id can. An
+// event that names no agent is the session's and is never another's. An event that names one
+// is that agent's, and the note is its own only when the note's agent_id names the same agent.
+//
+// Every unit that acts on the note at a seam asks HERE, so restore, seal and observation cannot
+// come to disagree about whose seam an event is.
+func (n Note) AnothersSeam(eventAgent string) bool {
+	if eventAgent == "" {
+		return false
+	}
+	return n.agent() != eventAgent
+}
+
+// agent is the agent the note names as its writer, "" when it names none. The schema writes
+// that as `agent_id: null`, and its template carries an inline comment after the value, which
+// Parse keeps, along with the closing quote of a quoted value the comment follows.
+func (n Note) agent() string {
+	f := strings.Fields(n.Get("agent_id"))
+	if len(f) == 0 {
+		return ""
+	}
+	id := strings.Trim(f[0], `"'`)
+	if id == "null" {
+		return ""
+	}
+	return id
+}
+
 // HeadingMatch is how a "## " heading relates to a section name.
 type HeadingMatch int
 

@@ -8,6 +8,11 @@
 //	During emission it MUST reinforce, never introduce: every line is quoted from
 //	the note this session wrote, with the note's own path and timestamp attached.
 //	It MUST NOT block or error a session start — every path exits 0.
+//	A start that names an agent is THAT AGENT'S: a subagent whose own context compacts
+//	starts on source compact with its agent_id beside the parent's session_id. It MUST
+//	be handed a note only when the note's own agent_id names the same agent
+//	(checkpoint.Note.AnothersSeam), and otherwise nothing — no digest, no pointer, no
+//	watch paths.
 //
 // # Why SessionStart, on every source
 //
@@ -601,7 +606,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 		return 0
 	}
 
-	text, watch := compose(projectDir, in.Source, rec)
+	text, watch := compose(projectDir, in.Source, in.AgentID, rec)
 	emit(stdout, text, watch)
 	return 0
 }
@@ -612,7 +617,14 @@ const StageNoteRead hookfailures.Stage = "note-read"
 // compose is the restore's whole product — the digest text and the paths to watch — with no
 // I/O of its own. The standalone binary and the merged SessionStart binary both run THIS, so
 // the two cannot drift into restoring differently.
-func compose(projectDir, source string, rec *hookfailures.Recorder) (string, []string) {
+//
+// eventAgent is the agent the payload names. A subagent whose own context compacts starts on
+// source compact with its agent_id beside the parent's session_id, and the note in this project
+// is the session's unless its frontmatter names that agent: handed to the subagent, the digest
+// would present the parent's cursor as "the checkpoint it wrote itself", and the watch would
+// register the parent's trigger surfaces a second time. So another agent's start gets neither,
+// exactly as a project with no note does.
+func compose(projectDir, source, eventAgent string, rec *hookfailures.Recorder) (string, []string) {
 	path := checkpoint.NotePath(projectDir, func(p string) bool {
 		st, err := os.Stat(p)
 		return err == nil && !st.IsDir()
@@ -632,6 +644,9 @@ func compose(projectDir, source string, rec *hookfailures.Recorder) (string, []s
 	rec.OKIn(StageNoteRead, projectDir)
 
 	note := checkpoint.Parse(string(body))
+	if note.AnothersSeam(eventAgent) {
+		return "", nil
+	}
 	if pointerOnly(source, note.Get("status")) {
 		// THE REASON IS PART OF THE POINTER, and it was a two-way choice over three reasons the
 		// moment `fork` joined: written as `!= clear -> done`, a fork was told the note was
@@ -688,11 +703,11 @@ func Unit() hookunit.Unit {
 	return hookunit.Unit{
 		Name: "sc-checkpoint-restore",
 		Run: func(c *hookunit.Ctx) hookunit.Result {
-			var src struct {
-				Source string `json:"source"`
-			}
-			_ = json.Unmarshal(c.Raw, &src)
-			text, watch := compose(c.ProjectDir, src.Source, c.Rec)
+			// The same decode the standalone run makes, so the two read one payload shape. It reads
+			// the payload's own agent_id key, which is the client's name for a subagent.
+			var in hookInput
+			_ = json.Unmarshal(c.Raw, &in)
+			text, watch := compose(c.ProjectDir, in.Source, in.AgentID, c.Rec)
 			return hookunit.Result{Name: "sc-checkpoint-restore", Stdout: text, Watch: watch}
 		},
 	}

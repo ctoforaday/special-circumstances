@@ -12,6 +12,10 @@
 //	It MUST stay silent on stdout: that stream reaches the human, and a line per
 //	compaction is noise they did not ask for.
 //	It MUST NOT block — every path exits 0.
+//	A compaction that names an agent is THAT AGENT'S: it MUST be scored only against a
+//	note whose own agent_id names the same agent (checkpoint.Note.AnothersSeam), and
+//	otherwise write no row. A subagent's own compaction fires this event with its
+//	agent_id beside the parent's session_id.
 //
 // # What the row is for
 //
@@ -224,6 +228,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, projectDir st
 		return 0
 	}
 	rec.OKIn(StageNoteRead, projectDir)
+	// A subagent's own compaction fires this event with its agent_id, and its summary is of the
+	// subagent's conversation. Scored against the session's note it is a row about a compaction
+	// the session did not have, so there is none: the same nothing as a project with no note.
+	if checkpoint.Parse(string(body)).AnothersSeam(in.AgentID) {
+		return 0
+	}
 
 	age := freshness.Of(projectDir, in.TranscriptPath, string(body),
 		freshness.BranchWork(checkpoint.Parse(string(body)).Get("head")), now)
