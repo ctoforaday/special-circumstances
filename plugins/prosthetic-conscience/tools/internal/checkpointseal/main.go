@@ -674,11 +674,18 @@ func runWith(fixedEvent string, args []string, stdin io.Reader, stdout, stderr i
 			// false alarm this case exists to stop. Nothing is recorded either way: a turn end is
 			// neither the check failing nor the check passing, and an OK here would clear a real
 			// failure with no evidence the check works.
-		case unreadable != "":
+		case event == evSessionEnd && (errors.Is(unreadable, fs.ErrNotExist) || errors.Is(unreadable, transcript.ErrNoRecords)):
+			// A SESSION CLOSED BEFORE ITS FIRST PROMPT. The client names a transcript_path at
+			// SessionEnd and writes that file only once there is a turn to write (observed on
+			// 2.1.358: open, /exit, no file). There is no work to check the note against, so this
+			// records what a turn end records: nothing. The cost is that a transcript deleted under a
+			// session that did work is not reported here. A transcript that does not PARSE still is,
+			// and at every other event a missing one still is.
+		case unreadable != nil:
 			// The check cannot run, and MUST NOT read as "no drift". A broken reader
 			// that stays quiet is indistinguishable from a healthy session, which is
 			// the flattering direction and the one nobody investigates.
-			rec.FailIn(StageNoteCheck, projectDir, bin+": cannot check the note against this session's work — "+unreadable)
+			rec.FailIn(StageNoteCheck, projectDir, bin+": cannot check the note against this session's work — "+unreadable.Error())
 		default:
 			rec.OKIn(StageNoteCheck, projectDir)
 			if line := drift(bin, body, written, within); line != "" {

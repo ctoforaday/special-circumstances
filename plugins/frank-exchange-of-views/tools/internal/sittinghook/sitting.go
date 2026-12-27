@@ -291,7 +291,7 @@ func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Re
 	// nothing that can read a record (see the package comment and the hookgraph allowlist), so the
 	// projection is rendered in the process that already carries it and this one only delivers.
 	//
-	// NOTHING IS EMITTED FOR AN EMPTY PAYLOAD. A seat whose configuration seats several — blue's —
+	// NOTHING IS EMITTED FOR AN EMPTY PAYLOAD. A seat whose configuration seats several — a lane —
 	// has no list to be handed, and an empty additionalContext would be a document saying nothing.
 	//
 	// THE PHASE IS CHECKED HERE AS WELL AS IN THE WRITER, and that is defence in depth rather than a

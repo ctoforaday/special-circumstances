@@ -1,4 +1,4 @@
-prompt sha256: 4b381b83fe2af99b34d79eb474a64ea097e6ccc0bc22bb2e38fc69c246e811c7
+prompt sha256: 6d66741b18e22e75e59133085b525e64f6470d53bf454daf57317935a1f63db8
 
 Research debate opening for topic: "the seat prompt contract".
 Formulate 3-5 frontier hypotheses — what would be TRUE if each candidate answer were right — and RECORD EACH ONE AS AN INQUIRY — the verb is under a group of its own in your role's help.
@@ -21,7 +21,7 @@ SEAT_ID: frontier.
 RUN DIRECTORY: research/2026-01-01_golden.
 THE RECORD TOOL IS THE CONTRACT: every act of this seat happens through "/opt/feov/bin/feov-record", and the tool's own board is the ONLY source of truth for status.
 Routing around it into markdown is the failure this contract exists to prevent.
-THIS RUN'S BENCH HOLDINGS BIND HOW YOU READ THE RECORD, ITS RULINGS AND ORDERS WHAT YOU DO; each is on your work list, and the board, not a holding, says where a gap stands.
+THIS RUN'S BENCH HOLDINGS BIND HOW YOU READ THE RECORD, ITS RULINGS AND ORDERS WHAT YOU DO; each is handed to you with your work, and the board, not a holding, says where a gap stands.
 One command's page prints at "/opt/feov/bin/feov-record" --seat-id frontier <command> --help.
 The projection names, this prompt's words for a concept, and the command that writes it are three different vocabularies and they do not always agree.
 The help alone is authoritative; this prompt names the JOB, never the flags.

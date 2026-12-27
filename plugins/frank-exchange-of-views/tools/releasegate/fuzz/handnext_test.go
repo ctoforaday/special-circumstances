@@ -29,11 +29,11 @@ import (
 //
 // THE SEAT IS RESOLVED AS THE HOOK RESOLVES IT: by the record's binding of the agent where the sitting
 // opened under one (registerTwice, lookThenRegister), and otherwise by its agent configuration
-// (record.SeatOfAgentType), which names every red seat. A sitting the drive opened by a plain register
+// (record.SeatOfAgentType), which names every seat but the lanes. A sitting the drive opened by a plain register
 // carries no agent, so its calls are attributed to one stable id per seat (deliveryAgentOf); the
 // writer keys what it handed by agent and sitting, so each sitting still starts from the head of its
-// queue. Blue's configurations seat several ids, so a blue sitting opened without an agent is handed
-// nothing, as a live one would not be before its register binds it.
+// queue. The lanes' configuration seats them all, so a lane's sitting opened without an agent is
+// handed nothing, as a live one would not be before its register binds it.
 
 // handedEngine is the harness the drive's seats run under: the one whose hooks hand report text.
 const handedEngine = string(hookcore.EngineClaude)
@@ -76,20 +76,20 @@ func (r *runner) handNext(seatID, agent string) {
 	if agent == "" {
 		agent = r.deliveryAgentOf(seatID)
 	}
-	// THE QUEUE OF A LENS IS READ BEFORE THE WRITER RUNS, for the oracle that holds its current item to
+	// THE QUEUE OF A LENS OR OF BLUE IS READ BEFORE THE WRITER RUNS, for the oracle that holds its current item to
 	// the one handed before while that one is still queued (headMovesOnlyOnDischarge), with the record's
 	// last event id, so a failure says whether anything landed between the oracle's reads.
-	lens := strings.HasPrefix(seatID, "red-lens-")
+	held := strings.HasPrefix(seatID, "red-lens-") || seatID == "blue-respond"
 	var reads queueReads
 	var writerTook time.Duration
 	sitting := ""
 	var sittingID int64
-	if lens {
+	if held {
 		before := time.Now()
 		defer func() { spent(spendQueueReads, time.Since(before)-writerTook) }()
 		reads.beforeID, reads.idErr = r.lastEventID()
 		// THE SITTING IS ONE STATEMENT, AND THE LIST BEFORE THE WRITER IS READ ONLY WHERE THE ORACLE
-		// COMPARES IT: with an item the lens is working in this sitting (headMovesOnlyOnDischarge reads
+		// COMPARES IT: with an item the seat is working in this sitting (headMovesOnlyOnDischarge reads
 		// the queue before only against that item). The whole list before every lens call was the
 		// sweep's largest spender — 403 ms a call, more than every feov-record process together (#1990).
 		// A LIST THAT DOES NOT READ IS SAID, never an oracle that silently holds nothing to account.
@@ -99,10 +99,10 @@ func (r *runner) handNext(seatID, agent string) {
 			sittingID = id
 			sitting = fmt.Sprintf("%s#%s#%d", seatID, agent, sittingID)
 			r.mu.Lock()
-			working := r.lensHead[sitting] != ""
+			working := r.workedItem[sitting] != ""
 			r.mu.Unlock()
 			if working {
-				if w, err := record.WorkOfSeat(r.run(), "lens", seatID); err != nil {
+				if w, err := record.WorkOfSeat(r.run(), seatclass.RoleOfSeat(seatID), seatID); err != nil {
 					r.noteActErr("queue oracle: " + seatID + "'s work list does not read before the writer runs: " + err.Error())
 					sitting = ""
 				} else if w.SittingID() != sittingID {
@@ -141,7 +141,7 @@ func (r *runner) handNext(seatID, agent string) {
 		r.noteActErr("the writer could not read what " + seatID + " is handed next: " + firstLine(text))
 		return
 	}
-	if lens && sitting != "" {
+	if held && sitting != "" {
 		var err error
 		if reads.writerID, err = r.lastEventID(); err != nil && reads.idErr == nil {
 			reads.idErr = err
@@ -149,7 +149,7 @@ func (r *runner) handNext(seatID, agent string) {
 		// THE READ AFTER THE WRITER, made only where the oracle needs it; the last event id is read after
 		// the list, so an id unmoved since the read before the writer means nothing landed between them.
 		reads.after = func() (map[string]bool, int64, error) {
-			w, err := record.WorkOfSeat(r.run(), "lens", seatID)
+			w, err := record.WorkOfSeat(r.run(), seatclass.RoleOfSeat(seatID), seatID)
 			id, idErr := r.lastEventID()
 			if err == nil {
 				err = idErr
@@ -162,7 +162,7 @@ func (r *runner) handNext(seatID, agent string) {
 	}
 }
 
-// queueSet is the keys queued on a lens's list.
+// queueSet is the keys queued on a seat's list.
 func queueSet(w record.WorkJSON) map[string]bool {
 	queued := map[string]bool{}
 	for _, e := range record.QueueOf(w) {

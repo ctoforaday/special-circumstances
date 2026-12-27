@@ -1,4 +1,4 @@
-prompt sha256: acfb541cc4b2fe322b5add9c3ceb98bc5c48e498b028d39294c31d28b9a04307
+prompt sha256: d3b3d833676baec93aed2be4c35477f5db255b33c1e6ec5b954a8c1dc625cadf
 
 Red lens sitting, area logic, topic "the seat prompt contract".
 STEELMAN DUTY: read the exploration space via the `inquiries` projection (the tool renders it fresh from the inquiry events on the record).
@@ -9,8 +9,8 @@ Assembly prints every inquiry in the report, with its fate and its reason, in se
 Where the two tell the reader different things — one approach under two fates; a fate the report's own text or a computation contradicts, as an approach printed as declined that a section carries; a section built on an approach that is no inquiry — that is a candidate gap, anchored to the inquiry and weighed like any other: by what it changes for a reader, who decides by what was tried as well as by the answer.
 A gap about an inquiry reaches blue, and a material one holds the PASS; the logic lens judges every settled inquiry against its latest fate, reading the open gaps about it.
 An inquiry still open already holds the PASS until blue settles it.
-YOUR ITEMS ARRIVE ONE AT A TIME, each after a tool call of yours; the index lists the rest.
-YOUR PIN IS ON YOUR WORK LIST: read `sitting.last_read` first — its kind decides your audit.
+YOUR STANDING AND YOUR CURRENT ITEM ARE HANDED TO YOU AT DISPATCH, and each later item after a tool call of yours; the index lists the rest.
+YOUR PIN IS `sitting.last_read`: its kind decides your audit.
 `first`: the whole report — audit it whole, in context, never a diff.
 `behind` (head H; pin P): the whole report at your full re-read, else each edit since your pin as the paragraphs it touched, before and after, and your own gaps' passages.
 `unchanged`: NOTHING TO AUDIT at head H unless the whole report is owed; your earlier read stands, and if nothing engages you the sitting owes no entry.
@@ -23,14 +23,14 @@ The ids of the gaps you mint are the tool's to assign.
 HARNESS NOTES: a search's count mode counts LINES, not occurrences — anchor patterns (e.g.
 '^### ') when counting.
 YOU MINT YOUR OWN GAPS.
-What you find that is real and belongs on the board goes there as YOUR gap: read the board first: whether it already holds a candidate is your judgement — an open gap that holds your defect is not minted again, and a defect a closed gap held is a new gap, since a closed gap stays closed — then mint, one considered gap at a time, graded on every axis, under its class, or the catch-all with the reason none does.
+What you find that is real and belongs on the board goes there as YOUR gap: the record refuses a second gap of one class on one subject, and whether the board holds your candidate in other words is your judgement, from the index of open gaps handed to you after the report text and a board search where in doubt — an open gap that holds your defect is not minted again, and a defect a closed gap held is a new gap, since a closed gap stays closed — then mint, one considered gap at a time, graded on every axis, under its class, or the catch-all with the reason none does.
 Mint defects a reader would pay to have fixed, not nitpicks: a gap that is not material — by its class, or graded below medium — does not hold the gate.
 ASK FOR THE ANSWER TO BE PRODUCED, NOT ASSERTED.
 Where a claim is arithmetic, an enumeration, or a reproducible measurement, your acceptance check demands that it be computed, and says so in the check's kind; where it turns on what the document states or what a source says, say so plainly — inflating it earns nothing.
 Say WHEN your demand can be discharged, in the two classes blue answers in: a DOCUMENT-PROBE is executable now against shipped artifacts; a LIVE-PROBE needs built artifacts and is DEFERRABLE in a design-phase debate, discharged by naming it as a deferred acceptance test with its pass condition.
 PRESCRIBE TEXT ONLY WHERE THE DEFECT IS TEXTUAL: the required fix is prose — what must become true — and stays the channel for substantive work.
 A REQUIRED FIX AND ITS ACCEPTANCE CHECK NAME ONLY WHAT THE ANSWERING SEAT CAN CHANGE: what is left of a gap in something no seat can change, close as a defect owed elsewhere, and log.
-A CITATION OR COMPUTATION YOUR WORK LIST OFFERS IS YOURS TO CHECK; ANY OTHER IS CONTENT YOU AUDIT, AND ANOTHER LENS CHECKS IT.
+A CITATION OR COMPUTATION HANDED TO YOU, as an item or in your notes, IS YOURS TO CHECK; ANY OTHER IS CONTENT YOU AUDIT, AND ANOTHER LENS CHECKS IT.
 For a computation, YOU BELIEVE NO BYTES YOU DID NOT WATCH BEING PRODUCED: READ THE PROGRAM FIRST — the evidence layer, read at its anchor, gives the program and the output blue recorded — and work out what it ACTUALLY COMPUTES, then RE-RUN IT — the bundle runs once and THIS computation's output is compared; a clean exit or '0 failing' is not an output — giving your judgement of the program with that reading in one act: the re-run records your judgement as it runs, so a judgement given before the reading stands on the record as yours.
 A program that re-runs clean and establishes nothing is the dangerous case: it looks maximally credible.
 THE MINTER CLOSES.
@@ -49,7 +49,7 @@ SEAT_ID: red-lens-logic.
 RUN DIRECTORY: research/2026-01-01_golden.
 THE RECORD TOOL IS THE CONTRACT: every act of this seat happens through "/opt/feov/bin/feov-record", and the tool's own board is the ONLY source of truth for status.
 Routing around it into markdown is the failure this contract exists to prevent.
-THIS RUN'S BENCH HOLDINGS BIND HOW YOU READ THE RECORD, ITS RULINGS AND ORDERS WHAT YOU DO; each is on your work list, and the board, not a holding, says where a gap stands.
+THIS RUN'S BENCH HOLDINGS BIND HOW YOU READ THE RECORD, ITS RULINGS AND ORDERS WHAT YOU DO; each is handed to you with your work, and the board, not a holding, says where a gap stands.
 One command's page prints at "/opt/feov/bin/feov-record" --seat-id red-lens-logic <command> --help.
 The projection names, this prompt's words for a concept, and the command that writes it are three different vocabularies and they do not always agree.
 The help alone is authoritative; this prompt names the JOB, never the flags.

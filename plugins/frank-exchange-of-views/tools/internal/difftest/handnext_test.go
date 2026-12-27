@@ -29,8 +29,8 @@ import (
 //
 // The fuzz's sittings open by a plain register, which binds no agent, so each seat's calls are
 // attributed to one stable id (fuzzAgentOf) and the seat is resolved from its agent configuration
-// (record.SeatOfAgentType), as the writer resolves a seat its binding does not name. Blue's
-// configurations seat several ids and name no seat, so a blue sitting is handed nothing.
+// (record.SeatOfAgentType), as the writer resolves a seat its binding does not name. The lanes'
+// configuration seats them all and names no seat, so a lane's sitting is handed nothing.
 
 // handedEngine is the harness the fuzz's seats run under: the one whose hooks hand report text.
 const handedEngine = string(hookcore.EngineClaude)

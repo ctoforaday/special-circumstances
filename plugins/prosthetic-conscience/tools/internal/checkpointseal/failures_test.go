@@ -350,3 +350,47 @@ func TestATurnEndDoesNotClearARealNoteCheckFailure(t *testing.T) {
 		t.Errorf("a turn end cleared or rewrote a real note-check failure: %+v", sealRecord(t))
 	}
 }
+
+// A SESSION CLOSED BEFORE ITS FIRST PROMPT IS NOT A FAILURE. The client names a transcript at
+// SessionEnd that it never wrote, or one with nothing in it. That records no note-check, and clears
+// none: nothing ran that shows the check works. The other events, and a transcript that does not
+// parse, still raise it.
+func TestASessionWithNoTurnsIsNotANoteCheckFailure(t *testing.T) {
+	const earlier = "a real failure from an earlier seal"
+	for _, tc := range []struct {
+		name, event string
+		body        *string // nil: the file is never written
+		recorded    bool
+	}{
+		{"session end, no file", evSessionEnd, nil, false},
+		{"session end, empty file", evSessionEnd, new(""), false},
+		{"session end, unparsable", evSessionEnd, new("not json\n"), true},
+		{"compaction, no file", evPreCompact, nil, true},
+		{"compaction, empty file", evPreCompact, new(""), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := sealProject(t, noteWith("1. `go test` → ok · re-armed by: tools/\n   last run: pass"))
+			tr := filepath.Join(t.TempDir(), "t.jsonl")
+			if tc.body != nil {
+				if err := os.WriteFile(tr, []byte(*tc.body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			payload := `{"session_id":"s1","transcript_path":"` + filepath.ToSlash(tr) + `"}`
+			call(t, payload, dir, noon, "-event", tc.event)
+			if _, got := hasStage(sealRecord(t), StageNoteCheck); got != tc.recorded {
+				t.Fatalf("note-check recorded = %v, want %v: %+v", got, tc.recorded, sealRecord(t))
+			}
+			if tc.recorded {
+				return
+			}
+			seed := hookfailures.New("prosthetic-conscience", "sc-precompact", evPreCompact, noon, io.Discard)
+			seed.FailIn(StageNoteCheck, dir, earlier)
+			seed.Persist()
+			call(t, payload, dir, noon, "-event", tc.event)
+			if f, ok := hasStage(sealRecord(t), StageNoteCheck); !ok || f.Error != earlier {
+				t.Errorf("a session with no turns cleared or rewrote a real failure: %+v", sealRecord(t))
+			}
+		})
+	}
+}

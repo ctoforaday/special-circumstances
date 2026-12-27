@@ -22,13 +22,14 @@ import (
 // the roles of the seats it seats, and the seat where there is exactly one. A configuration is a
 // row here exactly when a seat names it, keyed on the full prefixed string the harness delivers.
 //
-// EVERY RED SEAT HAS ITS OWN CONFIGURATION, so `agent_type` names WHICH lens sat and not merely
-// that one did. The roles remain a set because blue's configuration is one-to-many.
+// EVERY SEAT BUT A LANE HAS ITS OWN CONFIGURATION, so `agent_type` names WHICH seat sat, and what a seat
+// owes is handed to it as it is dispatched (sittingwrite.injectWorkList). A lane's id is its run's, so
+// `blue-lane` names the role alone.
 type attestation struct {
 	roles []string
 	// seat is the ONE seat id this configuration is ever dispatched as, or "" where it seats more
-	// than one: `blue-researcher` seats blue-respond and the frontier, and `blue-lane` every lane, so nothing but
-	// the seat's own word can say which one registered. Where it is set, a sitting is knowable
+	// than one: `blue-lane` seats every lane, so nothing but the seat's own word can say which one
+	// registered. Where it is set, a sitting is knowable
 	// from the hook alone.
 	seat string
 }
@@ -67,7 +68,7 @@ func attestationsOf(seats map[string]seatclass.Seat, lane seatclass.Seat) map[st
 // This is what makes a no-op sitting free: the SubagentStart hook records `agent_type` with no
 // command from the seat, so for these configurations the record already knows WHO sat before the
 // seat has done anything at all. ok is false where the configuration seats several — the honest
-// answer, and the one that keeps blue's register load-bearing instead of guessed at.
+// answer, and the one that keeps a lane's register load-bearing instead of guessed at.
 func SeatOfAgentType(agentType string) (string, bool) {
 	a, known := agentTypeRoles[agentType]
 	if !known || a.seat == "" {

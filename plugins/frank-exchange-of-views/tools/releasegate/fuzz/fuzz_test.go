@@ -350,9 +350,9 @@ type runner struct {
 	// sittingAgent is the agent id of each seat's open sitting, where its opening carried one
 	// (registerTwice, lookThenRegister): the agent whose stop dispatchReturns writes.
 	sittingAgent map[string]string
-	// lensHead is the key of the item each lens sitting was last handed as current by the writer's next
-	// phase (queueHolds), by seat and sitting.
-	lensHead map[string]string
+	// workedItem is the key of the item each sitting of a lens or of blue was last handed as current by
+	// the writer's next phase (headMovesOnlyOnDischarge), by seat and sitting.
+	workedItem map[string]string
 	// unreturned counts, per seat, the dispatches opened (dispatchOpens) that have not yet returned
 	// (dispatchReturns), whether or not the sitting's opening carried an agent. It counts DISPATCHES,
 	// not registers: a seat a drive registers between dispatches (register, from closeGap or
@@ -6992,6 +6992,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 				open = append(open, id)
 			}
 		}
+		r.queueHolds(seatID)
 		r.fileClosings(seatID) // its closing on each docketed gap it owes one on
 		// THE ESCALATION ROUTE IS A PARTY'S. The dispatch dockets a gap at impasse; a party may
 		// file the docket motion itself, earlier, and the bench is readied for it. Driven here
@@ -7069,6 +7070,8 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		r.blueRespondTo(seatID, open)
 		r.maybePetition(seatID)
 		r.dischargeOwed(seatID)
+		// AFTER ACTS, THE SAME SITTING: a gap blue answered is off its queue, and one it did not is on it.
+		r.queueHolds(seatID)
 		return map[string]any{}
 
 	// THE BENCH IS ONE SEAT ASKED FOUR QUESTIONS, so `seatID` no longer discriminates its sittings:

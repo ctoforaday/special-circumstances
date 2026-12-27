@@ -805,6 +805,11 @@ type WorkGapJSON struct {
 	// ruled by gblock 2026-11-17 — because the plan's predicate holds of every gap in the debate while
 	// blue sits on the gaps one row names, and a second sitting is engaged on fewer than the first.
 	YourTurn bool `json:"your_turn"`
+	// ActedOn is whether THIS reader, the author of the gap's subject, has recorded an act on the gap
+	// (gapActsOf) since the dispatch it sits for: its item is discharged, and its queue moves on
+	// (QueueOf). YourTurn holds for the whole sitting, so it cannot say this. False on every gap whose
+	// subject the reader does not author: a minter's turn ends with its own act (lensTurnOn).
+	ActedOn bool `json:"acted_on"`
 	// CheckKind rides the work list too, though nothing else about the acceptance check does.
 	// The comment above says required_fix and acceptance_check belong to the seat that OPENS
 	// the gap — but check_kind is not a description of the demand, it is the demand's TYPE,
@@ -1390,6 +1395,29 @@ func workJSONOfGaps(gaps []WorkGapState, since int, verified map[string]GapBacki
 	return out
 }
 
+// markActedOn sets ActedOn on the rows whose turn is the author's, seatID being that author.
+//
+// SINCE THE DISPATCH THE SITTING SITS FOR, never since the sitting opened: a sitting retried after a
+// failure is owed what the failed one left, and blue's second sitting in one epoch has a row of its own.
+func (w *WorkJSON) markActedOn(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID string) {
+	authored := map[string]bool{}
+	for _, g := range gaps {
+		authored[g.ID] = g.author == seatID
+	}
+	var acts map[string][]gapAct
+	var since int64
+	for i := range w.Open {
+		row := &w.Open[i]
+		if !row.YourTurn || !authored[row.ID] {
+			continue
+		}
+		if acts == nil {
+			acts, since = gapActsOf(evs, win.IDs(evs)), dispatchSatFor(evs, win, seatID)
+		}
+		row.ActedOn = seatActedSince(acts[row.ID], seatID, since)
+	}
+}
+
 // WorkJSONOfRun is the work list's gap half asked of the record — the shape the oracle holds
 // to its raw walk. The seat-addressed halves (sitting, counterparty) need a role and seat and
 // are added by WorkJSONBytes.
@@ -1573,6 +1601,7 @@ func WorkOfSeat(run Run, role, seatID string) (WorkJSON, error) {
 	engaged := engagedOf(evs, win, gaps, seatID)
 	w := workJSONOfGaps(gaps, epoch-1, backingOf(evs, win), seatID, engaged)
 	w.Engaged = engaged
+	w.markActedOn(evs, win, gaps, seatID)
 	if role == "lens" || role == "blue" {
 		w.keepClosingsOf(evs, win, r.sat, gaps, seatID)
 	}
