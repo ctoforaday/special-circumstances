@@ -24,9 +24,10 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 7
       matrix:
-        job: [lite-0]
+        job: [hf-1, hf-2, hf-3, hf-4, hf-5, hf-6, hf-7, hf-8, hf-9, hf-10, hf-11, hf-12, hf-13, hf-14,
+              lite-1, lite-2, lite-3, feov-1, feov-2, feov-3, feov-4]
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
         with:
@@ -117,6 +118,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          ref: bench/ocr-granite-public  # so a repaired scorer reads the arms of this run again
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: arm-*

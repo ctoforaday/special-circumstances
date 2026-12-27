@@ -32,6 +32,9 @@ for arm in sorted(glob.glob('/inputs/arms/*')):
             if p.startswith('corpus/') or p.count('/') not in (1, 2): continue
             a = os.path.basename(arm) if not p.startswith('replay/') else 'replay'
             cands.setdefault(a, {})[p.removeprefix('replay/')] = f
+if 'coarse' in cands:   # the readings: IBM's published output on the same pages only
+    sample = {l.split()[1][:-4] for l in open('/inputs/bench/sample.sha256')}
+    for k in ('ibm-raw', 'ibm-ref'): cands[k] = {p: f for p, f in cands[k].items() if p in sample}
 json.dump({t.id: [t.pdf, t.type, home[t.id], {k: v for k, v in vars(t).items() if k in
           ('text', 'before', 'after', 'cell', 'up', 'down', 'left', 'right', 'top_heading', 'left_heading', 'math', 'max_diffs')}]
           for t in tests}, open('/out/tests.json', 'w'))

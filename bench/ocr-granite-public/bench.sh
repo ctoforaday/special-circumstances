@@ -33,7 +33,7 @@ many() {
 fetch() { # fetch <inputs> <kind> <job>
   local in=$1 kind=$2 job=$3 g tags pip k f
   mkdir -p "$in"/{wheels,bench,pdf,replay,corpus}
-  cp "$HERE"/*.py "$in/bench/"
+  cp "$HERE"/*.py "$HERE/sample.sha256" "$in/bench/"
   tags=(--python-version 3.12 --implementation cp --abi cp312 --abi abi3 --abi none)
   for ((g = 39; g >= 5; g--)); do tags+=(--platform "manylinux_2_${g}_x86_64"); done
   tags+=(--platform manylinux2014_x86_64 --platform manylinux1_x86_64)
