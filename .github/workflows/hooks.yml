@@ -991,10 +991,12 @@ jobs:
       # gates over all four, so the nightly keeps the whole sweep at full depth on Linux. This job
       # leaves FEOV_RELEASE_GATE unset, as it does on a pull request.
       #
-      # -timeout=30m ON THE NIGHTLY, per package, as race-nightly bounds its own: record/migrate
-      # took 388s at full depth on 2026-11-27, too near Go's default ten minutes to leave on it.
-      # Both arms are workflow literals, like the -short arms.
-      - run: go test ${{ github.event_name == 'schedule' && '-timeout=30m' || '' }} ${{ (github.event_name == 'pull_request' && runner.os == 'Windows') && '-short' || '' }} ./...
+      # -timeout=30m ON EVERY EVENT, per package, as race-nightly bounds its own: record/migrate
+      # replays every archived run, so each archive added lengthens it. On Windows it took 397s
+      # and 402s before the archive of 2026-12-26 and 441s, 533s and 589s after it, and it ran out
+      # of Go's default ten minutes on two pushes to main and one pull request that day. The bound
+      # is a workflow literal, like the -short arm.
+      - run: go test -timeout=30m ${{ (github.event_name == 'pull_request' && runner.os == 'Windows') && '-short' || '' }} ./...
         env:
           NATIVE_HELPER_DIR: ${{ runner.temp }}/helpers
       # Race detection needs cgo, which needs a C toolchain; both CI images ship
