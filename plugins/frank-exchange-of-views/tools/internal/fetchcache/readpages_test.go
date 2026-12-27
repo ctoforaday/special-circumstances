@@ -373,7 +373,7 @@ func enginesUnder(t *testing.T) (started, left func() int) {
 
 func readRefused(t *testing.T, eng *TessocrPageEngine) {
 	t.Helper()
-	if _, err := eng.ReadPage([]byte("a page"), DefaultRenderDPI); err == nil || nativehelper.IsAbsent(err) {
+	if _, err := eng.ReadPage([]byte("a page"), DefaultRenderDPI); err == nil || nativehelper.IsAbsent(err) || errors.Is(err, nativehelper.ErrCrashed) {
 		t.Errorf("err = %v, want the stand-in's refusal of the op", err)
 	}
 }
@@ -406,7 +406,8 @@ func TestAnEngineIsReplacedAfterItsPages(t *testing.T) {
 	eng.Close()
 }
 
-// TestThePoolStartsNoMoreThanItsPlaces: however many ask at once, AtOnce processes read their pages.
+// TestThePoolStartsNoMoreThanItsPlaces: however many ask at once, AtOnce processes read their pages. There is
+// one page fewer than a process reads, so none is replaced, however the pages fall.
 func TestThePoolStartsNoMoreThanItsPlaces(t *testing.T) {
 	started, _ := enginesUnder(t)
 	eng := &TessocrPageEngine{}
@@ -415,7 +416,7 @@ func TestThePoolStartsNoMoreThanItsPlaces(t *testing.T) {
 		t.Errorf("AtOnce is %d, and the package's is %d", eng.AtOnce(), tessocr.AtOnce())
 	}
 	var wg sync.WaitGroup
-	for range 10 * tessocr.AtOnce() {
+	for range pagesPerEngine - 1 {
 		wg.Go(func() { readRefused(t, eng) })
 	}
 	wg.Wait()
