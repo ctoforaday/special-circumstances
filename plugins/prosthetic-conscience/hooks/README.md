@@ -60,6 +60,12 @@ Everything now travels as additionalContext, which is the channel hook-surface-s
 verified. No matcher: restore must fire on EVERY source, compact included. On compact alone the
 restore ends with one line telling the agent to resume from the note (#989).
 
+A subagent whose own context compacts fires this event too: source compact, with the subagent's
+agent_id beside the PARENT's session_id (recorded from Claude Code 2.1.358). A start that names an
+agent is that agent's, so the restore hands it a note only when the note's own agent_id names the
+same agent, and otherwise nothing: no digest, no pointer, no watchPaths. The session's own start
+names no agent.
+
 ## FileChanged
 
 No matcher: watchPaths is registered dynamically by sc-checkpoint-restore from the note's own
@@ -74,6 +80,14 @@ ONE binary per EVENT (#201 step 3). sc-checkpoint-seal served all three seal eve
 behind an -event flag — the inverse of the rule, and the flag existed only to work around it. Each
 binary now knows its event by construction; the seal itself did not fork, so the drift the merged
 binary avoided is prevented by the shared unit instead.
+
+A compaction or session end that names an agent is that agent's seam, never the session's. A
+subagent's own compaction fires PreCompact with its agent_id beside the parent's session_id
+(recorded from Claude Code 2.1.358). The seal acts on the note only when the note's own agent_id
+names that agent; otherwise it writes no snapshot and no row, checks nothing, and steers nothing.
+The comparison is one function, checkpoint.Note.AnothersSeam, which the restore and the PostCompact
+observer ask too. SubagentStop always names the agent that finished and seals the live note at
+every seat's return, keyed by the seat.
 
 ## PostToolUseFailure
 

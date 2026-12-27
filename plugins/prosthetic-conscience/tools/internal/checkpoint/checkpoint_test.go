@@ -809,3 +809,42 @@ func TestCollapsingTwoWordingsKeepsTheNewestRun(t *testing.T) {
 		t.Errorf("survivor.At = %q; the NEWEST run must survive, not whichever the map yielded last", got.At)
 	}
 }
+
+// Whose seam an event is, decided in the one place every seam unit asks. The payload names an
+// agent or it does not; the note names its writer or it does not.
+func TestAnothersSeam(t *testing.T) {
+	note := func(agentLine string) Note {
+		return Parse("---\nschema: 3\nsession_id: s1\n" + agentLine + "objective: x\n---\n## Validation loop\n1. `go test`\n")
+	}
+	for _, tc := range []struct {
+		name       string
+		agentLine  string
+		eventAgent string
+		want       bool
+	}{
+		// An event that names no agent is the session's, whatever the note says of its writer.
+		{"session event, session note", "agent_id: null\n", "", false},
+		{"session event, note without the field", "", "", false},
+		{"session event, a seat's note", "agent_id: a0000000000000001\n", "", false},
+
+		// An event that names an agent is that agent's, and only its own note is its.
+		{"the seat's event, the seat's note", "agent_id: a0000000000000001\n", "a0000000000000001", false},
+		{"the seat's event, its note quoted", "agent_id: \"a0000000000000001\"\n", "a0000000000000001", false},
+		{"the seat's event, its note commented as the schema's template is",
+			"agent_id: a0000000000000001       # the seat's own id, when running as a subagent\n", "a0000000000000001", false},
+		{"the seat's event, quoted and commented", "agent_id: \"a0000000000000001\"  # mine\n", "a0000000000000001", false},
+		{"a seat's event, another seat's note", "agent_id: a0000000000000002\n", "a0000000000000001", true},
+		{"a seat's event, the session's note", "agent_id: null\n", "a0000000000000001", true},
+		{"a seat's event, the session's note commented", "agent_id: null   # the seat's own id\n", "a0000000000000001", true},
+		{"a seat's event, note without the field", "", "a0000000000000001", true},
+		{"a seat's event, note with the field empty", "agent_id:\n", "a0000000000000001", true},
+		// `null` is the schema's word for no agent, never an agent's name.
+		{"an event naming null, the session's note", "agent_id: null\n", "null", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := note(tc.agentLine).AnothersSeam(tc.eventAgent); got != tc.want {
+				t.Errorf("AnothersSeam(%q) with %q = %v, want %v", tc.eventAgent, tc.agentLine, got, tc.want)
+			}
+		})
+	}
+}

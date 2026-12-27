@@ -548,6 +548,10 @@
 -- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "acceptance_check", "basis", "answers", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
+== stmt 9f803c0a5402
+-- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "acceptance_check", "basis", "answers", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_new", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
 == stmt 93976a7f6f6c
 -- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "acceptance_check", "basis", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
@@ -562,6 +566,10 @@
 
 == stmt 7db68a5d14b0
 -- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "acceptance_check", "fix_new", "fix_basis", "basis", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_new", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 847090d477d1
+-- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "basis", "answers", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt 038bfcf82cf5
@@ -635,6 +643,11 @@
 
 == stmt b9b436aa5333
 -- INSERT INTO "blue_edit" ("event_id", "edit_key", "answers", "old", "new", "text") VALUES (?, ?, ?, ?, ?, ?)
+  SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
+  SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
+
+== stmt 62ee4820abb0
+-- INSERT INTO "blue_edit" ("event_id", "edit_key", "answers", "old", "new", "text", "applied_verbatim", "accepted", "exact_span", "old_paragraphs", "new_paragraphs") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   SEARCH blue_edit_removed_anchors USING COVERING INDEX sqlite_autoindex_blue_edit_removed_anchors_1 (event_id=?)
   SEARCH blue_edit_reopened USING COVERING INDEX sqlite_autoindex_blue_edit_reopened_1 (event_id=?)
 
@@ -914,6 +927,10 @@
 
 == stmt 60af821625a3
 -- INSERT INTO "computation" ("event_id", "computation_id", "key", "bundle_sha", "answers", "cites", "drift", "text", "exit", "location", "basis", "invariant") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  SEARCH computation_argv USING COVERING INDEX sqlite_autoindex_computation_argv_1 (event_id=?)
+
+== stmt c27ea3766df0
+-- INSERT INTO "computation" ("event_id", "computation_id", "key", "bundle_sha", "answers", "cites", "drift", "text", "exit", "location", "toolchain_path", "toolchain_sha256", "basis", "invariant") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   SEARCH computation_argv USING COVERING INDEX sqlite_autoindex_computation_argv_1 (event_id=?)
 
 == stmt 04ea10ab54e3
@@ -1850,6 +1867,10 @@
 
 == stmt 8e2dbf8dee7e
 -- INSERT INTO "reproduce" ("event_id", "bundle_sha", "soundness", "note", "computation_id", "rerun", "ran", "drift", "rerun_sha") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 222ac702d51b
+-- INSERT INTO "reproduce" ("event_id", "bundle_sha", "soundness", "note", "computation_id", "rerun", "ran", "rerun_exit", "drift", "rerun_sha", "claim") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt 5905bc9addb9

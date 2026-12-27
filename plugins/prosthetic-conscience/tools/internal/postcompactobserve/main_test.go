@@ -109,9 +109,10 @@ func TestOverlapDistinguishesKeptFromDropped(t *testing.T) {
 	}
 }
 
-// Counts travel with the ratio, and every scored section carries both.
+// Counts travel with the ratio, and every scored section carries both. The payload names an
+// agent, so the note is that agent's own: its frontmatter names a9 as its writer.
 func TestRowCarriesCountsNotJustRatios(t *testing.T) {
-	dir := withNote(t, note)
+	dir := withNote(t, strings.Replace(note, "session_id: sess-abc\n", "session_id: sess-abc\nagent_id: a9\n", 1))
 	call(t, dir, `{"trigger":"manual","compact_summary":"go test packages","session_id":"s1","agent_id":"a9"}`)
 	got := rows(t, dir)
 	if len(got) != 1 {

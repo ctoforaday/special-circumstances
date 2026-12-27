@@ -165,9 +165,9 @@ func TestNoMigratedArchiveHoldsAFindingIDOrToken(t *testing.T) {
 	// successor's reason as its basis as well as the amend's). 442 since P12b's merge (main #1952): m37's
 	// 40 and m38's 18 joined the census, and b9's anchorless claim retires 165 and 166, whose reasons
 	// held three, are lost acts (a retire takes anchors and nothing else).
-	// 2026-12-15_report-doctree-doclang names one.
-	if prose != 443 {
-		t.Errorf("%d finding ids stand in the migrated records' prose fields, want 443", prose)
+	// 2026-12-15_report-doctree-doclang names one, and 2026-12-26_report-doclang-tree three.
+	if prose != 446 {
+		t.Errorf("%d finding ids stand in the migrated records' prose fields, want 446", prose)
 	}
 }
 
