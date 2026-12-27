@@ -68,7 +68,7 @@ func TestAnArchivedAnswerIsWrittenOnlyWhereItsActChangesTheSubject(t *testing.T)
 	for _, n := range dropped {
 		total += n
 	}
-	if total != 857 || held != 715 { // 428 the check admits, 22 by its span rules less m26 #192, the 7 linked, and 2026-12-15_report-doctree-doclang's 26, and the great-wall pair's 233
+	if total != 857 || held != 865 { // 428 the check admits, 22 by its span rules less m26 #192, the 7 linked, and 2026-12-15_report-doctree-doclang's 26, the great-wall pair's 233, and 2026-12-26_report-doclang-tree's 150
 		t.Errorf("answers dropped %d, held %d by archive %v", total, held, dropped)
 	}
 	// gblock's ruling, 2026-11-28: these seven, and no other, are linked.
