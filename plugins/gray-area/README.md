@@ -152,8 +152,9 @@ failure is also recorded, by stage (`catalogue-open`, `catalogue-ingest`, `manif
 `catalogue-backfill` for a store rebuilt empty and not yet backfilled), in
 `~/.local/state/special-circumstances/gray-area/failures.json`, and the next synchronous `SessionStart`
 shows it as a system message — each stage at most once every 10 minutes. `SessionStart -phase sweep`, `Stop`,
-`SubagentStop`, and `SessionEnd` record without printing or stamping notification. An entry clears when its stage next works, so no file
-means every stage last worked.
+`SubagentStop`, and `SessionEnd` record without printing or stamping notification. An entry clears when its stage next works, and one
+whose directory no longer exists is dropped once shown, so no file means every stage last worked wherever it
+can still run.
 
 **After a restart, `agents` lists what it cut off.** `SessionStart` and `Stop` also *register* the
 session: its row exists before any transcript is read, a session closure had settled is reopened
