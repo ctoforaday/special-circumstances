@@ -2,6 +2,9 @@ package transcript
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -166,8 +169,8 @@ func TestReadSeparatesEmptyFromUnreadable(t *testing.T) {
 
 	// Read successfully, found nothing to report: NOT a failure.
 	quiet := write(t, t.TempDir(), "q.jsonl", line(t, [2]string{"Read", "/x/only-read.go"}))
-	if paths, why := Read(quiet, proj); len(paths) != 0 || why != "" {
-		t.Errorf("a readable transcript with no writes must report no reason: paths=%v why=%q", paths, why)
+	if paths, why := Read(quiet, proj); len(paths) != 0 || why != nil {
+		t.Errorf("a readable transcript with no writes must report no reason: paths=%v why=%v", paths, why)
 	}
 
 	// The format moved: every record fails to parse. This is the case that must never
@@ -177,29 +180,37 @@ func TestReadSeparatesEmptyFromUnreadable(t *testing.T) {
 	if len(paths) != 0 {
 		t.Errorf("paths = %v", paths)
 	}
-	if !strings.Contains(why, "format has moved") {
-		t.Errorf("a wholly unparseable transcript must say so, got %q", why)
+	if !strings.Contains(fmt.Sprint(why), "format has moved") {
+		t.Errorf("a wholly unparseable transcript must say so, got %v", why)
 	}
 
 	// A missing file is a different failure again, and still not silence.
-	if _, why := Read(filepath.Join(t.TempDir(), "nope.jsonl"), proj); !strings.Contains(why, "could not be opened") {
-		t.Errorf("a missing transcript must be named, got %q", why)
+	if _, why := Read(filepath.Join(t.TempDir(), "nope.jsonl"), proj); !strings.Contains(fmt.Sprint(why), "could not be opened") {
+		t.Errorf("a missing transcript must be named, got %v", why)
 	}
 
 	// An empty file held no records.
-	if _, why := Read(write(t, t.TempDir(), "e.jsonl", ""), proj); !strings.Contains(why, "no records") {
-		t.Errorf("an empty transcript must be named, got %q", why)
+	if _, why := Read(write(t, t.TempDir(), "e.jsonl", ""), proj); !strings.Contains(fmt.Sprint(why), "no records") {
+		t.Errorf("an empty transcript must be named, got %v", why)
+	}
+
+	// The two a caller may treat as "no work" are identified by value, never by their text.
+	if _, why := Read(filepath.Join(t.TempDir(), "nope.jsonl"), proj); !errors.Is(why, fs.ErrNotExist) {
+		t.Errorf("a missing transcript must be fs.ErrNotExist, got %v", why)
+	}
+	if _, why := Read(write(t, t.TempDir(), "e.jsonl", ""), proj); !errors.Is(why, ErrNoRecords) {
+		t.Errorf("an empty transcript must be ErrNoRecords, got %v", why)
 	}
 
 	// ONE bad line among good ones is noise, not a format change.
 	mixed := write(t, t.TempDir(), "mix.jsonl",
 		line(t, [2]string{"Write", filepath.Join(proj, "a.go")})+"{oops\n")
-	if paths, why := Read(mixed, proj); why != "" || len(paths) != 1 {
-		t.Errorf("one bad line must not be reported as a format change: paths=%v why=%q", paths, why)
+	if paths, why := Read(mixed, proj); why != nil || len(paths) != 1 {
+		t.Errorf("one bad line must not be reported as a format change: paths=%v why=%v", paths, why)
 	}
 
 	// Nothing offered is not a failure to report.
-	if _, why := Read("", proj); why != "" {
-		t.Errorf("no transcript path must produce no reason, got %q", why)
+	if _, why := Read("", proj); why != nil {
+		t.Errorf("no transcript path must produce no reason, got %v", why)
 	}
 }

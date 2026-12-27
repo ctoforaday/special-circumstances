@@ -29,25 +29,23 @@ func TestTheNextItemTurnsOnWhatWasHanded(t *testing.T) {
 	cases := []struct {
 		name     string
 		prev     delivered
-		had      bool
 		q        []record.QueueEntry
 		want     string // a substring of what is handed; "" for nothing
 		wantKey  string
 		notQueue bool
 	}{
-		{name: "nothing changed", prev: delivered{Key: "b", Digest: "1", Queue: []string{"a", "b", "c"}}, had: true, q: q, want: "", wantKey: "b"},
-		{name: "an item arrived ahead: no preemption", prev: delivered{Key: "b", Digest: "1", Queue: []string{"b", "c"}}, had: true, q: q, want: "", wantKey: "b"},
-		{name: "another left", prev: delivered{Key: "b", Digest: "1", Queue: []string{"a", "b", "c", "d"}}, had: true, q: q, want: `["d"] left your list; your current item is still b`, wantKey: "b"},
-		{name: "current moved", prev: delivered{Key: "b", Digest: "0", Queue: []string{"a", "b", "c"}}, had: true, q: q, want: `"changed_since_delivered": true`, wantKey: "b"},
-		{name: "current discharged", prev: delivered{Key: "z", Digest: "1", Queue: []string{"z", "a"}}, had: true, q: q, want: nextArrived, wantKey: "a"},
-		{name: "file lost", q: q, want: nextArrived, wantKey: "a"},
-		{name: "last one discharged", prev: delivered{Key: "z", Digest: "1", Queue: []string{"z"}}, had: true, want: "z left your list, and nothing more is queued for you", wantKey: ""},
-		{name: "nothing was queued, nothing is", prev: delivered{Queue: []string{}}, had: true, want: "", wantKey: ""},
-		{name: "the queue filled again after it emptied: its head", prev: delivered{Queue: []string{}}, had: true, q: q, want: nextArrived, wantKey: "a"},
+		{name: "nothing changed", prev: delivered{Key: "b", Digest: "1", Queue: []string{"a", "b", "c"}}, q: q, want: "", wantKey: "b"},
+		{name: "an item arrived ahead: no preemption", prev: delivered{Key: "b", Digest: "1", Queue: []string{"b", "c"}}, q: q, want: "", wantKey: "b"},
+		{name: "another left", prev: delivered{Key: "b", Digest: "1", Queue: []string{"a", "b", "c", "d"}}, q: q, want: `["d"] left your list; your current item is still b`, wantKey: "b"},
+		{name: "current moved", prev: delivered{Key: "b", Digest: "0", Queue: []string{"a", "b", "c"}}, q: q, want: `"changed_since_delivered": true`, wantKey: "b"},
+		{name: "current discharged", prev: delivered{Key: "z", Digest: "1", Queue: []string{"z", "a"}}, q: q, want: nextArrived, wantKey: "a"},
+		{name: "last one discharged", prev: delivered{Key: "z", Digest: "1", Queue: []string{"z"}}, want: "z left your list, and nothing more is queued for you", wantKey: ""},
+		{name: "nothing was queued, nothing is", prev: delivered{Queue: []string{}}, want: "", wantKey: ""},
+		{name: "the queue filled again after it emptied: its head", prev: delivered{Queue: []string{}}, q: q, want: nextArrived, wantKey: "a"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			text, now := nextOf(w, c.q, c.prev, c.had)
+			text, now := nextOf(w, c.q, c.prev)
 			if c.want == "" && text != "" {
 				t.Errorf("handed %q, want nothing", text)
 			}

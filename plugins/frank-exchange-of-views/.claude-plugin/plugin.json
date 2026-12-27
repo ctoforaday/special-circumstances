@@ -19,6 +19,7 @@
   ],
   "hooks": "./.claude-plugin/hooks.json",
   "agents": [
+    "./agents-claude/blue-frontier.md",
     "./agents-claude/blue-lane.md",
     "./agents-claude/blue-researcher.md",
     "./agents-claude/blue-synthesizer.md",

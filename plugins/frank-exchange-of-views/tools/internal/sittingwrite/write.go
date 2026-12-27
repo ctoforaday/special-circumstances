@@ -197,6 +197,9 @@ type Sitting struct {
 	AgentID, AgentType string
 	// TranscriptPath is the SEAT's own conversation, present on the closing end only.
 	TranscriptPath string
+	// Engine is the harness the seat sits under, on the opening end only: on antigravity the seat is
+	// handed no report text and told of none (DeliversReportText).
+	Engine string
 }
 
 func Write(s Sitting, seat io.Writer) error {
@@ -215,8 +218,8 @@ func Write(s Sitting, seat io.Writer) error {
 	case Open:
 		// THE WRITER DOES THE JOIN THE HOOK CANNOT. SubagentStart carries the configuration, not the
 		// seat; this process links the record, so it resolves the one from the other and records it.
-		// Absent where the configuration seats several — blue's lanes — which is the honest answer
-		// and keeps blue's own register load-bearing.
+		// Absent where the configuration seats several — the lanes' — which is the honest answer and
+		// keeps a lane's own register load-bearing.
 		open := &recordpb.SittingOpen{AgentId: proto.String(agentID), AgentType: proto.String(agentType)}
 		if seat, ok := record.SeatOfAgentType(agentType); ok {
 			open.SeatId = proto.String(seat)
@@ -244,7 +247,7 @@ func Write(s Sitting, seat io.Writer) error {
 		return err
 	}
 	if phase == Open && seat != nil {
-		injectWorkList(run, agentID, agentType, seat)
+		injectWorkList(run, agentID, agentType, s.Engine, seat)
 	}
 	return ingestTurns(run, phase, agentID, transcriptPath)
 }

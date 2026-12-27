@@ -31,8 +31,7 @@ import (
 // IT IS THE PROJECTION'S OWN BYTES, NOT A SECOND AUTHOR OF THE SEAT'S DUTIES. Everything the seat is
 // told about what it owes, what it may do, and whether ending its turn now is the correct act is
 // written by record.SittingOf and reaches every other reader identically. What the preamble adds is
-// the ONE fact only this channel can state — that the seat is already holding the list — because a
-// prompt cannot say it (blue's configuration seats three seats and gets no injection) and the help
+// the ONE fact only this channel can state — that the seat is already holding it — because the help
 // page cannot say it (a resumed dispatch fires no SubagentStart, #1111, and that seat must still ask).
 const (
 	// unreadable is the preamble on a list that could NOT be read, and it exists so that this case
@@ -46,19 +45,18 @@ const (
 // injectWorkList renders the seat's work list for the SubagentStart hook to hand to the seat, or the
 // loud statement that it could not be rendered.
 //
-// IT RETURNS NOTHING RATHER THAN A PLACEHOLDER WHERE THE SEAT IS UNKNOWABLE. blue-researcher seats
-// two seats — the frontier and blue-respond — and blue-lane every lane, so nothing but that seat's
-// own register can say which one sat; an injection there would have to guess. Silence is the honest answer and costs
-// blue exactly the call it already paid.
+// IT RETURNS NOTHING RATHER THAN A PLACEHOLDER WHERE THE SEAT IS UNKNOWABLE. blue-lane seats every
+// lane, so nothing but a lane's own register can say which one sat; an injection there would have to
+// guess. Every other configuration seats one seat.
 //
 // A WRITE FAULT IS NOT THIS FUNCTION'S TO REPORT. The caller has already appended the span and
 // returns its own error; this one either produces text for the seat or produces nothing.
-func injectWorkList(run record.Run, agentID, agentType string, out io.Writer) {
+func injectWorkList(run record.Run, agentID, agentType, engine string, out io.Writer) {
 	seat, known := record.SeatOfAgentType(agentType)
 	if !known {
 		return
 	}
-	injectSeatWork(run, agentID, seat, out)
+	injectSeatWork(run, agentID, seat, engine, out)
 }
 
 // injectSeatWork is a seat's delivery at dispatch (delivery.go): its standing, the head of its queue
@@ -66,32 +64,25 @@ func injectWorkList(run record.Run, agentID, agentType string, out io.Writer) {
 // against (WriteNextItem). A store that fails costs the comparison and never the delivery: the first
 // call after it hands the head of the queue again.
 //
-// SUBAGENTSTART HANDS NO REPORT TEXT. Where the head of the queue is report text, the seat is handed one
-// line saying it arrives one item after each of its tool calls, and nothing is stored, so the
-// first call hands the first item.
-func injectSeatWork(run record.Run, agentID, seat string, out io.Writer) {
+// SUBAGENTSTART HANDS NO REPORT TEXT. Where the head of the queue is report text, the seat is handed its
+// standing — a lens's pin decides how it audits the text — with the text named as the current item, and
+// nothing is stored, so the first call hands the first item.
+func injectSeatWork(run record.Run, agentID, seat, engine string, out io.Writer) {
 	role := seatclass.RoleOfSeat(seat)
 	w, err := record.WorkOfSeat(run, role, seat)
 	if err != nil {
 		fmt.Fprintf(out, "%s\n\n%v\n", unreadable, err)
 		return
 	}
+	w = deliverable(w, engine)
 	q := record.QueueOf(w)
-	if len(q) > 0 && q[0].Kind == record.ItemReportText {
-		io.WriteString(out, reportTextArrives(role)+"\n")
-		return
-	}
 	if !record.WorkArrivesAsItems(role, seat) && len(q) == 0 {
 		return
 	}
-	if err := recordDelivered(run.Dir(), agentID, w, q); err != nil {
-		fmt.Fprintf(os.Stderr, "sittingwrite: storing what %s was handed: %v\n", agentID, err)
+	if len(q) == 0 || q[0].Kind != record.ItemReportText {
+		if err := recordDelivered(run.Dir(), agentID, w, q); err != nil {
+			fmt.Fprintf(os.Stderr, "sittingwrite: storing what %s was handed: %v\n", agentID, err)
+		}
 	}
 	io.WriteString(out, renderDispatch(w, q))
-}
-
-// reportTextArrives is a seat's line at dispatch when its work opens with report text.
-func reportTextArrives(role string) string {
-	return "YOUR WORK THIS SITTING OPENS WITH REPORT TEXT, and it arrives one item after each of your tool calls — the first after your first call. Make that call (register, or read your work list), then work each item as it arrives; " + record.DeliveryHolds(role) +
-		" wait until all of the report text owed to you has been delivered, and the rest of your work follows it on the same chain. Your whole work list is on your own surface when you want it."
 }

@@ -13,7 +13,7 @@ import (
 const positionDuty = "YOUR POSITION ARGUES TO THE BENCH"
 
 // closingDuty opens the sentence that sends a party the plan holds a closing owed by to its work list.
-const closingDuty = "WHERE YOUR WORK LIST SAYS A CLOSING ARGUMENT IS OWED FROM YOU"
+const closingDuty = "WHERE AN ITEM HANDED TO YOU SAYS A CLOSING ARGUMENT IS OWED FROM YOU"
 
 // positionWord is the event's name as a word of its own — not `disposition`, not `composition`.
 var positionWord = regexp.MustCompile(`(?i)\bpositions?\b`)
@@ -77,7 +77,7 @@ func TestTheArgumentDutiesAreStatedOnlyToTheSeatThatOwesThem(t *testing.T) {
 			t.Errorf("%s (%s): the dispatch states the closing duty %d time(s), and the seat is a party owing it = %v", d.SeatID, d.Label, got, party)
 		}
 		if strings.Contains(d.Prompt, "G1") {
-			t.Errorf("%s (%s): the dispatch names G1, on which the plan's blockers hold a closing owed: the work list says so, read live", d.SeatID, d.Label)
+			t.Errorf("%s (%s): the dispatch names G1, on which the plan's blockers hold a closing owed: an item handed to the seat says so, read as it sits", d.SeatID, d.Label)
 		}
 		if m := returnedProse.FindStringIndex(d.Prompt); m != nil {
 			lo, hi := max(0, m[0]-80), min(len(d.Prompt), m[1]+80)

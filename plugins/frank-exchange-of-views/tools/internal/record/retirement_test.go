@@ -590,7 +590,7 @@ func TestALensAuditIsAnItemOnItsWorkList(t *testing.T) {
 	head := int64(b.n)
 	beh := sittingOfRunT(t, b.sitUnserved(head, evLens).seed(), "lens", evLens)
 	// Its second sitting is its full re-read: the whole report is what its list delivers.
-	if !listsItem(beh, "the whole report arrives on your work list") {
+	if !listsItem(beh, "the whole report arrives this sitting") {
 		t.Errorf("a lens whose report MOVED is not sent to the whole document: %+v", beh.Open)
 	}
 	if listsItem(beh, "not the whole document") {

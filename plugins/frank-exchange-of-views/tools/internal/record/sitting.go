@@ -714,11 +714,7 @@ func engagedOf(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID string
 	if seatID != blueRespondSeat {
 		return nil
 	}
-	live := evs
-	s, sat := sittingOfBlueRespond(live, win, seatID)
-	if d, owed := owedSitting(live, win, seatID); owed {
-		s, sat = engagementOf(live, d, int64(len(live))), true
-	}
+	s, sat := engagementSatFor(evs, win, seatID)
 	if !sat {
 		return nil
 	}
@@ -727,6 +723,28 @@ func engagedOf(evs []*Event, win WindowIndex, gaps []WorkGapState, seatID string
 		e.FoundClosed = append(e.FoundClosed, FoundClosedJSON{ID: fc.GapID, ClosedBySeat: fc.Act.GetSeatId(), Fate: fc.Fate()})
 	}
 	return e
+}
+
+// engagementSatFor is blue-respond's engagement by the dispatch it is to sit for: the one it has not
+// registered for where it owes one, and otherwise its latest sitting's.
+func engagementSatFor(evs []*Event, win WindowIndex, seatID string) (BlueSitting, bool) {
+	if d, owed := owedSitting(evs, win, seatID); owed {
+		return engagementOf(evs, d, int64(len(evs))), true
+	}
+	return sittingOfBlueRespond(evs, win, seatID)
+}
+
+// dispatchSatFor is the place (events.id) of the dispatch row seatID sits for: blue-respond's as its
+// `engaged` block reads it (engagementSatFor), so a row the tool writes at blue's close is not yet the
+// closing sitting's, and every other seat's latest.
+func dispatchSatFor(evs []*Event, win WindowIndex, seatID string) int64 {
+	if seatID != blueRespondSeat {
+		return latestDispatchOf(evs, win, seatID)
+	}
+	if s, sat := engagementSatFor(evs, win, seatID); sat {
+		return win.Of(evs[s.dispatched]).ID
+	}
+	return 0
 }
 
 // thisSitting is the seat's own live events in its latest sitting: the acts the write path stored

@@ -92,8 +92,9 @@ hook here.
 
 ON EVERY OTHER CALL, A SEAT IS HANDED ITS NEXT ITEM. Every seat's work arrives one item at a time,
 after any tool call — a Read, a Grep, a WebSearch, an Edit, a Bash call, the record's or not — so report
-text arrives on the calls a seat makes to do its work, and no seat makes a call only to be handed its
-next item. The call returning the envelope hands nothing: it ends the seat's work. A call that FAILED
+text arrives on whatever call a seat makes. A seat still owed text when it has no other call to make
+makes one for the item alone: 15 of the 77 lens sittings of the 2026-12-25 run made 53 `echo` calls.
+The call returning the envelope hands nothing: it ends the seat's work. A call that FAILED
 reaches PostToolUseFailure and hands nothing either; the next successful call does. The binary returns
 at once for a call that is not a seat's; for the rest it hands the call to feov-sitting-write
 (`-phase next`), which reads the seat's work list, orders it into its queue (`record.QueueOf`), and
@@ -104,7 +105,8 @@ another item leaving is one line; nothing changed is nothing. Two calls returnin
 next item once: the comparison runs under a file lock (gofrs/flock), and the call that does not take
 it hands nothing. What the writer prints is the seat's, passed on as `additionalContext` — which reaches a
 Workflow seat's context and an Agent subagent's alike, up to the harness's 10,000-character cap, past
-which it is spilled to a file in the PARENT session with a two-kilobyte preview (measured on 2.1.318);
+which it is spilled to a file in the PARENT session with a two-kilobyte preview (measured on 2.1.358: 10,000
+decoded characters arrive whole, 10,050 do not, and each hook on the event has the cap to itself);
 a delivery is held to 9,000 bytes (`sittingwrite.DeliveryBudget`) by construction: past it, parts of an
 ordinary item give way in a fixed order (`sittingwrite.fitted`) down to the current gap's own prose,
 and each cut is said in an `_omitted` or `_clipped` field.
@@ -146,9 +148,10 @@ nine-firing loop described under SubagentStop is that event's and does not apply
 event injects is the head of the seat's own queue — its standing, the current item in full and an
 index of the rest — read from the record at the moment of dispatch and rendered by the writer, so a
 seat that owes nothing can end its turn having run no commands at all. IT NEVER HANDS REPORT TEXT:
-where the queue opens with it, the seat is handed one line saying it arrives one item after each of
-its tool calls, the first after its first call. A configuration that seats several seats
-(blue's researcher, the lanes) is handed nothing here. It is the projection's bytes, not a second
+where the queue opens with it, the seat is handed its standing — a lens's pin, which decides its audit,
+its holdings and its notes — the rest of its own queue, and the statement that the text arrives one item
+after each of its tool calls, the first after its first call. The lanes' configuration seats every lane, so a
+lane is handed nothing here. It is the projection's bytes, not a second
 author of the seat's duties.
 
 FAILURE IS A DIFFERENT CHANNEL FROM INJECTION. This event displays nothing to a HUMAN, so a failure
