@@ -683,10 +683,12 @@ type runner struct {
 	forceGapOnGap bool
 	gogMints      int
 	// party is the party seed whose play the run drives (partydrive_test.go), 0 for none; partyGaps is
-	// the play's gaps by key, and partySteps the steps it has taken.
+	// the play's gaps by key, partySteps the steps it has taken, and partyHolds what held a step of a
+	// play that states its steps (partyPlays), in the order recorded.
 	party       int64
 	partyGaps   map[string]string
 	partySteps  map[string]bool
+	partyHolds  []partyHold
 	gogLive     string
 	gogConceded bool
 	// betweenStaleRetries is called after each stale refusal admitFresh records again, before the
@@ -2663,6 +2665,7 @@ func (r *runner) chairEnvelope(seatID string, passed bool, printed string, respo
 	if got, _ := r.planThisSitting["passed"].(bool); got != passed {
 		r.noteActErr(fmt.Sprintf("the plan relayed after a sitting that recorded passed=%v carries passed=%v — the plan carries the PASS its sitting recorded", passed, got))
 	}
+	r.partyPlanHolds()
 	return r.chairCall(seatID)
 }
 

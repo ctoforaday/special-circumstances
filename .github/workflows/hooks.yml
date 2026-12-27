@@ -1294,16 +1294,21 @@ jobs:
           path: ${{ runner.temp }}/release-fuzz.log
           retention-days: 14
           overwrite: true
-      # A FAILED NIGHTLY SWEEP KEEPS ITS RUN DIRECTORIES. TestFuzzDebate removes a passing run's
-      # directory and keeps a failing one's for inspection, but on the runner that directory dies
-      # with the job: seeds 13 and 20 failed on the nightlies of 2026-11-16 and -17 (a lens's reading
-      # debt left standing at its envelope) and neither failed in 48 local reruns, so the record each
-      # left was the one thing that could say why. TMPDIR is the tmpfs above. Each part names its own.
+      # A FAILED PART KEEPS ITS RUN DIRECTORIES, on a pull request as on the nightly. TestFuzzDebate
+      # removes a passing run's directory and keeps a failing one's for inspection, but on the runner
+      # that directory dies with the job: seeds 13 and 20 failed on the nightlies of 2026-11-16 and -17
+      # (a lens's reading debt left standing at its envelope) and neither failed in 48 local reruns, so
+      # the record each left was the one thing that could say why. TMPDIR is the tmpfs above.
+      #
+      # THE ARTIFACT HOLDS FAILING RUNS ALONE, for 14 days: a part that passes uploads nothing, and a
+      # run that passed in a failing part has removed its directory (a part its timeout ends leaves
+      # the runs then in flight as well). Each part names its own, and its attempt, so a part run
+      # again that fails again keeps both records and meets no artifact of its name.
       - name: Upload the failing fuzz runs
-        if: failure() && github.event_name == 'schedule' && needs.release-fuzz-build.outputs.run == 'true'
+        if: failure() && needs.release-fuzz-build.outputs.run == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: nightly-fuzz-failed-runs-${{ matrix.part }}
+          name: release-fuzz-failed-runs-${{ matrix.part }}-${{ github.run_attempt }}
           path: /dev/shm/tmp/fuzz-run-*/
           retention-days: 14
           if-no-files-found: ignore
