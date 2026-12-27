@@ -32,9 +32,9 @@ func TestAnUnidentifiableSeatIsReportedRatherThanSkipped(t *testing.T) {
 		t.Errorf("verdict = %q, want WARN", f.Verdict)
 	}
 	// The message has to name the CAUSE, or the next reader treats it as a seat that is exempt.
-	for _, want := range []string{"could not be identified", "NOT checked", "drift"} {
+	for _, want := range []string{"could not be identified", "NOT checked", "binds its agent to no seat", "2000 bytes", "drifted apart"} {
 		if !strings.Contains(f.Why, want) {
-			t.Errorf("the finding does not say %q — it must name a classifier drift, not imply an exemption:\n%s", want, f.Why)
+			t.Errorf("the finding does not say %q — it must name what failed to identify the seat, not imply an exemption:\n%s", want, f.Why)
 		}
 	}
 }

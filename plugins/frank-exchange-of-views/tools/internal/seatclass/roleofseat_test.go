@@ -29,6 +29,29 @@ func TestTheRoleOfASeatIsItsRosterRow(t *testing.T) {
 	}
 }
 
+// THE BASE OF A SEAT IS ITS ROSTER ROW'S, a lane's is Lane's, and an id that is no seat has none:
+// every base but the operator's empty one keys a tier class.
+func TestTheBaseOfASeatIsItsRosterRows(t *testing.T) {
+	for id, want := range map[string]string{
+		"frontier": "frontier", "judge": "judge", "red-chair": "red-chair", "blue-respond": "blue-respond",
+		"blue-synthesize": "blue-synthesize", "red-lens-voice": "red-lens", "red-lens-dark-side": "red-lens",
+		"blue-lane-1": "blue-lane", "blue-lane-12": "blue-lane",
+		"operator": "", "red-lens-banana": "", "blue-lane-0": "", "blue-lane": "", "other": "", "": "",
+	} {
+		if got := BaseOfSeat(id); got != want {
+			t.Errorf("BaseOfSeat(%q) = %q, want %q", id, got, want)
+		}
+	}
+	for id, s := range Seats {
+		if got := BaseOfSeat(id); got != s.Base {
+			t.Errorf("BaseOfSeat(%q) = %q, and its roster row says %q", id, got, s.Base)
+		}
+		if s.Base != "" && ClassOf(s.Base) == "" {
+			t.Errorf("%s's base %q keys no tier class", id, s.Base)
+		}
+	}
+}
+
 // A role's seats are the rows that carry it; the roles are the ones some row carries.
 func TestTheSeatsOfARoleAreItsRosterRows(t *testing.T) {
 	if got := SeatsOfRole("bench"); !slices.Equal(got, []string{"judge"}) {
