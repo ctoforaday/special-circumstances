@@ -35,6 +35,7 @@ const (
 	doctreeRun      = "2026-12-15_report-doctree-doclang.tar.gz"
 	greatWallBefore = "2026-12-09_great-wall-leo-visibility.tar.gz"
 	greatWallAfter  = "2026-12-17_great-wall-leo.tar.gz"
+	doclangTreeRun  = "2026-12-26_report-doclang-tree.tar.gz"
 	m37Run          = "bundle-store/2026-10-31_is-91-prime-m37.tar.gz"
 )
 
@@ -52,6 +53,7 @@ var cutsOf = map[string][][]string{
 	m37Run:          {{"G-20128984", "G-477feea1"}},
 	run1883:         {{"G-05dad92a", "G-3dc8d8e2"}},
 	greatWallBefore: {{"G-f79eeb2a", "G-3b6acfcd"}, {"G-3d7f1744"}, {"G-07418798", "G-cdf26d29"}, {"G-9217dbe5", "G-b6c656ca"}, {"G-06a403ba"}, {"G-ca0bbe77", "G-e8e9055d"}, {"G-6f088450", "G-ef322066", "G-d7ccd567", "G-1ac316d7", "C-402bf962"}, {"G-6bb623cc", "G-a08d8521", "G-011ab5fa", "G-0bd24b9f"}, {"G-1d894ede", "G-a5d515d9", "C-edc4939d", "C-4cfdefbd", "C-63cd4994", "G-fc1a2d0e", "C-c4a8584a", "G-6f790457"}, {"G-55ac85c3"}},
+	doclangTreeRun:  {{"G-940e9d75", "G-c70c7d56"}},
 }
 
 // migratedArchive is one archive migrated, read: its manifest, events with their ids, the source's
@@ -167,6 +169,7 @@ func TestAClaimRetireFoldsIntoItsCut(t *testing.T) {
 		doctreeRun:      {"anchor-only": 7},
 		greatWallBefore: {"anchor-only": 4},
 		greatWallAfter:  {"anchor-only": 5},
+		doclangTreeRun:  {"anchor-only": 15},
 	}
 	total, anchorless := map[string]int{}, map[string]int{}
 	for _, name := range archivedRuns(t) {
@@ -237,7 +240,7 @@ func TestAClaimRetireFoldsIntoItsCut(t *testing.T) {
 			t.Errorf("%s: removed_anchors %v, want %v", name, c, cutsOf[name])
 		}
 	}
-	if w := map[string]int{"anchorless": 99, "folded": 4, "anchor-only": 26, "F14": 1}; fmt.Sprint(total) != fmt.Sprint(w) {
+	if w := map[string]int{"anchorless": 99, "folded": 4, "anchor-only": 41, "F14": 1}; fmt.Sprint(total) != fmt.Sprint(w) {
 		t.Errorf("the claim retires classify as %v, want %v", total, w)
 	}
 	if fmt.Sprint(anchorless) != fmt.Sprint(anchorlessBy) {

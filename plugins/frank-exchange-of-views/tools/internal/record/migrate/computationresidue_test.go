@@ -356,6 +356,7 @@ func TestEveryArchivedNotRunStandsOnItsBundlesReRun(t *testing.T) {
 		"bundle-store/2026-11-04_is-91-prime-m38.tar.gz":     9,
 		"2026-12-09_great-wall-leo-visibility.tar.gz":        21,
 		"2026-12-17_great-wall-leo.tar.gz":                   5,
+		"2026-12-26_report-doclang-tree.tar.gz":              33,
 	}
 	ledger, native, unsentenced, sentenced := 0, 0, 0, 0
 	for _, name := range archivedRuns(t) {
@@ -452,6 +453,9 @@ func TestEveryArchivedNotRunStandsOnItsBundlesReRun(t *testing.T) {
 // record-store-authority 3, which the plan's scan did not count — are DIFFERS with drift "on re-run
 // the program wrote: " and the archived observed output, byte for byte: no id in a program's bytes
 // is respelled, and run2's holds `<!--cite:c-…-->` tokens the program printed.
+//
+// A NATIVE ARCHIVE'S RECORD HOLDS THE DRIFT ITSELF, and it comes through byte for byte:
+// 2026-12-26_report-doclang-tree's one, the re-run of K-1e7b1cc7, a computation recorded `variant`.
 func TestEveryArchivedDiffersCarriesWhatTheProgramWrote(t *testing.T) {
 	want := map[string]int{
 		"2026-09-02_quadratic-formula.tar.gz":      6,
@@ -459,13 +463,20 @@ func TestEveryArchivedDiffersCarriesWhatTheProgramWrote(t *testing.T) {
 		"2026-10-11_is-91-prime-m20.tar.gz":        5,
 		"2026-08-22_is-7-prime-run2.tar.gz":        1,
 		"2026-08-22_record-store-authority.tar.gz": 3,
+		"2026-12-26_report-doclang-tree.tar.gz":    1,
 	}
 	total := 0
 	for _, name := range archivedRuns(t) {
 		var observed []string
+		proofs := proofStage(t, name)
 		for _, e := range sourceEvents(t, name) {
-			if v, ok := e.Fields["observed_output"].(string); ok && v != "" && e.Word == "reproduce" {
+			if e.Word != "reproduce" {
+				continue
+			}
+			if v, ok := e.Fields["observed_output"].(string); ok && v != "" {
 				observed = append(observed, reproduceDrift(v))
+			} else if d, ok := e.Fields["drift"].(string); ok && !proofs && e.Fields["rerun"] == "differs" {
+				observed = append(observed, d)
 			}
 		}
 		bodies, _, _ := migratedBodies(t, name)
@@ -487,15 +498,15 @@ func TestEveryArchivedDiffersCarriesWhatTheProgramWrote(t *testing.T) {
 		slices.Sort(observed)
 		slices.Sort(drifts)
 		if !slices.Equal(observed, drifts) {
-			t.Errorf("%s: %d DIFFERS drift(s) do not equal the %d archived observed output(s) under the prefix", name, len(drifts), len(observed))
+			t.Errorf("%s: %d DIFFERS drift(s) do not equal the %d archived observed output(s) under the prefix, or the drifts a native record holds", name, len(drifts), len(observed))
 		}
 		if len(drifts) != want[name] {
 			t.Errorf("%s: %d DIFFERS, want %d", name, len(drifts), want[name])
 		}
 		total += len(drifts)
 	}
-	if total != 17 {
-		t.Errorf("%d migrated DIFFERS, want 17", total)
+	if total != 18 {
+		t.Errorf("%d migrated DIFFERS, want 18", total)
 	}
 }
 
@@ -624,13 +635,21 @@ func TestAStorePathAProgramPrintedStays(t *testing.T) {
 	}
 }
 
-// RESIDUE: ACTS SHARING A SCRIPT SHARE ITS ONE STORED OUTPUT. The archive stored one output per
-// script, so every act on a migrated bundle holds the same bytes, and every one was recorded
-// reproducible — by its basis, the one output is each act's.
+// RESIDUE: ACTS SHARING A SCRIPT SHARE ITS ONE STORED OUTPUT. A proof-stage archive stored one
+// output per script, so every act on a migrated bundle holds the same bytes, and every one was
+// recorded reproducible — by its basis, the one output is each act's.
+//
+// A NATIVE ARCHIVE STORES AN OUTPUT PER ACT, and each comes through as its source holds it. Acts on
+// one bundle hold the same bytes only where the program prints the same bytes on every execution:
+// 2026-12-26_report-doclang-tree's bundle 0c8513ebd48f orders two equal counts by the process's
+// string hashing, and its two acts, each recorded reproducible on its own two runs, hold the two
+// orders.
 func TestActsSharingABundleHoldItsOneOutput(t *testing.T) {
-	acts, bundles, runs := 0, 0, 0
+	acts, bundles, runs, nativeTwoOutputs := 0, 0, 0, 0
 	for _, name := range archivedRuns(t) {
 		bodies, _, dir := migratedBodies(t, name)
+		oneOutputPerScript := proofStage(t, name)
+		source := recordtest.RequireArchive(t, name)
 		on := map[string][]*recordpb.Computation{}
 		for _, b := range bodies {
 			if c, ok := b.(*recordpb.Computation); ok {
@@ -646,30 +665,49 @@ func TestActsSharingABundleHoldItsOneOutput(t *testing.T) {
 			bundles++
 			acts += len(cs)
 			first, _ := compute.ActOutput(dir, bundle, cs[0].GetComputationId())
+			differs := false
 			for _, c := range cs {
 				if c.GetBasis() != recordpb.Basis_BASIS_REPRODUCIBLE {
 					t.Errorf("%s: %s shares %s and is %s", name, c.GetComputationId(), bundle[:12], c.GetBasis())
 				}
-				if out, _ := compute.ActOutput(dir, bundle, c.GetComputationId()); string(out) != string(first) {
-					t.Errorf("%s: %s on %s holds another output than %s", name, c.GetComputationId(), bundle[:12], cs[0].GetComputationId())
+				out, err := compute.ActOutput(dir, bundle, c.GetComputationId())
+				if err != nil {
+					t.Errorf("%s: %s on %s has no stored output: %v", name, c.GetComputationId(), bundle[:12], err)
 				}
+				if oneOutputPerScript {
+					if string(out) != string(first) {
+						t.Errorf("%s: %s on %s holds another output than %s", name, c.GetComputationId(), bundle[:12], cs[0].GetComputationId())
+					}
+					continue
+				}
+				was, err := compute.ActOutput(source, bundle, c.GetComputationId())
+				if err != nil || string(out) != string(was) {
+					t.Errorf("%s: %s on %s does not hold the output its source holds (%v)", name, c.GetComputationId(), bundle[:12], err)
+				}
+				differs = differs || string(out) != string(first)
+			}
+			if differs {
+				nativeTwoOutputs++
 			}
 		}
 		if shared {
 			runs++
 		}
 	}
-	// Measured over the 44 archives, the two in bundle-store/ adding 23 acts on 4 bundles in 2 runs
-	// to the 42 in run-archive/; the plan's census counted 110 acts on 27 bundles in 20 runs
+	// Measured over the 45 archives, the two in bundle-store/ adding 23 acts on 4 bundles in 2 runs
+	// to the 43 in run-archive/; the plan's census counted 110 acts on 27 bundles in 20 runs
 	// over 30, before 1565, m35, m36, mersenne-31-prime-sum (11 acts on 3 bundles),
 	// 2026-11-04_eiffel-tower-height (4 acts on 2 bundles), 2026-11-11_eiffel-tower-height (3 acts
 	// on 1 bundle), 2026-11-12_is-91-prime-1838 (8 acts on 2 bundles),
 	// 2026-11-14_is-91-prime-1883 (11 acts on 4 bundles),
 	// 2026-11-10_auditing-constitutions-gap-audit (7 acts on 1 bundle),
-	// 2026-12-15_report-doctree-doclang (24 acts on 7 bundles) and the great-wall pair (14 acts on 4
-	// bundles) were archived.
-	if acts != 263 || bundles != 67 || runs != 37 {
-		t.Errorf("%d acts share %d bundles in %d runs, want 263, 67, 37", acts, bundles, runs)
+	// 2026-12-15_report-doctree-doclang (24 acts on 7 bundles), the great-wall pair (14 acts on 4
+	// bundles) and 2026-12-26_report-doclang-tree (44 acts on 16 bundles) were archived.
+	if acts != 307 || bundles != 83 || runs != 38 {
+		t.Errorf("%d acts share %d bundles in %d runs, want 307, 83, 38", acts, bundles, runs)
+	}
+	if nativeTwoOutputs != 1 {
+		t.Errorf("%d native bundle(s) hold acts with differing outputs, want 1 (2026-12-26_report-doclang-tree, 0c8513ebd48f)", nativeTwoOutputs)
 	}
 }
 
