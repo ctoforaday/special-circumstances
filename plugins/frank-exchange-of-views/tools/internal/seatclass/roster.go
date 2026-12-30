@@ -131,6 +131,19 @@ func RoleOfSeat(id string) string {
 	return ""
 }
 
+// BaseOfSeat is the name a seat id's tier class is keyed on (SeatClass), or "" for an id that is no
+// seat and for the operator, which rides no tier. A fixed seat's base is its row's; a lane's is
+// Lane's, and an id is a lane exactly when RoleOfSeat says so.
+func BaseOfSeat(id string) string {
+	if s, ok := Seats[id]; ok {
+		return s.Base
+	}
+	if RoleOfSeat(id) == Lane.Role {
+		return Lane.Base
+	}
+	return ""
+}
+
 // SeatsOfRole is the fixed seat ids seated under a role, sorted. The lanes are not among them: a
 // lane id exists only against a run's lane count.
 func SeatsOfRole(role string) []string {

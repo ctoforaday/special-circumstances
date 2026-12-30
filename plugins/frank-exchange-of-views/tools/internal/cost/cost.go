@@ -60,24 +60,45 @@ func (c Card) rateFor(prompt int) Rate {
 // a Haiku 4.5 one. A row per tier priced the 2026-10-17 smoke's Haiku 5.5 seats at Haiku 4.5's
 // rates: $2.41 for what the client billed at $0.29.
 //
+// A MODEL WITH NO ROW IS CHARGED THE DEAREST RATE OF EVERY ROW (unpricedRate) and has no context
+// window to measure against (WindowOf). The 2026-12-26 run's seats ran on Opus 5.6 before it had a
+// row: its cost.md read $324.13 for seat tokens the client billed at $107.53.
+//
 // The rows are Anthropic's published first-party rates. Cache reads are 0.1x input except where a
-// row says otherwise (Opus 5.5 and Sonnet 5.5 0.05x, Fable 5.1 0.025x); a five-minute write is
-// 1.25x input and a one-hour write 2x. Checked against the client's own costUSD on the 2026-10-17
-// smoke: the seats' Haiku 5.5 requests priced here, plus the client's own small Haiku calls and two
-// web searches, come to $0.3169418 against the client's $0.3169418; the lead session's Opus 5.5
-// usage to $0.4910016 against $0.4910016. Sonnet 5.5 is checked on the 2026-11-10 development run:
-// the client's token counts for the model, which the run's seat_turn rows sum to exactly, priced
-// here come to $19.9088741 against its $19.9088741. That run wrote no one-hour cache, so the Sonnet
-// 5.5 one-hour rate is the published 2x alone. A row with no such check is the published rate and
-// nothing more.
+// row says otherwise (Opus 5.6, Opus 5.5, Sonnet 5.6 and Sonnet 5.5 0.05x, Fable 5.2 and Fable 5.1
+// 0.025x); a five-minute write is 1.25x input and a one-hour write 2x. Checked against the client's
+// own costUSD on the 2026-10-17 smoke: the seats' Haiku 5.5 requests priced here, plus the client's
+// own small Haiku calls and two web searches, come to $0.3169418 against the client's $0.3169418;
+// the lead session's Opus 5.5 usage to $0.4910016 against $0.4910016. Sonnet 5.5 is checked on the
+// 2026-11-10 development run: the client's token counts for the model, which the run's seat_turn
+// rows sum to exactly, priced here come to $19.9088741 against its $19.9088741; its one-hour rate
+// is checked on the 2026-12-15 run, whose Sonnet 5.5 cache writes are all one-hour ($0.5805769).
+//
+// The 2026-12-26 run's result event checks three rows against the client's costUSD per model
+// (costBasis: list), each to the last digit the client prints:
+//
+//   - Opus 5.6: every rate but the one-hour write ($107.526917; the client charges all of its
+//     cache writes at the five-minute rate). No run here wrote one-hour Opus 5.6 cache, so that
+//     rate is the published 2x alone.
+//   - Sonnet 5.6: all five rates ($1.0537916, with cache writes at both lifetimes).
+//   - Fable 5.2: input and output ($56.801056, and $19.63168 on the 2026-12-15 run). Neither run
+//     cached on it, so its cache read and its two cache writes are the published $0.20, $10 and
+//     $16 alone.
+//
+// A row with no such check is the published rate and nothing more. TestPriceReproducesTheClientsBill
+// holds the per-model figures of the 2026-12-15 and 2026-12-26 runs and the 2026-10-17 Opus 5.5
+// one; TestSonnetFivePointFiveIsPricedPerTokenClass holds the 2026-11-10 one.
 var Prices = map[string]Card{
+	"claude-fable-5-2":  {Rate: Rate{8, 40, 0.20, 10, 16}, Window: 1_000_000},
 	"claude-fable-5-1":  {Rate: Rate{10, 50, 0.25, 12.50, 20}, Window: 1_000_000},
 	"claude-fable-5":    {Rate: Rate{10, 50, 1.00, 12.50, 20}, Window: 1_000_000},
+	"claude-opus-5-6":   {Rate: Rate{4, 20, 0.20, 5, 8}, Window: 1_000_000},
 	"claude-opus-5-5":   {Rate: Rate{4, 20, 0.20, 5, 8}, Window: 1_000_000},
 	"claude-opus-5":     {Rate: Rate{5, 25, 0.50, 6.25, 10}, Window: 1_000_000},
 	"claude-opus-4-8":   {Rate: Rate{5, 25, 0.50, 6.25, 10}, Window: 1_000_000},
 	"claude-opus-4-7":   {Rate: Rate{5, 25, 0.50, 6.25, 10}, Window: 1_000_000},
 	"claude-opus-4-6":   {Rate: Rate{5, 25, 0.50, 6.25, 10}, Window: 1_000_000},
+	"claude-sonnet-5-6": {Rate: Rate{2, 10, 0.10, 2.50, 4}, Window: 1_000_000},
 	"claude-sonnet-5-5": {Rate: Rate{2, 10, 0.10, 2.50, 4}, Window: 1_000_000},
 	"claude-sonnet-5":   {Rate: Rate{2, 10, 0.20, 2.50, 4}, Window: 1_000_000},
 	"claude-sonnet-4-6": {Rate: Rate{3, 15, 0.30, 3.75, 6}, Window: 1_000_000},
@@ -140,19 +161,15 @@ func CardOf(model string) (Card, bool) {
 	return c, ok
 }
 
-// WindowOf is a model's context window. A model with no row is given the SMALLEST window in the
-// table, so the context tripwire fires early on it rather than late.
-func WindowOf(model string) int {
-	if c, ok := CardOf(model); ok {
-		return c.Window
-	}
-	w := 0
-	for _, c := range Prices {
-		if w == 0 || c.Window < w {
-			w = c.Window
-		}
-	}
-	return w
+// WindowOf is a model's context window, and whether the table has a row for the model.
+//
+// A MODEL WITH NO ROW HAS NO WINDOW HERE, and the caller says so. A window borrowed from another row
+// turns a prompt into a percentage of something the model does not have, and the percentage reads
+// as a measurement: the smallest window in the table put an 893K prompt on Opus 5.6, whose window
+// is 1M, at 446% of 200K.
+func WindowOf(model string) (int, bool) {
+	c, ok := CardOf(model)
+	return c.Window, ok
 }
 
 // Price is what one request cost: each token count at its rate, the cache write split by lifetime.
@@ -194,7 +211,10 @@ func recognized(m string) bool { return modeltier.Recognized(m) }
 // agent the record never bound both carry, and the report prints it as a dash.
 type Row struct {
 	// AgentID is the agent the transcript's own lines name (seatturn.Parse), never its file name.
-	AgentID  string
+	AgentID string
+	// Seat is the name the seat's tier class is keyed on (seatclass.SeatClass): the bound seat's
+	// base once the record's binding is applied (Bind), and the prompt head's answer for an agent
+	// the record binds to no seat.
 	Seat     string
 	SeatID   string
 	Occasion string
@@ -211,6 +231,21 @@ type Row struct {
 	// Unrecognized Anthropic models are charged unpricedRate (reported as an over-report);
 	// non-Anthropic or un-modelled Antigravity turns sum tokens cleanly at $0.
 	Unpriced []string
+}
+
+// Bind applies the record's binding of the row's agent: the seat id, the epoch and the occasion,
+// and the seat the row is counted and tier-checked under.
+//
+// THE RECORD'S SEAT WINS OVER THE PROMPT HEAD'S. The head is 2000 bytes of the first line and names
+// a seat only where the words that name it fall inside them; the frontier's prompt states the topic
+// first, and under a long topic its head names nothing. The binding is a field the record holds —
+// the agent's register, else its seat-naming bracket — so a bound agent's seat is read, and the
+// head answers only for an agent the record binds to no seat.
+func (r *Row) Bind(b record.SeatBinding) {
+	r.SeatID, r.Epoch, r.Occasion = b.SeatID, b.Epoch, b.Occasion
+	if base := seatclass.BaseOfSeat(b.SeatID); base != "" {
+		r.Seat = base
+	}
 }
 
 // ScanTranscript sums one agent's requests and prices each one. The transcript is read by
@@ -346,7 +381,7 @@ func TierMismatch(rows []Row, seats map[string]modeltier.SeatSpec) []Finding {
 		cls := seatclass.ClassOf(row.Seat)
 		if cls == "" {
 			out = append(out, Finding{Seat: row.Seat, Epoch: row.Epoch, Cls: "", Actual: row.T, Expected: "", Verdict: "WARN",
-				Why: fmt.Sprintf("a transcript's seat could not be identified from its prompt head, so its tier was NOT checked (it ran on %s, %d turn(s)). ClassifySeat matched no needle, which means debate.js's prompt wording and internal/seatclass have drifted apart — not that this seat is exempt", row.T, row.Turns)})
+				Why: fmt.Sprintf("a transcript's seat could not be identified, so its tier was NOT checked (it ran on %s, %d turn(s)). The record binds its agent to no seat and its prompt head matched no needle of internal/seatclass: the head's first 2000 bytes end before the words that name the seat, or debate.js's prompt wording and the needles have drifted apart — not that this seat is exempt", row.T, row.Turns)})
 			continue
 		}
 		keySeat := row.SeatID
@@ -456,10 +491,11 @@ func mtok(n int) string { return strconv.FormatFloat(float64(n)/1e6, 'f', 2, 64)
 // transcripts are the seats' transcripts at the paths the record's sitting closes name
 // (record.TranscriptsOf), each readable here.
 func Report(transcripts []record.Transcript, run record.Run, out io.Writer) error {
-	// THE EPOCH IS THE RECORD'S TO SAY. A transcript knows its spend and, from its prompt head, its
-	// seat; which dispatch cycle it sat in is the count of the chair's stored sittings at its
-	// binding act, which only the record holds. Without a record every row is epoch 0 and the table
-	// shows a dash, which is the honest answer rather than a number scraped from a heading.
+	// THE SEAT AND THE EPOCH ARE THE RECORD'S TO SAY. A transcript knows its spend; which seat its
+	// agent sat as is the record's binding, and which dispatch cycle it sat in is the count of the
+	// chair's stored sittings at that binding act, which only the record holds. Without a record
+	// the seat is the prompt head's answer, every row is epoch 0 and the table shows a dash, which
+	// is the honest answer rather than a number scraped from a heading.
 	var bindings map[string]record.SeatBinding
 	if run.Dir() != "" {
 		var err error
@@ -474,11 +510,10 @@ func Report(transcripts []record.Transcript, run record.Run, out io.Writer) erro
 			return err
 		}
 		row := ScanTranscript(string(b))
-		// THE RECORD SAYS WHAT THE SITTING WAS FOR, and the transcript no longer has to be asked.
-		// Both fields come from the same binding: the epoch it always did, and now the occasion,
-		// which used to be recovered by matching the first words of the prompt.
-		bind := bindings[tr.AgentID]
-		row.SeatID, row.Epoch, row.Occasion = bind.SeatID, bind.Epoch, bind.Occasion
+		// THE RECORD SAYS WHICH SEAT SAT AND WHAT THE SITTING WAS FOR, and the transcript is asked
+		// neither where the record binds its agent: the seat, the epoch and the occasion all come
+		// from the one binding.
+		row.Bind(bindings[tr.AgentID])
 		rows = append(rows, row)
 	}
 

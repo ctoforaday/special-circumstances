@@ -84,5 +84,6 @@ shows what is due as one top-level `systemMessage`, each stage at most once ever
 `SessionStart -phase sweep`, `Stop`, `SubagentStop`, and `SessionEnd` record via `Persist` and stay
 silent without stamping notification: Claude Code hides async `systemMessage` output from the user
 interface, Antigravity's `Stop` contract carries no `systemMessage` field, and a subagent hook that
-speaks can re-invoke its seat. An entry clears when its stage next works, so NO FILE means every
-stage last worked — the one reading that an absent record must never have is "nothing looked".
+speaks can re-invoke its seat. An entry clears when its stage next works, and
+one whose directory no longer exists is dropped once shown, so NO FILE means every stage last worked
+wherever it can still run — the one reading that an absent record must never have is "nothing looked".

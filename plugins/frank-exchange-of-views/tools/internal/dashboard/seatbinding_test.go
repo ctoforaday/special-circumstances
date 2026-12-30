@@ -48,26 +48,28 @@ func TestSeatsAreLabelledFromTheRecordsRegisters(t *testing.T) {
 
 	m := BuildModel(runtest.Open(t, runDir), tr, Config{}, 1737000000000)
 
+	// THE CLASS IS THE BOUND SEAT'S BASE TOO. Every bound agent's head here names no seat, as a
+	// frontier's does under a long topic, and each is still classed by the seat the record names.
 	want := map[string]struct {
-		label          string
+		label, class   string
 		epoch, sitting int
 	}{
-		"L1": {"red-lens-evidence #1", 0, 1},
-		"C1": {"red-chair #1", 1, 1},
-		"C2": {"red-chair #2", 2, 2},
-		"L2": {"red-lens-evidence #2", 2, 2},
+		"L1": {"red-lens-evidence #1", "red-lens", 0, 1},
+		"C1": {"red-chair #1", "red-chair", 1, 1},
+		"C2": {"red-chair #2", "red-chair", 2, 2},
+		"L2": {"red-lens-evidence #2", "red-lens", 2, 2},
 		// AN AGENT THE RECORD NEVER BOUND falls back to the prompt head, which names the SEAT and
 		// not the sitting — `judge` for all four bench prompts. It carries no occasion because
 		// nothing measured one, and that absence is the honest answer rather than `assemble`.
-		"UNBOUND": {"judge", 0, 0},
+		"UNBOUND": {"judge", "judge", 0, 0},
 	}
 	if len(m.Seats) != len(want) {
 		t.Fatalf("seats = %d, want %d: %+v", len(m.Seats), len(want), m.Seats)
 	}
 	for _, s := range m.Seats {
 		w := want[s.AgentID]
-		if s.Label != w.label || s.Epoch != w.epoch || s.Sitting != w.sitting {
-			t.Errorf("%s: label %q epoch %d sitting %d, want %q/%d/%d", s.AgentID, s.Label, s.Epoch, s.Sitting, w.label, w.epoch, w.sitting)
+		if s.Label != w.label || s.Seat != w.class || s.Epoch != w.epoch || s.Sitting != w.sitting {
+			t.Errorf("%s: label %q class %q epoch %d sitting %d, want %q/%q/%d/%d", s.AgentID, s.Label, s.Seat, s.Epoch, s.Sitting, w.label, w.class, w.epoch, w.sitting)
 		}
 	}
 
@@ -79,6 +81,14 @@ func TestSeatsAreLabelledFromTheRecordsRegisters(t *testing.T) {
 	}
 	if got[0] != 2 || got[1] != 1 || got[2] != 2 {
 		t.Errorf("cost agents by epoch = %v, want {0:2 1:1 2:2}: %+v", got, m.CostRows)
+	}
+	// And by the same seat: no bound agent's spend is counted under `other`.
+	bySeat := map[string]int{}
+	for _, r := range m.CostRows {
+		bySeat[r.Seat] += r.Agents
+	}
+	if bySeat["red-lens"] != 2 || bySeat["red-chair"] != 2 || bySeat["judge"] != 1 || len(bySeat) != 3 {
+		t.Errorf("cost agents by seat = %v, want red-lens 2, red-chair 2, judge 1: %+v", bySeat, m.CostRows)
 	}
 }
 

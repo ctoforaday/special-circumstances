@@ -228,8 +228,8 @@ func BuildModel(run record.Run, transcriptDir string, cfg Config, nowMs float64)
 		if f, err := record.FamilyOf(run); err == nil {
 			// agentId → (seat, epoch, sitting), off the record's seat_of_agent view: the agent's
 			// binding — its latest register, else its latest bracket where that names a seat — and the
-			// two windows the record stores that act in. The transcript head says only which CLASS of
-			// seat, which is seatclass's job. A binding read that fails is the family's failure:
+			// two windows the record stores that act in. The transcript head says which CLASS of seat
+			// only for an agent the record binds to none. A binding read that fails is the family's failure:
 			// labels that silently lost their seats would be the misleading board this arm forbids.
 			if b, err := record.SeatBindings(run); err == nil {
 				fam, bindings, haveRecord = f, b, true
@@ -237,8 +237,9 @@ func BuildModel(run record.Run, transcriptDir string, cfg Config, nowMs float64)
 		}
 	}
 
-	// Lifecycle by agentId; class by transcript-head classification; identity (which seat, which
-	// sitting) from the record; times from the file.
+	// Lifecycle by agentId; identity (which seat, which sitting) and the seat's class from the
+	// record, the class from the transcript head for an agent the record binds to no seat; times
+	// from the file.
 	type raw struct {
 		done   bool
 		result any
@@ -281,12 +282,17 @@ func BuildModel(run record.Run, transcriptDir string, cfg Config, nowMs float64)
 				endedMs = &m
 			}
 		}
-		c := seatclass.ClassifySeat(head)
+		// The class is the bound seat's base where the record bound the agent, and the prompt head's
+		// answer where it did not (cost.Row.Bind states the same rule for the cost rows).
+		class := seatclass.ClassifySeat(head).Seat
 		// `seat #sitting` where the record bound the agent; the bare class where it did not — an
 		// unbound agent has no sitting to number, and a number invented for it would read as one.
-		label := c.Seat
+		label := class
 		b, bound := bindings[id]
 		if bound {
+			if base := seatclass.BaseOfSeat(b.SeatID); base != "" {
+				class = base
+			}
 			label = b.SeatID + " #" + itoa(b.Sitting)
 			// THE OCCASION GOES IN THE LABEL, because that is the whole reason it is recorded: a
 			// bench sitting used to read as `judge #4` and a human could not tell which of the four
@@ -295,7 +301,7 @@ func BuildModel(run record.Run, transcriptDir string, cfg Config, nowMs float64)
 				label += " · " + b.Occasion
 			}
 		}
-		seats = append(seats, Seat{AgentID: id, Done: s.done, Result: s.result, Label: label, Seat: c.Seat, Occasion: b.Occasion, Epoch: b.Epoch, Sitting: b.Sitting, StartedMs: startedMs, EndedMs: endedMs})
+		seats = append(seats, Seat{AgentID: id, Done: s.done, Result: s.result, Label: label, Seat: class, Occasion: b.Occasion, Epoch: b.Epoch, Sitting: b.Sitting, StartedMs: startedMs, EndedMs: endedMs})
 	}
 
 	// Cost from transcripts.
@@ -333,10 +339,9 @@ func BuildModel(run record.Run, transcriptDir string, cfg Config, nowMs float64)
 				continue
 			}
 			row := cost.ScanTranscript(string(b))
-			// Both windows come from the record's binding — the epoch it always did, and the
+			// The seat and both windows come from the record's binding — the epoch, and the
 			// occasion, which keeps the assembly's spend out of a docket ruling's row.
-			bind := bindings[row.AgentID]
-			row.SeatID, row.Epoch, row.Occasion = bind.SeatID, bind.Epoch, bind.Occasion
+			row.Bind(bindings[row.AgentID])
 			crows = append(crows, row)
 			apiRounds += row.Turns
 			costTotal += row.Cost

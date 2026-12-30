@@ -164,6 +164,52 @@ func TestContextUse(t *testing.T) {
 	}
 }
 
+// promptOf is a one-request transcript: a prompt of the given size, all of it cache read, served by
+// the given model.
+func promptOf(model string, tokens int) string {
+	return fmt.Sprintf(`{"message":{"role":"assistant","model":%q,"usage":{"input_tokens":0,"cache_read_input_tokens":%d,"cache_creation_input_tokens":0,"output_tokens":10}}}`, model, tokens) + "\n"
+}
+
+// OPUS 5.6'S WINDOW IS 1M. The 2026-12-26 run's largest prompt, 892,740 tokens on Opus 5.6, was
+// reported as 446% of a 200K window while the model had no row; it is 89% of the window it has.
+func TestContextUseMeasuresOpusFivePointSixAgainstItsOwnWindow(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "agent-lane.jsonl"), promptOf("claude-opus-5-6", 892740))
+	write(t, filepath.Join(dir, "agent-lens.jsonl"), promptOf("claude-opus-5-6", 258000))
+	got := ContextUse(named(dir, "lane", "lens"))
+	want := "peak 893k = 89% of its 1000k window (agent lane); 2 seats measured; 1 over the 50% tripwire:\n    - lane: 893k / 1000k"
+	if got.Verdict != "WARN" || got.Detail != want {
+		t.Errorf("want WARN %q, got %s %q", want, got.Verdict, got.Detail)
+	}
+	// 258K, over the whole of a 200K window, is a quarter of this one.
+	if got := ContextUse(named(dir, "lens")); got.Verdict != "PASS" || !strings.Contains(got.Detail, "26% of its 1000k window") {
+		t.Errorf("258K of a 1M window: want PASS at 26%%, got %s (%s)", got.Verdict, got.Detail)
+	}
+}
+
+// A SEAT WHOSE MODEL HAS NO ROW IS NAMED AS NOT MEASURED. It has no window to be a share of: it
+// carries no percentage, it is not among the measured seats, and the audit does not pass with it.
+func TestContextUseNamesASeatWhoseModelHasNoWindow(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "agent-known.jsonl"), promptOf("claude-opus-5-6", 100000))
+	write(t, filepath.Join(dir, "agent-novel.jsonl"), promptOf("claude-opus-9", 893000))
+	write(t, filepath.Join(dir, "agent-unnamed.jsonl"),
+		`{"message":{"role":"assistant","usage":{"input_tokens":120000,"output_tokens":10}}}`+"\n")
+	got := ContextUse(named(dir, "known", "novel", "unnamed"))
+	want := "peak 100k = 10% of its 1000k window (agent known); 1 seats measured; 0 over the 50% tripwire\n" +
+		"  NOT MEASURED — 2 seats were served by a model with no row in the cost package's price table (a model its transcript does not name, claude-opus-9), so no context window to measure the peak prompt against:\n" +
+		"    - novel: 893k on claude-opus-9\n" +
+		"    - unnamed: 120k on a model its transcript does not name"
+	if got.Verdict != "WARN" || got.Detail != want {
+		t.Errorf("want WARN\n%s\ngot %s\n%s", want, got.Verdict, got.Detail)
+	}
+	// With no seat measurable there is no peak to report: NOT MEASURED, never a pass.
+	got = ContextUse(named(dir, "novel"))
+	if got.Verdict != "SKIP" || !strings.HasPrefix(got.Detail, "NOT MEASURED — 1 seat was served by a model with no row") || strings.Contains(got.Detail, "%") {
+		t.Errorf("only an unknown model: want SKIP NOT MEASURED with no percentage, got %s %q", got.Verdict, got.Detail)
+	}
+}
+
 // THE SCREEN RUNS AGAIN, AND ON FIELDS.
 //
 // It caught a report still citing a source red had refuted, by regex-scanning the confidence
@@ -487,6 +533,33 @@ func TestModelTierAudit(t *testing.T) {
 	write(t, filepath.Join(bare, "inputs", "run-config.json"), `{}`)
 	if got := ModelTierAudit(runtest.Open(t, bare), named(tr, "m")).Verdict; got != "SKIP" {
 		t.Errorf("no run-config models: want SKIP, got %s", got)
+	}
+}
+
+// A BOUND AGENT'S TIER IS CHECKED UNDER THE SEAT THE RECORD NAMES. The frontier's prompt states the
+// topic before the words that name the seat; under a long topic its head names no seat, and the
+// audit warned that the seat could not be identified while the record held its register.
+func TestModelTierAuditChecksABoundAgentUnderTheSeatTheRecordNames(t *testing.T) {
+	run, tr := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(run, "inputs", "run-config.json"),
+		`{"seats":{"frontier":{"harness":"claude","model":"claude-opus-5-6"}}}`)
+	recordtest.Seed(t, run,
+		recordtest.At(t, "frontier", "frontier:register:#1",
+			&recordpb.Register{ToolVersion: proto.String("test"), AgentId: proto.String("f")}),
+	)
+	topic := strings.Repeat("whether the report is a typed tree or marked text, ", 60)
+	head := `{"message":{"role":"user","content":"Research debate opening for topic: \"` + topic + `\".\nFormulate 3-5 frontier hypotheses"}}` + "\n"
+	write(t, filepath.Join(tr, "agent-f.jsonl"), head+promptOf("claude-opus-5-6", 1000))
+	got := ModelTierAudit(runtest.Open(t, run), named(tr, "f"))
+	if strings.Contains(got.Detail, "could not be identified") {
+		t.Errorf("the record binds the agent to the frontier, so its seat is identified; got %s: %s", got.Verdict, got.Detail)
+	}
+	// The same transcript on a dearer model than the frontier's configured one fails under its seat.
+	write(t, filepath.Join(run, "inputs", "run-config.json"),
+		`{"seats":{"frontier":{"harness":"claude","model":"claude-haiku-5-5"}}}`)
+	got = ModelTierAudit(runtest.Open(t, run), named(tr, "f"))
+	if got.Verdict != "FAIL" || !strings.Contains(got.Detail, "frontier ran on opus, DEARER") {
+		t.Errorf("a bound frontier on a dearer tier: want FAIL naming the frontier, got %s: %s", got.Verdict, got.Detail)
 	}
 }
 

@@ -171,14 +171,107 @@ func TestThePriceTableIsKeyedByModelsTheLadderKnows(t *testing.T) {
 	}
 }
 
-// THE CLIENT'S OWN BILL IS THE CHECK. These are the 2026-10-17 smoke's figures from the stream's
-// result event: the lead session's Opus 5.5 usage (all of its cache writes one-hour) and the
-// client's costUSD for it.
+// THE CLIENT'S OWN BILL IS THE CHECK. Each case is one model's entry in the modelUsage of a run's
+// last result event on the client's stream (costBasis: list): its token counts, and the costUSD the
+// client computed from them. The counts are a whole run's, priced as one turn; none of these models
+// has a second rate card, so the sum prices as its parts do.
+//
+// A case's rates are the ones its counts exercise. The 2026-12-26 Opus 5.6 counts hold no one-hour
+// write (the client reports 12,104,497 of the 12,795,080 written as five-minute and charges all of
+// them at that rate), and neither run's Fable 5.2 counts hold any cache traffic: those rates are the
+// published list price, pinned by TestTheCurrentModelsArePricedPerTokenClass and by no bill.
 func TestPriceReproducesTheClientsBill(t *testing.T) {
-	opus := seatturn.Turn{Input: 32, Output: 5370, CacheRead: 491248, CacheCreation: 35653, CacheCreation1h: 35653}
-	got, ok := Price(opus, "claude-opus-5-5")
-	if !ok || math.Abs(got-0.4910016) > 1e-9 {
-		t.Errorf("Opus 5.5 = $%.7f (priced=%v), want the client's $0.4910016", got, ok)
+	for _, c := range []struct {
+		run, model string
+		usage      seatturn.Turn
+		costUSD    float64
+	}{
+		// The lead session's usage; all of its cache writes one-hour.
+		{"2026-10-17 smoke", "claude-opus-5-5",
+			seatturn.Turn{Input: 32, Output: 5370, CacheRead: 491248, CacheCreation: 35653, CacheCreation1h: 35653}, 0.4910016},
+		{"2026-12-15 run", "claude-opus-5-5",
+			seatturn.Turn{Input: 1462, Output: 596332, CacheRead: 144030261, CacheCreation: 5386963}, 67.6733552},
+		// Every cache write one-hour: the Sonnet 5.5 one-hour rate's check.
+		{"2026-12-15 run", "claude-sonnet-5-5",
+			seatturn.Turn{Input: 28, Output: 6472, CacheRead: 637089, CacheCreation: 113023, CacheCreation1h: 113023}, 0.5805769},
+		{"2026-12-15 run", "claude-fable-5-2",
+			seatturn.Turn{Input: 1889180, Output: 112956}, 19.63168},
+		// The seats' model: input, output, cache read and the five-minute write.
+		{"2026-12-26 run", "claude-opus-5-6",
+			seatturn.Turn{Input: 1029, Output: 1071106, CacheRead: 110626405, CacheCreation: 12795080}, 107.526917},
+		// 163,560 of the 167,078 written are one-hour, the rest five-minute: all five rates.
+		{"2026-12-26 run", "claude-sonnet-5-6",
+			seatturn.Turn{Input: 58, Output: 20960, CacheRead: 1810406, CacheCreation: 167078, CacheCreation1h: 163560}, 1.0537916},
+		{"2026-12-26 run", "claude-fable-5-2",
+			seatturn.Turn{Input: 5361942, Output: 347638}, 56.801056},
+	} {
+		got, ok := Price(c.usage, c.model)
+		if !ok || math.Abs(got-c.costUSD) > 1e-7 {
+			t.Errorf("%s, %s = $%.7f (priced=%v), want the client's $%.7f", c.run, c.model, got, ok, c.costUSD)
+		}
+	}
+}
+
+// EVERY MODEL A RUN'S CLIENT REPORTED HAS A ROW. These are the model ids in the modelUsage of the
+// 2026-12-15 and 2026-12-26 runs' result events — the seats' model, the lead session's, the
+// advisor's and the client's own small calls. A model with no row is charged the dearest rate and
+// its seats' context use goes unmeasured, so a model in use and missing here is a wrong cost.md.
+func TestEveryModelARunReportedHasARow(t *testing.T) {
+	for _, m := range []string{
+		"claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5",
+		"claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5",
+	} {
+		if _, ok := CardOf(m); !ok {
+			t.Errorf("%s has no row in Prices: a run on it is charged the dearest rate of every row", m)
+		}
+		if w, ok := WindowOf(m); !ok || w != 1_000_000 {
+			t.Errorf("WindowOf(%s) = %d, %v — want its 1M window", m, w, ok)
+		}
+		if r := ScanTranscript(usageLine(m, 1000, 1000, 1000, 1000)); len(r.Unpriced) != 0 {
+			t.Errorf("a transcript on %s is reported unpriced: %v", m, r.Unpriced)
+		}
+	}
+}
+
+// THE CURRENT MODELS' ROWS, ONE CASE PER TOKEN CLASS. Each figure is the published first-party list
+// price per million tokens; TestPriceReproducesTheClientsBill says which of them a client's bill
+// also confirms. A row copied from its neighbour and left wrong in one class fails here.
+func TestTheCurrentModelsArePricedPerTokenClass(t *testing.T) {
+	const m = 1_000_000
+	for model, want := range map[string]Rate{
+		"claude-fable-5-2":  {Input: 8, Output: 40, CacheRead: 0.20, Write5m: 10, Write1h: 16},
+		"claude-opus-5-6":   {Input: 4, Output: 20, CacheRead: 0.20, Write5m: 5, Write1h: 8},
+		"claude-sonnet-5-6": {Input: 2, Output: 10, CacheRead: 0.10, Write5m: 2.50, Write1h: 4},
+	} {
+		for _, c := range []struct {
+			class string
+			turn  seatturn.Turn
+			want  float64
+		}{
+			{"uncached input", seatturn.Turn{Input: m}, want.Input},
+			{"output", seatturn.Turn{Output: m}, want.Output},
+			{"cache read", seatturn.Turn{CacheRead: m}, want.CacheRead},
+			{"five-minute cache write", seatturn.Turn{CacheCreation: m}, want.Write5m},
+			{"one-hour cache write", seatturn.Turn{CacheCreation: m, CacheCreation1h: m}, want.Write1h},
+		} {
+			got, ok := Price(c.turn, model)
+			if !ok || math.Abs(got-c.want) > 1e-9 {
+				t.Errorf("%s: 1M tokens of %s = $%v (priced=%v), want $%v", model, c.class, got, ok, c.want)
+			}
+		}
+	}
+}
+
+// A MODEL WITH NO ROW HAS NO WINDOW, and says so: a window borrowed from another row makes a
+// percentage of something the model does not have.
+func TestAModelWithNoRowHasNoWindow(t *testing.T) {
+	for _, m := range []string{"claude-opus-9", ""} {
+		if w, ok := WindowOf(m); ok || w != 0 {
+			t.Errorf("WindowOf(%q) = %d, %v — want no window", m, w, ok)
+		}
+	}
+	if w, ok := WindowOf("claude-haiku-4-5-20251001"); !ok || w != 200_000 {
+		t.Errorf("WindowOf(a dated Haiku 4.5 snapshot) = %d, %v — want its model's 200K", w, ok)
 	}
 }
 

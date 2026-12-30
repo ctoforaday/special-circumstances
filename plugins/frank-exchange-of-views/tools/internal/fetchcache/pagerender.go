@@ -72,7 +72,18 @@ const (
 // engine read 9.4 with confidence 90; rendered 1:1 it read 3.4 with confidence 54. Both wrong, the
 // glyph being damaged -- but the resample also manufactured the CONFIDENCE, putting a wrong value
 // inside the distribution of correct ones where no threshold could find it.
+//
+// A PAGE KEEPS ITS SHAPE. The two axes of a scan differ by a hair; the axes of a stretched rule or
+// a gradient strip differ by up to 85 times, and drawing the page at that image's resolution
+// squeezes the text beyond reading, with nothing on the reading to say so. Past maxAxisSkew the
+// image is not a scan of the page, and the page is drawn square at the higher of the two.
 func RenderDPIFor(native NativeDPI) NativeDPI {
+	if native.Max() == 0 {
+		return AtDPI(DefaultRenderDPI)
+	}
+	if min(native.H, native.V)*maxAxisSkew < native.Max() {
+		native = AtDPI(native.Max())
+	}
 	// THE BAND IS JUDGED ON ONE NUMBER AND APPLIED TO BOTH AXES, so a page is never stretched by
 	// the clamp: a scan that is 700x690 is a scan to be capped, not a scan to be made square.
 	switch m := native.Max(); {
@@ -85,10 +96,11 @@ func RenderDPIFor(native NativeDPI) NativeDPI {
 	}
 }
 
+// maxAxisSkew is how far a scan's two resolutions may differ and still be a scan's. The corpus's
+// scans reach 1.0015; in 250 public pages the ratios run to 1.016, then from 1.028 up to 85.
+const maxAxisSkew = 1.02
+
 func scaleTo(n NativeDPI, f float64) NativeDPI {
-	if n.H == 0 || n.V == 0 {
-		return NativeDPI{H: DefaultRenderDPI, V: DefaultRenderDPI}
-	}
 	return NativeDPI{H: n.H * f, V: n.V * f}
 }
 
@@ -164,9 +176,9 @@ func NativeDPIs(run record.Run, body []byte) ([]NativeDPI, error) {
 			if merr != nil {
 				continue
 			}
-			// The LARGEST image on the page decides, by its own pixel count: an MRC scan carries a
-			// full-resolution text layer over a low-resolution background, and the background's
-			// resolution would render the page at a third of the size the text was scanned at.
+			// The FINEST image on the page decides: an MRC scan carries a full-resolution text layer
+			// over a low-resolution background, and the background's resolution would render the page
+			// at a third of the size the text was scanned at.
 			if d := (NativeDPI{H: float64(md.ImageMetadata.HorizontalDPI), V: float64(md.ImageMetadata.VerticalDPI)}); d.Max() > best.Max() {
 				best = d
 			}
