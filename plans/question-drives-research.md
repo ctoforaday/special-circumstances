@@ -202,7 +202,7 @@ Hypotheses avoid this already: `inquiryJudgementsOf` counts every event that mov
 
 There is no cap: a useful late hypothesis stays possible.
 
-**Blockers.** `question_unsplit`, `open_inquiry`, `unchecked_inquiry` and `unchecked_part` stay. `open_part` keeps its name and now means "a part with no hypothesis"; both senses are "blue has recorded nothing about this part". Its owner is blue-respond; the frontier and the synthesizer also owe it in their own sittings. `unchecked_split` is new. No archived plan of the four holds an `open_part` row, so migrate's plan-kind table needs no entry.
+**Blockers.** `question_unsplit`, `open_inquiry`, `unchecked_inquiry` and `unchecked_part` stay. `open_part` keeps its name and now means "a part with no hypothesis"; both senses are "blue has recorded nothing about this part". Its owner is blue-respond; the frontier and the synthesizer also owe it in their own sittings. `unchecked_split` is new. No archived plan of 12-09, 12-15, 12-17 or p247 holds an `open_part` row, and 12-26's is checked by the every-archive test, so migrate's plan-kind table needs no entry.
 
 ### 6. Lanes
 
@@ -255,7 +255,7 @@ The IESBA limit now appears once.
 
 ### 9. Consumer census
 
-The searches, run from the repo root at `ce78d377b`:
+The searches, run from the repo root at `ce78d377b`. At `e53468b1c` they find 162, 170 and 81 files; the new ones are `blue-frontier.md` and `fragments/blue-researcher-body.md`, where the text cited below as `blue-researcher.md` 40-46 and 70-85 now lives. PR A also drops the words "frontier hypotheses", by which `T/seatclass` knows the frontier's prompt, so its row moves with the prompt:
 
 ```bash
 P='PartCoverage|PART_COVERAGE|supersedes_coverage|SupersedesCoverage|OpenPart|open_part|QuestionPart|question_part|question part|partCovered|not_obtained|coverage_misstated|question (cover|split|check)'
@@ -331,6 +331,14 @@ git grep -lE 'Alternatives considered|Future research directions|Research areas'
 git grep -nEi 'declined|declining|deferring|took it up|never ran|never run|did not run|proposes? none|coverage of (the|a) part|part.s coverage|\bcoverage\b|was not run' -- plugins/frank-exchange-of-views scripts/agentgen/src ':!plugins/frank-exchange-of-views/agents' ':!plugins/frank-exchange-of-views/agents-claude' ':!*_test.go' ':!*.golden' ':!*_gen.go' ':!*.pb.go' ':!*/testdata/*'
 ```
 
+The Open questions rule has its own search, across line breaks, since the pattern above finds none of its sites:
+
+```bash
+git grep -lziE 'open[[:space:]]+questions?' -- scripts/agentgen/src plugins/frank-exchange-of-views/skills plugins/frank-exchange-of-views/tools/internal ':!*_test.go' ':!*_gen.go' ':!*/testdata/*'
+```
+
+Every sentence it finds that says what the section holds states one rule: what the answers raise and nobody took up.
+
 After this change, no sentence a seat reads may tie `declined` to "not run" or "not taken up", offer deferring as the answer to `out_of_scope`, forbid a proposal this plan asks for, or name recording a coverage as an act.
 
 | PR | Site | Says today | Becomes |
@@ -344,13 +352,13 @@ After this change, no sentence a seat reads may tie `declined` to "not run" or "
 | A | `T/cli/seat/help/check.md` 7, 9 | "by declining or deferring it with why" | declining only; adds the limit as something to judge |
 | A | `T/cli/blue/inquiry.go` 34, 179; `R/inquiry.go` 23, 129; `T/reportheading/reportheading.go` 90 | "considered, never run" | §III.2 |
 | A | `debate.js` 218 `inquiryClause` | a declined inquiry whose reason reports a result is a false entry | it is false only where the question needs it and nothing else asks it |
-| A | `debate.js` 226-228 `steelmanClause` | "an approach printed as declined that a section carries" is a defect | a defect only where no other hypothesis asks it |
+| A | `debate.js` 226-228 `steelmanClause` | "an approach printed as declined that a section carries" is a defect, and so is "one approach under two fates" | each a defect only where no other hypothesis asks it; a hypothesis declined as asked by another is neither |
 | A | `debate.js` 195; `T/report/layout.go` 178-182 | which fates each section holds | §III.2 |
 | A | `scripts/agentgen/src/red-lens-logic.md` 17; `F/docs/seat-command-triggers.md` 126 | the fate duty; "declining or deferring" | §III.2 |
 | A | the same `red-lens-logic.md` 17; `T/cli/seat/help/check.md` 7, 9 | a clause that failed leaves a `confirmed` fate wanting; nothing says what fate it should have | the fix is to split the hypothesis, not to refute it (§III.14) |
 | A | `T/cli/seat/help/propose.md`; `debate.js` 768, 774 and `debate.py` 427-441, the frontier and lane prompts | one inquiry per hypothesis; nothing says one prediction per hypothesis | §III.14 |
 | A | `T/cli/seat/help/record.md` 9 | `refuted` "where what it found contradicted it", any clause | refuted where its one prediction failed; one holding several is split (§III.14) |
-| A | `debate.js` synthesis prompt and `scripts/agentgen/src/blue-synthesizer.md`, on `## Open questions` | what the debate could not resolve | a question the research took up is never listed there alone: it is a deferred or abandoned hypothesis (§III.15) |
+| A | on Open questions: `debate.js` 782 (synthesis) and 909 (blue-respond, which names the section and says nothing of what it holds); `debate.py` 454; `report_template.md` 35; `scripts/agentgen/src/skills/research-protocol/SKILL.md` 83-84, "Its open questions are what this run left open", which wraps over two lines | what the debate could not resolve, or what the run left open | a question the research took up is never listed there alone: it is a deferred or abandoned hypothesis (§III.15) |
 | A | `debate.js` 792; `scripts/agentgen/src/blue-synthesizer.md` 53 | "it proposes none" | it proposes only to split a hypothesis that joins several predictions (§III.14) |
 | B | the same two | the row above | it may also propose for a part with no hypothesis or a missing piece, with the reason |
 | A | `scripts/agentgen/src/fragments/blue-search.md` 1 | "formulate 3–5 frontier hypotheses" | one prediction each, no number; PR B adds "under a part" |
@@ -423,11 +431,11 @@ What is lost, stated:
 
 - An archived report prints no Coverage list. The three "not answered here" sentences on p247 are gone from a re-render; its three late parts still show in `run.md`.
 - Gaps about parts keep their closes but lose blue's recorded answer: 31, 17 and 34 in the three runs that recorded one.
-- **No stamped outcome changes, and the stamp is what every reader is given**: `TerminalVerdict` (`R/liveness.go` 266) derives a word only where the bench recorded none. Two of the five hold a PASS. 12-15 derives VERIFIED before and after.
+- **No stamped outcome changes, and the stamp is what every reader is given**: `TerminalVerdict` (`R/liveness.go` 266) derives a word only where the bench recorded none. Two of the five records in the §I table hold a PASS. 12-15 derives VERIFIED before and after.
 - **12-26 is accepted residue.** It is stamped QUALIFIED because one part was `not_obtained`. With its covers dropped and no hypothesis linked, deriving it again would say VERIFIED. Nothing shows that word: its report keeps the stamp, the bench's own reason, which says in full what could not be had, and the stored basis naming the part. Guessing links to save the derived word is refused above. The other three ended at their ceiling.
 - Re-rendered, abandoned and unfinished hypotheses move to Future research directions. `fateActsOf` reads a fate's section, so which archived gaps such a fate acted on can change: m20, 07d, m29, mersenne and the 11-04 Eiffel run hold gaps about one of the two sections. The every-archive test covers it, in PR A.
 
-**Not established:** whether dropping those answers makes a later act in the 12-09 or 12-17 archive refuse. 12-09 has 13 closes of question gaps. Docketings on gaps about a part: one on 12-09, two on 12-17, two on p247. If one refuses, `lostacts.go` is the existing route for listing a dependent loss.
+**Not established:** whether dropping those answers makes a later act in the 12-09 or 12-17 archive refuse. 12-09 has 13 closes of question gaps. Docketings on gaps about a part: one on 12-09, two on 12-17, two on p247; 12-26 has two gaps about a part and its docketings are not counted. If one refuses, `lostacts.go` is the existing route for listing a dependent loss.
 
 ### 12. Three pull requests, in this order
 
@@ -449,16 +457,17 @@ In PR B build in this order: frontier gate; link, view and verdict; answers, tur
 
 - **One stored copy: `topic` in `inputs/run-config.json`**, where setup already writes it and the record already reads it strictly (`ReadRunConfig`). No event, no new key, no epoch bump, nothing to migrate.
 - **The hook hands it to every seat at dispatch**, lanes included: today's prompts give it to every seat, so nobody loses it. It is a second entry on `SubagentStart`, because each hook on that event has the 10,000-character cap to itself. Tested 2026-12-30 on client 2.1.358: two entries of 8,822 characters each reached one subagent whole. So it takes nothing from the seat's work list, where a 4,770-character question would take half.
-  - **The second entry runs the same binary with an argument**, `feov-subagentstart -deliver question`, as gray-area's `-phase fast` does. The writer gets a phase that opens no sitting, stores nothing and prints the question, so a dispatch still writes one `sitting_open`. Its failures have a stage of their own, so a work list delivered well cannot clear a question that failed. It gives a subagent outside a run nothing, by the same membership test. A missing binary goes to `fetch-bin.sh` as for every entry.
+  - **The second entry runs the same binary with an argument**, `feov-subagentstart -deliver question`, as gray-area's `-phase fast` does. The writer gets a phase that opens no sitting, prints the question and marks it handed to that agent, so a dispatch still writes one `sitting_open`. Its failures have a stage of their own, so a work list delivered well cannot clear a question that failed. It gives a subagent outside a run nothing, by the same membership test. A missing binary goes to `fetch-bin.sh` as for every entry.
   - **`scripts/fetchbingen` refuses a second synchronous hook on an event today** (`guardProblems`, 237-249), to keep two blocking processes from answering one event. `SubagentStart` gets a stated limit of two, with the reason beside it: the cap is per hook, so two deliveries cannot be folded into one. Every other event keeps one. Its test (`main_test.go` 156) gains both cases.
-- **On Antigravity** no hook fires at dispatch. `debate.py` already runs the sitting writer and puts what it returns in the prompt, so the writer returns the question ahead of the work. One function renders it for both.
-- **`debate.js` and `debate.py` take no `topic`.** Their prompts say "the question this run was asked, handed to you at dispatch". The progress line prints the run directory. The seat probe and `SKILL.md` step 3 drop the argument.
-- **The lead stops editing it.** `SKILL.md` no longer lists the topic among the lead's judgement calls. It says: the operator's words, whole, with the flags taken off and nothing else changed. `--topic`'s help says the same, and setup refuses a run without one, where today it stores "(topic not stated)".
+- **A seat its dispatch handed no question gets it after its first tool call.** A run resumed after a stop fires no `SubagentStart` (#1111), and a dispatch hook can fail. The mark above is a small file of its own per agent, beside the delivery files, so it cannot race the work list's. `nextItem` (`T/hookcmd/post.go`) already runs after every call of every seat: where the agent has no mark, that call hands the question alone and marks it, and the work, or the report text, starts on the next call. So the two never share one cap. This step comes before the seat is looked up, so a lane that has not registered is covered. It is how a resumed seat gets its work list today (`WriteNextItem`, `T/sittingwrite/next.go`), and no seat has to look anything up. Where the question cannot be read, that call says so.
+- **On Antigravity** no hook fires at dispatch. `debate.py` already runs the sitting writer and puts what it returns in the prompt, so the writer returns the question ahead of the work and sets the same mark, which keeps the first call from handing it twice. One function renders it for both.
+- **`debate.js` and `debate.py` take no `topic`.** Their prompts say "the question this run was asked, which is handed to you", and name no moment, since a resumed seat gets it one call later. The progress line prints the run directory. The seat probe and `SKILL.md` step 3 drop the argument.
+- **The lead stops editing it.** `SKILL.md` no longer lists the topic among the lead's judgement calls. It says: the operator's words, whole, with the flags taken off and nothing else changed. Its command template captures them in a quoted heredoc, as the verb's help does: in the double quotes it shows today, the shell would run a backtick or a `$` in the question. `--topic`'s help says the same, and setup refuses a run without one, where today it stores "(topic not stated)".
 - **Staged files are listed, not written into the question.** The one honest reason p247's lead had to add words was to say where files were staged. The delivery lists the top-level entries of `inputs/` beyond the files setup and capture write, one line each, a directory with its count of files, 20 lines at most and the number left out stated. The list comes after the question and gives way first, so it never costs a character of a question that fits.
 - **Over the budget** the delivery holds the start of the question, says in a field how many characters were left out, and names the seat's own `question` view. That view holds the question whole and the list of staged files above the parts, in both its forms: the printed page and `--json`, whose `QuestionJSON` (`R/questionpart.go` 452) holds only `parts` today. The longest archived question is 4,770 characters.
-- **Unreadable is said, never blank**: a run whose settings cannot be read gives each seat the reason, as an unreadable work list does today.
+- **Unreadable is said, never blank**: a run whose settings are missing, cannot be read or hold no question (`ReadRunConfig` answers nil and no error for a missing file) gives each seat the reason, as an unreadable work list does today.
 - **The title is the synthesizer's.** The H1 is no longer the topic with a suffix. It is a title in the subject's terms that says what the report is about. `heading()` (`T/report/assemble.go` 496) still cuts a title over 80 characters for display, and prints the whole of it beneath. That line is labelled `**Question:**` today, which would call blue's title the operator's question. It becomes `**Full title:**` (`layout.go` 123, 143, 161-164).
-- **`run.md` prints the question whole**, above the table of parts, so a reader can compare the two. `report.md` does not: it opens with the parts, which red has checked against it.
+- **`run.md` prints the question whole**, above the table of parts, so a reader can compare the two. It prints for a record with no parts too, and as a block quote with its markup escaped, so a `## ` line in it adds no heading. `report.md` does not: it opens with the parts, which red has checked against it.
 
 **Not proved by any gate: that the lead's copy equals what the operator typed.** Setup sees only the copy. A hook that captured the operator's message would not settle it, since a question may be agreed over several messages. §V.9 compares the two. If the lead still rewrites, setup compares its copy with the lead's own transcript and warns.
 
@@ -476,6 +485,7 @@ In PR B build in this order: frontier gate; link, view and verdict; answers, tur
 | `T/cli/seat/verbs.go` 318, `T/view/view.go` `questionMD`, `T/report/docs.go`, `layout.go` (the coverage row of `run.md`) | the question above the parts |
 | `T/cost/cost.go` 240, `T/dashboard/model.go` and `render.go`, `T/record/runconfig.go`, `scripts/universe.sh` | *(no change: each reads or passes the one copy)*; the comment in `cost.go` is reworded |
 | `scripts/agentgen/src/blue-frontier.md`, `blue-lane.md`, `blue-researcher.md`, `blue-synthesizer.md`, line 3 of each | "the invoker feeds the topic" becomes the question handed at dispatch. The generated agents follow |
+| `T/hookcmd/post.go` `nextItem`, `T/sittingwrite/next.go`, `T/cli/subagenthooks_test.go` (`shippedHookCommand` assumes one command an event) | the first-call route, and the second entry |
 | `F/hooks/README.md` 154; `T/cli/seat/verbs.go` 338-339 (`workPage`) | "a lane is handed nothing here", and "the frontier and the synthesizer are handed nothing while their queue is empty": every seat is handed the question. PR B changes them again for §III.6 |
 | `R/questionpart.go` 452-464 | the question and the staged files in `QuestionJSON` |
 | `scripts/fetchbingen/main.go` 237-249 and its test | the limit of two on `SubagentStart` |
@@ -493,7 +503,7 @@ In PR B build in this order: frontier gate; link, view and verdict; answers, tur
 - **At the fate:** where one that joins several predictions has run and they came out differently, blue proposes each as its own hypothesis, records each fate, and declines the joined one as asked piece by piece, which §III.2 already allows. Where this answers a gap about the joined hypothesis, the declining fate names the gap; the new proposals cannot, since a proposal answers a gap about its own part, so from PR B they carry a reason instead. The proposal page says so. `refuted` then means its one prediction failed.
 - **At the check:** the logic lens still judges every clause. Where one failed and another held, its gap asks for the split, never for the word `refuted`.
 - **No tool check for a joined hypothesis.** It would be a pattern over prose.
-- **An untested clause is not a contradiction.** It becomes a hypothesis of its own, deferred.
+- **An untested clause is not a contradiction.** It becomes a hypothesis of its own: deferred where the question needs it, declined where it does not.
 
 A new fate such as `mixed` was weighed. It keeps joined hypotheses, and under §III.3 the tool could not say which half of the part was answered.
 
@@ -504,11 +514,11 @@ The two inquiry sections keep a heading and a sentence when empty; the Risk matr
 | Section, when it holds no row | Says today | Will say |
 |---|---|---|
 | Research areas | No approach was put forward or pursued. | No question is listed separately here. |
-| Future research directions | No approach was kept for later research. | No question was kept for later research. |
-| Alternatives considered | No approach was weighed and set aside. | No question was set aside. |
+| Future research directions | No approach was kept for later research. | No question taken up here was kept for later research. |
+| Alternatives considered | No approach was weighed and set aside. | No question taken up here was set aside. |
 | Risk matrix | a header, a row "(no open gaps)" and a footer | nothing: no heading, no table |
 
-- **Each says only that its own list is empty, never that the work is complete.** A part can read "not answered here" because of an open gap while Future research directions is empty, and an archived report can answer its question with no hypothesis on the record. The sentences are true in both, so a record with no hypothesis needs no wording of its own.
+- **Each says only that its own list is empty, never that the work is complete.** A part can read "not answered here" because of an open gap while Future research directions is empty, and an archived report can answer its question with no hypothesis on the record. The sentences are true in both, so a record with no hypothesis needs no wording of its own. "Taken up here" keeps them true beside a full Open questions section, which holds only what nobody took up, and beside a body that weighs options.
 - **"Approach" becomes "question"** because the doctree report did set approaches aside, in its own text. Its sentence was false for a reader and true for the tool.
 - **`## Open questions` and Future research directions no longer compete.** The doctree report listed seven unanswered questions in the first and said "none" in the second. The rule: a question the research took up lives on the record, as a deferred or abandoned hypothesis, and prints under Future research directions. Open questions holds what the answers raise and nobody took up. The synthesizer is told so, and the logic lens's existing check of the parts catches a needed question left only there.
 - **The Risk matrix's name stays refused as a heading in blue's text**, empty or not, so blue cannot fill the gap with a matrix of its own (`TOOL_COMPOSED`, `debate.js` 203; `T/report/layout.go`).
@@ -528,7 +538,7 @@ The two inquiry sections keep a heading and a sentence when empty; the Risk matr
 | 8 | The fuzz stops reaching QUALIFIED and stays green | medium × high × low | the drive leaves one hypothesis deferred; `sweeptally` requires at least one run of each part state |
 | 9 | Blue sets a hard part aside, or declines the hard hypothesis under one, to reach VERIFIED | low × high × low | the part check counts a declined hypothesis as absent; the split check is owed again and lists it with blue's reasons; the report still shows it |
 | 10 | The lead still rewrites the question | medium × high × low | `SKILL.md` says what may change; staged files are listed by the tool; the smoke compares the bytes; the next step is named in §III.13 |
-| 11 | The question's hook entry fails and a seat sits without it | low × high × low | the writer states what it could not read; a test runs the installed `hooks.json` entry; the seat's own `question` view holds it |
+| 11 | The question's hook entry fails, or a resumed seat fires none, and the seat sits without it | medium × high × low | the seat's first call hands it (§III.13); tests for a resumed seat and lane; a test runs the installed `hooks.json` entry |
 | 12 | One prediction each makes many more hypotheses, and each needs a check | medium × medium × low | the smoke counts them against p247's 6 and reads the logic lens's time |
 
 No step needs elevated rights, touches a live run or deletes data. Archives are read-only inputs.
@@ -566,8 +576,8 @@ for v in $(env | grep -o '^FEOV_[A-Z_]*'); do unset $v; done; export GOTOOLCHAIN
    - a late proposal with no gap and no reason is refused; its reason never appears in `report.md`;
    - oversized, each of the lanes' list, the part item and the split item stays within `DeliveryBudget` and names every id it leaves off;
    - a frontier with no split, or with a part that has no hypothesis, or that never registers, cannot finish;
-   - PR Q: every seat class, lanes included, is handed the stored question byte for byte on both engines; a question over the budget is cut, says so, and is whole in the `question` view; unreadable settings say so; no prompt of either engine holds the question; setup refuses an empty one; every prompt head of both engines still resolves to its seat; one dispatch through the installed `hooks.json` writes one `sitting_open` and gives two contexts; a failed question delivery is reported while the work list succeeds; a 4,770-character question beside a tree of 300 staged files arrives whole, with the list cut and counted; the `question` view holds question and list in both forms; a title over 80 characters is never labelled the question;
-   - PR A: with no open gap `report.md` has no Risk matrix, and with one it has; each empty-section sentence, read beside the Coverage list once PR B adds it, for every §III.3 row that leaves a section empty, and with no hypothesis at all; the rendered synthesizer prompt and constitution both allow a split and neither says it proposes none; the proposal page, the fate page, the check page and both engines' prompts state one prediction per hypothesis, asserted on what the seat is shown;
+   - PR Q: every seat class, lanes included, is handed the stored question byte for byte on both engines; a question over the budget is cut, says so, and is whole in the `question` view; unreadable settings say so; no prompt of either engine holds the question; setup refuses an empty one; every prompt head of both engines still resolves to its seat; one dispatch through the installed `hooks.json` writes one `sitting_open` and gives two contexts; a failed question delivery is reported while the work list succeeds; a seat with no `SubagentStart` is handed the question whole on its first call and its work on the second, for a seat its configuration names, a lane, and a lens whose queue opens with report text; a seat handed it at dispatch is not handed it again; settings that are missing or hold no question say so; a question with a backtick, a `$` and a `## ` line is stored and printed as typed; a 4,770-character question beside a tree of 300 staged files arrives whole, with the list cut and counted; the `question` view holds question and list in both forms; a title over 80 characters is never labelled the question;
+   - PR A: with no open gap `report.md` has no Risk matrix, and with one it has; each empty-section sentence, read beside a full `## Open questions` and a body that weighs options, and beside the Coverage list once PR B adds it, for every §III.3 row that leaves a section empty, and with no hypothesis at all; the rendered synthesizer prompt and constitution both allow a split and neither says it proposes none; the proposal page, the fate page, the check page and both engines' prompts state one prediction per hypothesis, asserted on what the seat is shown;
    - each limit appears once in `report.md`; a record with no links prints no Coverage list and says so in `run.md`.
 3. **Simulator:** `node --test plugins/frank-exchange-of-views/tests/simulator/*.test.mjs` → `fail 0`. Re-armed by `debate.js` or a prompt.
 4. **All local gates:** `go -C scripts run ./check` → `0 failed`; read the count. Re-armed by any edit.
