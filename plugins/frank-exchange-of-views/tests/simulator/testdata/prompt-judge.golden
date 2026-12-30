@@ -1,6 +1,6 @@
-prompt sha256: 747acc607af1e7b180ec72d41f3a1f73af5a659b7b7418254c7152d8cab862c4
+prompt sha256: d1fb7dd18d14e76486b8dcb8ab262fa5d6c0cbb10f6bcf54b272d38e81aa6953
 
-Adjudication, topic "the seat prompt contract".
+Adjudication, on the question this run was asked, which is handed to you.
 YOUR WORK LIST NAMES THE DOCKETINGS BEFORE YOU: the record wrote each, and its cause and basis say why.
 YOUR STANDING AND YOUR CURRENT ITEM ARE HANDED TO YOU AT DISPATCH, and each later item after a tool call of yours; the index lists the rest.
 THE DOCKET IS A ROUTING LIST, NOT THE EVIDENCE.

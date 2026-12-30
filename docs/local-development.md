@@ -79,7 +79,7 @@ The path that manifest is staged at is recorded in the universe's `settings.json
 **every session start**, not just at install. Staged in a temp directory and cleaned up after the
 build, it left a config naming a directory that no longer existed: cache fully populated, every
 binary present, `doctor` clean — and the plugins silently not loading. What that looks like from
-outside is a lead that receives `/frank-exchange-of-views:research <topic>` as ordinary prose,
+outside is a lead that receives `/frank-exchange-of-views:research <question>` as ordinary prose,
 because the command does not exist in that session, and **answers the topic**: one turn, five
 cents, `DONE success`. `build` now asserts that the recorded path exists and is the one it staged.
 

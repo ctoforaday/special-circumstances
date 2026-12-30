@@ -34,6 +34,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"math/rand"
 	"net/http"
@@ -291,7 +292,21 @@ func newRunner(bin, runDir string, rng *lockedRand) *runner {
 	// THE WRITER IS FOUND BESIDE THE BINARY, as the hooks find it beside themselves
 	// (sittinghook.writerPath): buildBinary builds both into one directory.
 	writer := filepath.Join(filepath.Dir(bin), testbuild.ExeName(sittingWriterName))
-	return &runner{bin: bin, writer: writer, runDir: runDir, runHandle: run, rng: rng, registered: map[string]bool{}}
+	r := &runner{bin: bin, writer: writer, runDir: runDir, runHandle: run, rng: rng, registered: map[string]bool{}}
+	// EVERY RUN IS ASKED A QUESTION, which its seats are handed (handNext). A drive that states terms wrote
+	// its settings already, or writes them over these; a staged record that states none holds the question
+	// alone, and its terms stay unstated.
+	settings := filepath.Join(runDir, record.InputsDir, record.RunConfigName)
+	if _, err := os.Stat(settings); errors.Is(err, fs.ErrNotExist) {
+		body, err := json.Marshal(map[string]string{"topic": fuzzQuestion})
+		if err == nil {
+			err = writeSetup(settings, body)
+		}
+		if err != nil {
+			r.noteActErr("store the run's question: " + err.Error())
+		}
+	}
+	return r
 }
 
 // gapSet is a set of gap ids that concurrent seats mark and read. Each carries its OWN lock rather
@@ -8066,7 +8081,7 @@ func driveDebate(r *runner, wrapped string) (result map[string]any, settledErr s
 		// debate.js REFUSES a maxRounds argument. The override's own branch stays covered by
 		// debate.test.mjs, which is where a JS-level guard belongs.
 		vm.Set("args", map[string]any{
-			"topic": "fuzz", "runDir": r.runDir, "binDir": binDir(r.bin),
+			"runDir": r.runDir, "binDir": binDir(r.bin),
 			"lanes": 3,
 			// #111, #1827: per-seat models are REQUIRED — nil refuses dispatch. All haiku so the tier oracle
 			// expects every dispatched seat to carry exactly "haiku".
@@ -9466,9 +9481,9 @@ func TestDispatchRefusesUnsetModel(t *testing.T) {
 		name, want string
 		args       map[string]any
 	}{
-		{"seats unset", "refusing dispatch — seats unset", map[string]any{"topic": "x", "runDir": "research/2026-01-01_t", "binDir": "/b", "lanes": 1, "laneFloorOverride": "t"}},
-		{"seat model unset", `refusing dispatch — seats["red-lens-dark-side"].model unset`, map[string]any{"topic": "x", "runDir": "research/2026-01-01_t", "binDir": "/b", "lanes": 1, "laneFloorOverride": "t", "seats": missingSeat}},
-		{"antigravity harness refused", `refusing dispatch — seat red-lens-dark-side specifies harness "antigravity"`, map[string]any{"topic": "x", "runDir": "research/2026-01-01_t", "binDir": "/b", "lanes": 1, "laneFloorOverride": "t", "seats": mixedSeats}},
+		{"seats unset", "refusing dispatch — seats unset", map[string]any{"runDir": "research/2026-01-01_t", "binDir": "/b", "lanes": 1, "laneFloorOverride": "t"}},
+		{"seat model unset", `refusing dispatch — seats["red-lens-dark-side"].model unset`, map[string]any{"runDir": "research/2026-01-01_t", "binDir": "/b", "lanes": 1, "laneFloorOverride": "t", "seats": missingSeat}},
+		{"antigravity harness refused", `refusing dispatch — seat red-lens-dark-side specifies harness "antigravity"`, map[string]any{"runDir": "research/2026-01-01_t", "binDir": "/b", "lanes": 1, "laneFloorOverride": "t", "seats": mixedSeats}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -47,7 +47,7 @@ import (
 // and a seat's first write is as often `> scratch/…` as a file tool that would make it. Nothing
 // composed or archived reads it: the documents come from the record, and capture keeps records/
 // and computations/.
-var dirs = []string{"blue/candidates", "red", "trajectories", "inputs", "scratch"}
+var dirs = []string{"blue/candidates", "red", "trajectories", record.InputsDir, "scratch"}
 
 // marshalJSON matches JS `JSON.stringify(x, null, 2) + '\n'`: two-space indent, a
 // trailing newline, and — critically — NO HTML escaping. Go's default escapes
@@ -109,7 +109,7 @@ type PinResult struct {
 
 func BuildPinned(run record.Run, head string, cites []string) PinResult {
 	runDir := run.Dir()
-	p := filepath.Join(runDir, "inputs", "PINNED.md")
+	p := filepath.Join(runDir, record.InputsDir, record.PinnedName)
 	if exists(p) {
 		return PinResult{Written: false, Path: p}
 	}

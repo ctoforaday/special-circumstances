@@ -218,7 +218,6 @@ func TieredSeats(bulk, judgment string) map[string]modeltier.SeatSpec {
 // supplies; they appear inside the captured prompts, so a value that differs from the probe's own
 // fixture produces a prompt naming a directory the seat cannot read.
 type Config struct {
-	Topic   string
 	RunDir  string
 	BinDir  string
 	Lanes   int
@@ -455,7 +454,7 @@ func drive(scriptPath string, cfg Config) (driven, error) {
 				jsSeats[id] = map[string]any{"harness": s.Harness, "model": s.Model}
 			}
 			vm.Set("args", map[string]any{
-				"topic": cfg.Topic, "runDir": cfg.RunDir, "binDir": cfg.BinDir,
+				"runDir": cfg.RunDir, "binDir": cfg.BinDir,
 				"lanes": cfg.Lanes, "laneFloorOverride": "seatprobe",
 				"seats": jsSeats,
 			})

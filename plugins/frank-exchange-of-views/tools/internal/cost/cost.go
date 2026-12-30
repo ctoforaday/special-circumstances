@@ -237,8 +237,8 @@ type Row struct {
 // and the seat the row is counted and tier-checked under.
 //
 // THE RECORD'S SEAT WINS OVER THE PROMPT HEAD'S. The head is 2000 bytes of the first line and names
-// a seat only where the words that name it fall inside them; the frontier's prompt states the topic
-// first, and under a long topic its head names nothing. The binding is a field the record holds —
+// a seat only where the words that name it fall inside them; in an archived transcript the frontier's
+// prompt states the question first, and under a long one its head names nothing. The binding is a field the record holds —
 // the agent's register, else its seat-naming bracket — so a bound agent's seat is read, and the
 // head answers only for an agent the record binds to no seat.
 func (r *Row) Bind(b record.SeatBinding) {

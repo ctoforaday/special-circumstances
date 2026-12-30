@@ -58,8 +58,8 @@ type Config struct {
 	Now  time.Time
 }
 
-// Run reproduces the mjs main(): the fail-fast gates (runDir→1; model tiers, launching session,
-// lane count, epoch limit, another live run, a decided run uncaptured, pin miss, record-binary and client preflights→2),
+// Run reproduces the mjs main(): the fail-fast gates (runDir→1; the question, model tiers, launching
+// session, lane count, epoch limit, another live run, a decided run uncaptured, pin miss, record-binary and client preflights→2),
 // then the run-dir build + mirrors + marker, then the summary. Returns the process exit code; writes to the given streams.
 func Run(cfg Config, stdout, stderr io.Writer) int {
 	if cfg.Git == nil {
@@ -73,12 +73,17 @@ func Run(cfg Config, stdout, stderr io.Writer) int {
 	}
 
 	if cfg.RunDir == "" || strings.HasPrefix(cfg.RunDir, "--") {
-		fmt.Fprintln(stderr, `usage: feov-record setup <runDir> --topic "<topic>" --bulk <[harness:]model> --judgment <[harness:]model> [--seat <id>=<[harness:]model>]... [--cite <path>[@pin]]... [--bin-dir <dir>]`)
+		fmt.Fprintln(stderr, `usage: feov-record setup <runDir> --topic "<question>" --bulk <[harness:]model> --judgment <[harness:]model> [--seat <id>=<[harness:]model>]... [--cite <path>[@pin]]... [--bin-dir <dir>]`)
 		return 1
 	}
-	topic := cfg.Topic
-	if topic == "" {
-		topic = "(topic not stated)"
+	// Gate: the question, before the run dir exists. It is stored once, here, and every seat is handed
+	// what is stored; a run with none would seat a debate about nothing.
+	if strings.TrimSpace(cfg.Topic) == "" {
+		fmt.Fprintln(stderr, "run-setup: NO QUESTION — refusing to create the run: --topic is empty or was not given.")
+		fmt.Fprintln(stderr, "  Every seat is handed the question from what setup stores, so it is the operator's words, whole,")
+		fmt.Fprintln(stderr, "  with the flags taken off and nothing else changed. Pass it as --topic, captured in a quoted heredoc:")
+		fmt.Fprintln(stderr, "  in double quotes the shell would run a backtick or a $ in it.")
+		return 2
 	}
 	head := gitHead(cfg.Git)
 
@@ -302,7 +307,7 @@ func Run(cfg Config, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "  The hooks cannot find this run, so do not launch it. remedy: make the run directory writable, then re-run setup")
 		return 2
 	}
-	rc := record.RunConfig{Topic: topic, RunDir: run.Dir(), Seats: seatSpecs, Lanes: ptrOrNil(cfg.Lanes), EventSchema: expect,
+	rc := record.RunConfig{Topic: cfg.Topic, RunDir: run.Dir(), Seats: seatSpecs, Lanes: ptrOrNil(cfg.Lanes), EventSchema: expect,
 		K: new(terms.K), KMax: new(terms.KMax), MaxEpochs: new(terms.MaxEpochs),
 		Billing: ReadBillingIdentity()}
 	b := marshalJSON(rc)
@@ -311,8 +316,8 @@ func Run(cfg Config, stdout, stderr io.Writer) int {
 	// overwrite that run's terms before the refusal. A staging write that fails leaves no cast, so
 	// re-running setup succeeds. The staged file's name is this setup's own, so two setups of one
 	// directory never write one staged file.
-	cfgPath := filepath.Join(run.Dir(), "inputs", "run-config.json")
-	staged, err := stageFile(filepath.Dir(cfgPath), "run-config.json.setup-*", b)
+	cfgPath := filepath.Join(run.Dir(), record.InputsDir, record.RunConfigName)
+	staged, err := stageFile(filepath.Dir(cfgPath), record.RunConfigStaging+"*", b)
 	if err != nil {
 		return failConfig(err)
 	}

@@ -1184,6 +1184,13 @@ func TestArchiveRecordKeepsTheShardsAndRefusesAnEmptyRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// What capture leaves in inputs/, its digest included, is no file a person staged there.
+	if _, err := os.Stat(filepath.Join(run, record.InputsDir, record.CorpusDigestName)); err != nil {
+		t.Errorf("capture left no digest in the run's inputs/: %v", err)
+	}
+	if staged, err := record.StagedInputs(runtest.Open(t, run)); err != nil || len(staged) != 0 {
+		t.Errorf("a captured run lists %v as staged (%v)", staged, err)
+	}
 	if filepath.Base(out) != "2026-08-22_x.tar.gz" {
 		t.Errorf("archive named %q — it must be findable by the run slug", filepath.Base(out))
 	}

@@ -47,7 +47,7 @@ func TestEveryDispatchSeatsItsSeatUnderItsOwnConfigurationAndTier(t *testing.T) 
 	for _, p := range agentPaths {
 		agentTypes = append(agentTypes, strings.TrimSuffix(filepath.Base(p), ".md"))
 	}
-	ds, _ := driveEverySite(t, agentTypes, debatejs.Config{Topic: "dispatch identity", Lanes: lanes,
+	ds, _ := driveEverySite(t, agentTypes, debatejs.Config{Lanes: lanes,
 		Seats: seats})
 
 	laneIDs := record.LaneSeatIDs(lanes)

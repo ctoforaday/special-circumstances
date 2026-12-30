@@ -34,9 +34,9 @@ func TestNextItemReadsTheHeldStatusAsHeld(t *testing.T) {
 	}
 
 	writer(hookgate.ExitDeliveryHeld)
-	text, err := NextItem(t.TempDir(), "a1", "frank-exchange-of-views:red-lens-logic", "claude")
-	if !errors.Is(err, hookgate.ErrDeliveryHeld) || text != "" {
-		t.Fatalf("a writer exiting %d gave %q, %v — want nothing and hookgate.ErrDeliveryHeld", hookgate.ExitDeliveryHeld, text, err)
+	answer, err := NextItem(t.TempDir(), "a1", "frank-exchange-of-views:red-lens-logic", "claude")
+	if !errors.Is(err, hookgate.ErrDeliveryHeld) || answer != (hookgate.NextAnswer{}) {
+		t.Fatalf("a writer exiting %d gave %+v, %v — want nothing and hookgate.ErrDeliveryHeld", hookgate.ExitDeliveryHeld, answer, err)
 	}
 	if !strings.Contains(err.Error(), "x.lock") {
 		t.Errorf("the held error dropped the writer's diagnostics: %v", err)

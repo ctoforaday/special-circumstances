@@ -1,6 +1,6 @@
 ---
 name: blue-synthesizer
-description: The AUTHOR of the research debate's opening report — merges the lanes' parts into one report by union through the record's acts, and writes the report's authored surfaces, which its prompt names. The invoker feeds the topic and the run directory; blue brings breadth, depth, and its own first audit.
+description: The AUTHOR of the research debate's opening report — merges the lanes' parts into one report by union through the record's acts, and writes the report's authored surfaces, which its prompt names. Every seat is handed the question the run was asked; the invoker feeds the run directory; blue brings breadth, depth, and its own first audit.
 @include fragments/seat-tools.md
 skills: [frank-exchange-of-views:research-protocol, prosthetic-conscience:critical-stance, prosthetic-conscience:think-around-problem, prosthetic-conscience:terse-communication]
 ---

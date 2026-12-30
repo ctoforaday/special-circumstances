@@ -2,6 +2,7 @@ package fuzz
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -20,7 +21,7 @@ import (
 )
 
 // EVERY SEAT'S WORK ARRIVES THROUGH THE DELIVERY WRITER, one item after each of its calls — every call of the drive's is to the record —
-// as the PostToolUse hook hands it (hookcmd.nextItem → sittingwrite.WriteNextItem). The drive spawns the
+// as the PostToolUse hook hands it (hookcmd.nextItem → sittingwrite.WriteNext). The drive spawns the
 // shipped writer after every call of a seat's that the record admitted (execAs): report text is handed
 // one item per call, and the writer writes the seat's report_read when it hands the last. Report text
 // a sitting is owed before it acts is handed by the writer alone, once per item, with no call run to
@@ -114,12 +115,30 @@ func (r *runner) handNext(seatID, agent string) {
 			}
 		}
 	}
-	cmd := exec.Command(r.writer, "-run", r.runDir, "-phase", string(sittingwrite.Next),
-		"-agent-id", agent, "-agent-type", agentTypeOf(seatID), "-engine", handedEngine)
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	next := func() (answer hookgate.NextAnswer, err error) {
+		stdout.Reset()
+		stderr.Reset()
+		cmd := exec.Command(r.writer, "-run", r.runDir, "-phase", string(sittingwrite.Next),
+			"-agent-id", agent, "-agent-type", agentTypeOf(seatID), "-engine", handedEngine)
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil {
+			return answer, err
+		}
+		return answer, json.Unmarshal(stdout.Bytes(), &answer)
+	}
 	writing := time.Now()
-	err := cmd.Run()
+	answer, err := next()
+	if err == nil && answer.Question {
+		// THE DRIVE RUNS NO DISPATCH HOOK, so a seat's first call hands it the question its run was asked,
+		// alone and once; the work a dispatched seat's first call hands is asked for as its next call would.
+		if !strings.Contains(answer.Text, fuzzQuestion) {
+			r.noteActErr(fmt.Sprintf("%s was handed another question than the run's: %s", seatID, firstLine(answer.Text)))
+		}
+		if answer, err = next(); err == nil && answer.Question {
+			r.noteActErr(seatID + " was handed the run's question twice")
+		}
+	}
 	writerTook = time.Since(writing)
 	spent(spendWriter, writerTook)
 	r.progress.Store(time.Now().UnixNano())
@@ -136,7 +155,10 @@ func (r *runner) handNext(seatID, agent string) {
 		r.noteActErr(fmt.Sprintf("the writer's next phase failed for %s: %v: %s", seatID, err, strings.TrimSpace(stderr.String())))
 		return
 	}
-	text := stdout.String()
+	if answer.QuestionFault != "" {
+		r.noteActErr("the writer could not hand " + seatID + " the question: " + answer.QuestionFault)
+	}
+	text := answer.Text
 	if strings.Contains(text, "COULD NOT BE READ") {
 		r.noteActErr("the writer could not read what " + seatID + " is handed next: " + firstLine(text))
 		return

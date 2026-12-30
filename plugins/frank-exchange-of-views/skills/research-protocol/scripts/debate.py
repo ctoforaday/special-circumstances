@@ -20,17 +20,14 @@ if "maxRounds" in a or "max_rounds" in a:
         "permitted — or at the run's epoch limit (CEILING). Drop maxRounds from args."
     )
 
-topic = a.get("topic")
 run_dir = a.get("runDir") or a.get("run_dir")
 lanes = int(a.get("lanes", 3))
 seats_cfg = a.get("seats")
 lane_floor_override = a.get("laneFloorOverride") or a.get("lane_floor_override")
 bin_dir = a.get("binDir") or a.get("bin_dir")
 
-if not topic or not run_dir or "undefined" in str(run_dir) or str(topic) == "undefined":
-    raise RuntimeError(
-        f"debate: refusing dispatch — topic/runDir unbound (topic={topic!r}, runDir={run_dir!r})"
-    )
+if not run_dir or "undefined" in str(run_dir):
+    raise RuntimeError(f"debate: refusing dispatch — runDir unbound (runDir={run_dir!r})")
 if not seats_cfg or not isinstance(seats_cfg, dict):
     raise RuntimeError(
         "debate: refusing dispatch — seats unset. The engine does not guess a tier or inherit "
@@ -97,6 +94,10 @@ LENS_FINISH_ENVELOPE = {
     "additionalProperties": False,
     "properties": {},
 }
+
+# The question the run was asked is no argument of this script: setup stores it in the run's settings, and
+# the opening write of a sitting hands it, ahead of the seat's work, in what sit() puts in the prompt.
+ASKED = "on the question this run was asked, which is handed to you"
 
 LANE_METHODS = [
     "adversarial-disconfirming-first (hunt evidence AGAINST the frontier hypotheses before evidence for them)",
@@ -316,8 +317,11 @@ async def sit(seat_id, prompt, schema, role_title):
         except OSError:
             pass
         return None
-    work_list = (open_res.stdout or "").strip()
-    full_prompt = f"{prompt}\n\n{work_list}" if work_list else prompt
+    # A write that opened the sitting and could not hand part of it says so here and nowhere else.
+    if (open_res.stderr or "").strip():
+        log(f"{seat_id} sitting opened, saying: {open_res.stderr.strip()}")
+    handed = open_res.stdout or ""  # the question, then the seat's work
+    full_prompt = f"{prompt}\n\n{handed}" if handed.strip() else prompt
 
     seat_agent = agent(role=role_title, type_name=type_name, model=model)
     try:
@@ -410,9 +414,9 @@ async def hear_owed(reads):
     for occ in owed:
         if halted or read_stop:
             break
-        head = "Petition sitting" if occ == "petition" else "Position sitting" if occ == "position" else f"Adjudication, topic: \"{topic}\""
+        head = "Petition sitting" if occ == "petition" else "Position sitting" if occ == "position" else "Adjudication"
         prompt = (
-            f"{head} ({occ}) for topic: \"{topic}\". Read the open {occ} filings on your "
+            f"{head}, {ASKED} ({occ}). Read the open {occ} filings on your "
             f"work list and rule on each on the record.{record_clause('judge')} Return the bench envelope."
         )
         env = await sit("judge", prompt, BENCH_ENVELOPE, f"judge · {occ}")
@@ -425,7 +429,7 @@ async def run_debate():
     log(f"Transcript dir: {journal_dir}")
     phase("Frontier")
     frontier_prompt = (
-        f"Frontier reconnaissance — produce frontier hypotheses for topic: \"{topic}\". "
+        f"Frontier reconnaissance — produce frontier hypotheses {ASKED}. "
         f"Produce falsifiable hypotheses, contested claims, and key sources to test.{record_clause('frontier')} Return the envelope."
     )
     f_env = await sit("frontier", frontier_prompt, EMPTY_ENVELOPE, f"frontier · {slug}")
@@ -438,7 +442,7 @@ async def run_debate():
         lane_id = f"{LANE['prefix']}{idx}"
         method = LANE_METHODS[(idx - 1) % len(LANE_METHODS)]
         prompt = (
-            f"Blue lane {idx} of {lanes} for topic: \"{topic}\". Method: {method}. "
+            f"Blue lane {idx} of {lanes}, {ASKED}. Method: {method}. "
             f"Research to saturation and record your part of the report.{record_clause(lane_id)} "
             "Return the envelope."
         )
@@ -450,8 +454,8 @@ async def run_debate():
             read_of(lane_id, env)
 
     synth_prompt = (
-        f"Blue synthesis for topic: \"{topic}\". Synthesize all lane parts into the report by union "
-        f"through your acts on the record (include Title, TL;DR, The Catechism, sections, Open questions)."
+        f"Blue synthesis, {ASKED}. Synthesize all lane parts into the report by union "
+        f"through your acts on the record (include a title in the subject's terms that says what the report is about, TL;DR, The Catechism, sections, Open questions)."
         f"{record_clause('blue-synthesize')} Return the envelope."
     )
     synth_env = None
@@ -473,7 +477,7 @@ async def run_debate():
     while not halted and not read_stop:
         epoch += 1
         chair_prompt = (
-            f"Red chair, topic: \"{topic}\" (epoch {epoch}). Open the next epoch per your "
+            f"Red chair, {ASKED} (epoch {epoch}). Open the next epoch per your "
             f"constitution, record the PASS if permitted or withhold it with your position, and return your envelope.{record_clause('red-chair')}"
         )
         plan = await sit("red-chair", chair_prompt, CHAIR_ENVELOPE, f"red-chair · ep{epoch}")
@@ -507,7 +511,7 @@ async def run_debate():
                 sid = party["seat_id"]
                 gaps = party.get("gap_ids") or []
                 prompt = (
-                    f"Red lens sitting, area {SEATS[sid]['area']} (epoch {epoch}) for topic: \"{topic}\". "
+                    f"Red lens sitting, area {SEATS[sid]['area']} (epoch {epoch}), {ASKED}. "
                     f"Engaged gaps: {', '.join(gaps) if gaps else 'none'}.{record_clause(sid)} "
                     "Return the lens envelope."
                 )
@@ -524,7 +528,7 @@ async def run_debate():
         blue_sittings = [(bp["seat_id"], bp.get("gap_ids") or [], False) for bp in blue_parties]
         for sid, gaps, again in blue_sittings:
             prompt = (
-                f"Blue response, topic: \"{topic}\" (epoch {epoch}). "
+                f"Blue response, {ASKED} (epoch {epoch}). "
                 f"Engaged gaps: {', '.join(gaps) if gaps else 'none'}.{record_clause(sid)} "
                 "Return the blue envelope."
             )
@@ -541,7 +545,7 @@ async def run_debate():
             sid = jp["seat_id"]
             gaps = jp.get("gap_ids") or []
             prompt = (
-                f"Adjudication, topic: \"{topic}\" (epoch {epoch}). "
+                f"Adjudication, {ASKED} (epoch {epoch}). "
                 f"Docketed gaps: {', '.join(gaps)}.{record_clause(sid)} Return the bench envelope."
             )
             env = await sit(sid, prompt, BENCH_ENVELOPE, f"{sid} · ep{epoch}")
@@ -552,7 +556,7 @@ async def run_debate():
 
     phase("Assemble")
     assemble_prompt = (
-        f"Final assembly for topic: \"{topic}\". Stamp the outcome and assemble all documents "
+        f"Final assembly, {ASKED}. Stamp the outcome and assemble all documents "
         f"on the record by union-copy.{record_clause('judge')} Return the envelope."
     )
     await sit("judge", assemble_prompt, EMPTY_ENVELOPE, f"assemble · {slug}")

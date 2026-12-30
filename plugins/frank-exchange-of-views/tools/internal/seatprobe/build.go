@@ -635,7 +635,7 @@ func InProcessHand(runDir string) Hand {
 		if !ok {
 			return nil
 		}
-		err := sittingwrite.WriteNextItem(runDir, buildAgentID(seatID), s.AgentType, string(hookcore.EngineClaude), io.Discard)
+		err := sittingwrite.WriteNext(runDir, buildAgentID(seatID), s.AgentType, string(hookcore.EngineClaude), io.Discard)
 		if errors.Is(err, hookgate.ErrDeliveryHeld) {
 			return nil
 		}

@@ -77,6 +77,13 @@ func SeatOfAgentType(agentType string) (string, bool) {
 	return a.seat, true
 }
 
+// SeatsAgentType is whether the configuration is on the roster: one some seat is dispatched under, the
+// lanes' included, which seats more than one.
+func SeatsAgentType(agentType string) bool {
+	_, known := agentTypeRoles[agentType]
+	return known
+}
+
 // CheckAttestedRole refuses a seat id whose role the attested agent configuration cannot hold.
 //
 // UNATTESTED IS NOT A VIOLATION. An empty agentType means nothing attested anything — an operator

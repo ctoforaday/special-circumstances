@@ -328,8 +328,8 @@ func TestATitleIsMeasuredWithoutItsTokens(t *testing.T) {
 		if first, _, _ := strings.Cut(md, "\n"); first != c.want {
 			t.Errorf("%q ships under the title %q, want %q", c.h1, first, c.want)
 		}
-		if strings.Contains(md, questionLine) {
-			t.Errorf("%q ships a Question line, so the title was cut:\n%s", c.h1, md)
+		if strings.Contains(md, fullTitleLine) {
+			t.Errorf("%q ships a Full title line, so the title was cut:\n%s", c.h1, md)
 		}
 	}
 }

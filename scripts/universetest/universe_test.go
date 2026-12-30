@@ -63,7 +63,7 @@ sleep 600 &
 printf '%s\n' "$!" > "$STUB_DIR/child.$n"
 
 emit() { printf '%s\n' "$1"; }
-workflow='{"type":"assistant","session_id":"` + leadSession + `","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Workflow","input":{"scriptPath":"` + scriptPath + `","args":{"topic":"` + topic + `","runDir":"'"$STUB_RUNDIR"'","lanes":1}}}]}}'
+workflow='{"type":"assistant","session_id":"` + leadSession + `","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Workflow","input":{"scriptPath":"` + scriptPath + `","args":{"runDir":"'"$STUB_RUNDIR"'","lanes":1}}}]}}'
 result='{"type":"user","session_id":"` + leadSession + `","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"launched"}]},"tool_use_result":{"status":"async_launched","runId":"` + runID + `"}}'
 
 emit '{"type":"system","subtype":"init","session_id":"` + leadSession + `"}'
@@ -711,7 +711,7 @@ func TestResumeRestartsTheDebateFromTheOriginalCall(t *testing.T) {
 		t.Fatalf("argv: %q", argv)
 	}
 	prompt := argv[3]
-	wantArgs, err := json.Marshal(map[string]any{"topic": topic, "runDir": u.runDir, "lanes": 1})
+	wantArgs, err := json.Marshal(map[string]any{"runDir": u.runDir, "lanes": 1})
 	if err != nil {
 		t.Fatal(err)
 	}

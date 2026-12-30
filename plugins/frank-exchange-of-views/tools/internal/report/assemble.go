@@ -467,7 +467,7 @@ func Assemble(run record.Run) (Assembled, error) {
 	return Assembled{Report: path, Documents: len(docs) + 2, Verdict: outcomeWord(outcomeOf(fam.Events))}, nil
 }
 
-// titleOr is blue's H1 (the "# <Topic> — research report" line), or a line flagging it missing.
+// titleOr is blue's H1 (the "# <title>" line), or a line flagging it missing.
 func titleOr(h1 string) string {
 	if h1 != "" {
 		return h1
@@ -479,13 +479,15 @@ func titleOr(h1 string) string {
 // the width past which a title is a paragraph wearing an H1.
 const titleLimit = 80
 
-// heading splits blue's H1 into a TITLE and the QUESTION it was assembled from.
+// heading splits blue's H1 into the title a document opens with and, where that is cut, the Full title
+// line that prints the whole of it.
 //
-// Blue writes the whole research brief into its H1 — the archived runs carry 240-character
-// ones — and an H1 that long is a paragraph in a font size, useless in a table of contents, a
-// tab strip, a window title or a link. The full text is not dropped: it renders directly
-// beneath as **Question:**, which is the field it always was. Where the title is already short
-// enough, no question line is emitted and nothing changes.
+// THE TITLE IS THE SYNTHESIZER'S: it says what the report is about, and it is not the question the run
+// was asked, which run.md prints (questionCoverage). An H1 can still run long — archived runs carry
+// 240-character ones — and one that long is a paragraph in a font size, useless in a table of
+// contents, a tab strip, a window title or a link. The full text is not dropped: it renders directly
+// beneath as **Full title:**. Where the title is already short enough, no such line is emitted and
+// nothing changes.
 //
 // THE CUT IS AT A PUNCTUATION BOUNDARY BLUE ITSELF WROTE, never mid-clause: a colon, an
 // em-dash clause, or a sentence end. A title truncated at N characters would read as a defect;
@@ -493,7 +495,7 @@ const titleLimit = 80
 //
 // A TITLE WITH NO TEXT IS NO TITLE: an H1 that was only an anchor's token is "# " once the token is
 // out, and ships as the line that says the title is missing (titleOr), never as an empty heading.
-func heading(h1 string) (title, question string) {
+func heading(h1 string) (title, whole string) {
 	full, subject := titleSubject(h1)
 	if len([]rune(subject)) <= titleLimit {
 		return "# " + full, ""
@@ -522,29 +524,29 @@ func heading(h1 string) (title, question string) {
 		}
 		short = strings.Join(w, " ") + "…"
 	}
-	return "# " + short, questionLine + " " + subject
+	return "# " + short, fullTitleLine + " " + subject
 }
 
-// titleSubject is an H1's text, and the subject it names: the text without the template's suffix.
+// titleSubject is an H1's text, and the subject it names: the text without a suffix saying that the
+// document is a research report.
 func titleSubject(h1 string) (full, subject string) {
 	full = strings.TrimSpace(strings.TrimPrefix(h1, "# "))
 	if full == "" {
 		full = strings.TrimPrefix(titleOr(""), "# ")
 	}
-	// The suffix is a convention of the template, not part of the subject.
 	return full, strings.TrimSpace(strings.TrimSuffix(full, " — research report"))
 }
 
-// question is the Question line, composed from the title as the report's text writes it with the
+// fullTitle is the Full title line, composed from the title as the report's text writes it with the
 // tokens the weave takes still in it (assemble): whether there is one is heading's call on the title
 // without them, whose length is the one a reader sees, and the line carries the subject whole with
 // them, so a source cited in the title alone is a note of the line and an entry of the Bibliography.
-func (a *assembly) question() string {
-	if _, q := heading(a.rd.stripTokens(a.blue.title, false)); q == "" {
+func (a *assembly) fullTitle() string {
+	if _, whole := heading(a.rd.stripTokens(a.blue.title, false)); whole == "" {
 		return ""
 	}
 	_, subject := titleSubject(a.blue.title)
-	return questionLine + " " + subject
+	return fullTitleLine + " " + subject
 }
 
 // outcomeOf returns the LAST terminal outcome event's body, or nil if none was recorded.

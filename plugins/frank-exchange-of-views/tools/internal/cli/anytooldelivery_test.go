@@ -60,6 +60,7 @@ func TestAnyToolCallHandsALensItsReportText(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// hook is what the seat is handed at event, over every command registered on it.
 	hook := func(event string, body map[string]any) string {
 		t.Helper()
 		body["hook_event_name"], body["session_id"], body["cwd"], body["agent_id"], body["agent_type"] = event, lead, cwd, agent, agentType
@@ -67,19 +68,27 @@ func TestAnyToolCallHandsALensItsReportText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command("/bin/sh", "-c", shippedHookCommand(t, event))
-		cmd.Dir = cwd
-		cmd.Env = append(os.Environ(), "CLAUDE_PLUGIN_ROOT="+root)
-		cmd.Stdin = strings.NewReader(string(payload))
-		var stderr strings.Builder
-		cmd.Stderr = &stderr
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("the %s hook: %v: %s", event, err, stderr.String())
+		var handed string
+		for _, command := range shippedHookCommands(t, event) {
+			cmd := exec.Command("/bin/sh", "-c", command)
+			cmd.Dir = cwd
+			cmd.Env = append(os.Environ(), "CLAUDE_PLUGIN_ROOT="+root)
+			cmd.Stdin = strings.NewReader(string(payload))
+			var stderr strings.Builder
+			cmd.Stderr = &stderr
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("the %s hook: %v: %s", event, err, stderr.String())
+			}
+			handed += additionalContext(t, string(out))
 		}
-		return string(out)
+		return handed
 	}
-	hook("SubagentStart", map[string]any{})
+	const asked = "Why did first-quarter costs rise?"
+	storeQuestion(t, runDir, asked)
+	if out := hook("SubagentStart", map[string]any{}); strings.Count(out, asked) != 1 {
+		t.Errorf("the dispatch handed the question %d time(s):\n%s", strings.Count(out, asked), out)
+	}
 
 	// UNDER ANTIGRAVITY a call hands no report text — the answer waits in hookcore's queue — so the
 	// writer, asked as the hook asks it after any call, hands none and records no delivery.
@@ -103,17 +112,10 @@ func TestAnyToolCallHandsALensItsReportText(t *testing.T) {
 	handed := 0
 	for n := 0; n < 20 && len(readsOf(t, runDir)) == 0; n++ {
 		out := hook("PostToolUse", calls[n%len(calls)])
-		var doc struct {
-			HookSpecificOutput struct {
-				AdditionalContext string `json:"additionalContext"`
-			} `json:"hookSpecificOutput"`
+		if strings.Contains(out, asked) {
+			t.Error("the question the dispatch handed came again on a call")
 		}
-		if strings.TrimSpace(out) != "" {
-			if err := json.Unmarshal([]byte(out), &doc); err != nil {
-				t.Fatalf("the PostToolUse hook printed %q: %v", out, err)
-			}
-		}
-		if strings.Contains(doc.HookSpecificOutput.AdditionalContext, "Costs rose sharply") {
+		if strings.Contains(out, "Costs rose sharply") {
 			handed++
 		}
 	}
