@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli/blue"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/cli/seat"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/feov"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
@@ -243,10 +245,11 @@ func (r *runner) endedUnruled(ds []*record.Docketing, act string) {
 // concedeByAccept is the author's concession in its sitting: blue takes the raiser's statement on a gap
 // docketed at impasse or holding blue's proposal, ending the docketing and the proposal with no ruling,
 // on the concession rotation (concedes). A pair is taken by `edit --accept G` where it is the mint's
-// verified prescription with its span still in the report — the pair the apply drive sends — and no
-// closing of the raiser's withdrew or replaced it; a retire the raiser's closing states is taken by
-// `retire --accept G` while its anchor is still in the report. Never on an IGNORE scenario's gap, whose
-// oracle holds blue to no act answering it. One per sitting.
+// verified prescription with its span still in the report — the pair the apply drive sends — no
+// closing of the raiser's withdrew or replaced it, and the accept's planner still applies it to the
+// report as it stands (statement_no_longer_plans counts each it does not); a retire the raiser's
+// closing states is taken by `retire --accept G` while its anchor is still in the report. Never on an
+// IGNORE scenario's gap, whose oracle holds blue to no act answering it. One per sitting.
 func (r *runner) concedeByAccept(seatID string) {
 	r.retireAcceptRefused(seatID)
 	if r.docketsAreTheBenchs() {
@@ -292,6 +295,18 @@ func (r *runner) concedeByAccept(seatID string) {
 			// THE STATEMENT IS STILL THE MINT'S PAIR, compared as text: the board's pair carries the
 			// gap's marker, the statement does not.
 			if gid == "" || !strings.Contains(cur, fo) || plainText(st.FixNew) != plainText(pairNew) {
+				continue
+			}
+			// AND THE REPORT STILL TAKES IT, MARKERS AND ALL. A prescription holds each marker its minter
+			// typed into it — the run on its span, as `show report` prints it — and one of those leaves
+			// the sentence under it: a closed gap's, by blue's retire, which the freeze holds only for a
+			// closing's road. The statement is the prescription, and no road, wherever the raiser's
+			// closing states no text of its own: under a regrade's docketing it states grades. The
+			// comparison above reads past markers, so the accept's own planner is asked, as the mint, the
+			// closing and the freeze ask it: what it refuses the accept refuses, and the docketing is the
+			// bench's. Asked before the rotation, whose turn an accept the record refuses would spend.
+			if _, err := blue.PlanAccept(cur, d.GapID, st.Location, st.FixNew); err != nil {
+				r.countGate("statement_no_longer_plans")
 				continue
 			}
 			fn = pairNew
@@ -662,6 +677,93 @@ func TestTheAuthorsAcceptConcedesItsDocketing(t *testing.T) {
 	if r.actErr != "" || r.openOnRecord(gapID) || r.heldOpen.has(gapID) {
 		t.Errorf("the raiser's close of %s after blue's concession: open %t, held %t: %s", gapID, r.openOnRecord(gapID), r.heldOpen.has(gapID), r.actErr)
 	}
+}
+
+// A PRESCRIPTION THE REPORT MOVED UNDER IS NO STATEMENT THE AUTHOR TAKES: the drive leaves its docketing
+// to the bench. The state, as the sweep's own drives reach it: the minter restates its prescription as
+// the board prints the pair, with the marker of another lens's gap on the sentence typed into it; that
+// gap closes and blue retires its marker, which no statement before the bench holds, the prescription
+// being no closing's road; blue's regrade is docketed, where the raiser's closing states grades and no
+// text, so the statement on the gap is still the prescription. `edit --accept` refuses it as stale.
+func TestTheAuthorLeavesAStalePrescriptionToTheBench(t *testing.T) {
+	const sentence = "A § fuzz sentence to anchor findings."
+	r, lens, gapID := proposalRun(t, dirApply, "--new", "A § fuzz sentence, repaired.")
+	other := fuzzLensSeats[1]
+	r.chairPlans(t)
+	r.dispatchSits("lens", other)
+	r.mustExec(t, "--json", "--seat-id", other, "show", "report")
+	r.mustExec(t, "--json", "--seat-id", other, "mint", "--quote", sentence,
+		"--class", "spec_underspecification", "--check-kind", "document", "--check", "acc", "--problem", "fuzz problem",
+		"--fix", dirCounter, "--severity", "high", "--impact", "high", "--likelihood", "high", "--reason", "fuzz reason")
+	r.dispatchReturns(other, false)
+	open := slices.DeleteFunc(r.openGaps(), func(id string) bool { return id == gapID })
+	if len(open) != 1 {
+		t.Fatalf("the board holds %v open beside %s, want the other lens's one gap", open, gapID)
+	}
+	sibling := open[0]
+	r.noteMint(other, sibling)
+
+	// THE MINTER'S RESTATED PRESCRIPTION IS THE BOARD'S PAIR, as the sweep's amend drive passes it.
+	r.dispatchSits("lens", lens)
+	cur, err := record.RenderRun(r.run())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, pairNew := r.proposalFor(gapID, cur)
+	if !strings.Contains(pairNew, anchor.Token(sibling)) {
+		t.Fatalf("the board's pair for %s is %q, want it carrying %s's marker", gapID, pairNew, sibling)
+	}
+	if _, ok := r.admitFresh(gapID, "amend", "--seat-id", lens, "--id", gapID, "--fix-new", pairNew, "--reason", "fuzz: the prescription restated"); !ok {
+		t.Fatalf("the minter's restated prescription on %s: %s", gapID, r.actErr)
+	}
+	r.dispatchReturns(lens, false)
+
+	r.dispatchSits("lens", other)
+	r.admitFresh(sibling, "close", "--seat-id", other, "--id", sibling, "--as", "not_a_defect", "--reason", "fuzz: the other lens's close",
+		"--verified-by", other, "--verified-with", "fuzz", "--verified-against", "rec")
+	r.dispatchReturns(other, false)
+	if r.actErr != "" || r.openOnRecord(sibling) {
+		t.Fatalf("the other lens's close of %s: %s", sibling, r.actErr)
+	}
+	r.dispatchSits("blue", "blue-respond")
+	r.mustExec(t, "--json", "--seat-id", "blue-respond", "retire", "--anchor", sibling, "--reason", "fuzz: the closed gap's marker leaves its sentence")
+	r.dispatchReturns("blue-respond", false)
+
+	d := r.docketProposal(t, lens, "regrade", gapID)
+	rotationAt(t, &authorAcceptTurn, 0)
+	r.dispatchSits("blue", "blue-respond")
+	out, err := r.exec("--json", "--seat-id", "blue-respond", "edit", "--accept", gapID, "--reason", "fuzz: blue takes the prescription")
+	if err == nil || !strings.Contains(out, "stale rather than wrong") || !strings.Contains(out, sibling) {
+		t.Fatalf("blue's accept of %s's prescription, which carries %s's retired marker: err %v\n%s", gapID, sibling, err, out)
+	}
+	r.concedeByAccept("blue-respond")
+	if r.actErr != "" {
+		t.Fatalf("the drive's concession over a stale prescription: %s", r.actErr)
+	}
+	if tally := r.docketTally(); tally["concession:author:edit"] != 0 || tally["statement_no_longer_plans"] != 1 {
+		t.Errorf("concession:author:edit = %d, statement_no_longer_plans = %d over a stale prescription, want no concession and the one statement counted",
+			tally["concession:author:edit"], tally["statement_no_longer_plans"])
+	}
+	// THE ROTATION'S TURN IS KEPT for a docketing the author can take: the sweep gates the concession.
+	if got := authorAcceptTurn.Load(); got != 0 {
+		t.Errorf("the author's rotation stands at %d after a docketing the drive could not take, want its turn kept", got)
+	}
+	if ds := r.standingDocketings(gapID); len(ds) != 1 || ds[0].ID != d.ID {
+		t.Fatalf("docketings standing on %s = %v, want %s left to the bench", gapID, ds, d.ID)
+	}
+	r.dispatchReturns("blue-respond", false)
+
+	// THE BENCH ANSWERS IT ON THE GRADES, applying no text.
+	r.partiesClose(t, lens)
+	r.dispatchSits("bench", "judge", "docket")
+	r.benchDisposes("judge", gapID, "repaired", "--reason", "fuzz: the grades as they stand hold")
+	if r.actErr != "" {
+		t.Fatalf("the bench's ruling: %s", r.actErr)
+	}
+	if got := r.docketTally()["answer:proposal:raiser"]; got != 1 {
+		t.Errorf("answer:proposal:raiser = %d, want the bench's one answer; tally %v", got, r.docketTally())
+	}
+	r.dispatchReturns("judge", r.envelopeEnds("judge"))
 }
 
 // partiesFileClosings is the docketed gap's parties filing their closings on it, as the sweep's
