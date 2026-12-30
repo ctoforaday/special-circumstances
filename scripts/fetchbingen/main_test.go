@@ -153,12 +153,27 @@ func TestAnEnsureCopyThatDriftedIsReported(t *testing.T) {
 	}
 }
 
-// AT MOST ONE SYNCHRONOUS HOOK PER EVENT PER PLUGIN: a second synchronous hook is refused.
+// AN EVENT WITH NO STATED LIMIT HAS ONE SYNCHRONOUS HOOK: a second is refused.
 func TestTwoHooksOnOneEventFail(t *testing.T) {
 	doc := hooksDoc(t, "SessionStart", guardCmd("x", "SessionStart")) // a SessionStart binary AND the ensure entry
 	got := guardProblems("p", doc)
 	if len(got) != 1 || !strings.Contains(got[0], "SessionStart has 2 synchronous hooks") {
 		t.Fatalf("want the one-sync-hook problem naming SessionStart, got %v", got)
+	}
+}
+
+// SubagentStart admits two, one for each text its client caps on its own, and no third.
+func TestSubagentStartAdmitsTwoSynchronousHooks(t *testing.T) {
+	doc := func(n int) []byte {
+		one := `{"type":"command","command":` + jsonQuote(guardCmd("x", "SubagentStart")) + `}`
+		return []byte(`{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":` + jsonQuote(guardCmd("x", "SessionStart")) + `}]}],` +
+			`"SubagentStart":[{"hooks":[` + strings.TrimSuffix(strings.Repeat(one+",", n), ",") + `]}]}}`)
+	}
+	if got := guardProblems("p", doc(2)); len(got) != 0 {
+		t.Errorf("two hooks on SubagentStart were refused: %v", got)
+	}
+	if got := guardProblems("p", doc(3)); len(got) != 1 || !strings.Contains(got[0], "SubagentStart has 3 synchronous hooks — at most 2") {
+		t.Errorf("want the one problem naming SubagentStart's limit, got %v", got)
 	}
 }
 

@@ -38,15 +38,20 @@
 // injection channel that a plugin may legitimately use. What this package governs is the FAULT
 // channel, and a fault is never said on either.
 //
-// # What is deliberately accepted
+// # Two hooks at once
 //
-// Concurrent hooks race: each writer loads, merges and renames over the file, so the last writer
-// wins. A hook must never wait, and the cost is bounded — a lost failure is recorded again the next
-// time the stage fails, and a lost clear shows one stale entry until that stage next works.
+// A plugin's hooks share one record and end together: two entries on one event, or two seats'
+// dispatches in the same second. Whoever has something to change holds a lock BESIDE the record from
+// its load to its last save, so neither writer's failure is renamed away by the other. The lock is a
+// file of its own because the record is replaced by rename and removed when it empties. An invocation
+// with nothing to change and nothing to say takes no lock and writes nothing. The wait is bounded by
+// lockWait, because a hook holds up the call it runs on; past it the merge goes ahead without the
+// lock, says so on stderr, and the last writer wins.
 package hookfailures
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,6 +64,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gofrs/flock"
 
 	"github.com/ctoforaday/special-circumstances/shared/pluginroot"
 )
@@ -228,6 +235,12 @@ func (r *Recorder) Settle() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	path, pathErr := Path(r.plugin)
+	if pathErr == nil {
+		if r.nothingToDo(path, Displays(r.event)) {
+			return ""
+		}
+		defer r.hold(path)()
+	}
 	rec, persistErr := r.merge(path, pathErr)
 	if persistErr != nil {
 		// NO RECORD, SO NO THROTTLE: say what this invocation saw, and why it could not be kept.
@@ -253,7 +266,7 @@ func (r *Recorder) Settle() string {
 			due = append(due, f)
 			continue
 		}
-		if f.Notified.IsZero() || r.now.Sub(f.Notified) >= NotifyEvery {
+		if r.due(f) {
 			f.Notified = r.now
 			due = append(due, f)
 		}
@@ -282,6 +295,12 @@ func (r *Recorder) Persist() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	path, pathErr := Path(r.plugin)
+	if pathErr == nil {
+		if r.nothingToDo(path, false) {
+			return
+		}
+		defer r.hold(path)()
+	}
 	if _, err := r.merge(path, pathErr); err != nil {
 		fmt.Fprintf(r.stderr, "%s: failure record not kept: %v\n", r.speaker, err)
 	}
@@ -309,9 +328,8 @@ const StageEnsure Stage = "ensure"
 // Ensure runs this plugin's `fetch-bin.sh ensure <event>` — are the installed binaries this plugin's
 // own release, and if not, start the fetch — and returns what it would have said.
 //
-// ONE HOOK PER EVENT PER PLUGIN. The version check was a second SessionStart entry beside a plugin's
-// own SessionStart binary, so two processes answered one event and either could speak. A plugin that
-// has its own SessionStart binary calls this from it and merges the message into its ONE response;
+// ONE ENTRY ANSWERS SESSIONSTART IN EACH PLUGIN: two would be two processes answering one event, and
+// either could speak. A plugin that has its own SessionStart binary calls this from it and merges the message into its ONE response;
 // a plugin with none keeps the check as its SessionStart entry. fetch-bin.sh stays the one
 // implementation of the check, the fetch and the throttle on what it says.
 //
@@ -371,24 +389,72 @@ func JoinMessages(a, b string) string {
 	return a + "\n\n" + b
 }
 
-// merge loads the record, applies this invocation and saves it when anything changed. A healthy
-// invocation with no record on disk writes nothing.
+// lockWait bounds how long an invocation waits for the record. A holder keeps it for two small file
+// writes, so a wait this long means a holder that is stopped, not one that is busy.
+const lockWait = 2 * time.Second
+
+// hold takes the record's lock and returns its release. A lock that cannot be had is said on stderr and
+// not waited for further: a hook that hung on its own fault channel would be worse than an entry lost.
+func (r *Recorder) hold(path string) (release func()) {
+	ctx, cancel := context.WithTimeout(context.Background(), lockWait)
+	defer cancel()
+	err := os.MkdirAll(filepath.Dir(path), 0o700)
+	lock := flock.New(path + ".lock")
+	if err == nil {
+		_, err = lock.TryLockContext(ctx, 5*time.Millisecond)
+	}
+	if err != nil {
+		fmt.Fprintf(r.stderr, "%s: the failure record is merged without its lock: %v\n", r.speaker, err)
+		return func() {}
+	}
+	return func() { _ = lock.Unlock() }
+}
+
+// nothingToDo looks at the record without its lock: this invocation neither changes it nor, where it may
+// speak, has anything of it to say. What another writer adds after the look is that writer's to say, or the next hook's.
+func (r *Recorder) nothingToDo(path string, speaks bool) bool {
+	rec, err := load(path)
+	if err != nil {
+		return false
+	}
+	rec, changed := r.apply(rec)
+	return !changed && !(speaks && slices.ContainsFunc(rec.Failures, r.due))
+}
+
+// due reports whether a displaying event says f now: one that recovered before it was shown, one never
+// shown, or one whose quiet period is over.
+func (r *Recorder) due(f Failure) bool {
+	return !f.Recovered.IsZero() || f.Notified.IsZero() || r.now.Sub(f.Notified) >= NotifyEvery
+}
+
+// merge loads the record, applies this invocation and saves it when anything changed.
 func (r *Recorder) merge(path string, pathErr error) (Record, error) {
 	if pathErr != nil {
 		return Record{}, pathErr
 	}
 	rec, err := load(path)
-	changed := false
+	replacing := false
 	var unreadable errUnreadable
 	switch {
 	case errors.As(err, &unreadable):
 		// Replaced, not kept broken: an unreadable record would otherwise disable the throttle for
 		// good. What it held is lost; any stage still failing is recorded again as it fails.
 		fmt.Fprintf(r.stderr, "%s: replacing the failure record: %v\n", r.speaker, err)
-		changed = true
+		replacing = true
 	case err != nil:
 		return Record{}, err
 	}
+	rec, changed := r.apply(rec)
+	if changed || replacing {
+		if err := save(path, rec); err != nil {
+			return rec, err
+		}
+	}
+	return rec, nil
+}
+
+// apply is rec with this invocation's outcomes in it, and whether that changed anything.
+func (r *Recorder) apply(rec Record) (_ Record, changed bool) {
 	kept := rec.Failures[:0]
 	for _, f := range rec.Failures {
 		_, failedNow := r.failed[f.key()]
@@ -432,12 +498,7 @@ func (r *Recorder) merge(path string, pathErr error) (Record, error) {
 		changed = true
 	}
 	sortFailures(rec.Failures)
-	if changed {
-		if err := save(path, rec); err != nil {
-			return rec, err
-		}
-	}
-	return rec, nil
+	return rec, changed
 }
 
 // scopeGone reports a scope that is a directory path and is not there. A scope that is not an
