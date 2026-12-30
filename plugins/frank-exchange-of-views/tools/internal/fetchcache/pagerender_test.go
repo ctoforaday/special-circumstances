@@ -310,6 +310,27 @@ func TestRenderDPIFollowsTheScanBetweenAFloorAndACap(t *testing.T) {
 	}
 }
 
+// A PAGE IS NEVER SQUEEZED TO THE SHAPE OF AN IMAGE ON IT. The stretched cases are measured from
+// real pages, whose finest image is a decoration; the scans are the corpus's own.
+func TestAStretchedImageDoesNotSqueezeThePage(t *testing.T) {
+	for _, tc := range []struct {
+		why          string
+		native, want NativeDPI
+	}{
+		{"a strip across a journal page", NativeDPI{H: 20.7, V: 200}, AtDPI(DefaultRenderDPI)},
+		{"a rule on a preprint", NativeDPI{H: 1.8, V: 150}, AtDPI(DefaultRenderDPI)},
+		{"a stretched figure inside the band", NativeDPI{H: 231.3, V: 389.5}, AtDPI(389.5)},
+		{"the same, wider than tall", NativeDPI{H: 389.5, V: 231.3}, AtDPI(389.5)},
+		{"one axis unmeasured", NativeDPI{V: 400}, AtDPI(400)},
+		{"stretched and past the cap", NativeDPI{H: 100, V: 1200}, AtDPI(MaxRenderDPI)},
+		{"a scan keeps the hair between its axes", NativeDPI{H: 501.2, V: 500.4}, NativeDPI{H: 501.2, V: 500.4}},
+	} {
+		if got := RenderDPIFor(tc.native); got != tc.want {
+			t.Errorf("%s: RenderDPIFor(%v) = %v, want %v", tc.why, tc.native, got, tc.want)
+		}
+	}
+}
+
 // A DOCUMENT THAT MIXES RESOLUTIONS IS READ PAGE BY PAGE, NOT BY A SUMMARY OF ITSELF (#1031).
 //
 // This is the case a median was wrong about: two pages scanned at different resolutions, where any
