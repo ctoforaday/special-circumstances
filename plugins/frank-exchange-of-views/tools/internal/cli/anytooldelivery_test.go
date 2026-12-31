@@ -101,7 +101,7 @@ func TestAnyToolCallHandsALensItsReportText(t *testing.T) {
 	if err := sittingwrite.WriteNextItem(runDir, agent, agentType, string(hookcore.EngineAntigravity), &agy); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(agy.String(), "REPORT TEXT, item ") || len(readsOf(t, runDir)) != 0 {
+	if strings.Contains(agy.String(), "REPORT TEXT, item ") || strings.Contains(agy.String(), "Costs rose sharply") || strings.Contains(agy.String(), "Paragraph 0") || len(readsOf(t, runDir)) != 0 {
 		t.Fatalf("an Antigravity seat's call was handed report text: %q", agy.String())
 	}
 
