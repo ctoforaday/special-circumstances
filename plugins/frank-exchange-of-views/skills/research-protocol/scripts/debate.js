@@ -180,7 +180,10 @@ const emptySittingClause = ' A sitting with nothing to do runs no commands.'
 // told to use them, and a seat forbidden grep through the shell then has no search at all. What
 // holds on every harness is the cost it is about — a file is read through the file-reading tool,
 // and a shell command earns its spawn by searching, never by paging a file.
-const speedClause = ` SPEED: ONE MESSAGE IS ONE ROUND-TRIP, whatever it carries. Five independent tool calls in ONE message cost one round-trip; the same five in five messages cost five, and a round-trip is seconds. So batch every call that does not need a prior call's OUTPUT as its input: all your projections together, independent fetches together, several file reads together. Serialize only where the second call cannot be written until the first has answered. If you are about to send a message with one tool call in it, ask what else you already know you will need. READ a file with the file-reading tool (offset/limit), never sed/awk/head/tail/cat through the shell: a shell spawn costs 10-100x a native read and buys nothing. SEARCH with the search tool your session offers; where it offers none, or the tool refuses a path under the run directory ("Path does not exist" — a KNOWN HARNESS LIMIT, W1.11, do NOT log it as friction), search through the shell (grep, ls) — one command that finds the lines, never a whole file dumped to be read by eye.`
+//
+// IT ASKS FOR NO PROJECTION OF THE RECORD UP FRONT: the hooks hand a seat its work, and "all your
+// projections together" had 69 of the 71 lens sittings of universe-2087 open by looking that work up.
+const speedClause = ` SPEED: ONE MESSAGE IS ONE ROUND-TRIP, whatever it carries. Five independent tool calls in ONE message cost one round-trip; the same five in five messages cost five, and a round-trip is seconds. So batch every call that does not need a prior call's OUTPUT as its input: independent fetches, file reads and acts go together. What you owe is handed to you. Serialize only where the second call cannot be written until the first has answered. If you are about to send a message with one tool call in it, ask what else you already know you will need. READ a file with the file-reading tool (offset/limit), never sed/awk/head/tail/cat through the shell: a shell spawn costs 10-100x a native read and buys nothing. SEARCH with the search tool your session offers; where it offers none, or the tool refuses a path under the run directory ("Path does not exist" — a KNOWN HARNESS LIMIT, W1.11, do NOT log it as friction), search through the shell (grep, ls) — one command that finds the lines, never a whole file dumped to be read by eye.`
 
 // The record IS the exchange. Every seat gets an engine-assigned SEAT_ID and every
 // act it takes is an event written through the binary. The events are the only copy.
@@ -871,7 +874,7 @@ const lastReadClause = ` YOUR PIN IS \`sitting.last_read\`: its kind decides you
 // hooks hand a seat its standing, the current item in full and an index of the rest at dispatch, and the
 // next item after a call
 // to the record — the work list it is cut from was mostly other seats' work (sittingwrite/delivery.go).
-// Report text arrives on the same chain, and that the envelope waits for it is the constitution's (the
+// Report text arrives on the same chain, its first item at dispatch, and that the envelope waits for it is the constitution's (the
 // work page's blocking paragraph, inlined into every agent definition), not the prompt's.
 const oneItemClause = ` YOUR STANDING AND YOUR CURRENT ITEM ARE HANDED TO YOU AT DISPATCH, and each later item after a tool call of yours; the index lists the rest.`
 // THE VOICE LENS AUDITS THE COMPOSED SECTIONS' SOURCES (gblock 2026-11-10; record/composedsource.go): an

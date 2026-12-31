@@ -43,7 +43,7 @@ func TestShowWorkCarriesTheParagraphsOfTheRoleItIsRenderedFor(t *testing.T) {
 		{"`engaged` IS BLUE'S RESPONSE SITTING'S", []string{"blue"}},
 		// Every seat's: its work arrives one item at a time, cut from this list; what an item is, what
 		// does not block, what an open gap carries, what is estopped.
-		{"YOUR WORK IS HANDED TO YOU ONE ITEM AT A TIME, AND THIS IS THE WHOLE LIST IT IS CUT FROM", every},
+		{"YOUR WORK IS HANDED TO YOU ONE ITEM AT A TIME, AND THIS PRINTS THE SAME WORK AS ONE LIST", every},
 		{"under a preamble that says so, you hold your standing", every},
 		{"EVERY ITEM SAYS WHAT IT IS", every},
 		{"An item with `blocks: false` is work nobody will refuse you for skipping", every},

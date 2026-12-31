@@ -99,7 +99,7 @@ func everySeatType(t *testing.T) []string {
 
 // EVERY SEAT IS HANDED THE STORED QUESTION, BYTE FOR BYTE AND ONCE, on both engines: at its dispatch by
 // the hook's question entry on Claude, and by the open call, ahead of its work, on Antigravity. Neither
-// hands it again on the seat's calls, and the open call on Claude leaves it to the other entry.
+// hands it again on the seat's calls, and the open call on Claude leaves it to that entry.
 func TestEverySeatIsHandedTheStoredQuestionOnce(t *testing.T) {
 	agy := string(hookcore.EngineAntigravity)
 	for _, agentType := range everySeatType(t) {

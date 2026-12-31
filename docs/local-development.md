@@ -278,7 +278,7 @@ minutes; a haiku smoke of the same topic reached four epochs, minted and audited
   voice lens's area reaches the board when the chair's spot-check bears the change `re_ready`, which
   readies that lens to mint it, or through the chair's position naming the class, which the bench may
   not overrule; read a VERIFIED stamp over narration as a defect in that route.
-- **Report text reaches a seat only from the delivery writer**, one item after each tool call, whichever tool, and
+- **Report text reaches a seat only from the delivery writer**, one item at dispatch and one after each tool call, whichever tool, and
   the tool records each delivery as a `report_read` when its last item is handed. A delivery that
   cannot advance ends that seat's turn: its sitting closes failed, and the reason is a (TOOL, DEFECT)
   entry in `run.md`'s Log section. Under Antigravity report text is not yet delivered, so a run with

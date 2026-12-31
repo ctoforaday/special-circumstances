@@ -91,8 +91,8 @@ func TestTheDeliveryFitsAndSaysWhatItCut(t *testing.T) {
 
 // THE OPENING END STORES WHAT IT HANDED, AND THE FIRST CALL AFTER IT COMPARES AGAINST THAT: nothing
 // moved, so nothing is said. A lost file hands the head of the queue again. The chain is every
-// seat's: the bench is the seat here, since a lens's first sitting opens with report text, which the
-// opening end never hands — its first call does — and the bench is handed no report text. The
+// seat's: the bench is the seat here, since a lens's first sitting opens with report text, which
+// WriteOpening and its calls hand and the opening end does not, and the bench is handed no report text. The
 // bench's item is the head of its queue: the docket sitting it was dispatched for.
 func TestAfterTheOpeningEndNothingMovedIsNothingSaid(t *testing.T) {
 	dir := newRun(t)
@@ -139,7 +139,7 @@ func TestAfterTheOpeningEndNothingMovedIsNothingSaid(t *testing.T) {
 	if !strings.Contains(out.String(), `"key": "`) {
 		t.Errorf("a lost file did not hand the head of the queue again:\n%s", out.String())
 	}
-	// A LENS'S FIRST CALL HANDS ITS REPORT TEXT, which its opening end did not.
+	// A LENS'S FIRST CALL HANDS ITS REPORT TEXT where no dispatch did: the opening end hands none.
 	const lens = "frank-exchange-of-views:red-lens-evidence"
 	var lensOpened bytes.Buffer
 	if err := Write(Sitting{RunDir: dir, Phase: Open, AgentID: "agent_01", AgentType: lens}, &lensOpened); err != nil {

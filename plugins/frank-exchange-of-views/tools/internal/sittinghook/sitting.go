@@ -64,6 +64,8 @@ const (
 	phaseAdmission = "admission"
 	phaseNext      = "next"
 	phaseQuestion  = "question"
+	phaseOpening   = "opening"
+	phaseReached   = "opening-reached"
 )
 
 // Refusal hands a call the PreToolUse hook denied a seat to the writer, and Failure a call of the
@@ -195,9 +197,9 @@ type sittingInput struct {
 // landed as a hook_additional_context attachment on the seat's transcript and the seat returned it
 // verbatim.
 //
-// TWO ENTRIES OF hooks.json ANSWER THIS EVENT, each in a process of its own, because each hook on the
+// THREE ENTRIES OF hooks.json ANSWER THIS EVENT, each in a process of its own, because each hook on the
 // event has the harness's cap on additionalContext to itself: this one opens the sitting and hands the
-// seat its work, and Question hands it the question its run was asked.
+// seat its work, Question hands it the question its run was asked, and Opening its first item of report text.
 //
 // WHAT THIS ONE SAYS IS THE SEAT'S WORK LIST (#1122), rendered by the writer this hands off to, and passed
 // through here verbatim. Nothing in this package composes that text: a seat could not learn it owed
@@ -215,6 +217,25 @@ func Start(stdin io.Reader, stdout io.Writer, rec *hookfailures.Recorder) error 
 // seat's next call hands the question.
 func Question(stdin io.Reader, stdout io.Writer, rec *hookfailures.Recorder) error {
 	return handoff(stdin, phaseQuestion, stdout, rec)
+}
+
+// Opening hands a dispatched seat the first item of report text, where its work opens with it: the third
+// SubagentStart entry (`feov-subagentstart -deliver opening`). It opens no sitting: the writer waits for the
+// one Start opens.
+//
+// THE TEXT IS COUNTED AS HANDED AFTER IT WENT OUT, by a second run of the writer (OnDelivered): counting the
+// last item records the delivery, which nothing can take back. Where the text did not go out, or could not
+// be counted, the seat's first call hands the item.
+func Opening(stdin io.Reader, stdout io.Writer, rec *hookfailures.Recorder) error {
+	return handoff(stdin, phaseOpening, stdout, rec)
+}
+
+// OnDelivered registers f to run once what is written to w has gone out to the client, where w can say so
+// (hookcmd.Run's response buffer can).
+func OnDelivered(w io.Writer, f func()) {
+	if r, ok := w.(interface{ OnDelivered(func()) }); ok {
+		r.OnDelivered(f)
+	}
 }
 
 // OnUndelivered registers f to run if what is written to w never reaches the client, where w can say so
@@ -247,24 +268,32 @@ const (
 	StageQuestionInput         hookfailures.Stage = "question-input"
 	StageQuestionWriterMissing hookfailures.Stage = "question-writer-missing"
 	StageQuestionWrite         hookfailures.Stage = "question-write"
+
+	// The opening text's own, for the same reason.
+	StageOpeningInput         hookfailures.Stage = "opening-input"
+	StageOpeningWriterMissing hookfailures.Stage = "opening-writer-missing"
+	StageOpeningWrite         hookfailures.Stage = "opening-write"
 )
 
 // handing is what one phase's handoff is called on the failure record: its event, its stages, and what is
-// lost where it fails.
+// lost where it fails; and whether it is an entry beside the one that opens the sitting.
 type handing struct {
 	event                       string
 	input, writerMissing, write hookfailures.Stage
 	lost                        string
+	beside                      bool
 }
 
 func handingOf(phase string) handing {
 	switch phase {
 	case phaseClose:
-		return handing{"SubagentStop", StageInput, StageWriterMissing, StageWrite, "sitting is not on the record"}
+		return handing{"SubagentStop", StageInput, StageWriterMissing, StageWrite, "sitting is not on the record", false}
 	case phaseQuestion:
-		return handing{"SubagentStart", StageQuestionInput, StageQuestionWriterMissing, StageQuestionWrite, "dispatch handed it no question"}
+		return handing{"SubagentStart", StageQuestionInput, StageQuestionWriterMissing, StageQuestionWrite, "dispatch handed it no question", true}
+	case phaseOpening:
+		return handing{"SubagentStart", StageOpeningInput, StageOpeningWriterMissing, StageOpeningWrite, "dispatch handed it no opening text", true}
 	}
-	return handing{"SubagentStart", StageInput, StageWriterMissing, StageWrite, "sitting is not on the record"}
+	return handing{"SubagentStart", StageInput, StageWriterMissing, StageWrite, "sitting is not on the record", false}
 }
 
 // handoff is the decision. Everything it rejects, it rejects BEFORE spawning anything.
@@ -307,11 +336,11 @@ func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Re
 		return nil
 	}
 	inferred := runlive.InferRunDir(in.Cwd, runlive.Caller{ID: in.AgentID, Type: in.AgentType, Session: in.SessionID})
-	// WHICH RUN THE AGENT IS IN IS ONE FACT, and the entry that opens the sitting notes it for both.
-	if phase == phaseQuestion && inferred.Dir == "" {
+	// WHICH RUN THE AGENT IS IN IS ONE FACT, and the entry that opens the sitting notes it for all.
+	if h.beside && inferred.Dir == "" {
 		return nil
 	}
-	if phase != phaseQuestion {
+	if !h.beside {
 		runlive.NoteMembership(inferred, rec, "its "+h.lost)
 	}
 	if inferred.Why.Fault() {
@@ -321,7 +350,7 @@ func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Re
 		rec.FailIn(runlive.StageUnusable, inferred.MarkerDir, unusableDetail(inferred))
 		return nil
 	}
-	if phase != phaseQuestion && inferred.MarkerDir != "" {
+	if !h.beside && inferred.MarkerDir != "" {
 		rec.OKIn(runlive.StageUnusable, inferred.MarkerDir)
 	}
 	if inferred.Dir == "" {
@@ -346,11 +375,12 @@ func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Re
 	}
 	said := len(strings.TrimSpace(string(forSeat))) > 0
 	// THE QUESTION'S STAGE WORKED ONLY WHERE THE QUESTION WAS HANDED: the writer prints none for an agent
-	// that is no seat of the run, and that says nothing about a seat's.
-	if phase != phaseQuestion || said {
+	// that is no seat of the run, and that says nothing about a seat's. THE OPENING TEXT'S worked once it
+	// is counted as handed, below.
+	if !h.beside || phase == phaseQuestion && said {
 		rec.OKIn(h.write, inferred.MarkerDir)
 	}
-	// THE WRITER'S STDOUT IS THE SEAT'S — its work list, or the question — and it is passed through
+	// THE WRITER'S STDOUT IS THE SEAT'S — its work list, the question, or its opening text — and it is passed through
 	// verbatim. This hook links nothing that can read a record (see the package comment and the hookgraph
 	// allowlist), so the text is rendered in the process that already carries it and this one only delivers.
 	//
@@ -362,9 +392,18 @@ func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Re
 	// the only thing enforcing it was a phase switch in a different process: a writer that started
 	// printing anything on close — a diagnostic moved to stdout, a future phase — would have re-armed
 	// the seat, and nothing here would have refused it.
-	if (phase == phaseOpen || phase == phaseQuestion) && seat != nil && said {
-		if phase == phaseQuestion {
+	if (phase == phaseOpen || h.beside) && seat != nil && said {
+		switch phase {
+		case phaseQuestion:
 			OnUndelivered(seat, func() { hookgate.TakeBackQuestion(inferred.Dir, in.AgentID) })
+		case phaseOpening:
+			OnDelivered(seat, func() {
+				if _, err := spawn(writer, inferred.Dir, phaseReached, in.AgentID, in.AgentType, ""); err != nil {
+					rec.FailIn(h.write, inferred.MarkerDir, "opening text reached "+in.AgentID+" and could not be counted as handed, so its first call hands it again: "+err.Error())
+					return
+				}
+				rec.OKIn(h.write, inferred.MarkerDir)
+			})
 		}
 		emitForSeat(req, seat, string(forSeat))
 	}

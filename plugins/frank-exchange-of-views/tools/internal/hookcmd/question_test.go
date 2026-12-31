@@ -42,14 +42,16 @@ func TestEachSubagentStartEntryKeepsItsOwnFailures(t *testing.T) {
 	}{
 		"work":     {Run, runStages{StagePanic, StageError, StageDeliver}},
 		"question": {RunQuestion, runStages{StageQuestionPanic, StageQuestionError, StageQuestionDeliver}},
+		"opening":  {RunOpening, runStages{StageOpeningPanic, StageOpeningError, StageOpeningDeliver}},
 	}
 	worked := func(io.Reader, io.Writer, *hookfailures.Recorder) error { return nil }
 	speaks := func(_ io.Reader, w io.Writer, _ *hookfailures.Recorder) error {
 		_, err := io.WriteString(w, "{}")
 		return err
 	}
-	for failed, other := range map[string]string{"work": "question", "question": "work"} {
-		t.Run(failed+" fails", func(t *testing.T) {
+	for _, pair := range [][2]string{{"work", "question"}, {"question", "work"}, {"opening", "work"}, {"work", "opening"}, {"opening", "question"}, {"question", "opening"}} {
+		failed, other := pair[0], pair[1]
+		t.Run(failed+" fails beside "+other, func(t *testing.T) {
 			t.Setenv("XDG_STATE_HOME", t.TempDir())
 			fire := func(which string, f Entry, out io.Writer) {
 				t.Helper()
@@ -92,7 +94,8 @@ func TestEachSubagentStartEntryKeepsItsOwnFailures(t *testing.T) {
 }
 
 // A RESPONSE THAT NEVER REACHED THE CLIENT UNDOES WHAT ITS TEXT WOULD HAVE DONE: one that could not be
-// written, and one an entry that panicked never composed. One that was written undoes nothing.
+// written, and one an entry that panicked never composed. One that was written undoes nothing, and it alone
+// runs what waits on the text having gone out.
 func TestAnUndeliveredResponseIsUndone(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	for name, tc := range map[string]struct {
@@ -104,9 +107,10 @@ func TestAnUndeliveredResponseIsUndone(t *testing.T) {
 		"not written": {brokenPipe{}, false, true},
 		"panicked":    {io.Discard, true, true},
 	} {
-		undone := false
+		undone, sent := false, false
 		RunQuestion("feov-test", "SubagentStart", func(_ io.Reader, w io.Writer, _ *hookfailures.Recorder) error {
 			sittinghook.OnUndelivered(w, func() { undone = true })
+			sittinghook.OnDelivered(w, func() { sent = true })
 			if tc.panics {
 				panic("boom")
 			}
@@ -115,6 +119,9 @@ func TestAnUndeliveredResponseIsUndone(t *testing.T) {
 		}, strings.NewReader("{}"), tc.out)
 		if undone != tc.undone {
 			t.Errorf("%s: undone = %v, want %v", name, undone, tc.undone)
+		}
+		if sent == tc.undone {
+			t.Errorf("%s: what waits on delivery ran: %v", name, sent)
 		}
 	}
 }
