@@ -119,8 +119,8 @@ type assembly struct {
 }
 
 const (
-	outcomeLine  = "**Outcome:**"
-	questionLine = "**Question:**"
+	outcomeLine   = "**Outcome:**"
+	fullTitleLine = "**Full title:**"
 
 	blueTextPath = "The report's text: the opening synthesis writes it and blue's `edit` amends it."
 	bodyHeading  = "The report's own sections"
@@ -140,7 +140,7 @@ const (
 var layout = []Section{
 	{File: FileReport, Heading: "Title", Line: "# ", Composer: Blue,
 		From: "the report's `# ` line",
-		Path: blueTextPath + fmt.Sprintf(" Past %d characters assembly cuts it at the first colon, dash or sentence end its author wrote, and the whole of it ships beneath as the Question line.", titleLimit)},
+		Path: blueTextPath + fmt.Sprintf(" Past %d characters assembly cuts it at the first colon, dash or sentence end its author wrote, and the whole of it ships beneath as the Full title line.", titleLimit)},
 	{File: FileReport, Heading: "Outcome", Line: outcomeLine, Composer: Tool,
 		From:    "the outcome on the record and its basis",
 		Path:    "No act of blue's or of red's reaches it. The bench records the run's outcome with `outcome`, and this line is that outcome. What the research found is the TL;DR's to say.",
@@ -158,10 +158,10 @@ var layout = []Section{
 		compose: func(a *assembly, _ Section) string {
 			return basisTable(a.outcome, a.bj.Open, a.about, certifiedOf(a.fam.Events))
 		}},
-	{File: FileReport, Heading: "Question", Line: questionLine, Composer: Blue,
+	{File: FileReport, Heading: "Full title", Line: fullTitleLine, Composer: Blue,
 		From:    fmt.Sprintf("the Title in full, when it runs past %d characters", titleLimit),
 		Path:    blueTextPath,
-		compose: func(a *assembly, _ Section) string { return a.question() }},
+		compose: func(a *assembly, _ Section) string { return a.fullTitle() }},
 	// THE BODY: before every section the tool composes, so the reader meets the argument before
 	// the record's account of it. The two surfaces that open the report are its first sections.
 	{File: FileReport, Heading: bodyHeading, Composer: Blue, embeds: true, first: []string{"TL;DR", "The Catechism"},
@@ -219,9 +219,9 @@ var layout = []Section{
 		Path:    noSeatPath + " It explains the outcome the bench records with `outcome`.",
 		compose: func(a *assembly, _ Section) string { return verdictGloss(a.outcome) }},
 	{File: FileRun, Heading: "The question's coverage", Composer: Tool,
-		From:    "the question parts on the record: each with its coverage, the reason recorded for it and whether the logic lens's check stands, with that check's reason",
-		Path:    "Blue's `question split` and `question cover`, and the logic lens's `question check`.",
-		compose: func(a *assembly, _ Section) string { return coverageTable(a.parts) }},
+		From:    "the question this run was asked, whole, in the operator's words; then the question parts on the record: each with its coverage, the reason recorded for it and whether the logic lens's check stands, with that check's reason",
+		Path:    "No seat's act reaches the question: it is the operator's. Blue's `question split` and `question cover`, and the logic lens's `question check`.",
+		compose: func(a *assembly, _ Section) string { return questionCoverage(a.run, a.parts) }},
 	{File: FileRun, Heading: "Log (what the run told the operator)", Composer: Tool,
 		From:    "the log entries on the record",
 		Path:    "Any seat's `log`: a fact about the run or its tooling goes there.",
@@ -551,7 +551,7 @@ func composedClaims(text ParsedText) (out []claim) {
 // textRows is the rows that place the report's text, in the table's order.
 func textRows() (rows []Section, body int) {
 	for _, s := range layout {
-		// The Question line is the title again, composed; the text holds no line of its own for it.
+		// The Full title line is the title again, composed; the text holds no line of its own for it.
 		if s.File == FileReport && s.Composer == Blue && (s.Line == "" || s.compose == nil) {
 			for _, h := range s.first {
 				rows = append(rows, Section{Heading: h})

@@ -19,7 +19,7 @@ func TestLockDeliveryOnAHeldPathIsHeld(t *testing.T) {
 	lockWait = 50 * time.Millisecond
 	t.Cleanup(func() { lockWait = prev })
 
-	path := filepath.Join(t.TempDir(), deliveryDir, "a1-3.json")
+	path := filepath.Join(t.TempDir(), hookgate.DeliveryDir, "a1-3.json")
 	unlock, err := lockDelivery(path)
 	if err != nil {
 		t.Fatal(err)

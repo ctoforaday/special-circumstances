@@ -50,7 +50,7 @@ func drivePlans(t *testing.T, plans []map[string]any, extra Envelope) ([]Dispatc
 	if err != nil {
 		t.Fatal(err)
 	}
-	ds, out, err := CaptureRun(ScriptPath(filepath.Join(wd, "..", "..")), Config{Topic: "t", RunDir: t.TempDir(), BinDir: t.TempDir(),
+	ds, out, err := CaptureRun(ScriptPath(filepath.Join(wd, "..", "..")), Config{RunDir: t.TempDir(), BinDir: t.TempDir(),
 		Lanes: 1, Seats: TieredSeats("haiku", "haiku"), Backend: backend})
 	if err != nil {
 		t.Fatalf("driving debate.js: %v", err)
@@ -135,7 +135,7 @@ func TestAnEnvelopePetitionIsNotAChannel(t *testing.T) {
 // mean "petition".
 func TestABenchPartyWithNoGapIsRefused(t *testing.T) {
 	wd, _ := os.Getwd()
-	_, _, err := CaptureRun(ScriptPath(filepath.Join(wd, "..", "..")), Config{Topic: "t", RunDir: t.TempDir(), BinDir: t.TempDir(),
+	_, _, err := CaptureRun(ScriptPath(filepath.Join(wd, "..", "..")), Config{RunDir: t.TempDir(), BinDir: t.TempDir(),
 		Lanes: 1, Seats: TieredSeats("haiku", "haiku"), Backend: func(seatID, label, prompt string) Envelope {
 			e := Envelope{"rulings": []any{}, "dispositions": []any{}, "open_gaps": 0}
 			if seatID == "red-chair" {

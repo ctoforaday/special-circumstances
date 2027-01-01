@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/hookgate"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/sittinghook"
 
 	"github.com/ctoforaday/special-circumstances/shared/hookcore"
 	"github.com/ctoforaday/special-circumstances/shared/hookfailures"
@@ -65,10 +66,11 @@ func admit(req hookcore.Request, rec *hookfailures.Recorder) {
 	rec.OK(StageAdmission)
 }
 
-// nextItem hands a seat what it is handed next after any call of its: the sitting's report text one
+// nextItem hands a seat what it is handed next after any call of its: the question its run was asked,
+// alone, where its dispatch handed it none; and from then on the sitting's report text one
 // item per call while any is owed, then its next item when the record shows the current one
 // discharged, the current one again when the record moved it, a line when another item left its
-// list, and nothing when nothing changed (sittingwrite.WriteNextItem, through the writer, which links
+// list, and nothing when nothing changed (sittingwrite.WriteNext, through the writer, which links
 // the record this binary may not).
 //
 // EVERY SEAT'S CALL SPAWNS THE WRITER, whichever tool it used: report text owed to a seat arrives on
@@ -95,7 +97,7 @@ func nextItem(req hookcore.Request, stdout io.Writer, rec *hookfailures.Recorder
 	if engine == "" {
 		engine = hookcore.EngineClaude
 	}
-	text, err := handNextItem(runDir, caller.ID, caller.Type, string(engine))
+	answer, err := handNextItem(runDir, caller.ID, caller.Type, string(engine))
 	if errors.Is(err, hookgate.ErrDeliveryHeld) {
 		// ANOTHER OF THE SEAT'S CALLS HOLDS THE DELIVERY and is handing the item: this call hands
 		// nothing, and nothing failed — nor did this call see the stage work.
@@ -109,17 +111,36 @@ func nextItem(req hookcore.Request, stdout io.Writer, rec *hookfailures.Recorder
 		hookcore.Respond(req, hookcore.Response{TerminateTurn: true, Reason: deliveryStuckStop + "\n\n" + err.Error()}, stdout, os.Stderr, nil)
 		return
 	}
+	text := answer.Text
 	if err != nil {
 		rec.Fail(StageNextItem, "after a seat's call, what it is handed next could not be read: "+err.Error())
 		// NEVER SILENCE IN ITS PLACE: a lens told nothing reads "nothing changed".
 		text = nextItemUnreadable + "\n\n" + err.Error() + "\n"
 	} else {
-		rec.OK(StageNextItem)
+		noteNext(answer, runDir, caller.ID, stdout, req, rec)
 	}
 	if strings.TrimSpace(text) == "" {
 		return
 	}
 	hookcore.Respond(req, hookcore.Response{AdditionalContext: text}, stdout, os.Stderr, nil)
+}
+
+// noteNext records which of a call's two deliveries worked. THE QUESTION'S STAGE CLEARS ONLY WHERE THE
+// QUESTION WAS HANDED, and the work's only where the work was asked for, so neither clears the other's
+// failure.
+func noteNext(answer hookgate.NextAnswer, runDir, agentID string, stdout io.Writer, req hookcore.Request, rec *hookfailures.Recorder) {
+	if answer.Question {
+		rec.OKTTL(StageNextQuestion, agentID)
+		// Under Antigravity the text waits in hookcore's queue, apart from the response Run writes.
+		if req.Engine != hookcore.EngineAntigravity {
+			sittinghook.OnUndelivered(stdout, func() { hookgate.TakeBackQuestion(runDir, agentID) })
+		}
+		return
+	}
+	rec.OK(StageNextItem)
+	if answer.QuestionFault != "" {
+		rec.FailTTL(StageNextQuestion, agentID, "a seat holds no question from its dispatch, and its call could not hand it one: the mark that says it was handed could not be made, so the call handed its work instead: "+answer.QuestionFault)
+	}
 }
 
 // deliveryStuckStop is what a seat is told when its turn ends on a delivery that cannot advance.

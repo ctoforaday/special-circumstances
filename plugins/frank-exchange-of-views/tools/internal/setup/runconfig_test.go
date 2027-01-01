@@ -19,6 +19,8 @@ import (
 func TestTheRecordReadsTheRunConfigSetupWrites(t *testing.T) {
 	cfg, runDir := runCfg(t, reports(strconv.Itoa(record.EventSchema)))
 	cfg.Lanes, cfg.MaxEpochs = "2", 9
+	cfg.Topic = " Is `rm -rf $HOME` safe?\n\n## Say \"why\" <b>&</b>\n"
+	write(t, filepath.Join(cfg.Cwd, "law", "precedents.md"), "# precedents\n") // which setup mirrors into inputs/
 	var out, errb bytes.Buffer
 	if code := Run(cfg, &out, &errb); code != 0 {
 		t.Fatalf("setup exit %d:\n%s", code, errb.String())
@@ -36,6 +38,20 @@ func TestTheRecordReadsTheRunConfigSetupWrites(t *testing.T) {
 	}
 	if n, ok, err := record.LanesDeclared(run); !ok || n != 2 || err != nil {
 		t.Errorf("--lanes 2 reads back as (%d, %v, %v)", n, ok, err)
+	}
+	if got, err := record.AskedQuestion(run); err != nil || got != cfg.Topic {
+		t.Errorf("--topic %q reads back as %q, %v", cfg.Topic, got, err)
+	}
+	// WHAT SETUP PUT IN inputs/ IS NOT WHAT A PERSON STAGED THERE.
+	if entries, err := os.ReadDir(filepath.Join(runDir, record.InputsDir)); err != nil || len(entries) < 3 {
+		t.Errorf("setup left inputs/ holding %v (%v); the check below has lost its subject", entries, err)
+	}
+	if staged, err := record.StagedInputs(run); err != nil || len(staged) != 0 {
+		t.Errorf("a run nobody staged a file for lists %v, %v", staged, err)
+	}
+	write(t, filepath.Join(runDir, record.InputsDir, "paper.pdf"), "x")
+	if staged, err := record.StagedInputs(run); err != nil || len(staged) != 1 || staged[0].Name != "paper.pdf" {
+		t.Errorf("a staged file lists as %v, %v", staged, err)
 	}
 }
 

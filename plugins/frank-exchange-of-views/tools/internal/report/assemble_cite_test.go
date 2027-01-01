@@ -277,10 +277,10 @@ func TestASubstitutedCopyIsNamedInBothTheNoteAndTheBibliography(t *testing.T) {
 }
 
 // A TITLE'S CITATION IS WOVEN WHERE THE TITLE IS COMPOSED INTO A SECTION. A title past titleLimit
-// ships whole as the Question line, which the weave reads, so a citation token in it becomes a note
+// ships whole as the Full title line, which the weave reads, so a citation token in it becomes a note
 // there and its source is listed; only the H1, which no weave reads, ships without it. Through real
 // assembly.
-func TestALongTitlesCitationIsWovenIntoTheQuestionLine(t *testing.T) {
+func TestALongTitlesCitationIsWovenIntoTheFullTitleLine(t *testing.T) {
 	runDir := newRun(t)
 	blue := "# Does the cache stay coherent under every interleaving the protocol permits<!--cite:C-00000001-->, and at what cost to the write path — research report\n\n## TL;DR\nIt does.\n"
 	id := record.Identity{Run: runtest.Open(t, runDir), SeatID: "blue-synthesize"}
@@ -308,7 +308,7 @@ func TestALongTitlesCitationIsWovenIntoTheQuestionLine(t *testing.T) {
 	got := string(b)
 	for _, want := range []string{
 		"# Does the cache stay coherent under every interleaving the protocol permits, and…\n",
-		"**Question:** Does the cache stay coherent under every interleaving the protocol permits[^1], and at what cost to the write path\n",
+		"**Full title:** Does the cache stay coherent under every interleaving the protocol permits[^1], and at what cost to the write path\n",
 		"## Bibliography",
 		"[^1]: Coherence Computation. [https://ex/coherence](https://ex/coherence) (accessed 2026-08-03)",
 	} {

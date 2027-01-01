@@ -182,8 +182,9 @@ func WriteToolEntry(runDir string, phase Phase, agentID, text string) error {
 // The transcript is therefore parsed HERE, behind the same filter that guards the span write.
 // # What it says to the seat
 //
-// On the OPENING end it also renders the seat's work list to `seat`, which the SubagentStart hook
-// hands to the dispatched subagent as additionalContext. See worklist.go: the ordering is
+// On the OPENING end it also renders the seat's work list to `seat`, under Antigravity behind the
+// question (WriteQuestion); the SubagentStart hook hands it to the dispatched subagent as
+// additionalContext, and debate.py puts it in the prompt. See worklist.go: the ordering is
 // load-bearing, because the sitting_open written just above is what satisfies the dispatch and
 // excuses the log channel, so the list is only correct once it is on the record.
 // Sitting is one end of a span as the hook observed it.
@@ -198,7 +199,8 @@ type Sitting struct {
 	// TranscriptPath is the SEAT's own conversation, present on the closing end only.
 	TranscriptPath string
 	// Engine is the harness the seat sits under, on the opening end only: on antigravity the seat is
-	// handed no report text and told of none (DeliversReportText).
+	// handed no report text and told of none (DeliversReportText), and the question ahead of its work
+	// (WriteQuestion).
 	Engine string
 }
 
@@ -247,6 +249,15 @@ func Write(s Sitting, seat io.Writer) error {
 		return err
 	}
 	if phase == Open && seat != nil {
+		// NO HOOK FIRES AT DISPATCH UNDER ANTIGRAVITY: debate.py runs this phase itself and puts what it
+		// prints in the prompt, so the question goes ahead of the work here. Under Claude the SubagentStart
+		// hook's second entry hands it (Question), and this phase never prints it.
+		if s.Engine == string(hookcore.EngineAntigravity) {
+			if err := WriteQuestion(runDir, agentID, agentType, seat); err != nil {
+				fmt.Fprintf(os.Stderr, "sittingwrite: handing %s the question: %v\n", agentID, err)
+			}
+			fmt.Fprintln(seat)
+		}
 		injectWorkList(run, agentID, agentType, s.Engine, seat)
 	}
 	return ingestTurns(run, phase, agentID, transcriptPath)

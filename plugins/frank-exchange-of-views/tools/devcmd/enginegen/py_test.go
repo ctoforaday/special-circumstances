@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/repotree"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
 func TestDebatePyCompilesAndSimulatesWorkflowPrimitives(t *testing.T) {
@@ -35,6 +37,12 @@ with open(py_path, "r") as f:
 
 # Strip top-level await run_debate() invocation so we can inject mock primitives and test scenarios.
 body = src.split("result = await run_debate()")[0]
+
+# What the opening write prints, in the order it prints it: the question, whose own spacing is the
+# operator's, then the seat's work.
+HANDED = "THE QUESTION\n\n  Is 91 prime?  \n\nWORK LIST\n"
+# An invoker that types the question into the args as well changes no prompt.
+TYPED = "a question typed into the args"
 
 def make_env(scenario, args_dict, conv_id="lead-conv-sim", agent_conv_id=None):
     logs = []
@@ -86,7 +94,8 @@ def make_env(scenario, args_dict, conv_id="lead-conv-sim", agent_conv_id=None):
             assert args_list[args_list.index("-engine") + 1] == "antigravity", args_list
             if scenario == "open_fail" and at.endswith("red-lens-logic"):
                 return _FakeCompleted(stderr="open boom", returncode=1)
-            return _FakeCompleted(stdout="WORK LIST")
+            warning = "sittingwrite: handing it the question: disk full" if scenario == "open_warns" else ""
+            return _FakeCompleted(stdout=HANDED, stderr=warning)
         if phase_name == "admission":
             at = agent_types.get(agent_id, "")
             if scenario == "admission_fail" and at.endswith("red-lens-logic"):
@@ -95,6 +104,9 @@ def make_env(scenario, args_dict, conv_id="lead-conv-sim", agent_conv_id=None):
         if phase_name == "envelope":
             at = agent_types.get(agent_id, "")
             rr = {"event": 10, "bench_owed": [], "halted": False, "engage": [], "found_closed": []}
+            # Each hearing the engine convenes on a read, owed on the chair's first.
+            if scenario == "bench" and at.endswith("red-chair") and chair_turn["n"] == 0:
+                rr["bench_owed"] = ["docket", "petition", "position"]
             # The record engages blue at its every close, and the engine sits it on one of them alone.
             if scenario == "engage" and at.endswith("blue-researcher"):
                 rr["engage"] = ["G-0000000a"]
@@ -127,7 +139,7 @@ def make_env(scenario, args_dict, conv_id="lead-conv-sim", agent_conv_id=None):
                         "parties": [
                             {"seat_id": "red-lens-logic", "gap_ids": []},
                             {"seat_id": "blue-respond", "gap_ids": []},
-                        ],
+                        ] + ([{"seat_id": "judge", "gap_ids": ["G-0000000b"]}] if scenario == "bench" else []),
                         "docket": [], "remand_owed": [], "exchanges": [],
                         "pass_permitted": False, "stale_areas": [],
                         "ceiling": False, "max_epochs": 12, "epoch": 1,
@@ -170,7 +182,7 @@ base_seats = {k: {"harness": "antigravity", "model": "flash"} for k in [
     "red-lens-adversary", "red-lens-architecture", "red-lens-computation",
     "red-lens-dark-side", "red-lens-evidence", "red-lens-logic", "red-lens-voice",
 ]}
-base_args = {"topic": "test", "runDir": tmp_run, "lanes": 1, "laneFloorOverride": "smoke", "seats": base_seats, "binDir": "/tmp/bin"}
+base_args = {"topic": TYPED, "runDir": tmp_run, "lanes": 1, "laneFloorOverride": "smoke", "seats": base_seats, "binDir": "/tmp/bin"}
 
 # 1. Refuses maxRounds
 try:
@@ -186,7 +198,7 @@ assert res["verdict"] == "PASS" and res["epochs"] == 2, res
 assert phases == ["Frontier", "Blue", "Debate", "Assemble"], phases
 assert all(":" not in c["type_name"] for c in calls), calls
 # WHAT THE OPENING END PRINTS IS IN EVERY SEAT'S PROMPT: its standing and its current item.
-assert calls and all("WORK LIST" in c["prompt"] for c in calls), [c["type_name"] for c in calls if "WORK LIST" not in c["prompt"]]
+assert calls and all(c["prompt"].endswith("\n\n" + HANDED) for c in calls), [c["type_name"] for c in calls if not c["prompt"].endswith("\n\n" + HANDED)]
 journal_file = os.path.join(tmp_run, ".agy-workflow", "journal.jsonl")
 assert os.path.exists(journal_file) and len(open(journal_file).read().splitlines()) >= 6
 sittings_dir = os.path.join(tmp_run, ".agy-sittings")
@@ -199,6 +211,23 @@ assert res["verdict"] == "PASS", res
 blue = [c["prompt"] for c in calls if c["prompt"].startswith("Blue response")]
 assert len(blue) == 2, [c["type_name"] for c in calls]
 assert "G-0000000a" in blue[1] and "G-0000000a" not in blue[0], blue
+
+# 2c. EVERY PROMPT THE ENGINE WRITES, for the caller to classify: each seat it sits, and each hearing and
+# sitting of the bench. None holds the question, which only the opening write hands.
+ns, _, calls, _ = make_env("bench", base_args)
+res = asyncio.run(ns["run_debate"]())
+assert res["verdict"] == "PASS", res
+prompts = [{"type": c["type_name"], "prompt": c["prompt"][: -len(HANDED)]} for c in calls]
+assert sum(1 for p in prompts if p["type"] == "lead-judge") == 5, [p["prompt"][:40] for p in prompts]
+assert not [p for p in prompts if TYPED in p["prompt"]], prompts
+assert all("the question this run was asked, which is handed to you" in p["prompt"] for p in prompts), prompts
+with open(sys.argv[2], "w") as f:
+    json.dump(prompts, f)
+
+# 2d. A sitting that opened with something it could not hand says so in the log, and sits.
+ns, _, calls, logs = make_env("open_warns", base_args)
+sit_res = asyncio.run(ns["sit"]("red-lens-logic", "audit prompt", ns["LENS_FINISH_ENVELOPE"], "Red Lens Logic"))
+assert sit_res is not None and any("disk full" in l for l in logs), logs
 
 # 3. WorkflowError on lens returns None without crashing engine
 ns, _, _, logs = make_env("lens_error", base_args)
@@ -335,11 +364,45 @@ print("ALL_PY_SIM_OK")
 	if err := os.WriteFile(harnessPath, []byte(harness), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command("python3", harnessPath, pyPath).CombinedOutput()
+	promptsPath := filepath.Join(t.TempDir(), "prompts.json")
+	out, err := exec.Command("python3", harnessPath, pyPath, promptsPath).CombinedOutput()
 	if err != nil {
 		t.Fatalf("python simulator failed: %v\n%s", err, out)
 	}
 	if !strings.Contains(string(out), "ALL_PY_SIM_OK") {
 		t.Fatalf("unexpected simulator output: %s", out)
+	}
+	headsNameTheirSeats(t, promptsPath)
+}
+
+// headsNameTheirSeats checks that each prompt debate.py wrote classifies to the seat it was dispatched
+// as. The simulator's goldens hold debate.js's prompts alone, so a head of this engine's that the table
+// does not know would read as `other` in every cost and tier report, and nothing else would say so.
+func headsNameTheirSeats(t *testing.T, path string) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prompts []struct{ Type, Prompt string }
+	if err := json.Unmarshal(b, &prompts); err != nil {
+		t.Fatal(err)
+	}
+	base := map[string]string{seatclass.Lane.AgentType: seatclass.Lane.Base}
+	for _, s := range seatclass.Seats {
+		base[s.AgentType] = s.Base
+	}
+	seen := map[string]bool{}
+	for _, p := range prompts {
+		want := base[seatclass.AgentTypePrefix+p.Type]
+		if got := seatclass.ClassifySeat(p.Prompt).Seat; got != want || want == "" {
+			t.Errorf("a %s prompt classifies as %q, want %q: %.100s", p.Type, got, want, p.Prompt)
+		}
+		seen[want] = true
+	}
+	for seat := range seatclass.SeatClass {
+		if !seen[seat] {
+			t.Errorf("no prompt of a %s was checked", seat)
+		}
 	}
 }

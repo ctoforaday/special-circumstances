@@ -2,10 +2,12 @@ package difftest
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -38,6 +40,25 @@ const handedEngine = string(hookcore.EngineClaude)
 // maxDeliveryCalls bounds the calls readDelivery makes for one seat: a report the fuzz seeds is cut
 // into far fewer items, so a delivery still owed past it is a writer that stopped handing it.
 const maxDeliveryCalls = 200
+
+// askedQuestion is the question every replayed run is asked.
+const askedQuestion = "Does the record hold what the seats did?"
+
+// storeQuestion stores askedQuestion in runDir's settings, as setup does.
+func storeQuestion(t *testing.T, runDir string) {
+	t.Helper()
+	b, err := json.Marshal(record.RunConfig{Topic: askedQuestion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(runDir, record.InputsDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, record.RunConfigName), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // fuzzAgentOf is the agent id a seat's calls are attributed to: one stable id per seat, so two replays
 // key the writer's buffer alike.
@@ -90,8 +111,21 @@ func handNext(t *testing.T, writer, runDir, seatID string) {
 		t.Errorf("the writer's next phase failed for %s: %v: %s", seatID, err, strings.TrimSpace(stderr.String()))
 		return
 	}
-	if text := stdout.String(); strings.Contains(text, "COULD NOT BE READ") {
-		t.Errorf("the writer could not read what %s is handed next: %s", seatID, firstLine(text))
+	var answer hookgate.NextAnswer
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+		t.Errorf("the writer's next phase answered %s with %q: %v", seatID, stdout.String(), err)
+		return
+	}
+	if answer.QuestionFault != "" || strings.Contains(answer.Text, "COULD NOT BE READ") {
+		t.Errorf("the writer could not read what %s is handed next: %s%s", seatID, answer.QuestionFault, firstLine(answer.Text))
+	}
+	if answer.Question {
+		// The replay runs no dispatch hook, so a seat's first call hands the question alone; the work the
+		// dispatched seat's first call hands is asked for as its next call would.
+		if !strings.Contains(answer.Text, askedQuestion) {
+			t.Errorf("%s was handed another question than the run's: %s", seatID, answer.Text)
+		}
+		handNext(t, writer, runDir, seatID)
 	}
 }
 

@@ -297,6 +297,14 @@ func TestAnEmptyToStillExistsWhenTheRenameReplacesIt(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(to, "inputs", migration.ManifestName)); err != nil {
 		t.Fatalf("the published run has no manifest: %v", err)
 	}
+	// What the migration wrote in inputs/ is no file a person staged for the run's seats.
+	run, err := record.NewRun(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if staged, err := record.StagedInputs(run); err != nil || len(staged) != 0 {
+		t.Errorf("the migrated run lists %v as staged (%v)", staged, err)
+	}
 }
 
 // A directory that cannot be synced is a warning, never an error, and the warning names the

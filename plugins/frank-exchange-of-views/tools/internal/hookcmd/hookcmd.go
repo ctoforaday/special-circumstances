@@ -69,7 +69,32 @@ const (
 	StageAdmission hookfailures.Stage = "envelope-admission"
 	// StageNextItem is the PostToolUse hook's other job: what a seat is handed after each of its tool calls.
 	StageNextItem hookfailures.Stage = "next-item"
+	// StageQuestionPanic, StageQuestionError and StageQuestionDeliver are Run's three stages for the
+	// SubagentStart entry that hands the question (RunQuestion): it ends beside the entry that opens the
+	// sitting on every dispatch, and under one name each would clear the other's failure.
+	StageQuestionPanic   hookfailures.Stage = "question-panic"
+	StageQuestionError   hookfailures.Stage = "question-error"
+	StageQuestionDeliver hookfailures.Stage = "question-deliver"
 )
+
+// StageNextQuestion is a seat's question that could not be handed on its call, because the mark saying it
+// was handed could not be made; the call hands the seat's work instead. ITS SCOPE IS THE AGENT, so
+// another seat's call says nothing about it, and it ages out once shown, since an agent that has ended
+// makes no call to clear it.
+var StageNextQuestion = hookfailures.TTLStage{Stage: "next-question", TTL: 24 * time.Hour}
+
+// runStages is the stages Run itself records for one entry of hooks.json.
+type runStages struct{ panicked, failed, deliver hookfailures.Stage }
+
+// reply is the response Run holds until the entry returns, and what to undo if it never reaches the
+// client (sittinghook.OnUndelivered).
+type reply struct {
+	bytes.Buffer
+	undelivered []func()
+}
+
+// OnUndelivered registers f to run if the response is not written.
+func (r *reply) OnUndelivered(f func()) { r.undelivered = append(r.undelivered, f) }
 
 // Entry is a hook entry point: it reads the payload, writes its decision document (if any) to
 // stdout, and records what it could not do on rec.
@@ -88,9 +113,18 @@ type Entry func(stdin io.Reader, stdout io.Writer, rec *hookfailures.Recorder) e
 //
 // SubagentStart and SubagentStop display nothing TO A HUMAN, so Settle returns "" and no
 // systemMessage is added. That is not the same as muteness: SubagentStart's document is how a seat's
-// work list reaches it (#1122), and only SubagentStop must stay silent outright — an emission there
-// re-invokes the seat, nine firings measured.
-func Run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) (code int) {
+// work list (#1122) reaches it, and the question from an entry of its own, and only SubagentStop must
+// stay silent outright — an emission there re-invokes the seat, nine firings measured.
+func Run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) int {
+	return run(bin, event, f, stdin, stdout, runStages{StagePanic, StageError, StageDeliver})
+}
+
+// RunQuestion is Run for the SubagentStart entry that hands the question, under stages of its own.
+func RunQuestion(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) int {
+	return run(bin, event, f, stdin, stdout, runStages{StageQuestionPanic, StageQuestionError, StageQuestionDeliver})
+}
+
+func run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer, stages runStages) (code int) {
 	for _, arg := range os.Args[1:] {
 		if arg == "-version" || arg == "--version" {
 			fmt.Fprintln(stdout, buildid.Line(bin))
@@ -98,7 +132,7 @@ func Run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) (code in
 		}
 	}
 	rec := hookfailures.New("frank-exchange-of-views", bin, event, time.Now(), os.Stderr)
-	var buf bytes.Buffer
+	var buf reply
 	raw, _ := io.ReadAll(stdin)
 	req := hookcore.Read(event, bytes.NewReader(raw))
 	if req.HookEventName == "PreInvocation" {
@@ -106,9 +140,9 @@ func Run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) (code in
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			rec.Fail(StagePanic, fmt.Sprintf("recovered from %v (exiting 0: a hook must never block on its own fault)", r))
+			rec.Fail(stages.panicked, fmt.Sprintf("recovered from %v (exiting 0: a hook must never block on its own fault)", r))
 		} else {
-			rec.OK(StagePanic)
+			rec.OK(stages.panicked)
 		}
 		// Resolve a bound Antigravity seat (pre-bound OR newly bound by f before returning or
 		// panicking) under its own recover so respond() queues Settle's Say under
@@ -117,34 +151,41 @@ func Run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) (code in
 			func() {
 				defer func() {
 					if r := recover(); r != nil {
-						rec.Fail(StagePanic, fmt.Sprintf("recovered from %v (exiting 0: a hook must never block on its own fault)", r))
+						rec.Fail(stages.panicked, fmt.Sprintf("recovered from %v (exiting 0: a hook must never block on its own fault)", r))
 					}
 				}()
 				applyBoundAgySitting(&req, req.CWD)
 			}()
 		}
-		if err := respond(req, stdout, buf.Bytes(), rec.Settle()); err != nil {
+		err := respond(req, stdout, buf.Bytes(), rec.Settle())
+		// A RESPONSE NOT WRITTEN, OR NEVER COMPOSED because the entry panicked on its way, reached nobody.
+		if err != nil || len(bytes.TrimSpace(buf.Bytes())) == 0 {
+			for _, undo := range buf.undelivered {
+				undo()
+			}
+		}
+		if err != nil {
 			// The decision never reached the client. Recorded rather than said — the channel for
 			// saying it is the thing that failed — and read out by the next call that can.
 			//
 			// PERSISTED, never settled: a second Settle on this displaying event would stamp the entry
 			// as said while its message went nowhere, and the next call would then stay quiet about
 			// it for ten minutes.
-			rec.Fail(StageDeliver, "cannot write the response: "+err.Error())
+			rec.Fail(stages.deliver, "cannot write the response: "+err.Error())
 			rec.Persist()
 		} else {
 			// Persisted AGAIN, because the Settle above ran before delivery was known: an OK recorded
 			// after it would never reach the record, and a delivery failure would never clear. The
 			// second pass is a load and, normally, no write.
-			rec.OK(StageDeliver)
+			rec.OK(stages.deliver)
 			rec.Persist()
 		}
 		code = 0
 	}()
 	if err := f(bytes.NewReader(raw), &buf, rec); err != nil {
-		rec.Fail(StageError, err.Error()+" (exiting 0)")
+		rec.Fail(stages.failed, err.Error()+" (exiting 0)")
 	} else {
-		rec.OK(StageError)
+		rec.OK(stages.failed)
 	}
 	return 0
 }

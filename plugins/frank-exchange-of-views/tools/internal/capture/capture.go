@@ -636,7 +636,7 @@ func StrayRecordsAudit(project, runDir string) Audit {
 		}
 		// A REAL RUN DIRECTORY, just not this one. Every past run has records/, and reporting
 		// those would bury the finding under the corpus.
-		if _, e := os.Stat(filepath.Join(parent, "inputs", "run-config.json")); e == nil {
+		if _, e := os.Stat(filepath.Join(parent, record.InputsDir, record.RunConfigName)); e == nil {
 			return filepath.SkipDir
 		}
 		if _, e := os.Stat(filepath.Join(parent, "blue")); e == nil {
@@ -2229,7 +2229,7 @@ func ArchiveRecord(run record.Run, project string) (string, error) {
 	// The bulky inputs stay out on the stated line: run-config.json is read to OPERATE on the
 	// record, while the law mirror is read by seats during the run and is provenance rather than
 	// function. Carrying provenance is a separate decision, and naming it here is how it stays one.
-	if cfg := filepath.Join(run.Dir(), "inputs", "run-config.json"); func() bool { st, e := os.Stat(cfg); return e == nil && !st.IsDir() }() {
+	if cfg := filepath.Join(run.Dir(), record.InputsDir, record.RunConfigName); func() bool { st, e := os.Stat(cfg); return e == nil && !st.IsDir() }() {
 		files = append(files, archived{Name: "inputs/run-config.json", Path: cfg})
 	}
 
@@ -2242,10 +2242,10 @@ func ArchiveRecord(run record.Run, project string) (string, error) {
 	// has the sha256 without paying five times the archive for it. A pointer with no hash would not
 	// do — it would name a path whose content can change underneath the claim.
 	if dg, err := corpusDigest(run.Dir()); err == nil && len(dg) > 0 {
-		digestPath := filepath.Join(run.Dir(), "inputs", corpusDigestName)
+		digestPath := filepath.Join(run.Dir(), record.InputsDir, record.CorpusDigestName)
 		if b, mErr := json.MarshalIndent(dg, "", "  "); mErr == nil {
 			if os.WriteFile(digestPath, b, 0o644) == nil {
-				files = append(files, archived{Name: "inputs/" + corpusDigestName, Path: digestPath})
+				files = append(files, archived{Name: "inputs/" + record.CorpusDigestName, Path: digestPath})
 			}
 		}
 	}
@@ -2309,9 +2309,6 @@ func famEvents(fam *record.Family) []*record.Event {
 	return fam.Events
 }
 
-// corpusDigestName is the file the archive carries INSTEAD of the bulky staged corpora.
-const corpusDigestName = "corpus-sha256.json"
-
 // CorpusFile is one staged corpus input, named by its run-relative path and its content hash.
 type CorpusFile struct {
 	Path   string `json:"path"`
@@ -2350,11 +2347,11 @@ func corpusDigest(runDir string) ([]CorpusFile, error) {
 		sum := sha256.Sum256(b)
 		out = append(out, CorpusFile{Path: filepath.ToSlash(rel), SHA256: hex.EncodeToString(sum[:]), Bytes: st.Size()})
 	}
-	lawDir := filepath.Join(runDir, "inputs", "law")
+	lawDir := filepath.Join(runDir, record.InputsDir, record.LawName)
 	if entries, err := os.ReadDir(lawDir); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() {
-				add(path.Join("inputs", "law", e.Name()))
+				add(path.Join(record.InputsDir, record.LawName, e.Name()))
 			}
 		}
 	}

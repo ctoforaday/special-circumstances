@@ -44,7 +44,9 @@ func reportRun(t *testing.T, more ...*recordpb.Event) string {
 func TestUnderAntigravityADispatchPromisesNoReportText(t *testing.T) {
 	agy := string(hookcore.EngineAntigravity)
 	dir := reportRun(t)
-	d := deliveredOf(t, opened(t, dir, "agent_01", dispatchLens, agy), dispatchArrived)
+	asked(t, dir, "Q?")
+	_, work, _ := strings.Cut(opened(t, dir, "agent_01", dispatchLens, agy), "\n\nQ?\n\n") // the question comes first
+	d := deliveredOf(t, work, dispatchArrived)
 	if d.Sitting.LastRead == nil || d.Sitting.LastRead.Kind != "first" {
 		t.Errorf("handed last_read %+v, want the lens's pin: first", d.Sitting.LastRead)
 	}

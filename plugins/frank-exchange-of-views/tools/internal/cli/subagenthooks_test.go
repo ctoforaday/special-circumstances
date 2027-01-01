@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -59,8 +60,10 @@ func TestTheShippedSubagentHooksLandBothEndsOfASitting(t *testing.T) {
 	if err := os.WriteFile(transcript, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	asked := "Is `rm -rf $HOME` safe?\n\n## Say \"why\""
+	storeQuestion(t, runDir, asked)
+	var handed []string
 	for _, event := range []string{"SubagentStart", "SubagentStop"} {
-		command := shippedHookCommand(t, event)
 		body := map[string]string{"hook_event_name": event, "session_id": lead, "cwd": cwd, "agent_id": agent, "agent_type": agentType}
 		if event == "SubagentStop" {
 			body["agent_transcript_path"] = transcript
@@ -69,18 +72,46 @@ func TestTheShippedSubagentHooksLandBothEndsOfASitting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		hook := exec.Command("/bin/sh", "-c", command)
-		hook.Dir = cwd
-		hook.Env = append(os.Environ(), "CLAUDE_PLUGIN_ROOT="+root)
-		hook.Stdin = strings.NewReader(string(payload))
-		var stderr strings.Builder
-		hook.Stderr = &stderr
-		if _, err := hook.Output(); err != nil {
-			t.Fatalf("the %s hook: %v: %s", event, err, stderr.String())
+		// THE CLIENT STARTS AN EVENT'S COMMANDS TOGETHER, so they run together here.
+		commands := shippedHookCommands(t, event)
+		said := make([]string, len(commands))
+		var wg sync.WaitGroup
+		for i, command := range commands {
+			wg.Go(func() {
+				hook := exec.Command("/bin/sh", "-c", command)
+				hook.Dir = cwd
+				hook.Env = append(os.Environ(), "CLAUDE_PLUGIN_ROOT="+root)
+				hook.Stdin = strings.NewReader(string(payload))
+				var stderr strings.Builder
+				hook.Stderr = &stderr
+				out, err := hook.Output()
+				if err != nil {
+					t.Errorf("the %s hook: %v: %s", event, err, stderr.String())
+				}
+				if stderr.Len() > 0 {
+					t.Logf("the %s hook said on stderr: %s", event, stderr.String())
+				}
+				said[i] = additionalContext(t, string(out))
+			})
 		}
-		if stderr.Len() > 0 {
-			t.Logf("the %s hook said on stderr: %s", event, stderr.String())
+		wg.Wait()
+		for _, text := range said {
+			if text != "" {
+				handed = append(handed, text)
+			}
 		}
+	}
+
+	// ONE DISPATCH, TWO CONTEXTS: the seat's work and the question its run was asked, each once.
+	questions, works := 0, 0
+	for _, text := range handed {
+		questions += strings.Count(text, asked)
+		if strings.Contains(text, `"seat": "red-chair"`) {
+			works++
+		}
+	}
+	if len(handed) != 2 || questions != 1 || works != 1 {
+		t.Errorf("the dispatch handed %d context(s), the question %d time(s), the work %d time(s): %q", len(handed), questions, works, handed)
 	}
 
 	m, err := record.MergedEvents(runtest.Open(t, runDir))
@@ -111,8 +142,41 @@ func TestTheShippedSubagentHooksLandBothEndsOfASitting(t *testing.T) {
 	}
 }
 
-// shippedHookCommand is event's one command in the shipped .claude-plugin/hooks.json.
-func shippedHookCommand(t *testing.T, event string) string {
+// storeQuestion stores question in runDir's settings, as setup does.
+func storeQuestion(t *testing.T, runDir, question string) {
+	t.Helper()
+	b, err := json.Marshal(record.RunConfig{Topic: question})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(runDir, record.InputsDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, record.RunConfigName), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// additionalContext is what a hook that printed out hands its seat, "" where it hands nothing.
+func additionalContext(t *testing.T, out string) string {
+	t.Helper()
+	if strings.TrimSpace(out) == "" {
+		return ""
+	}
+	var doc struct {
+		HookSpecificOutput struct {
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Errorf("a hook printed %q: %v", out, err)
+	}
+	return doc.HookSpecificOutput.AdditionalContext
+}
+
+// shippedHookCommands is event's commands in the shipped .claude-plugin/hooks.json, in its order.
+func shippedHookCommands(t *testing.T, event string) []string {
 	t.Helper()
 	path, err := repotree.Plugin(".claude-plugin", "hooks.json")
 	if err != nil {
@@ -138,8 +202,8 @@ func shippedHookCommand(t *testing.T, event string) string {
 			commands = append(commands, h.Command)
 		}
 	}
-	if len(commands) != 1 {
-		t.Fatalf("hooks.json holds %d %s command(s), want one", len(commands), event)
+	if len(commands) == 0 {
+		t.Fatalf("hooks.json holds no %s command", event)
 	}
-	return commands[0]
+	return commands
 }

@@ -1,6 +1,6 @@
 // Command feov-sitting-write appends a harness-observed fact about a sitting to a run's record:
 // one end of its span, a call of its that a hook saw denied or failing, or the call returning its
-// envelope succeeding.
+// envelope succeeding — and prints what a hook hands a seat: its work, or the question the run was asked.
 //
 // NOT A HOOK AND NOT A SEAT VERB. It is spawned by the SubagentStart/SubagentStop hooks once they
 // have established there is a live run and a real seat, by the PreToolUse hook for each envelope it
@@ -25,11 +25,11 @@ import (
 func main() {
 	gcpolicy.Short()
 	run := flag.String("run", "", "the run directory whose record to append to")
-	phase := flag.String("phase", "", "open or close (an end of the span), refusal (the PreToolUse hook denied a call), failure (a call failed), envelope (the record's answer to the call returning the seat's envelope, printed; the call's arguments on stdin), admission (the call returning the seat's envelope succeeded, recorded as admitted) or next (after a seat's call: what it is handed next, printed)")
+	phase := flag.String("phase", "", "open or close (an end of the span), refusal (the PreToolUse hook denied a call), failure (a call failed), envelope (the record's answer to the call returning the seat's envelope, printed; the call's arguments on stdin), admission (the call returning the seat's envelope succeeded, recorded as admitted), question (a dispatched seat: the question the run was asked, printed and marked handed) or next (after a seat's call: what it is handed next, printed as a hookgate.NextAnswer)")
 	agentID := flag.String("agent-id", "", "the harness handle for the subagent")
-	agentType := flag.String("agent-type", "", "the agent configuration it was dispatched as (open, close and next)")
+	agentType := flag.String("agent-type", "", "the agent configuration it was dispatched as (open, close, question and next)")
 	transcript := flag.String("transcript", "", "the finished seat's transcript, whose turns are ingested and whose path is recorded (SubagentStop only)")
-	engine := flag.String("engine", "", "the harness answering the hook (open, envelope and next): on antigravity no report text is delivered or held on")
+	engine := flag.String("engine", "", "the harness answering the hook (open, envelope and next): on antigravity no report text is delivered or held on, and open prints the question ahead of the work")
 	entry := flag.String("entry", "", "what a hook saw happen to the seat's call — refused, or failed (refusal and failure only)")
 	flag.Parse()
 
@@ -44,8 +44,12 @@ func main() {
 	case sittingwrite.Admission:
 		err = sittingwrite.WriteAdmission(*run, *agentID)
 	case sittingwrite.Next:
-		// STDOUT IS THE SEAT'S CHANNEL here as on the opening end: the PostToolUse hook passes it on.
-		err = sittingwrite.WriteNextItem(*run, *agentID, *agentType, *engine, os.Stdout)
+		// STDOUT IS THE ANSWER, which the PostToolUse hook reads and passes the seat's text on from.
+		err = sittingwrite.WriteNext(*run, *agentID, *agentType, *engine, os.Stdout)
+	case sittingwrite.Question:
+		// STDOUT IS THE SEAT'S CHANNEL here as on the opening end, and no sitting is opened: the
+		// SubagentStart hook's other entry opens it.
+		err = sittingwrite.WriteQuestion(*run, *agentID, *agentType, os.Stdout)
 	case sittingwrite.Refusal, sittingwrite.Failure:
 		err = sittingwrite.WriteToolEntry(*run, sittingwrite.Phase(*phase), *agentID, *entry)
 	default:

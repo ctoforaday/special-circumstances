@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -742,16 +743,33 @@ func debateMD(in Input) []byte {
 	return []byte(strings.Join(debateParts, "\n") + "\n")
 }
 
-// inquiryMD — the exploration space grouped by fate. Trailing newline (render.go parity).
-// questionMD is the question projection: each question part with its judged state, its coverage and
-// the reason for it, read off the record's question_part_state view.
+// questionMD is the question projection: the question the run was asked, whole and as typed, the files
+// staged for it, and then each question part with its judged state, its coverage and the reason for it,
+// read off the record's question_part_state view.
 func questionMD(in Input) ([]byte, error) {
 	out := []string{"# The question — RENDERED PROJECTION (source of truth: the record, records/record.db)", ""}
-	parts, err := record.QuestionParts(in.Run)
+	q, err := record.QuestionJSONOf(in.Run)
 	if err != nil {
 		return nil, err
 	}
-	body := record.QuestionBody(parts)
+	out = append(out, "## The question this run was asked", "")
+	if q.QuestionUnreadable != "" {
+		out = append(out, "_It could not be read: "+q.QuestionUnreadable+"._", "")
+	} else {
+		out = append(out, q.Question, "")
+	}
+	switch {
+	case q.StagedFilesUnreadable != "":
+		out = append(out, "## Files staged for this run", "", "_"+q.StagedFilesUnreadable+"._", "")
+	case len(q.StagedFiles) > 0:
+		out = append(out, "## Files staged for this run", "", "Under "+filepath.Join(in.Run.Dir(), record.InputsDir)+string(filepath.Separator)+":", "")
+		for _, s := range q.StagedFiles {
+			out = append(out, "- "+s.String())
+		}
+		out = append(out, "")
+	}
+	out = append(out, "## Its question parts", "")
+	body := record.QuestionBody(q.Parts)
 	if body == "" {
 		out = append(out, "_The question is split into no question part on the record. The PASS is refused until it is._", "")
 		return []byte(strings.Join(out, "\n")), nil
@@ -759,6 +777,7 @@ func questionMD(in Input) ([]byte, error) {
 	return []byte(strings.Join(out, "\n") + "\n" + body), nil
 }
 
+// inquiryMD — the exploration space grouped by fate. Trailing newline (render.go parity).
 func inquiryMD(in Input) []byte {
 	inquiry := []string{"# Inquiries — RENDERED PROJECTION (source of truth: the record, records/record.db)", ""}
 	body := InquiryBody(in.Events, in.At, AsWritten)

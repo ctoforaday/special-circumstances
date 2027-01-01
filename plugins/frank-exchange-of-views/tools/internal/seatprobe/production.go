@@ -20,14 +20,17 @@ package seatprobe
 // confused and wrong to be scored for it.
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/debatejs"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/sittingwrite"
 )
 
 // backendFor answers debate.js's dispatches with envelopes derived from b.
@@ -112,6 +115,34 @@ func gapIDs(b Board, runDir string) ([]any, error) {
 	return ids, nil
 }
 
+// StoreQuestion writes the question board b's run is asked to its settings, where setup writes it: the
+// report's title, which is what the board's settled question part names.
+func StoreQuestion(runDir string, b Board) error {
+	question := b.Name
+	for line := range strings.Lines(b.Report) {
+		if title, ok := strings.CutPrefix(line, "# "); ok {
+			question = strings.TrimSpace(title)
+			break
+		}
+	}
+	body, err := json.Marshal(record.RunConfig{Topic: question})
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(runDir, record.InputsDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, record.RunConfigName), body, 0o644)
+}
+
+// Handed is prompt with the question run was asked behind it, as every seat of a run is handed it. In a
+// run the hooks hand it; a probe's seat is a main session with no plugin hook, so the probe renders the
+// same delivery into its prompt.
+func Handed(prompt string, run record.Run) string {
+	return prompt + "\n\n" + sittingwrite.QuestionDelivery(run)
+}
+
 // ProductionPrompt is the prompt debate.js hands b.Seat, and the routing it hands it under.
 //
 // THE MISS IS AN ERROR. A board naming a seat debate.js never dispatches gets no prompt and no
@@ -123,7 +154,7 @@ func ProductionPrompt(scriptPath string, b Board, runDir, binDir, model string) 
 		return debatejs.Dispatch{}, fmt.Errorf("board %q: %w", b.Name, err)
 	}
 	ds, err := debatejs.Capture(scriptPath, debatejs.Config{
-		Topic: b.Name, RunDir: runDir, BinDir: binDir, Lanes: 1,
+		RunDir: runDir, BinDir: binDir, Lanes: 1,
 		Seats: debatejs.TieredSeats(model, model), Backend: backendFor(b, ids),
 	})
 	if err != nil {

@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/gofrs/flock"
+
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/hookgate"
 )
 
 // deliveryHolderEnv, set, turns this test binary into a delivery-lock holder (see TestMain).
@@ -24,7 +26,7 @@ const deliveryHolderEnv = "SITTINGWRITE_TEST_DELIVERY_HOLDER"
 // holder reads a counter and writes it back one higher: every increment survives only if no two
 // holders overlap. The lock file stays after the last release.
 func TestCallsReturningTogetherTakeTheDeliveryInTurn(t *testing.T) {
-	path := filepath.Join(t.TempDir(), deliveryDir, "lens-1.json")
+	path := filepath.Join(t.TempDir(), hookgate.DeliveryDir, "lens-1.json")
 	const n = 16
 	var wg sync.WaitGroup
 	errs := make(chan error, n)
@@ -71,7 +73,7 @@ func TestCallsReturningTogetherTakeTheDeliveryInTurn(t *testing.T) {
 // process, as a hook is: while it lives the lock is taken; once it is killed, the operating system
 // releases the lock and the next call takes it at once.
 func TestAKilledHolderDoesNotBlockTheNextDelivery(t *testing.T) {
-	path := filepath.Join(t.TempDir(), deliveryDir, "lens-1.json")
+	path := filepath.Join(t.TempDir(), hookgate.DeliveryDir, "lens-1.json")
 	holder := exec.Command(os.Args[0], "-test.run=^$")
 	holder.Env = append(os.Environ(), deliveryHolderEnv+"="+path)
 	holder.Stderr = os.Stderr

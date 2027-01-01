@@ -97,13 +97,18 @@ makes one for the item alone: 15 of the 77 lens sittings of the 2026-12-25 run m
 The call returning the envelope hands nothing: it ends the seat's work. A call that FAILED
 reaches PostToolUseFailure and hands nothing either; the next successful call does. The binary returns
 at once for a call that is not a seat's; for the rest it hands the call to feov-sitting-write
-(`-phase next`), which reads the seat's work list, orders it into its queue (`record.QueueOf`), and
+(`-phase next`). A seat that holds no mark of the question the run was asked, because its dispatch
+handed it none, is handed the question alone on that call, whether or not it has registered, and its
+work from the next: the two never share one delivery's cap. The mark is a file per agent under
+`.work-delivery/`, created exclusively, so of two calls returning together one hands the question and the
+other the work; where it cannot be created the call hands the work and not the question, and the fault
+goes on the hook record. Past that, the writer reads the seat's work list, orders it into its queue (`record.QueueOf`), and
 compares it with what the seat was last handed — the current item's key and digest and the keys
 queued beside it, one file per seat sitting under the run's `.work-delivery/`. The current item stays
 current until it leaves the queue; a moved one is handed again marked `changed_since_delivered`;
 another item leaving is one line; nothing changed is nothing. Two calls returning together hand the
 next item once: the comparison runs under a file lock (gofrs/flock), and the call that does not take
-it hands nothing. What the writer prints is the seat's, passed on as `additionalContext` — which reaches a
+it hands nothing. The writer answers JSON (`hookgate.NextAnswer`), and its text is the seat's, passed on as `additionalContext` — which reaches a
 Workflow seat's context and an Agent subagent's alike, up to the harness's 10,000-character cap, past
 which it is spilled to a file in the PARENT session with a two-kilobyte preview (measured on 2.1.358: 10,000
 decoded characters arrive whole, 10,050 do not, and each hook on the event has the cap to itself);
@@ -150,9 +155,21 @@ index of the rest — read from the record at the moment of dispatch and rendere
 seat that owes nothing can end its turn having run no commands at all. IT NEVER HANDS REPORT TEXT:
 where the queue opens with it, the seat is handed its standing — a lens's pin, which decides its audit,
 its holdings and its notes — the rest of its own queue, and the statement that the text arrives one item
-after each of its tool calls, the first after its first call. The lanes' configuration seats every lane, so a
-lane is handed nothing here. It is the projection's bytes, not a second
-author of the seat's duties.
+after each of its tool calls, the first after its first call, or one call later where that call hands it
+the question. The lanes' configuration seats every lane, so this entry hands a lane no work. It is the
+projection's bytes, not a second author of the seat's duties.
+
+TWO ENTRIES RUN THE BINARY, AND EACH HANDS THE SEAT ONE THING. The harness caps what one hook injects at
+10,000 characters and gives every hook on this event that cap to itself, so the question the run was
+asked takes nothing from the work. The second entry passes `-deliver question`. It opens no sitting: it
+hands every seat of the run, lanes included, the operator's question whole from `inputs/run-config.json`,
+then the files staged in `inputs/`, and marks it handed to that agent. A question too long for one
+delivery is cut at its end, with the count of what is left out in a field, and the seat's own `question`
+view holds it whole; one that cannot be read is handed as its reason. A seat this entry handed nothing —
+a resumed run fires no SubagentStart, and a hook can fail — is handed the question after its first tool
+call, and its work starts on the next (PostToolUse). An agent that is no seat of the run is handed
+nothing. Its failures keep stages of their own on the hook record, so a delivered work list clears none
+of them, nor the reverse.
 
 FAILURE IS A DIFFERENT CHANNEL FROM INJECTION. This event displays nothing to a HUMAN, so a failure
 to record the span goes on the hook record and is read out by the seat's next Bash, Read or

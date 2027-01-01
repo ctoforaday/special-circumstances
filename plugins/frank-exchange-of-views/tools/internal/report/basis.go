@@ -8,7 +8,7 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 )
 
-// THE BASIS BLOCK: what the outcome stamp rests on, under it and before the Question line, in two
+// THE BASIS BLOCK: what the outcome stamp rests on, under it and before the Full title line, in two
 // layout rows. Tool-written report text is the subject's alone (m30), so the block holds no sentence a
 // seat wrote and no line about how the run went:
 //

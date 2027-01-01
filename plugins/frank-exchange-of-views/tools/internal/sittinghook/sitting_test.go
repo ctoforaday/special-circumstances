@@ -169,6 +169,9 @@ func TestThePhaseStringsMatchTheWriters(t *testing.T) {
 	if phaseNext != string(sittingwrite.Next) {
 		t.Errorf("the hook sends phase %q and the writer parses %q — no lens would be handed its next item", phaseNext, sittingwrite.Next)
 	}
+	if phaseQuestion != string(sittingwrite.Question) {
+		t.Errorf("the hook sends phase %q and the writer parses %q — no dispatch would hand the question", phaseQuestion, sittingwrite.Question)
+	}
 }
 
 // liveRun builds a project whose run-live marker points at a run, so InferRunDir resolves it

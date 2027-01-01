@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 )
@@ -129,5 +131,93 @@ func TestALateGapBlueActedOnIsNoDefectAndOneItDidNotIs(t *testing.T) {
 	}
 	if n := r.partyTally()[oracle]; n != 0 || r.actErr != "" {
 		t.Errorf("the oracle counts %d late gap(s) once blue is engaged on %s, want none: %q (%s)", n, waits, r.partyNamed[oracle], r.actErr)
+	}
+}
+
+// A CHANGE UNDER NO GAP'S NAME RELEASES NO REMAND'S AUTHOR, WHERE BLUE IS HELD OUT TOO. Blue's cut takes the remanded gap's marker and names no gap, and its sitting fails:
+// its remand item admits no envelope before it acts on the gap. The next epoch holds blue out and readies the
+// raiser for the cut. The plan lists no remand as owed there, and the oracle counts nothing; over a plan
+// that does list it, the oracle counts one and says what it saw.
+func TestAHeldOutPlanListsNoRemandThatWaitsOnBlue(t *testing.T) {
+	r, _, lens := placeRun(t)
+	if err := writeSetup(filepath.Join(r.runDir, "inputs", "run-config.json"), fuzzRunConfig(3, 1, 2, 6)); err != nil {
+		t.Fatal(err)
+	}
+	plans := func(epoch int) map[string]any {
+		t.Helper()
+		r.dispatchSits("chair", "red-chair")
+		plan := r.dispatchNext("red-chair")
+		r.dispatchReturns("red-chair", false)
+		if at, limit := planEpochs(plan); at != epoch || limit != 6 {
+			t.Fatalf("the plan is epoch %d of %d, want %d of 6", at, limit, epoch)
+		}
+		return plan
+	}
+	listed := func(plan map[string]any) []any { owed, _ := plan["remand_owed"].([]any); return owed }
+	r.dispatchSits("lens", lens)
+	r.mustExec(t, "--json", "--seat-id", lens, "show", "report")
+	g := gapIDOf(r.mustExec(t, "--json", "--seat-id", lens, "mint", "--quote", placeHeldSentence, "--class", "invalid_inference",
+		"--check-kind", "document", "--check", "acc", "--problem", "fuzz problem", "--fix", dirIgnore,
+		"--severity", "low", "--impact", "low", "--likelihood", "low", "--reason", "fuzz reason"))
+	r.noteMint(lens, g)
+	r.dispatchReturns(lens, false)
+	docketAtImpasse(t, r.run(), g)
+	r.partiesClose(t, lens)
+	r.dispatchSits("bench", "judge", "docket")
+	r.mustExec(t, "--json", "motion", "docket", "rule", "--seat-id", "judge", "--id", r.standingDocketings(g)[0].ID, "--remand",
+		"--direction", "blue pursuing the stated direction", "--principle", "correctness", "--tension", "cost",
+		"--review-flag", "none: forced", "--settled", settledByFuzzBench, "--reason", "fuzz: another exchange")
+	r.dispatchReturns("judge", false)
+
+	if plan := plans(4); !engages(plan, "blue-respond", g) || len(listed(plan)) != 1 {
+		t.Fatalf("epoch 4 of 6 engages %v and lists %v, want blue on %s and its remand owed", plan["parties"], listed(plan), g)
+	}
+	r.blueSits()
+	r.mustExec(t, "--json", "--seat-id", "blue-respond", "edit", "--quote", placeHeldSentence, "--new", "", "--reason", "fuzz: cut, naming no gap")
+	r.dispatchReturns("blue-respond", false)
+
+	plan := plans(5)
+	if !holdsBlueOut(plan) || !engages(plan, lens, g) || engages(plan, "blue-respond", g) {
+		t.Fatalf("epoch 5 of 6 engages %v, want blue held out and %s on %s for the cut", plan["parties"], lens, g)
+	}
+	if owed := listed(plan); len(owed) != 0 {
+		t.Errorf("the plan lists %v as owed, and the exchange waits on blue, which is held out", owed)
+	}
+	const oracle = "oracle:turn_counted_as_answer"
+	if n := r.partyTally()[oracle]; n != 0 || r.actErr != "" {
+		t.Errorf("the oracle counts %d, want none: %s (%s)", n, r.partyNamed[oracle], r.actErr)
+	}
+
+	// THE SAME STREAM, ITS LAST PLAN LISTING THE REMAND.
+	b, ok := r.board()
+	if !ok {
+		t.Fatal("the record could not be read")
+	}
+	evs, last := slices.Clone(b.Events), -1
+	for i, e := range evs {
+		if e.GetType() == recordpb.EventType_EVENT_TYPE_PLAN {
+			last = i
+		}
+	}
+	stored, _ := recordpb.BodyAs[*recordpb.Plan](evs[last])
+	p, _, err := record.ReadPlan([]byte(stored.GetPrinted()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.RemandOwed = []record.RemandOwed{{GapID: g, Direction: "blue pursuing the stated direction"}}
+	listing := &record.Event{SeatId: evs[last].SeatId}
+	if _, err := recordpb.SetBody(listing, &recordpb.Plan{Printed: proto.String(string(printedPlan(t, p)))}); err != nil {
+		t.Fatal(err)
+	}
+	evs[last] = listing
+	acts, changes, _ := actsOnGaps(evs, nil)
+	named := ""
+	got := partyStream(evs, partyRun{limit: 6, epoch: func(*record.Event) int { return 1 }, acts: acts, changes: changes, named: func(o, what string) {
+		if "oracle:"+o == oracle {
+			named = what
+		}
+	}})
+	if got[oracle] != 1 || !strings.HasPrefix(named, g+",") || !strings.Contains(named, "epoch 5 of 6 (blue held out true), engaging ["+lens+"] on it and not its author blue-respond; changed by blue-respond blue_edit at ") {
+		t.Errorf("over a plan listing the remand the oracle counts %d and names %q", got[oracle], named)
 	}
 }

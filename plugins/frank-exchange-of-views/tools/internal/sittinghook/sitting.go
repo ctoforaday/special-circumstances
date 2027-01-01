@@ -63,6 +63,7 @@ const (
 	phaseEnvelope  = "envelope"
 	phaseAdmission = "admission"
 	phaseNext      = "next"
+	phaseQuestion  = "question"
 )
 
 // Refusal hands a call the PreToolUse hook denied a seat to the writer, and Failure a call of the
@@ -123,31 +124,35 @@ func Admission(runDir, agentID string) error {
 	return nil
 }
 
-// NextItem asks the writer what a seat is handed after any call of its: the
-// PostToolUse hook passes the text on to the seat, and "" is "nothing it was handed has changed".
+// NextItem asks the writer what a seat is handed after any call of its: the PostToolUse hook passes the
+// answer's text on to the seat, and "" is "nothing it was handed has changed".
 //
-// THE WRITER'S STDOUT IS THE SEAT'S, and its stderr the hook record's, as on the opening end. Its
+// THE WRITER'S STDOUT IS THE ANSWER, and its stderr the hook record's, as on the opening end. Its
 // exit status hookgate.ExitDeliveryHeld is hookgate.ErrDeliveryHeld: another of the seat's calls is
 // handing the item; hookgate.ExitDeliveryStuck is hookgate.ErrDeliveryStuck: its report text cannot
 // be delivered.
-func NextItem(runDir, agentID, agentType, engine string) (string, error) {
+func NextItem(runDir, agentID, agentType, engine string) (hookgate.NextAnswer, error) {
 	writer := writerPath()
 	if writer == "" {
-		return "", fmt.Errorf("%s is not beside this hook, so %s was not handed its next item", writerName, agentID)
+		return hookgate.NextAnswer{}, fmt.Errorf("%s is not beside this hook, so %s was not handed its next item", writerName, agentID)
 	}
 	cmd := exec.Command(writer, "-run", runDir, "-phase", phaseNext, "-agent-id", agentID, "-agent-type", agentType, "-engine", engine)
-	var forSeat, diagnostics bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &forSeat, &diagnostics
+	var stdout, diagnostics bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &diagnostics
 	if err := cmd.Run(); err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == hookgate.ExitDeliveryHeld {
-			return "", fmt.Errorf("%s: %w: %s", writerName, hookgate.ErrDeliveryHeld, strings.TrimSpace(diagnostics.String()))
+			return hookgate.NextAnswer{}, fmt.Errorf("%s: %w: %s", writerName, hookgate.ErrDeliveryHeld, strings.TrimSpace(diagnostics.String()))
 		}
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == hookgate.ExitDeliveryStuck {
-			return "", fmt.Errorf("%s: %w: %s", writerName, hookgate.ErrDeliveryStuck, strings.TrimSpace(diagnostics.String()))
+			return hookgate.NextAnswer{}, fmt.Errorf("%s: %w: %s", writerName, hookgate.ErrDeliveryStuck, strings.TrimSpace(diagnostics.String()))
 		}
-		return "", fmt.Errorf("%s: %v: %s", writerName, err, strings.TrimSpace(diagnostics.String()+" "+forSeat.String()))
+		return hookgate.NextAnswer{}, fmt.Errorf("%s: %v: %s", writerName, err, strings.TrimSpace(diagnostics.String()+" "+stdout.String()))
 	}
-	return forSeat.String(), nil
+	var answer hookgate.NextAnswer
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+		return hookgate.NextAnswer{}, fmt.Errorf("%s printed an answer that does not parse: %v", writerName, err)
+	}
+	return answer, nil
 }
 
 func toolEntry(runDir, phase, agentID, text string) error {
@@ -190,11 +195,34 @@ type sittingInput struct {
 // landed as a hook_additional_context attachment on the seat's transcript and the seat returned it
 // verbatim.
 //
-// WHAT IT SAYS IS THE SEAT'S WORK LIST (#1122), rendered by the writer this hands off to, and passed
+// TWO ENTRIES OF hooks.json ANSWER THIS EVENT, each in a process of its own, because each hook on the
+// event has the harness's cap on additionalContext to itself: this one opens the sitting and hands the
+// seat its work, and Question hands it the question its run was asked.
+//
+// WHAT THIS ONE SAYS IS THE SEAT'S WORK LIST (#1122), rendered by the writer this hands off to, and passed
 // through here verbatim. Nothing in this package composes that text: a seat could not learn it owed
 // nothing without asking, so the cheapest empty sitting was one call and never zero.
 func Start(stdin io.Reader, stdout io.Writer, rec *hookfailures.Recorder) error {
 	return handoff(stdin, phaseOpen, stdout, rec)
+}
+
+// Question hands a dispatched seat the question its run was asked: the second SubagentStart entry
+// (`feov-subagentstart -deliver question`). It opens no sitting, so a dispatch writes one, and the writer
+// hands an agent that is no seat of the run nothing.
+//
+// A TEXT THAT DID NOT REACH THE SEAT LEAVES NO MARK: a writer that failed, whatever it had printed or
+// marked, and a response that could not be written (OnUndelivered), each take the mark back, and the
+// seat's next call hands the question.
+func Question(stdin io.Reader, stdout io.Writer, rec *hookfailures.Recorder) error {
+	return handoff(stdin, phaseQuestion, stdout, rec)
+}
+
+// OnUndelivered registers f to run if what is written to w never reaches the client, where w can say so
+// (hookcmd.Run's response buffer can).
+func OnUndelivered(w io.Writer, f func()) {
+	if r, ok := w.(interface{ OnUndelivered(func()) }); ok {
+		r.OnUndelivered(f)
+	}
 }
 
 // Stop records the moment that agent returned, and MUST stay silent — here the measurement is of
@@ -213,7 +241,31 @@ const (
 	StageInput         hookfailures.Stage = "sitting-input"
 	StageWriterMissing hookfailures.Stage = "sitting-writer-missing"
 	StageWrite         hookfailures.Stage = "sitting-write"
+
+	// The question entry's own, so a work list handed well never clears a question that was not, nor the
+	// reverse.
+	StageQuestionInput         hookfailures.Stage = "question-input"
+	StageQuestionWriterMissing hookfailures.Stage = "question-writer-missing"
+	StageQuestionWrite         hookfailures.Stage = "question-write"
 )
+
+// handing is what one phase's handoff is called on the failure record: its event, its stages, and what is
+// lost where it fails.
+type handing struct {
+	event                       string
+	input, writerMissing, write hookfailures.Stage
+	lost                        string
+}
+
+func handingOf(phase string) handing {
+	switch phase {
+	case phaseClose:
+		return handing{"SubagentStop", StageInput, StageWriterMissing, StageWrite, "sitting is not on the record"}
+	case phaseQuestion:
+		return handing{"SubagentStart", StageQuestionInput, StageQuestionWriterMissing, StageQuestionWrite, "dispatch handed it no question"}
+	}
+	return handing{"SubagentStart", StageInput, StageWriterMissing, StageWrite, "sitting is not on the record"}
+}
 
 // handoff is the decision. Everything it rejects, it rejects BEFORE spawning anything.
 //
@@ -221,20 +273,17 @@ const (
 // bookkeeping failed, and an error returned from here would reach the harness as a failed hook on
 // an event the seat cannot even see.
 func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Recorder) error {
-	event := "SubagentStart"
-	if phase == phaseClose {
-		event = "SubagentStop"
-	}
-	req := hookcore.Read(event, stdin)
+	h := handingOf(phase)
+	req := hookcore.Read(h.event, stdin)
 	if !req.Parsed {
 		errStr := "syntax error"
 		if req.ParseErr != nil {
 			errStr = req.ParseErr.Error()
 		}
-		rec.Fail(StageInput, "the hook payload does not parse: "+errStr+" — this sitting is not on the record")
+		rec.Fail(h.input, "the hook payload does not parse: "+errStr+" — this seat's "+h.lost)
 		return nil
 	}
-	rec.OK(StageInput)
+	rec.OK(h.input)
 	in := sittingInput{
 		AgentID:             req.AgentID,
 		AgentType:           req.AgentType,
@@ -258,7 +307,13 @@ func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Re
 		return nil
 	}
 	inferred := runlive.InferRunDir(in.Cwd, runlive.Caller{ID: in.AgentID, Type: in.AgentType, Session: in.SessionID})
-	runlive.NoteMembership(inferred, rec, "its sitting is not on the record")
+	// WHICH RUN THE AGENT IS IN IS ONE FACT, and the entry that opens the sitting notes it for both.
+	if phase == phaseQuestion && inferred.Dir == "" {
+		return nil
+	}
+	if phase != phaseQuestion {
+		runlive.NoteMembership(inferred, rec, "its "+h.lost)
+	}
 	if inferred.Why.Fault() {
 		// A marker that cannot be used is not "no run": it is a run whose seats' sittings are all
 		// being dropped — and with two live runs, both runs' sittings. Only the fault shapes are
@@ -266,7 +321,7 @@ func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Re
 		rec.FailIn(runlive.StageUnusable, inferred.MarkerDir, unusableDetail(inferred))
 		return nil
 	}
-	if inferred.MarkerDir != "" {
+	if phase != phaseQuestion && inferred.MarkerDir != "" {
 		rec.OKIn(runlive.StageUnusable, inferred.MarkerDir)
 	}
 	if inferred.Dir == "" {
@@ -277,19 +332,27 @@ func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Re
 		// A missing writer used to lose every sitting of the run with nothing said. It is the bootstrap window only until the fetch lands, and
 		// the entry clears on the first sitting written after that — so a transient miss is shown
 		// once, and a permanent one keeps showing.
-		rec.Fail(StageWriterMissing, writerName+" is not beside this hook, so "+in.AgentID+"'s sitting is not on the record")
+		rec.Fail(h.writerMissing, writerName+" is not beside this hook, so "+in.AgentID+"'s "+h.lost)
 		return nil
 	}
-	rec.OK(StageWriterMissing)
+	rec.OK(h.writerMissing)
 	forSeat, err := spawn(writer, inferred.Dir, phase, in.AgentID, in.AgentType, in.AgentTranscriptPath)
 	if err != nil {
-		rec.FailIn(StageWrite, inferred.MarkerDir, err.Error())
+		if phase == phaseQuestion {
+			hookgate.TakeBackQuestion(inferred.Dir, in.AgentID)
+		}
+		rec.FailIn(h.write, inferred.MarkerDir, err.Error())
 		return nil
 	}
-	rec.OKIn(StageWrite, inferred.MarkerDir)
-	// THE WRITER'S STDOUT IS THE SEAT'S WORK LIST, and it is passed through verbatim. This hook links
-	// nothing that can read a record (see the package comment and the hookgraph allowlist), so the
-	// projection is rendered in the process that already carries it and this one only delivers.
+	said := len(strings.TrimSpace(string(forSeat))) > 0
+	// THE QUESTION'S STAGE WORKED ONLY WHERE THE QUESTION WAS HANDED: the writer prints none for an agent
+	// that is no seat of the run, and that says nothing about a seat's.
+	if phase != phaseQuestion || said {
+		rec.OKIn(h.write, inferred.MarkerDir)
+	}
+	// THE WRITER'S STDOUT IS THE SEAT'S — its work list, or the question — and it is passed through
+	// verbatim. This hook links nothing that can read a record (see the package comment and the hookgraph
+	// allowlist), so the text is rendered in the process that already carries it and this one only delivers.
 	//
 	// NOTHING IS EMITTED FOR AN EMPTY PAYLOAD. A seat whose configuration seats several — a lane —
 	// has no list to be handed, and an empty additionalContext would be a document saying nothing.
@@ -299,7 +362,10 @@ func handoff(stdin io.Reader, phase string, seat io.Writer, rec *hookfailures.Re
 	// the only thing enforcing it was a phase switch in a different process: a writer that started
 	// printing anything on close — a diagnostic moved to stdout, a future phase — would have re-armed
 	// the seat, and nothing here would have refused it.
-	if phase == phaseOpen && seat != nil && len(strings.TrimSpace(string(forSeat))) > 0 {
+	if (phase == phaseOpen || phase == phaseQuestion) && seat != nil && said {
+		if phase == phaseQuestion {
+			OnUndelivered(seat, func() { hookgate.TakeBackQuestion(inferred.Dir, in.AgentID) })
+		}
 		emitForSeat(req, seat, string(forSeat))
 	}
 	return nil
