@@ -2,7 +2,9 @@
 
 Taken on main at e53468b1c by reading and searching; no test, build or generator was run for it.
 Heading 9 was added on 2026-12-31 for the three rulings in `impasse-removal.md` §III.0; its searches
-were run, and its archive figures come from a read-only scan of the tarballs.
+were run, and its archive figures come from a read-only scan of the tarballs. Its block on where a
+ruling is rendered is of 2027-01-01, for rulings 4 to 6: searched and read at ab6f21e3f, where `T/`
+is as at e53468b1c.
 
 **Path prefixes**:
 - `F/` = `plugins/frank-exchange-of-views/`
@@ -317,7 +319,7 @@ They share the `Params` type, `paramsIn` and `foldPlan`'s `params`. Keep `params
 **Comments that become false:** `R/dispatch.go:105-106` ("so no open gap holds the run at a ceiling"), `R/dispatch.go:990`, `R/verdict.go:131`, `R/params.go:27-34`
 
 ---
-## 9. The limit's docket, the remand bound and the smoke limit (rulings of 2026-12-31)
+## 9. The limit's docket, the remand bound and the smoke limit (rulings of 2026-12-31 and 2027-01-01)
 
 Searches run at e53468b1c from `T/` unless a path says otherwise. "Changes" means the site is edited for the rulings; "relied on" means the design rests on it as it stands.
 
@@ -355,7 +357,7 @@ Searches run at e53468b1c from `T/` unless a path says otherwise. "Changes" mean
 - `R/record.go:309-313` and `R/docketing.go:335-362`: the exit's register dockets standing proposals. Relied on.
 - `R/passblockers.go:33`, `:42-43` `material_gap`, `closing_owed`, `docketed`; `:1073-1100` `requireBenchMotionsRuled`. Relied on.
 - `R/verdict.go:48-52`, `:129-150`. Relied on: CEILING however the bench rules. Comment `:129-131` changes.
-- `R/retirement.go:343-365` ruling news: a ruling that leaves a material gap open is news to its lens. Check: a ruling for the raiser at the new cause is such a ruling, and no lens sits after it.
+- `R/retirement.go:342-374` ruling news: a ruling that leaves a material gap open is news to its lens. Relied on: a ruling for the raiser at the new cause is such a ruling and takes the arm for a ruling that sides with a party and holds no proposal (`:371-372`), which names it by the ruling's word; no lens sits after the exit. The comment's list of such rulings (`:342-347`) gains this one.
 - `R/engagement.go:116-124`, `:160-165` the last epoch blue answers in. Relied on for the smoke's floor; read, not run.
 - `R/positionheard.go:27-36`, `:142-166`. Changes: ruling 1's words.
 - `C/chair/dispatch.go:70` prints "nobody is dispatched, and the run ends CEILING" for an empty plan at the limit. Check its words against a plan that dockets.
@@ -373,12 +375,26 @@ Searches run at e53468b1c from `T/` unless a path says otherwise. "Changes" mean
   - 1 each: fuzz `termination_test.go`, `remandroute_test.go`, `partygatesplant_test.go`, `lifecycleseed_test.go`, `authorproposal_test.go`; `scorecard/remanded_test.go`; `report/archived_test.go`; `ids_stay_distinct_across_rounds.golden`; `a_repeated_act_names_its_answer.golden`; `debatejs/petition_test.go`; `integration/surface/fragmentdispatch_test.go`; `R/sittingstop_test.go`, `R/planexchanges_test.go`, `R/passblockers_test.go`, `R/passagreement_test.go`, `R/envelope_test.go`, `R/agentbinding_test.go`; `prompt-red-chair.golden`; `C/sitsafter_test.go`, `C/remandclosedsubject_test.go`, `C/dispatch_test.go`, `C/concessionmatrix_test.go`.
   - Restated by hand for the rulings, their subject being who sits and what is docketed at the limit: `R/epochlimit_test.go`, `R/m38heldout_test.go`, `R/sitsafter_test.go`, `C/epochlimitexit_test.go`, `C/finalclosings_test.go`, `C/exitdockets_test.go`, the simulator's limit cases and the first golden above. The tests themselves were not read for this census; the list is by hit count and file name.
 
+**Where a bench ruling on a gap is rendered** (rulings 4 and 6: a ruling for the raiser at the limit leaves the gap open)
+- Search, from `T/`: `git grep -nE 'DocketingsOf\(|RulingWord\(|DocketRulingGap\(|\.BenchClosure\b|docketWordSQL' -- ':!*_test.go' ':!*.golden'`
+- Result: 30 lines in 18 files; 4 are in `T/internal/report/`. Each hit below was read at its lines; read, not run.
+- `R/record.go:1746-1777` `RulingWord`, `rulingWord`: a docket ruling's word is its closing word, else "for " and the side it sided with (`:1766-1767`), else what it did with the moved grades. Relied on: a ruling for the raiser at the new cause holds `sided_with` and no closing word, so it reads "for raiser". `R/recordsql/views.go:503-504`, `:834-841` `docketWordSQL` spells the same for the motion view. Relied on.
+- `R/benchanswer.go:82-87` `Stated`; `:279-296` `AnswerWord`. Relied on: with no text side at the new cause the raiser's position is stated by the record, and a ruling for it is given no word.
+- `T/internal/report/motions.go:18`, `:27-31`, `:45-64` `docketingRow` (judgments.md, Motions): a docketing that holds no proposal prints its id, gap, cause word, basis, and "ruled <word> by <seat>" with the opinion; "NOT RULED" while it stands; "ended unruled" with the act that ended it. Relied on: this is where a ruling for the raiser is read. A docketing that holds a proposal is answered on the proposal's row (`:24-34`, `:94-132`), which prints no cause. No golden or test prints "ruled for raiser" today (`git grep -cE 'ruled for raiser|: for raiser' -- '*.golden' '*_test.go'` finds none). Goldens change with the cause's word.
+- `T/internal/report/assemble.go:1126`, `:1209-1233` (debate.md, LEAD): each docket ruling of the bench's, by epoch, with the gap, the word, the principle, tension and review flag, and the opinion. Relied on.
+- `T/internal/report/assemble.go:996-998` `closureDetail` (docket.md, closure index): a gap the bench closed prints "closed by the bench's ruling" with the closing word and a pointer to debate.md. Relied on for a ruling for the author.
+- `T/internal/report/assemble.go:845-863` (docket.md, open gaps): the open block prints the problem, location, grades, regrades, required fix, acceptance check, mint reason and readings, and no ruling. Unchanged under the plan's recommended answer; unchanged by this plan (§III.0: the line per bench ruling was not chosen).
+- `T/internal/report/assemble.go:720-741` `riskMatrix` and `T/internal/report/basis.go:57-88` `basisTable` (report.md): one row per open gap, and at a CEILING or a halt one "Open material defect" row per open material gap, linking to the board. Neither reads a ruling. `T/internal/report/basis.go:11-23`: tool-written report text is the subject's. Unchanged; unchanged by this plan (§III.0: the ruling's word in the basis table was not chosen).
+- `T/internal/report/layout.go:196-199` the Motions row; `:198` its path text names "at impasse" (also under heading 2). Changes. `:210-234` run.md's five sections: none holds a ruling. `T/internal/report/layoutview.go:194-200` `LayoutDescription` and `T/internal/cli/bench/assemble.go:15` render the layout into the bench's `assemble` help and the synthesizer's definition; the path text is in `T/internal/difftest/testdata/manual_runs_every_help_page_live.golden`.
+- `R/recordpb/record.proto:2255-2256` the `means` of `SIDED_WITH_RAISER` and `SIDED_WITH_AUTHOR`; the raiser's says the bench applies its statement. `C/motion/docketrule.go:29-30` the `--for-raiser` and `--for-author` flag lines, which name impasse. Changes: wording, with the plan's §III.3.
+- Readers outside the document set, each keyed on `Ruled()` or the ruling's word and on no closing word: `T/internal/dashboard/model.go:480-484` (a tally by word); `T/internal/scorecard/scorecard.go:330-338`; `T/internal/graph/graph.go:90-100`; `T/internal/verify/verify.go:326-330` (gaps with a disposition); `T/internal/capture/capture.go:1492`, `:1529-1534` (precedent rows); `T/internal/view/view.go:550`, `:658-665` (the seats' debate view), `:344-346` (a bench closure on the gap view); `C/motion/docketrule.go:118`, `C/motion/verbs.go:424` (the ruling's echo). Relied on. `R/gapacts.go:323`, `R/viewjson.go:1897`, `R/gapstates.go:125` and `R/replay.go:284-294` were not read past the search's line.
+
 **The name `epoch_limit`, and the candidates it beat**
 - Search, per pattern, case-insensitive hit counts in `T/`, `F/skills/`, `F/agents/`, `scripts/agentgen/src/` and `terms.json` (no pattern has a hit in `terms.json`):
 
 | Pattern | `T/` | skills | agents | agentgen src | What a hit means |
 |---|---|---|---|---|---|
-| `final_sitting`, `FinalSitting`, "final sitting" | 194 in 39 files | 12 in 2 | 26 in 12 | 0 | the chair sitting that opens the run's last epoch (`Plan.FinalSitting`), in every hit read; `R/dispatch.go:877` says "a final-sitting docketing" of any docketing standing at that plan. It names a sitting, not what docketed the gap, and is false of a row written in the epoch that holds blue out (plan O4 (a)). Rejected as the cause; kept as the sitting's name |
+| `final_sitting`, `FinalSitting`, "final sitting" | 194 in 39 files | 12 in 2 | 26 in 12 | 0 | the chair sitting that opens the run's last epoch (`Plan.FinalSitting`), in every hit read; `R/dispatch.go:877` says "a final-sitting docketing" of any docketing standing at that plan. It names a sitting, not what docketed the gap, and is false of a row written in the epoch that holds blue out (plan ruling 5). Rejected as the cause; kept as the sitting's name |
 | `epoch_limit`, `EpochLimit`, "epoch limit" | 293 in 71 | 27 in 4 | 6 in 2 | 2 in 2 | the term `maxEpochs`; `epoch_limit_reached` is the plan's "the limit leaves a readied party undispatched", true at the final sitting and a sitting early (`R/dispatch.go:869-872`). No enum value, column or event type is named `epoch_limit`; the one bare hit is a fuzz report field (`releasegate/fuzz/sweeptally_test.go:117`). The same term, extended: the cause says the epoch limit docketed the gap, as `grade_movement` and `proposal` name what docketed theirs. Chosen |
 | `sitting_limit`, "sitting limit" | 19 in 5 | 0 | 0 | 0 | a retired event type, a per-sitting call bound (`record.proto:310-313`, `:818`; `R/migrate/entries.go:35-40`). Another sense, reserved |
 | `_ceiling`, `CAUSE_CEILING` | 33 in 21 | 0 | 0 | 0 | the run's outcome and the plan's `ceiling`. A fact about the run, not a gap |
@@ -398,17 +414,17 @@ Searches run at e53468b1c from `T/` unless a path says otherwise. "Changes" mean
 - A docket sitting the plan convenes mid-run (`OCCASION_DOCKET`).
 - A ruling for the raiser that applies its text, and the lens's audit of it (`lensSitsAfter`).
 - A remand, its owed exchange (`routeRemandOwed`, `remand_owed`) and the second remand's refusal.
-- The author's concession on a tool-written docketing (the raiser's is reached only in the epoch that holds blue out, plan O4 (a)), and any sitting after a ruling.
+- The author's concession on a tool-written docketing (the raiser's is reached only in the epoch that holds blue out, plan ruling 5), and any sitting after a ruling.
 - At a low limit, the chair's PASS and a VERIFIED or QUALIFIED assembly.
 
 ---
 ## Behaviour changes the plan must decide
-Items 1, 2 and 7 are ruled (2026-12-31; `impasse-removal.md` §III.0, and heading 9 here).
-1. **Reaching the bench.** A material gap gets there only by an author's proposal or by grade movement. Otherwise it stays in `routeDebate` until the sitting limit. A gap blue ignores still advances its exchange count each epoch, so the no-progress valve should not fire on it. *Ruled: at the final sitting every open material gap is docketed (cause `epoch_limit`).*
+Items 1, 2 and 7 are ruled (2026-12-31), and item 5 with the rest of item 1 (2027-01-01); `impasse-removal.md` §III.0, and heading 9 here.
+1. **Reaching the bench.** A material gap gets there only by an author's proposal or by grade movement. Otherwise it stays in `routeDebate` until the sitting limit. A gap blue ignores still advances its exchange count each epoch, so the no-progress valve should not fire on it. *Ruled: an open material gap is docketed (cause `epoch_limit`) by the first plan after which no exchange can be had on it: the final sitting's, and, for a gap that waits on blue's act, the plan of the epoch that holds blue out. A gap a docketing or a proposal already holds is not docketed a second time.*
 2. **Second remands** lose their only bound (finding 2). `remand_stage: spent` becomes unreachable. *Ruled: every remand counts, so the bound and `spent` stay.*
 3. **A remanded material gap** would never take `routeRemandOwed`, which needs `Impasse` or a gap that is not material. It would carry no `remand_owed` and no blocking item for blue. Today that is true only of remands ruled below impasse. Consider keying the route on `latestRemandOwed` for every gap.
 4. **Grade movement could wait indefinitely on the lens.** `auditSpent` is what stops the lens-first deferral from repeating.
-5. **The author's closing word** (`--as`) and the raiser's text road at impasse lose their use. Text answers remain only for close proposals.
+5. **The author's closing word** (`--as`) and the raiser's text road at impasse lose their use. Text answers remain only for close proposals. *Ruled: the author's word is keyed on the new cause; the raiser states no text there, and a ruling for the raiser writes nothing and leaves the gap open.*
 6. **Fuzz run length** needs a new bound, probably `maxEpochs`.
 7. **What `--smoke` means** once `--k-max 2` is gone, including the "must still reach an impasse" rationale. *Ruled: a low sitting limit.*
 
@@ -453,6 +469,10 @@ From the repo root, for heading 9:
 git grep -lE 'final_sitting|FinalSitting|isFinalEpoch|EpochLimitReached|epoch_limit_reached|epochLimitHeldTheBench|closingsOnlyFor|closingsOnly|requireClosingsOnlySitting|HeardInTime|HeardAtTheExit|lensSitsAfter|partiesSitAfter|requireSitsAfter|OCCASION_TERMINAL|docketStandingProposals|closingsAtTheLimit|limitHeldTheHearing|benchBlockers|blueHeldOut|BlueHeldOut' -- . ':!plans' ':!run-archive'
 git grep -ciE 'final_sitting|FinalSitting|final sitting' -- plugins/frank-exchange-of-views scripts/agentgen/src
 git grep -niE 'sitting_limit|SittingLimit|sitting limit' -- plugins/frank-exchange-of-views/tools
+```
+From `plugins/frank-exchange-of-views/tools`, for heading 9's ruling renderers:
+```
+git grep -nE 'DocketingsOf\(|RulingWord\(|DocketRulingGap\(|\.BenchClosure\b|docketWordSQL' -- ':!*_test.go' ':!*.golden'
 ```
 Archives, per tarball, to stdout: `tar xzOf <tarball> <dir>/inputs/run-config.json | grep -E '"(k|kMax|maxEpochs|eventSchema|mintBudget)"'`
 
