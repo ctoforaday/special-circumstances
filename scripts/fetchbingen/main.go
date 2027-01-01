@@ -102,7 +102,7 @@ func runIn(root string, check bool, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "fetchbingen: edit %s and run `go -C scripts run ./fetchbingen`; a guard's event literal must be the key it sits under.\n", src)
 		return 1
 	}
-	fmt.Fprintf(stdout, "fetchbingen: %d plugin(s) match %s, every guard names its own event, and every event has at most one sync and one async hook\n", len(plugins), src)
+	fmt.Fprintf(stdout, "fetchbingen: %d plugin(s) match %s, every guard names its own event, and no event has more hooks than it may (one sync and one async; two sync on SubagentStart)\n", len(plugins), src)
 	return 0
 }
 
@@ -234,7 +234,7 @@ func guardProblems(plugin string, data []byte) []string {
 			}
 		}
 	}
-	// AT MOST ONE SYNCHRONOUS AND ONE ASYNC HOOK PER EVENT PER PLUGIN. Two synchronous hooks on
+	// AT MOST ONE ASYNC HOOK PER EVENT PER PLUGIN, AND syncLimit SYNCHRONOUS ONES. Two synchronous hooks on
 	// one event are two blocking processes answering it (fold the second duty into the first, such
 	// as the version check via hookfailures.Ensure). One synchronous hook plus one `"async": true`
 	// hook is admitted so a plugin can split fast synchronous work from non-blocking background
@@ -244,8 +244,8 @@ func guardProblems(plugin string, data []byte) []string {
 			out = append(out, fmt.Sprintf("plugins/%s: %s has 0 hooks — remove empty event key", plugin, ev))
 			continue
 		}
-		if syncHooks[ev] > 1 {
-			out = append(out, fmt.Sprintf("plugins/%s: %s has %d synchronous hooks — at most one synchronous hook per event per plugin; fold the second duty into the first", plugin, ev, syncHooks[ev]))
+		if limit := syncLimit(ev); syncHooks[ev] > limit {
+			out = append(out, fmt.Sprintf("plugins/%s: %s has %d synchronous hooks — at most %d per plugin on this event; fold the extra duty into another hook", plugin, ev, syncHooks[ev], limit))
 		}
 		if asyncHooks[ev] > 1 {
 			out = append(out, fmt.Sprintf("plugins/%s: %s has %d async hooks — at most one async hook per event per plugin; fold the second duty into the first", plugin, ev, asyncHooks[ev]))
@@ -267,6 +267,16 @@ func guardProblems(plugin string, data []byte) []string {
 		out = append(out, fmt.Sprintf("plugins/%s: no guard found in hooks.json — the shape this check reads has moved, so it would pass without reading anything", plugin))
 	}
 	return out
+}
+
+// syncLimit is how many synchronous hooks a plugin may have on an event. SubagentStart has two: the
+// client caps what ONE hook hands a subagent at 10,000 characters, so frank-exchange-of-views' two
+// deliveries there, the seat's work list and the run's question, do not fit in one hook.
+func syncLimit(event string) int {
+	if event == "SubagentStart" {
+		return 2
+	}
+	return 1
 }
 
 // agyGuardProblems checks a plugin's Antigravity root hooks.json with the same invariants:
