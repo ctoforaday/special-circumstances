@@ -55,6 +55,20 @@ Remote Control sessions with a spent one ("needs to sign in again"). A token wit
 `TOKEN_MIN_MINUTES` (default 180) left is renewed through the host login before the run starts, which
 revokes the old access token; sessions holding it re-read the host file on their next call.
 
+`setup` runs in the lead's Bash tool, which is handed neither a credential file nor the token, so the
+command that lends the token also states the plan it is a token of, in `FEOV_LENT_SUBSCRIPTION`: the
+subscription type and rate-limit tier from the host's credential file and the billing type from its
+account file, as one JSON object, and never a token. `setup` prints that as a statement and records
+the three facts in `inputs/run-config.json` beside the reason it read no credential:
+
+```
+run-setup: billing to stripe_subscription (max), as FEOV_LENT_SUBSCRIPTION states; <config directory> holds no credential file to read
+```
+
+A credential file `setup` can read outranks the variable, and a config directory with neither still
+prints `THIS RUN IS NOT ON A SUBSCRIPTION`. Under `--harness agy` no Claude token is lent and nothing
+is stated, so `setup` prints that warning there.
+
 Tearing one down is **three** paths, not one: `$WORKDIR`, `$WORKDIR.marketplace`, and
 `$WORKDIR.release`. The staged marketplace is a copy of the checkout's `plugins/` beside the universe,
 and it is the plugin root a universe session loads (below). `$WORKDIR.release` is the local release

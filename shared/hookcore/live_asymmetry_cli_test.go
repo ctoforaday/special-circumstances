@@ -345,19 +345,35 @@ func findNonEmptyJSONKey(v any, prefix string, targets ...string) (string, any, 
 
 func asymBashOAuthTokenStrippingClaude(t *testing.T) {
 	cw := newClaudeWorld(t)
-	resultFile := filepath.Join(cw.work, "oauth_check.txt")
-	// cw.run already passes CLAUDE_CODE_OAUTH_TOKEN in the parent claude -p process env.
-	// Write the env check to a file on disk so model prose cannot spoof the verdict.
+	resultFile := filepath.Join(cw.work, "env_check.txt")
+	// The variable a launcher states a lent subscription's plan in, which `feov-record setup` reads
+	// in the lead's Bash tool because the token beside it never arrives there.
+	const ordinary, sentinel = "FEOV_LENT_SUBSCRIPTION", `{"subscriptionType":"sentinel-not-a-plan-4417"}`
+	// cw.run already passes CLAUDE_CODE_OAUTH_TOKEN in the parent claude -p process env. A helper
+	// script writes the two verdicts to disk, so model prose cannot spoof them and the command the
+	// model is asked to run names no variable.
+	scriptPath := filepath.Join(cw.work, "check_env.sh")
+	script := "{ if [ -n \"$CLAUDE_CODE_OAUTH_TOKEN\" ]; then echo OAUTH_PRESENT; else echo OAUTH_STRIPPED; fi\n" +
+		"if [ \"$" + ordinary + "\" = '" + sentinel + "' ]; then echo ORDINARY_PASSED; else echo ORDINARY_MISSING; fi; } > \"" + resultFile + "\"\n"
+	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	cw.run(t, "", "", "",
-		"Run the exact Bash command `if [ -n \"$CLAUDE_CODE_OAUTH_TOKEN\" ]; then echo OAUTH_PRESENT; else echo OAUTH_STRIPPED; fi > "+resultFile+"` and reply DONE.",
-		nil)
+		"Run the exact Bash command `sh "+scriptPath+"` and reply DONE.",
+		[]string{ordinary + "=" + sentinel})
 	raw, err := os.ReadFile(resultFile)
 	if err != nil {
 		t.Fatalf("positive control failed: Bash did not write %s: %v", resultFile, err)
 	}
-	got := strings.TrimSpace(string(raw))
-	if got != "OAUTH_STRIPPED" {
-		t.Fatalf("ASSUMPTION CHANGED: Claude Code did not strip CLAUDE_CODE_OAUTH_TOKEN from Bash tool env (got %q, want OAUTH_STRIPPED; universe.sh relies on scrubbing)", got)
+	got := strings.Fields(string(raw))
+	if len(got) != 2 {
+		t.Fatalf("positive control failed: %s holds %q, want two verdicts", resultFile, raw)
+	}
+	if got[0] != "OAUTH_STRIPPED" {
+		t.Fatalf("ASSUMPTION CHANGED: Claude Code did not strip CLAUDE_CODE_OAUTH_TOKEN from Bash tool env (got %q, want OAUTH_STRIPPED; universe.sh relies on scrubbing)", got[0])
+	}
+	if got[1] != "ORDINARY_PASSED" {
+		t.Fatalf("ASSUMPTION CHANGED: Claude Code did not pass %s through to the Bash tool env (got %q, want ORDINARY_PASSED; setup reads a lent subscription's plan from it)", ordinary, got[1])
 	}
 }
 

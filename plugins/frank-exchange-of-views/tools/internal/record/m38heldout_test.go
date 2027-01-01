@@ -362,6 +362,89 @@ func TestARemandWaitingOnBlueIsNotOwedInTheHeldOutEpoch(t *testing.T) {
 	}
 }
 
+// A CHANGE THAT NAMES NO GAP IS NO ANSWER TO A REMAND IN THE HELD-OUT EPOCH EITHER. Blue's edit under no gap's name changes the remanded gap's sentence, or cuts
+// its marker: its raiser's turn has come, and blue has not acted on the gap. With an epoch of blue's left
+// the plan readies both and the remand is owed. Held out, blue cannot begin the exchange: the raiser sits
+// for the change, remand_owed does not list the gap, and neither the plan's line nor the chair's row says
+// blue has acted or that the raiser's audit ends the exchange.
+func TestAChangeUnderNoGapsNameLeavesARemandWaitingOnBlueInTheHeldOutEpoch(t *testing.T) {
+	for name, c := range map[string]struct{ reopened, removed []string }{
+		"its sentence edited": {reopened: []string{"G1"}},
+		"its marker cut":      {removed: []string{"G1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := remandedAtImpasse(t).register("red-chair").dispatch(2, "blue-respond", "G1").
+				registerAs("blue-respond", "blue-edits-elsewhere").touching(c.reopened, c.removed).stop("blue-edits-elsewhere").
+				register("red-chair")
+			run := b.seed()
+			plan, err := PlanDispatch(run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			epoch := plan.Epoch
+			writeRunConfig(t, b.runDir, fmt.Sprintf(`{"maxEpochs":%d}`, epoch+2))
+			if plan, err = PlanDispatch(run); err != nil {
+				t.Fatal(err)
+			}
+			if plan.BlueHeldOut() || len(plan.RemandOwed) != 1 || !slices.Contains(gapsOf(plan, blueRespondSeat), "G1") || !slices.Contains(gapsOf(plan, evLens), "G1") {
+				t.Fatalf("epoch %d of %d: the change released blue from the remand: remand_owed %+v, parties %+v", plan.Epoch, plan.MaxEpochs, plan.RemandOwed, plan.Parties)
+			}
+
+			writeRunConfig(t, b.runDir, fmt.Sprintf(`{"maxEpochs":%d}`, epoch+1))
+			if plan, err = PlanDispatch(run); err != nil {
+				t.Fatal(err)
+			}
+			if !plan.BlueHeldOut() || slices.Contains(gapsOf(plan, blueRespondSeat), "G1") || !slices.Contains(gapsOf(plan, evLens), "G1") {
+				t.Fatalf("epoch %d of %d holds blue out and readies the raiser on the change: held out %v, parties %+v", plan.Epoch, plan.MaxEpochs, plan.BlueHeldOut(), plan.Parties)
+			}
+			if len(plan.RemandOwed) != 0 {
+				t.Errorf("the plan lists the remand as owed while its exchange waits on blue, which is held out: %+v, parties %+v", plan.RemandOwed, plan.Parties)
+			}
+			if line := lineOf(plan, "G1: at impasse"); !strings.Contains(line, "its raiser is ready on a change to what it is about") || !strings.Contains(line, "so that exchange cannot be had before the run ends") {
+				t.Errorf("G1's line is %q, want its raiser ready on the change and the exchange named as one that cannot be had", line)
+			}
+			if workMentions(t, run, "chair", "red-chair", "blue has acted on it") {
+				t.Errorf("the chair's row for G1 says blue has acted on it, and blue has not")
+			}
+			if !workMentions(t, run, "chair", "red-chair", "G1 is open because the BENCH REMANDED it — the dispatch readies its raiser on a change to what it is about; the one more exchange begins with blue's act, and "+blueHeldOutClause+", so that exchange cannot be had before the run ends") {
+				t.Errorf("the chair's row for G1 does not say what its raiser is readied for and that the exchange cannot be had")
+			}
+			if plan.PassPermitted {
+				t.Errorf("the remanded gap no longer holds the PASS: %+v", plan.Blockers)
+			}
+		})
+	}
+}
+
+// A LENS THAT AUTHORS A REMANDED GAP IS HELD OUT OF NO EPOCH: in the one that holds blue out, a regrade of G1
+// that names no gap gives the raiser of H1, a gap about G1, its turn; G1's minter, H1's author, is still
+// readied for the remand's exchange, and the plan lists it.
+func TestAHeldOutPlanListsARemandWhoseAuthorIsALens(t *testing.T) {
+	m := rawMint("H1")
+	m.ClassMaterial = nil
+	m.AboutKind, m.AboutRef = recordpb.AboutKind_ABOUT_KIND_GAP.Enum(), proto.String("G1")
+	st := newStage(t).cast(evLens, otherLens, "red-chair", "blue-respond", "judge").ingest().
+		register("red-chair").dispatch(2, evLens).sitClosed(evLens).mint(evLens, "G1", "high").add(otherLens, m)
+	for range 2 {
+		st.register("red-chair").dispatch(2, otherLens, "H1").dispatch(2, evLens, "H1").sitClosed(otherLens).sitClosed(evLens)
+	}
+	run := st.docketAndRemandWith("M1", "H1", remandDirection).regrade(evLens, "G1", "medium").register("red-chair").seed()
+	plan, err := PlanDispatch(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRunConfig(t, st.runDir, fmt.Sprintf(`{"maxEpochs":%d}`, plan.Epoch+1))
+	if plan, err = PlanDispatch(run); err != nil {
+		t.Fatal(err)
+	}
+	if !plan.BlueHeldOut() || !slices.Contains(gapsOf(plan, otherLens), "H1") || !slices.Contains(gapsOf(plan, evLens), "H1") {
+		t.Fatalf("epoch %d of %d readies H1's raiser and its author: held out %v, parties %+v", plan.Epoch, plan.MaxEpochs, plan.BlueHeldOut(), plan.Parties)
+	}
+	if len(plan.RemandOwed) != 1 || plan.RemandOwed[0].GapID != "H1" {
+		t.Errorf("remand_owed = %+v, want H1: its author is a lens, which no epoch holds out", plan.RemandOwed)
+	}
+}
+
 // A SITTING FOR THE CLOSINGS ALONE OWES ONLY THE CLOSINGS (L44′): blue's remedy of a failed check is
 // owed — and refuses its envelope — in an ordinary sitting; in the epoch that holds blue out, and in the
 // final epoch, every act but a closing is refused (requireClosingsOnlySitting), so the item stays on

@@ -75,7 +75,8 @@ type RunConfig struct {
 }
 
 // BillingIdentity is the account a run is billed to, as setup read it from the files the CLI
-// authenticates with (setup.ReadBillingIdentity).
+// authenticates with or, where the config directory holds no credential file, as the run's launcher
+// states the plan (setup.ReadBillingIdentity, setup.LentSubscriptionEnv). Stated tells the two apart.
 //
 // It exists because a run had no way to say which bill it was on: an isolated config silently
 // authenticated against a different organization and spent credits for months while reporting a
@@ -109,9 +110,20 @@ type BillingIdentity struct {
 	// that outlives the container.
 	Organization string `json:"organization,omitempty"`
 	Account      string `json:"account,omitempty"`
-	// Unreadable says why nothing could be determined, when nothing could. A blank block and a
-	// block that says it could not look are different facts.
+	// Unreadable says why setup read no credential, when it read none. A blank block and a block
+	// that says it could not look are different facts. A subscription type beside it is one setup
+	// did not read (Stated).
 	Unreadable string `json:"unreadable,omitempty"`
+}
+
+// Stated reports whether the plan this identity names is the launcher's statement rather than a
+// credential setup read. Setup takes SubscriptionType from the credential file or from the
+// statement and from nowhere else, and fills Unreadable exactly when it read no credential, so a
+// subscription type beside a reason no credential was read is a stated one. The rate-limit tier
+// beside it is stated too; the billing type is the account file's where that file names one, and
+// stated otherwise.
+func (b BillingIdentity) Stated() bool {
+	return b.Unreadable != "" && b.SubscriptionType != ""
 }
 
 // Subscription reports whether this run is on a subscription rather than billed per call. A run
