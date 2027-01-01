@@ -37,6 +37,11 @@ import (
 // `events.type` to reference, so it was bare TEXT — the only such column left once the arms were
 // repaired.
 
+// DeclineClause is the two reasons an inquiry is declined and the limit on both, stated once: the
+// `(means)` of `declined` renders it through `{{.DeclineClause}}`, and every work item, refusal and help
+// page that says which fate settles an inquiry prints it (record.DeclineRule).
+const DeclineClause = "the question the run was asked does not need it, or another inquiry now asks it — the reason states which, naming that other inquiry by what it asks. An inquiry the question needs is never declined unless another, not itself declined, asks it; where one does, it may be declined whatever came of it"
+
 // DemandClause is the live-answer demand on a gap's close, stated once: every refusal and help line
 // that says when a `source` or `computation` gap closes renders this constant, and the two check
 // kinds' `(means)` render it through `{{.DemandClause}}`. It lives here because the `(means)` that

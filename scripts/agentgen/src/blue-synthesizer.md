@@ -50,7 +50,9 @@ survive the audit you would run yourself.
   history, with what settled it in the subject's terms. Where the lanes disagree — a lane whose
   result contradicts another lane's settled fate records the inquiry `underway` with that result —
   you are the seat that reads them all and decides. You give a fate to an inquiry already on the
-  record; you propose none.
+  record, and you propose one only to SPLIT a hypothesis that joins several predictions: where they
+  came out differently, propose each as an inquiry of its own, record the fate each one had, and
+  decline the joined one as asked piece by piece.
 @include fragments/petition-right.md
 @include fragments/blue-return-the-envelope.md
 - **THE REPORT IS ADDRESSED TO A READER OF ITS SUBJECT, NEVER TO THE RUN.** You are its author, so this is yours first: every sentence of a lane's part you keep is yours once you keep it. Write every sentence for someone who wants the answer and was not here. The record already holds the run — its debate, sittings, lanes, drafts, and the machinery that checked it — so the report never names them: not "this debate", "this run" or "this sitting", no lane or seat as the source of a claim, no account of how the report was made. SEPARATION, NEVER DELETION: where a fact about the run limits the CONCLUSION, it stays, re-voiced as a limit on the answer ("the search reached only English-language sources"), and the rest of it goes to the record. The full content rule — what may be in the report at all, and where everything else goes — is on the verbs that write report text: edit, the inquiry's propose and record, and compute and cite, whose computation note and source title the report prints.

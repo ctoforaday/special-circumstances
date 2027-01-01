@@ -489,9 +489,9 @@ enum GapClass {
   GAP_CLASS_UNCLASSIFIED = 30 [(means) = "no other value fits this gap. The mint's reason names the nearest value and what it does not cover",
     (material_default) = CLASS_MATERIAL_BY_GRADE];
   // OUT OF SCOPE IS AN INQUIRY'S DEFECT (ruled by gblock 2026-11-01: a wanting inquiry holds the PASS
-  // until it is sound or out of scope). Blue answers it with a fate, declined or deferred with why,
+  // until it is sound or out of scope). Blue answers it by declining the inquiry, with why,
   // and the mint is the judgement, so the class does not go by grade.
-  GAP_CLASS_OUT_OF_SCOPE = 31 [(means) = "an inquiry asks a real question, but not the question this run was asked — its fate should set it aside, declined or deferred with why, rather than carry it as this run's research",
+  GAP_CLASS_OUT_OF_SCOPE = 31 [(means) = "an inquiry asks a real question, but not the question this run was asked — its fate should set it aside, declined with why, rather than carry it as this run's research",
     (material_default) = CLASS_MATERIAL_ALWAYS, (neighbor) = "invalid_inference",
     (distinguisher) = "does the inquiry's question bear on the question this run was asked, or does it bear on it and its fate's reasoning fail?"];
   // COVERAGE MISSTATED IS A QUESTION PART'S DEFECT, as out_of_scope is an inquiry's: the coverage the
@@ -633,13 +633,14 @@ enum InquiryStatus {
   INQUIRY_STATUS_CONFIRMED = 6 [(means) = "you RAN the approach and the hypothesis HELD — REQUIRES a reason saying what it found, which is in the report; it owes no further fate. An approach that ran and refuted its hypothesis is `refuted`, and one that gave no answer is `abandoned`"];
   // REFUTED IS AN APPROACH THAT RAN AND ANSWERED NO. It is an answer, so it ships beside the
   // confirmed inquiries; `abandoned` is left for the inquiry that produced none.
-  INQUIRY_STATUS_REFUTED = 7 [(means) = "you RAN the approach and what it found CONTRADICTED the hypothesis — REQUIRES a reason saying what it found, which is in the report; it owes no further fate. A refutation is an answer, and the row prints beside the confirmed ones. An approach that gave no answer is `abandoned`, not this"];
-  INQUIRY_STATUS_DEFERRED = 3 [(means) = "left for later research — kept, not set aside, and not yet answered. REQUIRES a reason saying, in the subject's terms, what the question still leaves unsettled; the method says what would settle it"]; // a deferral with no stated reason is indistinguishable from forgetting, and the report prints it under Future research directions
-  // DECLINED IS AN APPROACH NOBODY RAN, and the meaning says so because the word alone does not. The
-  // record holds no link from a computation or a section to an inquiry, so no write can tell a declined
-  // inquiry that was run from one that was not; the fate's own meaning is where the seat is told.
-  INQUIRY_STATUS_DECLINED = 4 [(means) = "you considered it and did NOT run it, and set it aside: one worth a later run is `deferred`. REQUIRES a reason. An approach you ran is not this, whatever it found: `confirmed` if the hypothesis held, `refuted` if what it found contradicted it, `abandoned` if it was started and no answer came"];
-  INQUIRY_STATUS_ABANDONED = 5 [(means) = "you STARTED it and NO ANSWER CAME — the method broke, the data was unavailable, or the question was given up. REQUIRES a reason saying what stopped it. An approach that ran and refuted its hypothesis is `refuted`, not this"]; // what stopped it is the part a future run needs: it stops a later run re-walking it
+  INQUIRY_STATUS_REFUTED = 7 [(means) = "you RAN the approach and the hypothesis's ONE PREDICTION FAILED — REQUIRES a reason saying what it found, which is in the report; it owes no further fate. A refutation is an answer, and the row prints beside the confirmed ones. A hypothesis that joins several predictions, of which some held, is not this: each becomes an inquiry of its own, and the joined one is `declined`. An approach that gave no answer is `abandoned`, not this"];
+  INQUIRY_STATUS_DEFERRED = 3 [(means) = "the question NEEDS it, and it was not tried to an answer — kept for later research. REQUIRES a reason saying, in the subject's terms, what the question still leaves unsettled; the method says what would settle it. One the question does not need is `declined`"]; // a deferral with no stated reason is indistinguishable from forgetting, and the report prints it under Future research directions
+  // DECLINED SAYS NOTHING OF WHETHER THE APPROACH RAN: one found beside the question, or asked again by
+  // narrower inquiries, is declined after it answered as well as before. No write can tell whether the
+  // question needs an inquiry; the fate's own meaning is where the seat is told, and the logic lens's
+  // check judges it.
+  INQUIRY_STATUS_DECLINED = 4 [(means) = "set aside, REQUIRING a reason in the subject's words, because {{.DeclineClause}}. One the question needs and nothing else asks is `deferred` where it was not tried to an answer, `abandoned` where it was tried and none came"];
+  INQUIRY_STATUS_ABANDONED = 5 [(means) = "the question NEEDS it, it was TRIED, and NO ANSWER CAME — the method broke, or the data was unavailable. REQUIRES a reason saying what was tried and what stopped it; the report prints it under Future research directions. An approach that ran and refuted its hypothesis is `refuted`, not this, and one the question does not need is `declined`"]; // what stopped it is the part a future run needs: it stops a later run re-walking it
 }
 
 // MotionSubject is what a motion is ABOUT. The ruling vocabulary is keyed on it, which is why
@@ -1756,8 +1757,8 @@ message Inquiry {
     why: "the question this inquiry asks — an unnamed inquiry teaches a future run nothing"
   }, (prose) = true];
   optional string hypothesis = 3 [(prose) = true];
-  // method is a FATE's account, as reason is: what an approach that ran actually did, what would
-  // settle the question of a deferred or declined one, what an abandoned one tried. A proposal holds
+  // method is a FATE's account, as reason is: what was done for the approach a fate settles, or what
+  // would settle the question of a deferred one. A proposal holds
   // none (record.go's Inquiry arm refuses one), and the latest fate's method is the one printed.
   optional string method = 4 [(prose) = true];
   optional InquiryStatus status = 5 [(sql) = {

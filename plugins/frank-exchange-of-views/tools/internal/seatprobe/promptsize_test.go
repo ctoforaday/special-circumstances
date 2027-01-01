@@ -144,8 +144,13 @@ import (
 // a few words, so the clause measures 38 characters longer on them; a dispatched prompt is shorter by
 // the whole of what the operator asked. Each seat without that headroom rises to its measured size:
 // blue-respond 9,595, red-lens-evidence 10,858, judge 6,092. The chair and red-lens-logic hold.
+//
+// Raised 2026-12-31 for what Open questions holds (issue #2038): blue's responding seat writes that
+// section, and its prompt names the section's place and says which unanswered questions stand there and
+// which are inquiries the tool prints, the JOB. blue-respond had no headroom and rises to its measured
+// size, 9,735.
 var ceilings = map[string]int{
-	"blue-respond":      9595,
+	"blue-respond":      9735,
 	"red-chair":         6335,
 	"red-lens-evidence": 10858,
 	"red-lens-logic":    9215,

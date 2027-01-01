@@ -76,8 +76,8 @@ func TestRiskMatrixFromBoard(t *testing.T) {
 		t.Errorf("absent complexity grade should render as a dash:\n%s", m)
 	}
 	empty := riskMatrix(record.BoardJSON{})
-	if !strings.Contains(empty, "no open gaps") {
-		t.Errorf("empty board should say so:\n%s", empty)
+	if empty != "" {
+		t.Errorf("a board with no open gap composes a matrix, so its heading ships over nothing:\n%s", empty)
 	}
 }
 
@@ -152,7 +152,7 @@ func TestAnAbandonedRowCarriesThePlainFateWhateverItsPath(t *testing.T) {
 		recordtest.Event(t, "blue-r0", &recordpb.Inquiry{InquiryId: proto.String("Q2"), Status: recordtest.P(recordpb.InquiryStatus_INQUIRY_STATUS_PROPOSED), Question: proto.String("check a computer-algebra system")}),
 		recordtest.Event(t, "blue-r1", &recordpb.Inquiry{InquiryId: proto.String("Q2"), Status: recordtest.P(recordpb.InquiryStatus_INQUIRY_STATUS_ABANDONED), Reason: proto.String("no such system is available here")}),
 	})
-	alt := inquirySection(t, board, "Alternatives considered")
+	alt := inquirySection(t, board, "Future research directions")
 	const fate = "\n  - **Fate:** abandoned. **Why:** "
 	if !strings.Contains(alt, "- **Question:** sieve to the square root"+fate+"the bound is 9, so the sieve adds nothing") {
 		t.Errorf("an inquiry underway and then abandoned keeps the plain fate:\n%s", alt)
@@ -196,13 +196,13 @@ func TestAnInquiryRowLabelsItsQuestionHypothesisFateAndFinding(t *testing.T) {
 			"  - **Fate:** refuted. **Method:** a Fermat test in base 3. **Found:** a passing test is evidence, not proof",
 		"an inquiry with no hypothesis prints no hypothesis line, and a latest fate with no method prints none": "- **Question:** whether trial division settles it\n" +
 			"  - **Fate:** confirmed. **Found:** 7 divides 91",
-		"an inquiry still proposed has found nothing and holds no reason": "- **Question:** whether a sieve is faster\n" +
-			"  - **Hypothesis:** it is\n" +
-			"  - **Fate:** proposed.",
 	} {
 		if !strings.Contains(research+"\n", want+"\n") {
 			t.Errorf("%s; want the row\n%s\nin\n%s", name, want, research)
 		}
+	}
+	if want := "- **Question:** whether a sieve is faster\n  - **Hypothesis:** it is\n  - **Fate:** proposed."; !strings.Contains(inquirySection(t, board, "Future research directions")+"\n", want+"\n") {
+		t.Errorf("an inquiry still proposed has found nothing and holds no reason; want the row\n%s\nin\n%s", want, inquirySection(t, board, "Future research directions"))
 	}
 	if strings.Contains(research, "**whether") {
 		t.Errorf("a question is printed in bold, as a claim of the report's would be:\n%s", research)
@@ -244,11 +244,11 @@ func TestAnInquiryRowOfSeveralParagraphsStaysOneRow(t *testing.T) {
 
 // EVERY FATE PRINTS AS THE WORD ITS SEAT FILED, WITH NO GLOSS. A gloss says more than the record
 // holds — an `abandoned` whose reason is a refutation, an `underway` that is where
-// an approach came to rest — so the word stands alone. Only an approach that ran reports what it
+// an approach came to rest — so the word stands alone. Only an approach that answered reports what it
 // FOUND. A fate the enum gains fails here until its label is decided.
 func TestEveryInquiryFateIsSaidOnItsRow(t *testing.T) {
 	label := map[string]string{
-		"proposed": "Why", "underway": "Found", "confirmed": "Found", "refuted": "Found",
+		"proposed": "Why", "underway": "Why", "confirmed": "Found", "refuted": "Found",
 		"deferred": "Why", "declined": "Why", "abandoned": "Why",
 	}
 	for _, status := range record.InquiryStatusNames() {
@@ -271,30 +271,34 @@ func TestEveryInquiryFateIsSaidOnItsRow(t *testing.T) {
 func TestInquiriesSplitByFate(t *testing.T) {
 	board := famOf(t, []*record.Event{
 		recordtest.Event(t, "blue-r1", &recordpb.Inquiry{InquiryId: proto.String("Q1"), Status: recordtest.P(recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY), Question: proto.String("profile the hot path"), Method: proto.String("bench")}),
-		recordtest.Event(t, "blue-r1", &recordpb.Inquiry{InquiryId: proto.String("Q2"), Status: recordtest.P(recordpb.InquiryStatus_INQUIRY_STATUS_ABANDONED), Question: proto.String("rewrite in Rust"), Reason: proto.String("cost exceeds benefit")}),
+		recordtest.Event(t, "blue-r1", &recordpb.Inquiry{InquiryId: proto.String("Q2"), Status: recordtest.P(recordpb.InquiryStatus_INQUIRY_STATUS_ABANDONED), Question: proto.String("rewrite in Rust"), Reason: proto.String("no toolchain builds it")}),
+		recordtest.Event(t, "blue-r1", &recordpb.Inquiry{InquiryId: proto.String("Q4"), Status: recordtest.P(recordpb.InquiryStatus_INQUIRY_STATUS_REFUTED), Question: proto.String("count the locks"), Reason: proto.String("there are two")}),
 		recordtest.Event(t, "red-lens-r1", &recordpb.Inquiry{InquiryId: proto.String("Q3"), Status: recordtest.P(recordpb.InquiryStatus_INQUIRY_STATUS_DECLINED), Question: proto.String("third-party audit"), Reason: proto.String("out of scope")}),
 	})
 	exp := inquirySection(t, board, "Research areas")
-	if !strings.Contains(exp, "profile the hot path") || strings.Contains(exp, "rewrite in Rust") {
-		t.Errorf("research areas must carry ONLY underway and proposed inquiries:\n%s", exp)
+	if !strings.Contains(exp, "count the locks") || strings.Contains(exp, "profile the hot path") || strings.Contains(exp, "rewrite in Rust") || strings.Contains(exp, "third-party audit") {
+		t.Errorf("research areas must carry what was answered and nothing else:\n%s", exp)
+	}
+	future := inquirySection(t, board, "Future research directions")
+	if !strings.Contains(future, "profile the hot path") || !strings.Contains(future, "rewrite in Rust") || !strings.Contains(future, "**Why:** no toolchain builds it") || strings.Contains(future, "count the locks") {
+		t.Errorf("future research must carry the unfinished and the abandoned inquiry, each with why:\n%s", future)
 	}
 	alt := inquirySection(t, board, "Alternatives considered")
-	if !strings.Contains(alt, "rewrite in Rust") || !strings.Contains(alt, "cost exceeds benefit") {
-		t.Errorf("an abandoned inquiry is an alternative considered, its reason the counter:\n%s", alt)
-	}
 	if !strings.Contains(alt, "third-party audit") {
-		t.Errorf("a declined inquiry is also an alternative considered:\n%s", alt)
+		t.Errorf("a declined inquiry is an alternative considered:\n%s", alt)
 	}
-	if strings.Contains(alt, "profile the hot path") {
-		t.Errorf("an underway inquiry must not appear under alternatives:\n%s", alt)
+	for _, not := range []string{"profile the hot path", "rewrite in Rust", "count the locks"} {
+		if strings.Contains(alt, not) {
+			t.Errorf("%q was not declined, and it prints under alternatives:\n%s", not, alt)
+		}
 	}
 	// No inquiries of a fate → the heading stays, and the section states the absence in the subject's
 	// terms, each section its own sentence.
 	empty := record.NewFamily(nil, record.Merged{})
 	for heading, want := range map[string]string{
-		"Research areas":             "No approach was put forward or pursued.",
-		"Future research directions": "No approach was kept for later research.",
-		"Alternatives considered":    "No approach was weighed and set aside.",
+		"Research areas":             "No question is listed separately here.",
+		"Future research directions": "No question taken up here was kept for later research.",
+		"Alternatives considered":    "No question taken up here was set aside.",
 	} {
 		if got := inquirySection(t, empty, heading); !strings.Contains(got, "## "+heading) || !strings.Contains(got, want) || strings.Contains(got, "record") {
 			t.Errorf("an empty %s must say %q, in the subject's terms: %q", heading, want, got)
@@ -310,29 +314,25 @@ func TestInquiriesSplitByFate(t *testing.T) {
 //
 // # The model this asserts: the lifecycle of a research topic through the report
 //
-//	underway             "Research areas" — a topic followed, and what it yielded
-//	deferred             "Future research directions" — KEPT for a later run or a deeper context,
-//	                     which is a decision. Filing it under "Alternatives considered" said the
-//	                     opposite of its fate, and only the `[deferred]` tag on the row
-//	                     contradicted the heading above it.
-//	confirmed, refuted  "Research areas" — an approach that ran and answered, whichever way
-//	declined, abandoned  Alternatives considered — weighed and never run, or started with no answer
-//	proposed             "Research areas", beside `underway`, with `[proposed]` on its own row.
-//	                     Three areas is the decision: an inquiry blue put forward IS an area this
-//	                     run is researching, and red's per-round inquiry review is what stops it
-//	                     sitting undecided — not a heading describing the omission.
+//	confirmed, refuted   "Research areas" — what was answered, whichever way
+//	deferred, abandoned  "Future research directions" — what the question still needs: not tried to
+//	                     an answer, or tried with none
+//	proposed, underway   "Future research directions" — needed and not finished; the PASS an open
+//	                     inquiry holds is what stops it sitting undecided
+//	declined             "Alternatives considered" — what the question does not need, or another
+//	                     inquiry asks
 //
 // EVERY status lands in EXACTLY ONE section, so a sixth that matches no predicate fails here
 // rather than vanishing the way `proposed` and `deferred` once did.
 func TestEveryInquiryStatusLandsWhereItsFateSays(t *testing.T) {
 	section := map[string]string{
-		"underway":  "research",
-		"confirmed": "research", // an inquiry followed to its end is one the research took
+		"underway":  "future", // needed, and not finished
+		"confirmed": "research",
 		"refuted":   "research", // a refutation is an answer: it stands beside the confirmations
-		"proposed":  "research", // an undecided inquiry IS an area this run is researching
+		"proposed":  "future",
 		"deferred":  "future",
 		"declined":  "alternatives",
-		"abandoned": "alternatives",
+		"abandoned": "future", // tried with no answer: the question still needs it
 	}
 	for _, status := range record.InquiryStatusNames() {
 		st, ok := record.InquiryStatusOf(status)
@@ -640,10 +640,14 @@ func TestARecordedInquiryIsRenderedOnce(t *testing.T) {
 		recordtest.Event(t, "red-chair", &recordpb.Register{}),
 		recordtest.Event(t, "blue-r2", &recordpb.Inquiry{InquiryId: proto.String("Q1"), Status: recordtest.P(recordpb.InquiryStatus_INQUIRY_STATUS_ABANDONED), Question: proto.String("rewrite the parser"), Reason: proto.String("the grammar moved under it")}),
 	})
-	exp := inquirySection(t, board, "Research areas")
-	alt := inquirySection(t, board, "Alternatives considered")
-	if strings.Contains(exp, "rewrite the parser") {
-		t.Errorf("an inquiry ABANDONED in epoch 2 is not an expansion — its latest status decides:\n%s", exp)
+	alt := inquirySection(t, board, "Future research directions")
+	if n := strings.Count(alt, "**Question:** rewrite the parser"); n != 1 {
+		t.Errorf("an inquiry recorded underway and then abandoned prints %d time(s), want once — its latest status decides:\n%s", n, alt)
+	}
+	for _, h := range []string{"Research areas", "Alternatives considered"} {
+		if s := inquirySection(t, board, h); strings.Contains(s, "rewrite the parser") {
+			t.Errorf("an abandoned inquiry also prints under %s:\n%s", h, s)
+		}
 	}
 	if !strings.Contains(alt, "rewrite the parser") || !strings.Contains(alt, "the grammar moved under it") {
 		t.Errorf("the abandoned inquiry must carry its current reason:\n%s", alt)

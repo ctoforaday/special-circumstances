@@ -87,7 +87,7 @@ func AnnotationsFromOptions(vd protoreflect.EnumValueDescriptor) ValueAnnotation
 
 // meansValues is what a `(means)` may render: the texts stated once in Go that a meaning carries
 // word for word.
-var meansValues = map[string]string{"DemandClause": DemandClause}
+var meansValues = map[string]string{"DemandClause": DemandClause, "DeclineClause": DeclineClause}
 
 // renderMeans executes a `(means)` that holds `{{` over meansValues, so the generated table, and
 // every reader of a value's meaning through it (--help, a refusal, the record's vocabulary tables),

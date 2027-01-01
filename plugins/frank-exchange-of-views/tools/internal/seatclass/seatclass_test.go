@@ -12,6 +12,7 @@ func TestClassifySeat(t *testing.T) {
 		{"Adjudication, round 3.", "judge"},
 		{"Blue synthesis", "blue-synthesize"},
 		{"Blue lane 2", "blue-lane"},
+		{"Research debate opening, on the question", "frontier"},
 		{"…formulate frontier hypotheses", "frontier"},
 		// THE BENCH'S FIVE HEADS ALL NAME ONE SEAT, and that is the point of the change rather
 		// than a loss: this table answers WHO sat. WHAT the sitting was convened to do is the

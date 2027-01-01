@@ -237,7 +237,7 @@ func blueInquiryItemsOf(evs []*Event, win WindowIndex, seatID string) []Item {
 		if !a.Open() || a.Fate > sitting {
 			continue
 		}
-		out = append(out, Item{Blocks: true, Kind: ItemKind(BlockerOpenInquiry), Subject: about(SubjectInquiry, a.ID), What: fmt.Sprintf("inquiry %s is at %q and no fate has been recorded on it this sitting — record one before your sitting ends. An open inquiry holds the PASS: confirmed or refuted for an approach you ran, abandoned for one that gave no answer, declined or deferred with why; `underway` again, with what you learned, only while the research goes on. A settled one is checked by %s against its latest fate, and recording it again re-opens that check", a.ID, a.Status, inquiryOwner)})
+		out = append(out, Item{Blocks: true, Kind: ItemKind(BlockerOpenInquiry), Subject: about(SubjectInquiry, a.ID), What: fmt.Sprintf("inquiry %s is at %q and no fate has been recorded on it this sitting — record one before your sitting ends. An open inquiry holds the PASS. The fates that settle it: %s. `underway` again, with what you learned, only while the research goes on. A settled one is checked by %s against its latest fate, and recording it again re-opens that check", a.ID, a.Status, SettlingRule, inquiryOwner)})
 	}
 	return out
 }
@@ -253,7 +253,7 @@ func synthesizerInquiryItemsOf(evs []*Event, win WindowIndex, seatID string) []I
 		if !a.Open() || a.Fate > sitting {
 			continue
 		}
-		what := fmt.Sprintf("inquiry %s is at %q, an inquiry the lanes left open — settle it before your sitting ends, reading each lane's part and the inquiry's history (`show inquiries`): confirmed or refuted where the research in the report answers it, abandoned where it was taken up and gave no answer, declined where nothing took it up, deferred where it is worth taking and not by this run; `underway` again, with what the research learned, only where it goes on", a.ID, a.Status)
+		what := fmt.Sprintf("inquiry %s is at %q, an inquiry the lanes left open — settle it before your sitting ends, reading each lane's part and the inquiry's history (`show inquiries`): %s. `underway` again, with what the research learned, only where it goes on", a.ID, a.Status, SettlingRule)
 		if a.LanesDisagree() {
 			what += ". Here the lanes disagree — " + laneFatesClause(a.LaneFates()) + " — and its fate is yours to settle from what each found"
 		}
