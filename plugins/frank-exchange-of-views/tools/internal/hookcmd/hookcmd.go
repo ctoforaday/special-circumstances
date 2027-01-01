@@ -75,6 +75,11 @@ const (
 	StageQuestionPanic   hookfailures.Stage = "question-panic"
 	StageQuestionError   hookfailures.Stage = "question-error"
 	StageQuestionDeliver hookfailures.Stage = "question-deliver"
+	// StageOpeningPanic, StageOpeningError and StageOpeningDeliver are the same three for the entry that
+	// hands the seat's opening text (RunOpening).
+	StageOpeningPanic   hookfailures.Stage = "opening-panic"
+	StageOpeningError   hookfailures.Stage = "opening-error"
+	StageOpeningDeliver hookfailures.Stage = "opening-deliver"
 )
 
 // StageNextQuestion is a seat's question that could not be handed on its call, because the mark saying it
@@ -86,15 +91,18 @@ var StageNextQuestion = hookfailures.TTLStage{Stage: "next-question", TTL: 24 * 
 // runStages is the stages Run itself records for one entry of hooks.json.
 type runStages struct{ panicked, failed, deliver hookfailures.Stage }
 
-// reply is the response Run holds until the entry returns, and what to undo if it never reaches the
-// client (sittinghook.OnUndelivered).
+// reply is the response Run holds until the entry returns, what to undo if it never reaches the client
+// (sittinghook.OnUndelivered), and what to record once it has (sittinghook.OnDelivered).
 type reply struct {
 	bytes.Buffer
-	undelivered []func()
+	undelivered, delivered []func()
 }
 
 // OnUndelivered registers f to run if the response is not written.
 func (r *reply) OnUndelivered(f func()) { r.undelivered = append(r.undelivered, f) }
+
+// OnDelivered registers f to run once the response is written.
+func (r *reply) OnDelivered(f func()) { r.delivered = append(r.delivered, f) }
 
 // Entry is a hook entry point: it reads the payload, writes its decision document (if any) to
 // stdout, and records what it could not do on rec.
@@ -113,7 +121,7 @@ type Entry func(stdin io.Reader, stdout io.Writer, rec *hookfailures.Recorder) e
 //
 // SubagentStart and SubagentStop display nothing TO A HUMAN, so Settle returns "" and no
 // systemMessage is added. That is not the same as muteness: SubagentStart's document is how a seat's
-// work list (#1122) reaches it, and the question from an entry of its own, and only SubagentStop must
+// work list (#1122) reaches it, and the question and its opening text from entries of their own, and only SubagentStop must
 // stay silent outright — an emission there re-invokes the seat, nine firings measured.
 func Run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) int {
 	return run(bin, event, f, stdin, stdout, runStages{StagePanic, StageError, StageDeliver})
@@ -122,6 +130,11 @@ func Run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) int {
 // RunQuestion is Run for the SubagentStart entry that hands the question, under stages of its own.
 func RunQuestion(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) int {
 	return run(bin, event, f, stdin, stdout, runStages{StageQuestionPanic, StageQuestionError, StageQuestionDeliver})
+}
+
+// RunOpening is Run for the SubagentStart entry that hands the seat's opening text, under stages of its own.
+func RunOpening(bin, event string, f Entry, stdin io.Reader, stdout io.Writer) int {
+	return run(bin, event, f, stdin, stdout, runStages{StageOpeningPanic, StageOpeningError, StageOpeningDeliver})
 }
 
 func run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer, stages runStages) (code int) {
@@ -162,6 +175,10 @@ func run(bin, event string, f Entry, stdin io.Reader, stdout io.Writer, stages r
 		if err != nil || len(bytes.TrimSpace(buf.Bytes())) == 0 {
 			for _, undo := range buf.undelivered {
 				undo()
+			}
+		} else {
+			for _, reached := range buf.delivered {
+				reached()
 			}
 		}
 		if err != nil {

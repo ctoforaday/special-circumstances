@@ -1,8 +1,9 @@
-// Command feov-subagentstart is the SubagentStart hook backend, and hooks.json runs it twice on the
-// event: bare, it records one end of a sitting's span and hands the dispatched seat its work list; with
-// `-deliver question` it opens no sitting and hands the seat the question its run was asked. Two entries
-// because each hook on the event has the harness's 10,000-character cap to itself, so a long question
-// takes nothing from the work list.
+// Command feov-subagentstart is the SubagentStart hook backend, and hooks.json runs it three times on
+// the event: bare, it records one end of a sitting's span and hands the dispatched seat its work list; with
+// `-deliver question` it hands the seat the question its run was asked, and with `-deliver opening` the
+// first item of report text, where its work opens with it. Neither of those opens a sitting. An entry each
+// because each hook on the event has the harness's 10,000-character cap to itself, so no text takes
+// anything from another.
 //
 // THE ONE EVENT IN THIS PLUGIN THAT SPEAKS TO A SEAT. A document returning `additionalContext` here
 // reaches the dispatched subagent's context and nothing else — one firing, verified three times
@@ -10,7 +11,7 @@
 // `SubagentStop` useless as a channel is that event's and does not apply to this one; §10 measured
 // both ends in the same run and they are opposite results.
 //
-// The work list and the question are rendered by the spawned writer, which already carries the record —
+// Each text is rendered by the spawned writer, which already carries the record —
 // see internal/sittinghook for why this process links nothing that can read one.
 //
 // A DEDICATED BINARY, NOT A VERB. See internal/hookcmd: a hook has no seat identity, and hanging
@@ -39,6 +40,8 @@ func main() {
 	switch {
 	case deliver == "question":
 		os.Exit(hookcmd.RunQuestion(bin, event, sittinghook.Question, os.Stdin, os.Stdout))
+	case deliver == "opening":
+		os.Exit(hookcmd.RunOpening(bin, event, sittinghook.Opening, os.Stdin, os.Stdout))
 	case deliver != "":
 		// NEVER THE BARE ENTRY IN ITS PLACE: a delivery this binary does not know would open the sitting a
 		// second time.

@@ -8768,6 +8768,16 @@ func runOne(t *testing.T, wrapped, bin string, seed int64, forceUnverified, forc
 		for _, sec := range layout.Sections {
 			set.WriteString(sec.Text)
 		}
+		// THE RISK MATRIX SHIPS WHILE A GAP IS OPEN AND NOT OTHERWISE, and its row says which: the
+		// selections below find the row in both states, because a selection reads a row's heading too.
+		matrix, open := false, len(r.openGaps()) > 0
+		for _, sec := range layout.Sections {
+			matrix = matrix || sec.Heading == "Risk matrix" && sec.Ships
+		}
+		if matrix != open {
+			res.err = fmt.Sprintf("ops assembled --json: the Risk matrix ships=%v and the board holds an open gap=%v", matrix, open)
+			return res
+		}
 		marked, why := r.amendedRowsMarked(set.String())
 		for range marked {
 			r.countGate("amended_row_marked")

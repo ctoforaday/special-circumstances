@@ -40,8 +40,8 @@ it, or with its sentence in a cut. Write for the reader; put what the machinery 
 
 There is no search index.
 
-**The report arrives with the work** — every seat's work arrives one item at a time, and
-report text only after a tool call, never at dispatch. A lens is delivered blue's report
+**The report arrives with the work** — every seat's work arrives one item at a time,
+report text included: its first item at dispatch, each other after a tool call. A lens is delivered blue's report
 whole, in context, at its first sitting and once more at its next — its full re-read — and at
 every other sitting each edit since its pin as the whole paragraphs it touched, before and after,
 with the passages of its own gaps; the chair is delivered each stale area's changes it has not
@@ -81,7 +81,8 @@ its Catechism follows `references/catechism_template.md` — the worth-our-time 
 from Heilmeier; and its own sections are the argument, in the order and under the headings its
 author chose — each names the reader's question it answers. No heading is required, and red audits
 whether the structure carries the argument, never whether a section of a given name exists. Its open
-questions are what this run left open, and red audits them every sitting they have moved.
+questions are what the answers raise and nobody took up, and red audits them every sitting they have
+moved; a question the research took up is an inquiry on the record, never listed there alone.
 
 **The report's text ships in the order it is written.** Blue writes the TL;DR first, the Catechism
 second, its own sections in the order it chooses and the open questions last; freezing the report

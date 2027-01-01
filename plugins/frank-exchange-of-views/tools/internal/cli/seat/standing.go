@@ -98,7 +98,7 @@ func (s StandingJSON) Human() string {
 	}
 	var b strings.Builder
 	if len(s.HoldsTurn) > 0 {
-		fmt.Fprintf(&b, "%d ITEM(S) OF REPORT TEXT HOLD YOUR TURN — each arrives after a tool call of yours, and %s wait until all have been delivered:", len(s.HoldsTurn), record.DeliveryHolds("chair"))
+		fmt.Fprintf(&b, "%d ITEM(S) OF REPORT TEXT HOLD YOUR TURN — what has not reached you yet arrives one item after each tool call of yours, and %s wait until all have been delivered:", len(s.HoldsTurn), record.DeliveryHolds("chair"))
 		for _, it := range s.HoldsTurn {
 			b.WriteString("\n  · " + it)
 		}

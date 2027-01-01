@@ -26,18 +26,19 @@ var togetherEntries = map[string]struct {
 }{
 	"work":     {Run, sittinghook.StageWrite},
 	"question": {RunQuestion, sittinghook.StageQuestionWrite},
+	"opening":  {RunOpening, sittinghook.StageOpeningWrite},
 }
 
 func togetherScope(round int) string { return fmt.Sprintf("dispatch-%02d", round) }
 
-// TestEntryProcess is one entry's process of TestTwoEntriesFailingTogetherAreBothOnRecord, and nothing
+// TestEntryProcess is one entry's process of TestEntriesFailingTogetherAreAllOnRecord, and nothing
 // on its own.
 func TestEntryProcess(t *testing.T) {
 	entry, ok := togetherEntries[os.Getenv(togetherEnv)]
 	if !ok {
-		t.Skip("a child of TestTwoEntriesFailingTogetherAreBothOnRecord")
+		t.Skip("a child of TestEntriesFailingTogetherAreAllOnRecord")
 	}
-	// TestMain gave this process a home of its own; the two entries share one record.
+	// TestMain gave this process a home of its own; the entries share one record.
 	t.Setenv("XDG_STATE_HOME", os.Getenv(togetherState))
 	for i := range togetherRounds {
 		entry.run("feov-test", "SubagentStart", func(_ io.Reader, _ io.Writer, rec *hookfailures.Recorder) error {
@@ -47,9 +48,9 @@ func TestEntryProcess(t *testing.T) {
 	}
 }
 
-// ONE DISPATCH RUNS BOTH ENTRIES AT ONCE, each a process, and they end together. Where both fail, both
-// failures are on the record: neither process's save loses the other's.
-func TestTwoEntriesFailingTogetherAreBothOnRecord(t *testing.T) {
+// ONE DISPATCH RUNS EVERY ENTRY AT ONCE, each a process, and they end together. Where all fail, every
+// failure is on the record: no process's save loses another's.
+func TestEntriesFailingTogetherAreAllOnRecord(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", state)
 	var wg sync.WaitGroup

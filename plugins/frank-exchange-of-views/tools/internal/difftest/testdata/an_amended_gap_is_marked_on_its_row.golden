@@ -21,7 +21,7 @@ TWO CONSEQUENCES:
   PASS --seat-id ON EVERY CALL. Without it the tool cannot tell which seat is asking and will refuse you.
   REGISTERING AGAIN WILL NOT FIX IT. If a later call says "this agent has not registered", it is THIS, not a lost registration — and a second register cannot supply an agent id the hook never sent. Your work is safe either way; the record is append-only and keeps both sittings.
 1 STILL TO CLEAR before you may end your turn (of 1 item(s) open to you):
-  · the whole report arrives this sitting, one item after each of your tool calls, and your envelope and every close of yours wait until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
+  · the whole report arrives this sitting, one numbered item at a time, each later one after a tool call of yours, and your envelope and every close of yours wait until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
 
 drive: red-lens-evidence reads its delivery
 
@@ -78,14 +78,14 @@ TWO CONSEQUENCES:
   PASS --seat-id ON EVERY CALL. Without it the tool cannot tell which seat is asking and will refuse you.
   REGISTERING AGAIN WILL NOT FIX IT. If a later call says "this agent has not registered", it is THIS, not a lost registration — and a second register cannot supply an agent id the hook never sent. Your work is safe either way; the record is append-only and keeps both sittings.
 1 STILL TO CLEAR before you may end your turn (of 1 item(s) open to you):
-  · the whole report arrives this sitting, one item after each of your tool calls, and your envelope and every close of yours wait until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
+  · the whole report arrives this sitting, one numbered item at a time, each later one after a tool call of yours, and your envelope and every close of yours wait until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
 
 $ amend --run {RUN} --seat-id red-lens-evidence --id GAP001 --problem the first gap restated twice --required-fix the fix, restated --reason narrower still
 exit 0
 stdout:
 amended GAP001
 1 STILL TO CLEAR before you may end your turn (of 2 item(s) open to you):
-  · the whole report arrives this sitting, one item after each of your tool calls, and your envelope and every close of yours wait until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
+  · the whole report arrives this sitting, one numbered item at a time, each later one after a tool call of yours, and your envelope and every close of yours wait until all of it has been delivered to you. A lens is delivered the whole report at its first sitting and once more at its next — its full re-read — and at every other sitting the changes since its pin and its own gaps' passages; the PASS is refused while a lens that has sat still owes either whole delivery
 
 ═══ EVENTS ═══
 {"key":"blue-synthesize:register:#1","register":{"run_via":"flag","tool_version":"REVISION"},"seat_id":"blue-synthesize","ts":0,"type":"EVENT_TYPE_REGISTER"}
@@ -152,12 +152,12 @@ The matrix is a scan surface: a cell is the field's first sentence, or its first
 
 ## Research areas
 
-No approach was put forward or pursued.
+No question is listed separately here.
 
 ## Future research directions
 
-No approach was kept for later research.
+No question taken up here was kept for later research.
 
 ## Alternatives considered
 
-No approach was weighed and set aside.
+No question taken up here was set aside.

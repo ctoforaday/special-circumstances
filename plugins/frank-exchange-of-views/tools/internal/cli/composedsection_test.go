@@ -48,8 +48,8 @@ func refusesTheSection(t *testing.T, out string, err error, want ...string) {
 	}
 }
 
-var inquiryWay = []string{`"## Alternatives considered"`, "report.md", "the inquiries on the record that are declined or abandoned",
-	"`inquiry propose`", "`inquiry record`", "`declined` or `abandoned`"}
+var inquiryWay = []string{`"## Alternatives considered"`, "report.md", "the inquiries on the record that are declined",
+	"`inquiry propose`", "`inquiry record`", "`declined`"}
 
 func TestIngestRefusesASectionTheToolComposes(t *testing.T) {
 	runDir := laneRun(t, 1)
@@ -153,7 +153,7 @@ func TestOpsAssembledIsTheSetAssemblyShips(t *testing.T) {
 		t.Fatalf("the assembled layout before any report: %v\n%s", err, out)
 	}
 	order := []string{"report.md", "Title (no heading", "Outcome (no heading",
-		"The report's own sections (no heading of the tool's: each section ships under the heading its author gave it) — NOT IN THE SET", "`## Risk matrix`", "`## Research areas`",
+		"The report's own sections (no heading of the tool's: each section ships under the heading its author gave it) — NOT IN THE SET", "`## Risk matrix` — NOT IN THE SET", "`## Research areas`",
 		"`## Future research directions`", "`## Alternatives considered`", "`## Open questions` — NOT IN THE SET", "`## Bibliography` — NOT IN THE SET",
 		"docket.md", "`## The board`", "run.md", "`## How this run was conducted`"}
 	at := 0
@@ -208,8 +208,8 @@ func TestOpsAssembledIsTheSetAssemblyShips(t *testing.T) {
 			t.Errorf("the layout's text for %q is not in the assembled report.md:\n%s", s.Heading, s.Text)
 		}
 	}
-	if s := by["Research areas"]; !s.Ships || !strings.Contains(s.Text, "whether trial division to 9 settles it") || s.Composer != report.Tool {
-		t.Errorf("Research areas does not carry the inquiry just proposed: %+v", s)
+	if s := by["Future research directions"]; !s.Ships || !strings.Contains(s.Text, "whether trial division to 9 settles it") || s.Composer != report.Tool {
+		t.Errorf("Future research directions does not carry the inquiry just proposed: %+v", s)
 	}
 	if s := by["The report's own sections"]; !s.Ships || !slices.Equal(s.AuthoredHeadings, []string{"TL;DR", "Appendix: the divisions"}) || !strings.HasPrefix(s.Text, "## TL;DR\n") || !strings.HasSuffix(s.Text, "91 / 7 = 13.") {
 		t.Errorf("the body does not carry the report's own section under its author's heading: %+v", s)
@@ -229,7 +229,7 @@ func TestOpsAssembledIsTheSetAssemblyShips(t *testing.T) {
 	// A selector picks sections from the structured form, and prints that form with or without
 	// --json: the bare listing has no text to select on.
 	jsonSel, err := run(t, "ops", "assembled", "--json", "--match", "trial division", "--run", runDir, "--seat-id", "operator")
-	if err != nil || !strings.Contains(jsonSel, `"heading": "Research areas"`) || strings.Contains(jsonSel, `"heading": "Risk matrix"`) {
+	if err != nil || !strings.Contains(jsonSel, `"heading": "Future research directions"`) || strings.Contains(jsonSel, `"heading": "Risk matrix"`) {
 		t.Errorf("ops assembled --json --match does not select the section that matches: %v\n%s", err, jsonSel)
 	}
 	if out, err := run(t, "ops", "assembled", "--match", "trial division", "--run", runDir, "--seat-id", "operator"); err != nil || out != jsonSel {

@@ -71,8 +71,9 @@ func TestTheLayoutShipsWhatAssemblyComposed(t *testing.T) {
 	if md := got.Markdown(); !strings.Contains(md, "\n  as the record stands: TL;DR; Appendix; Risk matrix; Bibliography\n") {
 		t.Errorf("the layout a seat reads does not list the report's own sections on the body's entry:\n%s", md)
 	}
-	if rm := by["Risk matrix"]; !rm.Ships || !strings.HasPrefix(rm.Text, "## Risk matrix\n\n| Risk |") || strings.Contains(rm.Text, "typed by hand") || strings.Contains(rm.Text, "another") {
-		t.Errorf("the tool's Risk matrix row is given the report's own section of that name: %+v", rm)
+	// WITH NO GAP OPEN THE TOOL COMPOSES NO RISK MATRIX, and its row is not given the report's own.
+	if rm := by["Risk matrix"]; rm.Ships || rm.Text != "" {
+		t.Errorf("the tool's Risk matrix row ships with no gap open, or is given the report's own section of that name: %+v", rm)
 	}
 	// THE SECTION THAT CLOSES THE TEXT SHIPS AFTER THE TOOL'S, and is the one part assembly places
 	// apart from the body.

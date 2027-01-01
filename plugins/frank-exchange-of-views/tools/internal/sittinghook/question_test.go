@@ -56,11 +56,14 @@ func TestTheQuestionEntryHandsWhatTheWriterPrints(t *testing.T) {
 	}
 }
 
-// response is hookcmd.Run's buffer to this package: it keeps what undoes a text that never went out.
+// response is hookcmd.Run's buffer to this package: it keeps what undoes a text that never went out, and
+// what records one that did.
 type response struct {
 	bytes.Buffer
-	undo []func()
+	undo, sent []func()
 }
+
+func (r *response) OnDelivered(f func()) { r.sent = append(r.sent, f) }
 
 func (r *response) OnUndelivered(f func()) { r.undo = append(r.undo, f) }
 
@@ -101,30 +104,39 @@ func TestAFailedQuestionWriterLeavesNoMark(t *testing.T) {
 	}
 }
 
-// THE TWO ENTRIES' FAILURES ARE APART: each stage of one, failed, stands while the other works, and
+// THE ENTRIES' FAILURES ARE APART: each stage of one, failed, stands while the other works, and
 // clears when its own entry next works. A question handed to no seat of the run is no success.
 func TestNeitherEntryClearsTheOthersFailure(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	cwd, _ := liveRun(t)
 	of := map[string][]hookfailures.Stage{
 		"question": {StageQuestionInput, StageQuestionWriterMissing, StageQuestionWrite},
+		"opening":  {StageOpeningInput, StageOpeningWriterMissing, StageOpeningWrite},
 		"work":     {StageInput, StageWriterMissing, StageWrite},
 	}
 	entry := map[string]func(rec *hookfailures.Recorder){
 		"question": func(rec *hookfailures.Recorder) {
 			_ = Question(payload(t, "a1", questionSeat, cwd), &bytes.Buffer{}, rec)
 		},
+		"opening": func(rec *hookfailures.Recorder) {
+			var out response
+			_ = Opening(payload(t, "a1", questionSeat, cwd), &out, rec)
+			for _, f := range out.sent {
+				f()
+			}
+		},
 		"work": func(rec *hookfailures.Recorder) {
 			_ = Start(payload(t, "a1", questionSeat, cwd), &bytes.Buffer{}, rec)
 		},
 	}
 	scope := func(s hookfailures.Stage) string {
-		if s == StageWrite || s == StageQuestionWrite {
+		if s == StageWrite || s == StageQuestionWrite || s == StageOpeningWrite {
 			return cwd
 		}
 		return ""
 	}
-	for failed, other := range map[string]string{"question": "work", "work": "question"} {
+	for _, pair := range [][2]string{{"question", "work"}, {"work", "question"}, {"opening", "work"}, {"work", "opening"}, {"opening", "question"}, {"question", "opening"}} {
+		failed, other := pair[0], pair[1]
 		writes(t, "text", nil)
 		settle(t, "SubagentStart", func(rec *hookfailures.Recorder) {
 			for _, s := range of[failed] {
@@ -137,11 +149,11 @@ func TestNeitherEntryClearsTheOthersFailure(t *testing.T) {
 				t.Errorf("the %s entry cleared the %s entry's %s", other, failed, s)
 			}
 		}
-		if failed == "question" {
+		if failed != "work" {
 			writes(t, "", nil)
 			settle(t, "SubagentStart", entry[failed])
-			if !sittingStages(t)[string(StageQuestionWrite)+"@"+cwd] {
-				t.Error("a question handed to nobody cleared the failure of one that was not handed")
+			if !sittingStages(t)[string(of[failed][2])+"@"+cwd] {
+				t.Errorf("a dispatch the %s entry handed nothing cleared the failure of one that was not handed", failed)
 			}
 			writes(t, "text", nil)
 		}
@@ -154,8 +166,8 @@ func TestNeitherEntryClearsTheOthersFailure(t *testing.T) {
 	}
 }
 
-// A QUESTION ENTRY'S PAYLOAD AND WRITER FAIL UNDER ITS OWN STAGES, and which run the agent is in is the
-// other entry's to note.
+// A QUESTION ENTRY'S PAYLOAD AND WRITER FAIL UNDER ITS OWN STAGES, and which run the agent is in is for the
+// entry that opens the sitting to note.
 func TestTheQuestionEntryFailsUnderItsOwnStages(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	settle(t, "SubagentStart", func(rec *hookfailures.Recorder) {

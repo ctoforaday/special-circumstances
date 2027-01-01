@@ -23,7 +23,7 @@ import (
 )
 
 // EVERY SEAT'S REPORT TEXT ARRIVES THROUGH THE DELIVERY WRITER, one item after each of its calls to the
-// record, as the PostToolUse hook hands it (hookcmd.nextItem → sittingwrite.WriteNextItem). The replay
+// record, as the PostToolUse hook hands it to a seat its dispatch handed none (hookcmd.nextItem → sittingwrite.WriteNextItem). The replay
 // spawns the shipped writer (`feov-sitting-write -phase next`) after every call of a seat's that the
 // record admitted; a refused call reaches PostToolUseFailure, which hands nothing. The writer writes
 // the seat's report_read when it hands the last item, and nothing in this package writes one itself,

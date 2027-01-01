@@ -1,4 +1,4 @@
-prompt sha256: bceda38c77623f13df19c8e35a0a3addb3f9fb6da0635927c9760eefe9543c4d
+prompt sha256: ccdb41ee7d4f8e5ed76de88913df127989c7c68e376530649f62347eedf0c36f
 
 Blue lane 3 of 3, on the question this run was asked, which is handed to you.
 Read the frontier hypotheses from the RECORD — the `inquiries` projection — where each carries an id and its hypothesis, and the question parts the frontier split the question into, each of which the report owes an answer or a stated reason it gives none.
@@ -13,11 +13,12 @@ What the synthesizer makes of it is the synthesizer's: once your part is recorde
 INQUIRIES: each approach the research took or weighed is on the record once, as an inquiry — the question it asks, with the hypothesis that would be true if it paid off kept apart from the question, and later with the fate it ACTUALLY had, what was done and what was found.
 Record the fate the approach really had; what each fate means is on the page of the act that records it.
 NO FATE IS OWED AN ENTRY.
-A sitting that weighed nothing and set it down has no declined inquiry, and that record is complete: an approach thought up, or run, so that there is one to decline is a false entry, and a declined inquiry whose reason reports a result is one too.
+A sitting that weighed nothing and set it down has no declined inquiry, and that record is complete: an approach thought up, or run, so that there is one to decline is a false entry, and so is a declined inquiry that the question the run was asked needs and no other inquiry asks.
+ONE HYPOTHESIS MAKES ONE PREDICTION, one that could turn out true or false by itself: a second prediction is a second inquiry, because a fate is one word and cannot say that half of a hypothesis held.
 The hypothesis is what makes the account honest, and a dead end you really reached is worth recording: one on the record is one the next run does not re-walk.
 THE TOOL WRITES THE REPORT'S ACCOUNT OF THEM, NOT YOU.
-At assembly it composes three sections of the report from the inquiries on the record: Research areas holds each inquiry that is proposed, underway, confirmed or refuted, Future research directions each one deferred, and Alternatives considered each one declined or abandoned.
-That gives the reader what was run, what was deferred and what was set aside as three things, not one list of winners.
+At assembly it composes three sections of the report from the inquiries on the record: Research areas holds each inquiry that is confirmed or refuted, Future research directions each one proposed, underway, deferred or abandoned, and Alternatives considered each one declined.
+That gives the reader what was answered, what the question still needs and what was set aside as three things, not one list of winners.
 You write none of those three headings in the report, and no list of the approaches considered and their fates under any other heading: a report that carries one of those headings is refused, and a hand copy elsewhere is a second account nothing checks against the record.
 The question you propose, its hypothesis, and the method and reason you give with its fate ARE PRINTED IN THE REPORT word for word, each under its own label, so write them as research prose for a reader of the SUBJECT — the question the inquiry asks and what was found about it, never the steps you took.
 THE QUESTION HOLDS NO PREDICTED RESULT: what you expect to find is the hypothesis, and a question that states a result is printed as the question whatever the research then finds.
@@ -25,7 +26,8 @@ Recording each approach with the fate it had is what makes "explore the alternat
 A LANE DOES NOT SETTLE AN INQUIRY ANOTHER LANE SETTLED OTHERWISE: where your result contradicts another lane's settled fate on it, or the lanes already disagree on it, a settled fate is refused — record it underway, with your own result as the reason, and the synthesizer, which reads every lane's part, settles it.
 SPEED: ONE MESSAGE IS ONE ROUND-TRIP, whatever it carries.
 Five independent tool calls in ONE message cost one round-trip; the same five in five messages cost five, and a round-trip is seconds.
-So batch every call that does not need a prior call's OUTPUT as its input: all your projections together, independent fetches together, several file reads together.
+So batch every call that does not need a prior call's OUTPUT as its input: independent fetches, file reads and acts go together.
+What you owe is handed to you.
 Serialize only where the second call cannot be written until the first has answered.
 If you are about to send a message with one tool call in it, ask what else you already know you will need.
 READ a file with the file-reading tool (offset/limit), never sed/awk/head/tail/cat through the shell: a shell spawn costs 10-100x a native read and buys nothing.

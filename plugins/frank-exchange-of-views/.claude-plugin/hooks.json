@@ -22,6 +22,10 @@
           {
             "type": "command",
             "command": "B=\"${CLAUDE_PLUGIN_ROOT}/libexec/feov-subagentstart\"; if [ -x \"$B\" ] || [ -x \"$B.exe\" ]; then exec \"$B\" -deliver question; fi; F=\"${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh\"; if [ -f \"$F\" ]; then exec sh \"$F\" hook SubagentStart; fi; echo 'frank-exchange-of-views: hook binaries missing — run /prosthetic-conscience:doctor --fix' >&2"
+          },
+          {
+            "type": "command",
+            "command": "B=\"${CLAUDE_PLUGIN_ROOT}/libexec/feov-subagentstart\"; if [ -x \"$B\" ] || [ -x \"$B.exe\" ]; then exec \"$B\" -deliver opening; fi; F=\"${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh\"; if [ -f \"$F\" ]; then exec sh \"$F\" hook SubagentStart; fi; echo 'frank-exchange-of-views: hook binaries missing — run /prosthetic-conscience:doctor --fix' >&2"
           }
         ]
       }

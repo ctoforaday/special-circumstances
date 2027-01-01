@@ -98,6 +98,11 @@ LENS_FINISH_ENVELOPE = {
 # The question the run was asked is no argument of this script: setup stores it in the run's settings, and
 # the opening write of a sitting hands it, ahead of the seat's work, in what sit() puts in the prompt.
 ASKED = "on the question this run was asked, which is handed to you"
+# What a hypothesis holds, for the seats that open the research: the fates of an inquiry that ran are one word each.
+ONE_PREDICTION = (
+    "ONE PREDICTION PER HYPOTHESIS, one that could turn out true or false by itself, and one inquiry per hypothesis: "
+    "a second prediction is a second hypothesis, because a fate is one word and cannot say that half of a hypothesis held."
+)
 
 LANE_METHODS = [
     "adversarial-disconfirming-first (hunt evidence AGAINST the frontier hypotheses before evidence for them)",
@@ -429,8 +434,8 @@ async def run_debate():
     log(f"Transcript dir: {journal_dir}")
     phase("Frontier")
     frontier_prompt = (
-        f"Frontier reconnaissance — produce frontier hypotheses {ASKED}. "
-        f"Produce falsifiable hypotheses, contested claims, and key sources to test.{record_clause('frontier')} Return the envelope."
+        f"Research debate opening, {ASKED}. Formulate the hypotheses the research opens on, with the contested claims and key sources "
+        f"to test, and record each as an inquiry. {ONE_PREDICTION} Write one for each thing that could come out differently.{record_clause('frontier')} Return the envelope."
     )
     f_env = await sit("frontier", frontier_prompt, EMPTY_ENVELOPE, f"frontier · {slug}")
     if f_env is not None:
@@ -443,7 +448,7 @@ async def run_debate():
         method = LANE_METHODS[(idx - 1) % len(LANE_METHODS)]
         prompt = (
             f"Blue lane {idx} of {lanes}, {ASKED}. Method: {method}. "
-            f"Research to saturation and record your part of the report.{record_clause(lane_id)} "
+            f"Research to saturation, record the approaches you take as inquiries, and record your part of the report. {ONE_PREDICTION}{record_clause(lane_id)} "
             "Return the envelope."
         )
         return lane_id, await sit(lane_id, prompt, EMPTY_ENVELOPE, f"{lane_id} · {slug}")
@@ -455,7 +460,11 @@ async def run_debate():
 
     synth_prompt = (
         f"Blue synthesis, {ASKED}. Synthesize all lane parts into the report by union "
-        f"through your acts on the record (include a title in the subject's terms that says what the report is about, TL;DR, The Catechism, sections, Open questions)."
+        f"through your acts on the record (include a title in the subject's terms that says what the report is about, TL;DR, The Catechism, sections, Open questions). "
+        f"Open questions holds what the answers raise and nobody took up: a question the research took up is never listed there alone, because it "
+        f"is an inquiry on the record, deferred or abandoned where nothing answered it, and the tool prints it. Settle the inquiries the lanes left "
+        f"open, and propose one only to split a hypothesis that joins several predictions: where they came out differently, propose each as an "
+        f"inquiry of its own, record the fate each one had, and decline the joined one as asked piece by piece."
         f"{record_clause('blue-synthesize')} Return the envelope."
     )
     synth_env = None
