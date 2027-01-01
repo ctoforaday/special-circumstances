@@ -390,8 +390,9 @@ func JoinMessages(a, b string) string {
 }
 
 // lockWait bounds how long an invocation waits for the record. A holder keeps it for two small file
-// writes, so a wait this long means a holder that is stopped, not one that is busy.
-const lockWait = 2 * time.Second
+// writes, so a wait this long means a holder that is stopped, not one that is busy. A variable so a test can outwait
+// a crowd no plugin has.
+var lockWait = 2 * time.Second
 
 // hold takes the record's lock and returns its release. A lock that cannot be had is said on stderr and
 // not waited for further: a hook that hung on its own fault channel would be worse than an entry lost.

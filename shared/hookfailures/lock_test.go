@@ -27,6 +27,10 @@ func TestWriterProcess(t *testing.T) {
 	if name == "" {
 		t.Skip("a child of TestProcessesEndingTogetherKeepEveryFailure")
 	}
+	// EIGHT WRITERS THAT NEVER PAUSE CAN KEEP ONE OUT PAST THE BOUND, and past it a merge goes ahead
+	// without the lock. This test is of the exclusion; TestAHeldLockIsNotWaitedForLongerThanItsBound is of
+	// the bound.
+	lockWait = time.Minute
 	for i := range writerRounds {
 		// The two entries of one dispatch: neither event displays, so nothing here is ever shown.
 		r := New("test-plugin", "test-hook", "SubagentStart", noon, os.Stderr)
