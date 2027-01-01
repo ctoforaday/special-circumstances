@@ -16,8 +16,14 @@ import (
 )
 
 // The pages of the two acts that write an inquiry print which of the report's inquiry sections are
-// whose, from the assembler's own sentence.
-func init() { seat.HelpValues["InquirySectionsRule"] = report.InquirySectionsRule }
+// whose, from the assembler's own sentence, and the fates and the one prediction a hypothesis makes
+// from the record's.
+func init() {
+	seat.HelpValues["InquirySectionsRule"] = report.InquirySectionsRule
+	seat.HelpValues["DeclineRule"] = record.DeclineRule
+	seat.HelpValues["OnePredictionRule"] = record.OnePredictionRule
+	seat.HelpValues["SplitRule"] = record.SplitRule
+}
 
 // inquiry: a question the research could take up, and what became of it.
 //
@@ -31,11 +37,12 @@ func init() { seat.HelpValues["InquirySectionsRule"] = report.InquirySectionsRul
 //
 // THE FATES, each answering a different question:
 //
-//	declined   considered, never run          — was setting it aside REASONED, or decoration?
-//	abandoned  started, and no answer came    — what stopped it?
-//	refuted    ran, and its hypothesis did not hold — what did it find? (the negative result)
-//	confirmed  ran, and the hypothesis held   — what did it find?
-//	underway   still being worked             — what has it found so far?
+//	declined   not needed by the question, or asked by another inquiry — which of the two?
+//	deferred   needed, and not tried to an answer — what does the question still leave unsettled?
+//	abandoned  needed, tried, and no answer came — what stopped it?
+//	refuted    ran, and its one prediction failed — what did it find? (the negative result)
+//	confirmed  ran, and its one prediction held — what did it find?
+//	underway   still being worked — what has it found so far?
 //
 // `refuted` and `abandoned` are the most valuable and the most routinely lost: negative
 // results and dead ends are exactly what a future run needs so it does not re-walk them, and
@@ -118,7 +125,7 @@ func newInquiryPropose() *cobra.Command {
 	// refuses before an event exists and the refusal carries the help.
 	flags.Text(c, flags.Question, "the QUESTION this inquiry asks, holding no predicted result — research prose for a reader of the SUBJECT, printed in the report word for word as the inquiry's question; a result you expect goes in --hypothesis")
 	seat.Require(c, flags.Question)
-	flags.Text(c, flags.Hypothesis, "your PREDICTION: what would be TRUE if this inquiry pays off. The report prints it as the inquiry's hypothesis, and the fate is judged against it — confirmed where it held, refuted where it did not")
+	flags.Text(c, flags.Hypothesis, "your ONE PREDICTION, which could turn out true or false by itself: what would be TRUE if this inquiry pays off. A second prediction is a second inquiry. The report prints it as the inquiry's hypothesis, and the fate is judged against it — confirmed where it held, refuted where it did not")
 	return c
 }
 
@@ -176,7 +183,7 @@ func newInquiryRecord(answers bool) *cobra.Command {
 	if answers {
 		c.Flags().Var(flags.GapID().WithCheck(record.GapExists), flags.Answers, "the gap id this fate answers — a gap about this inquiry, or about the inquiry section that prints it before or after this record; omit for a fate that answers no gap")
 	}
-	flags.Text(c, flags.Method, "optional: the method this fate is the account of, in the SUBJECT's terms — what was actually done for an approach that ran, what would settle the question for one deferred or declined, what was tried for one abandoned. Printed on the inquiry's row beside the fate, as report text")
+	flags.Text(c, flags.Method, "optional: the method this fate is the account of, in the SUBJECT's terms — what was actually done for an approach that ran, what was tried for one abandoned, what would settle the question for one deferred, and for one declined what was done of it, where anything was. Printed on the inquiry's row beside the fate, as report text")
 	return c
 }
 

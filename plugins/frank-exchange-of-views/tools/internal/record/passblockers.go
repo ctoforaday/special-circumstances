@@ -648,7 +648,7 @@ var blockerKinds = []blockerKind{
 		subject: SubjectInquiry,
 		gloss:   "an inquiry still proposed or underway, with no fate that settles it",
 		item: func(b Blocker) string {
-			return openInquiryFact(b) + " — PASS is refused until blue records a fate that settles it: confirmed or refuted for an approach that ran, abandoned for one that gave no answer, declined or deferred with why"
+			return openInquiryFact(b) + " — PASS is refused until blue records a fate that settles it: " + SettlingRule
 		},
 		refusal: func(bs []Blocker) string {
 			var named []string
@@ -656,7 +656,7 @@ var blockerKinds = []blockerKind{
 				named = append(named, fmt.Sprintf("%s (%s)", b.Subject, b.Detail))
 			}
 			return fmt.Sprintf("%d inquiry(ies) are still OPEN: %s. An open inquiry is a decision the report has not made, and a PASS would certify research the record says is unfinished. "+
-				"Blue records a fate that settles each — confirmed or refuted for an approach that ran, abandoned for one that gave no answer, declined or deferred with why — and the logic lens then checks it. "+
+				"Blue records a fate that settles each: "+SettlingRule+". The logic lens then checks it. "+
 				"PASS waits for those fates",
 				len(bs), strings.Join(named, ", "))
 		},
@@ -680,7 +680,7 @@ var blockerKinds = []blockerKind{
 				named = append(named, uncheckedInquiryFact(b))
 			}
 			return fmt.Sprintf("%d settled inquiry(ies) have no check of their latest fate:\n  %s\n"+
-				"A settled inquiry is the report's account of research the run did or set aside, and nothing on the record has judged that account. "+
+				"A settled inquiry is the report's account of what the research answered, what the question still needs or what was set aside, and nothing on the record has judged that account. "+
 				"The logic lens judges each: `inquiry check --id <id> --reason \"...\"` where its fate stands as the report's account of it, or the gap about it where it is wanting. "+
 				"A fate recorded again, or any gap minted about it, material or not, leaves its check stale. PASS waits for those checks",
 				len(bs), strings.Join(named, "\n  "))

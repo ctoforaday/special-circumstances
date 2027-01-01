@@ -719,13 +719,15 @@ func gradeWord(g recordpb.Grade) string {
 	return "—"
 }
 
+// riskMatrix is one row for each open gap, and "" with none open, so the section does not ship: a
+// table with nothing in it tells a reader nothing about the subject.
 func riskMatrix(bj record.BoardJSON) string {
+	if len(bj.Open) == 0 {
+		return ""
+	}
 	var b strings.Builder
 	b.WriteString("| Risk | Likelihood | Impact | Complexity to mitigate | Mitigation / disposition |\n")
 	b.WriteString("|---|---|---|---|---|\n")
-	if len(bj.Open) == 0 {
-		b.WriteString("| _(no open gaps)_ |  |  |  |  |\n")
-	}
 	for _, g := range bj.Open {
 		risk := g.Problem
 		if strings.TrimSpace(risk) == "" {
@@ -768,9 +770,9 @@ func riskMatrixFooter() string {
 // reconstructable from the ledger, so none of them is report text: inquiries.md
 // (view.InquiryBody) ships the seat, path and ruling, and judgments.md the ruling's opinion with
 // the other motions. The fate word itself stays, because it is subject content: `refuted` means
-// the approach ran and its hypothesis did not hold. What a reader of the report needs is which
-// inquiries the research followed, which it kept for later, and which it weighed and set down,
-// each with the reason in its own words.
+// the approach ran and its one prediction failed. What a reader of the report needs is what the
+// research answered, what the question still needs, and what it set aside, each with the reason in
+// its own words.
 func inquiries(a *assembly, s Section) string {
 	fam, want := a.fam, s.fate
 	var rows []string
@@ -813,9 +815,9 @@ func inquiries(a *assembly, s Section) string {
 		// inquiry's path, and report.md carries the subject alone.
 		rows = append(rows, row)
 	}
-	// AN EMPTY SECTION KEEPS ITS HEADING AND SAYS WHAT THE ABSENCE MEANS FOR THE SUBJECT, in the
-	// section's own sentence: that no approach was set aside is a fact about the research, where a
-	// placeholder about the record is the machinery speaking in the report.
+	// AN EMPTY SECTION KEEPS ITS HEADING AND SAYS IN THE SUBJECT'S TERMS THAT ITS LIST IS EMPTY, in the
+	// section's own sentence (Section.none): a placeholder about the record is the machinery speaking
+	// in the report.
 	if len(rows) == 0 {
 		return s.none
 	}

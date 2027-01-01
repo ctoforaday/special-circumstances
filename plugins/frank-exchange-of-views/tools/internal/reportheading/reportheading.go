@@ -75,43 +75,28 @@ type InquirySection struct {
 	Holds   func(status string) bool
 }
 
-// THE LIFECYCLE OF A RESEARCH TOPIC, in the three descriptive areas a reader gets:
+// EACH SECTION MEANS ONE THING, in the three descriptive areas a reader gets:
 //
-//	Research areas               the approaches the research RAN: `underway` (running), `confirmed`
-//	                             (ran, the hypothesis held) and `refuted` (ran, the hypothesis was
-//	                             refuted) — a refutation is an answer, and it stands beside the
-//	                             confirmations. AND `proposed`: an inquiry put forward and not yet
-//	                             resolved is research this run has taken on, and its row carries
-//	                             the undecided state so the heading does not have to lie about it.
-//	Future research directions   `deferred` — "worth taking, and not by THIS run". KEPT, not set
-//	                             aside. --reason says what the question still leaves unsettled,
-//	                             --method what would settle it, and it reaches the report as a
-//	                             proposal a human selects.
-//	Alternatives considered      `declined` (weighed, never run) and `abandoned` (started, and no
-//	                             answer came).
+//	Research areas               what was ANSWERED: `confirmed` and `refuted`. A refutation is an
+//	                             answer, and it stands beside the confirmations.
+//	Future research directions   what the question STILL NEEDS: `deferred` (not tried to an answer),
+//	                             `abandoned` (tried, and no answer came), and `proposed` and
+//	                             `underway`, which are not finished. An unfinished inquiry holds the
+//	                             PASS, so one is on a final report only where the run ended without
+//	                             a PASS, and its fate, on its row, is why it stands here.
+//	Alternatives considered      `declined`: what the question does NOT need, or another inquiry on
+//	                             the record asks.
 //
 // # Every fate has a section
 //
-// Taking the set-aside inquiries as the complement of `underway` would put `deferred` AND
-// `proposed` under "Alternatives considered" — wrong in a way no reader can detect, since only the
-// `[deferred]` tag on the row contradicts the heading above it. Narrowing the pair instead makes
-// them vanish from the report entirely, which is the failure the status enum's own Why warns about
-// ("it silently vanishes from the section that exists to show the roads not taken").
+// A seat's recorded reasoning must reach the reader, so an undecided inquiry prints as every other
+// does: a status no section held would vanish from the report entirely.
 //
-// # `proposed` is a research area
-//
-// Excluding `proposed` from every section would argue that a heading announces a fate and an
-// undecided inquiry has none; but the fuzz invariant `prose absent from report` holds, and a
-// seat's recorded reasoning must reach the reader. A fourth section is no answer either. Three is
-// the decision — an inquiry blue put forward IS an area this run is researching, and the PASS it
-// holds while open is what stops it sitting there undecided, rather than a heading that describes
-// the omission.
-//
-// setAside stays a COMPLEMENT so a status no predicate names cannot silently match nothing. The
-// fate `refuted` is NOT set aside: it is named in Ran, with the other approaches that ran.
+// setAside is the COMPLEMENT of the other two, so a status no predicate names cannot silently match
+// nothing.
 var InquirySections = []InquirySection{
-	{Heading: "Research areas", Holds: taken},
-	{Heading: "Future research directions", Holds: deferred},
+	{Heading: "Research areas", Holds: Ran},
+	{Heading: "Future research directions", Holds: needed},
 	{Heading: "Alternatives considered", Holds: setAside},
 }
 
@@ -125,14 +110,13 @@ func InquirySectionOf(status string) string {
 	return "" // unreachable: setAside is the complement of the other two
 }
 
-func taken(status string) bool { return Ran(status) || status == "proposed" }
+// Ran is the fates of an approach that ran and ANSWERED: its reason is what it FOUND, where the reason
+// of any other is WHY it stands where it does.
+func Ran(status string) bool { return status == "confirmed" || status == "refuted" }
 
-// Ran is the fates of an approach that RAN: its reason is what it FOUND, where the reason of any
-// other is WHY it stands where it does.
-func Ran(status string) bool {
-	return status == "underway" || status == "confirmed" || status == "refuted"
+// needed is the fates of an inquiry the question needs and nothing has answered.
+func needed(status string) bool {
+	return status == "proposed" || status == "underway" || status == "deferred" || status == "abandoned"
 }
 
-func deferred(status string) bool { return status == "deferred" }
-
-func setAside(status string) bool { return !taken(status) && !deferred(status) }
+func setAside(status string) bool { return !Ran(status) && !needed(status) }
