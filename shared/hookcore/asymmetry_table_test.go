@@ -682,6 +682,18 @@ var harnessAsymmetries = []asymmetryRow{
 		Claude: asymHookModelAndContextWindowClaude,
 		Agy:    asymHookModelAndContextWindowAgy,
 	},
+	{
+		ID:              "instruction-files-above-project",
+		Claim:           "Each harness hands a session the instruction files of its own kind from the project and from directories above it, and none of the other's: Claude Code hands `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md` and every `.md` under `.claude/rules/` from every directory above the project, and nothing of the home directory's own `.claude/` when `CLAUDE_CONFIG_DIR` names another directory; Antigravity hands `AGENTS.md`, `GEMINI.md` and an always-on `.agents/rules/*.md` from the project and from each directory up to the root of the repository the project is in, and from no directory above a project that is in no repository.",
+		ClaudeBehaviour: "With `HOME` holding the user's own `.claude/CLAUDE.md` and `.claude/rules/`, `CLAUDE_CONFIG_DIR` naming another directory and the project three directories below `HOME`, the transcript's `instructions` attachment names `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, `.claude/rules/rule.md` and `.claude/rules/topic/rule.md` of the project and of each directory above it, and `CLAUDE.md` and `CLAUDE.local.md` of `HOME`; it names neither file of `HOME`'s own `.claude/`, and no `AGENTS.md`, `GEMINI.md` or `.agents/rules/` file of any directory.",
+		AgyBehaviour:    "The conversation database names `AGENTS.md`, `GEMINI.md` and `.agents/rules/rule.md` (frontmatter `trigger: always_on`) of the project alone when no repository is around it, and of the project and each directory up to the repository root, and none above that root, when one is two directories above; in both it names no `.agents/rules/plain.md` (no frontmatter), no `.agents/rules/topic/rule.md` and none of Claude Code's files, and the model names no word of a file the database does not name.",
+		RelyingOn: []string{
+			"scripts/universe.sh",
+			"docs/local-development.md",
+		},
+		Claude: asymInstructionFilesAboveProjectClaude,
+		Agy:    asymInstructionFilesAboveProjectAgy,
+	},
 }
 
 func halfSkipError(label string, skipped bool) error {
