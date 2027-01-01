@@ -735,7 +735,7 @@ test('blue is engaged on named gaps, works from the report and the items handed 
   await world.run(script, ARGS)
   const [first, second] = labelsOf(world, 'blue-respond').map((c) => c.prompt)
   assert.ok(/You are engaged on: G-00000001\./.test(first))
-  for (const want of ['READ YOUR MANUAL FIRST, then the report', 'YOUR CURRENT ITEM ARE HANDED TO YOU AT DISPATCH', 'EACH GAP YOU ARE ENGAGED ON IS HANDED TO YOU AS ONE WORK ITEM', 'THE NEXT GAP ARRIVES ONCE YOU HAVE ACTED ON THE CURRENT ONE', 'that text beside the span it replaces',
+  for (const want of ['START FROM YOUR ITEM; read the report where its passage is not enough.', 'YOUR CURRENT ITEM ARE HANDED TO YOU AT DISPATCH', 'EACH GAP YOU ARE ENGAGED ON IS HANDED TO YOU AS ONE WORK ITEM', 'THE NEXT GAP ARRIVES ONCE YOU HAVE ACTED ON THE CURRENT ONE', 'that text beside the span it replaces',
     'the work items carry it, and the record is authoritative', 'each bench ruling you may not reopen is a line of `estopped`', 'your standing names each one (`found_closed`), with the seat that closed it and its fate',
     'REMANDED comes with a stated research direction you owe', 'YOU MAY COMPUTE AN ANSWER', 'DOCUMENT-PROBE', 'deferred acceptance test',
     'AN OPEN INQUIRY HOLDS THE PASS', 'owes a fate that settles it', 'checked by the logic lens against its latest fate', 're-opens that check', 'THREE paths', 'ESTOPS', 'OWNERSHIP BINDS, AS IT DID AT SYNTHESIS', "TL;DR, Catechism, the report's own sections, open questions, your citations", 'and the report carries no list of them', 'an edit answers only the gap whose subject it changes', 'an edit at another site answers no gap', 'by proposing the regrade you hold right', 'Compact and reorganize prose', 'through an edit on the record',

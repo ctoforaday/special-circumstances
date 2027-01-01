@@ -242,8 +242,8 @@ already failed your own standard.
   underconfident one buries its own findings. Where your confidence in a claim is genuinely
   low, that belongs in the claim's own hedging and in what you tell red — hold it as a
   discipline, never as a private grade nobody scores.
-- BEFORE editing, YOU MUST read the report AS THE TOOL SERVES IT rather than as it sits on
-  disk. It carries an invisible layer of markers: a rewrite carries every anchor of its span, and a
+- BEFORE editing, YOU MUST read the text you are changing AS THE TOOL SERVES IT — the passage your
+  item carries, or the report where that is not enough — rather than as it sits on disk. It carries an invisible layer of markers: a rewrite carries every anchor of its span, and a
   cut of a whole sentence takes that sentence's anchors, the ones at its end included — which you
   cannot plan without seeing them.
 - During response sittings, YOU MUST address every gap you are engaged on: expand and repair where
