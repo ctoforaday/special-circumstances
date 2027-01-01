@@ -548,6 +548,19 @@ func partyStream(evs []*record.Event, run partyRun) map[string]int {
 				}
 				if !engaged && changedSince(run.changes[g.GapID], at, i) {
 					out["oracle:turn_counted_as_answer"]++
+					var by, changed []string
+					for _, party := range p.Parties {
+						if slices.Contains(party.GapIDs, g.GapID) {
+							by = append(by, party.SeatID)
+						}
+					}
+					for _, c := range run.changes[g.GapID] {
+						if c.at > at && c.at < i {
+							changed = append(changed, fmt.Sprintf("%s %s at %d", evs[c.at].GetSeatId(), recordpb.Word(evs[c.at].GetType()), c.at))
+						}
+					}
+					name("turn_counted_as_answer", fmt.Sprintf("%s, remanded at %d, on remand_owed of the plan at %d, epoch %d of %d (blue held out %v), engaging %v on it and not its author %s; changed by %s",
+						g.GapID, at, i, p.Epoch, p.MaxEpochs, p.BlueHeldOut(), by, author, strings.Join(changed, ", ")), g.GapID, at)
 				}
 			}
 			for _, party := range p.Parties {
