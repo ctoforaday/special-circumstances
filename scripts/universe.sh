@@ -391,6 +391,9 @@ refuse_instructions_above_project() {
 
 # THE ENVIRONMENT IS THE UNIVERSE. Everything below runs under these.
 universe_env() {
+  # The plan is stated by lend_access_token and by nothing else: one inherited from the caller would
+  # speak for a login this launch did not lend from.
+  unset FEOV_LENT_SUBSCRIPTION
   export SC_RELEASE_BASE_URL="file://$WORKDIR.release"
   # A runtime directory of its own, for both harnesses: Claude Code's inbox sockets live under
   # $XDG_RUNTIME_DIR, and so does the host's systemd user bus, which a universe must not reach.
@@ -447,6 +450,14 @@ universe_env() {
 # tool's environment (measured: a seat's `env` shows no such variable), so a seat cannot print it
 # into a stream that is archived.
 #
+# SO THE UNIVERSE TELLS SETUP WHAT THE TOKEN IS A TOKEN OF. `feov-record setup` runs in the lead's
+# Bash tool, where it finds no credential file and no token, and on its own it reports a run that is
+# not on a subscription. FEOV_LENT_SUBSCRIPTION reaches that shell as any ordinary variable does. It
+# holds what the host's files say about the plan and nothing else: the subscription type and
+# rate-limit tier from the credential file the token is read from, and the billing type from the
+# account file, as one JSON object. Setup prints the plan as this variable's statement. It is set
+# where a token is lent and nowhere else, and it never holds a token or a part of one.
+#
 # THE TOKEN MUST OUTLIVE THE RUN, because nothing in the universe can renew it. A token with less than
 # TOKEN_MIN_MINUTES left is renewed first, through the HOST's login, so the new grant lands in the
 # host file every session reads. The client renews only a token it believes is within 5 minutes of
@@ -458,6 +469,22 @@ universe_env() {
 # AN ABSENT OR UNRENEWABLE CREDENTIAL IS LOUD. Falling back silently is the defect above.
 TOKEN_MIN_MINUTES="${TOKEN_MIN_MINUTES:-180}"
 HOST_CREDENTIALS="$HOME/.claude/.credentials.json"
+HOST_ACCOUNT="$HOME/.claude.json"
+
+# What the host's files say about the plan, as FEOV_LENT_SUBSCRIPTION states it: the keys the files
+# name and no other. An account file that is absent or does not parse leaves the billing type out.
+host_plan_facts() {
+  python3 - "$HOST_CREDENTIALS" "$HOST_ACCOUNT" <<'EOF'
+import json, sys
+oauth = json.load(open(sys.argv[1]))["claudeAiOauth"]
+facts = {"subscriptionType": oauth.get("subscriptionType"), "rateLimitTier": oauth.get("rateLimitTier")}
+try:
+    facts["billingType"] = json.load(open(sys.argv[2]))["oauthAccount"].get("billingType")
+except (OSError, ValueError, KeyError, AttributeError, TypeError):
+    pass
+print(json.dumps({k: v for k, v in facts.items() if isinstance(v, str) and v}, sort_keys=True, separators=(",", ":")))
+EOF
+}
 
 # Minutes the host's access token has left; empty when the file or the field is absent.
 host_token_minutes() {
@@ -500,6 +527,9 @@ lend_access_token() {
   CLAUDE_CODE_OAUTH_TOKEN="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["claudeAiOauth"]["accessToken"])' "$HOST_CREDENTIALS")"
   export CLAUDE_CODE_OAUTH_TOKEN
   log "subscription access token lent for $left min; the run must finish inside it"
+  FEOV_LENT_SUBSCRIPTION="$(host_plan_facts)" || die "could not read the plan from $HOST_CREDENTIALS"
+  export FEOV_LENT_SUBSCRIPTION
+  log "plan stated to setup in FEOV_LENT_SUBSCRIPTION: $FEOV_LENT_SUBSCRIPTION"
 }
 
 # ANTIGRAVITY EQUIVALENT OF lend_access_token (#1890, #1947): never copy refresh_token into a
