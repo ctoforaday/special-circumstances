@@ -1,15 +1,17 @@
 # The tool stops detecting impasse: `k` and `kMax` go, the sitting limit stays
 
 **Status:** draft for review, 2027-01-01. Nothing is built. Six rulings settle the design (§III.0).
-Every fork is ruled or decided and disclosed there. The plan goes to the auditor gate as it stands.
+Five forks await the owner and are listed there ("Five forks await the owner"): this plan states
+the current design and the alternative for each and decides none. The auditor gate is re-run once
+they are ruled (§V 11).
 
 **Origin.** gblock, 2026-12-25, on the run terms: "The intent of the caps was to make sure we did
 not get stuck in infinite loops and to prevent an infinite stream of trivial findings. Neither
 appears to be a problem. Perhaps the caps are valueless complexity." Then, 2026-12-26: "Let's find
 out what dropping all three does and whether it affects quality." The experiment and the gate study
-that followed are the evidence in §I; this plan is the removal he asked to see planned. On
-2026-12-31 he ruled the three forks the first draft left open, and on 2027-01-01 three decisions the
-second draft left open or disclosed; §III.0 records the six rulings in this plan's words.
+that followed are the evidence in §I; this plan is the removal he asked to see planned. He ruled
+three forks on 2026-12-31 and three more on 2027-01-01; §III.0 records the six rulings in this
+plan's words.
 
 ## I. Summary & Goals
 
@@ -60,8 +62,8 @@ replace (§III.0, rulings 2 and 3).
 1. `feov-record setup` takes no `--k` and no `--k-max`; `run-config.json` holds neither key; a
    config that states either is refused by the strict decode.
 2. The words `impasse`, `k-max` and `kMax` appear in no agent definition, help page, term, prompt or
-   refusal: the re-run searches at the foot of `impasse-removal-census.md` return only archive
-   fixtures and `plans/`.
+   refusal: the searches §V 4 lists as returning nothing return nothing outside `run-archive/`,
+   `plans/` and migrate's translation.
 3. A material gap reaches the bench by a party's proposal, by grade movement or by the docket the
    epoch limit writes, and by no count. A run that ends at its limit ends CEILING, as it does today,
    and no material gap is open at the end of such a run without a bench ruling on a docketing of
@@ -75,10 +77,14 @@ replace (§III.0, rulings 2 and 3).
    which lands for whichever side the bench names; one that passes before its limit reaches none of
    the three and is not a failure (§V 8).
 6. The release fuzz passes all four parts and the tally on the final head, inside its present time
-   budget, with every gate it keeps still reached.
+   budget. Every tally census heading 11 keeps or re-keys is still gated and reached, and the gate
+   tables lose the three keys it deletes and no other (§V 6).
 7. Every archive in `run-archive/` migrates and replays; the residue (§III.5) is stated per run.
 8. Net deletion by the counting rule in "Value case": one docketing cause replaces one, one route
    keeps its name under a new predicate, and no field, flag, table or route is added.
+9. Every text that tells a seat or a reader what a run that ended at its limit means is restated, or
+   is unchanged with the reason it stays true both of a run whose open material gaps the bench
+   upheld and of one whose every gap the bench closed (census heading 10; §III.3; §V 9).
 
 ### Value case
 
@@ -115,7 +121,7 @@ the exchange-counting halves of #1124 and #1462.
 The naive version is to leave it: zero cost, and the mechanism keeps deciding nothing at the shipped
 terms while four issues stay open against it and every seat reads its vocabulary. The cost of
 removal is real and is mostly not in the product: the fuzz sweep's run time and several of its gates
-rest on `k=1, kMax=2` (§IV R1), about 88 test files use an impasse docketing as their generic
+rest on `k=1, kMax=2` (§IV R1), 87 test files use an impasse docketing as their generic
 fixture (§IV R4), and 13 archives hold the cause (§III.5).
 
 ## II. Technical Context
@@ -181,14 +187,131 @@ Read at e53468b1c; paths under `tools/internal/record/` unless prefixed. This is
 
 ## III. Proposed Changes
 
-The consumer census is `impasse-removal-census.md`, with the searches that reproduce it. It was
-taken by reading at e53468b1c and is re-run at build; three of its routing conclusions are marked
-there as read, not run. Heading 9 is the census of what the limit's docket touches.
+The consumer census is `impasse-removal-census.md`, with the searches that reproduce it. It is
+taken by reading at e53468b1c and 7686622ca and is re-run at build. Each line of its headings 1 to 8
+carries its verdict under this plan (deleted, changes, survives, regenerated, fixture, rewritten).
+Heading 9 is the census of what the limit's docket touches; heading 10 the texts that say what a run
+that ended at its limit means; heading 11 every tally of the release fuzz; heading 12 every claim
+taken by reading, with the §V check that fails when it is false.
+
+### The tree
+
+Files by directory, each with its tag and the section that holds the edit. `[MODIFY]` covers a
+deletion inside a file that stays. A generated file is regenerated by the tool named, never edited.
+The census holds the lines.
+
+```
+plugins/frank-exchange-of-views/
+  requirements.json                                   [MODIFY]  the event-schema epoch (§III.2)
+  README.md                                           [MODIFY]  §III.1
+  skills/research/SKILL.md                            [MODIFY]  §III.1, §III.3 L6
+  skills/research-protocol/
+    scripts/debate.js                                 [MODIFY]  §III.3; its generated regions by enginegen
+    scripts/debate.py                                 [MODIFY]  §III.3; its generated regions by enginegen
+    references/run-directory.md                       [MODIFY]  §III.3 L11
+  docs/
+    seat-command-triggers.md                          [MODIFY]  §III.3
+    propagation-and-anchoring.md                      [MODIFY]  §III.3
+    record-flow.md                                    [MODIFY]  §III.3
+    vocabulary.md                                     generated (vocabdoc)
+  agents/*.md, agents-claude/*.md                     generated (agentgen)
+  tests/simulator/
+    debate.test.mjs, harness.mjs                      [MODIFY]  §III.4
+    testdata/*.golden                                 regenerated, each changed line read
+    testdata/m3-chair3-relays.json, o3-chair5-relays.json  [MODIFY]  §III.4
+  tools/internal/record/
+    params.go, runconfig.go                           [MODIFY]  §III.1
+    remand.go, impasse.go, dispatch.go, dispatchnext.go,
+    docketing.go, benchanswer.go, positionheard.go,
+    sitting.go, record.go, lensturn.go, retirement.go [MODIFY]  §III.2
+    available.go, viewjson.go, gapacts.go, demand.go,
+    verdict.go, enums.go, closingowed.go,
+    passblockers.go, motion.go, blueanswered.go,
+    keptgrade.go                                      [MODIFY]  §III.2, §III.3 (text and comments)
+    archivedocket.go                                  [MODIFY]  §III.5
+    recordpb/record.proto                             [MODIFY]  §III.2, §III.3 L1
+    recordpb/record.pb.go, recordpb/annotations_gen.go,
+    recordsql/decode_gen.go                           generated (protogen, vocabgen)
+    recordsql/views.go                                [MODIFY]  comments
+    recordsql/testdata/schema.sql                     regenerated, each changed line read
+    recordsql/testdata/schema.epoch.json              restamped (§III.2)
+    migrate/migrate.go, migrate/docketing.go,
+    migrate/replay.go                                 [MODIFY]  §III.5
+    migrate/<the translation>.go and its test         [NEW]     §III.5
+    *_test.go, migrate/*_test.go, testdata/*.golden   §III.4
+  tools/internal/cli/
+    setup.go                                          [MODIFY]  §III.1, §III.3 L6
+    chair/dispatch.go, seat/closure.go, seat/verbs.go,
+    motion/docketrule.go, motion/verbs.go,
+    motion/command.go, blue/closing.go,
+    lens/closing.go                                   [MODIFY]  §III.3
+    seat/help/*.md (the 16 pages §III.3 names)        [MODIFY]  §III.3
+    seat/help_gen.go                                  generated (cmdtreegen)
+    *_test.go                                         §III.4
+  tools/internal/flags/names.go                       [MODIFY]  §III.1
+  tools/internal/setup/run.go                         [MODIFY]  §III.1
+  tools/internal/terms/terms.json                     [MODIFY]  §III.3
+  tools/internal/terms/definitions_gen.go             generated (vocabgen)
+  tools/internal/report/layout.go, chart.go           [MODIFY]  §III.2 (`:198`), a comment
+  tools/internal/capture/lensturn.go, capture.go,
+    lanecoverage.go                                   [MODIFY]  §III.2 (the docket-order audit goes)
+  tools/internal/capture/docketorder_test.go          [DELETE]  §III.4
+  tools/internal/seatprobe/boards.go, build.go        [MODIFY]  §III.3
+  tools/internal/report/*_test.go,
+    scorecard/remanded_test.go,
+    capture/lensturn_test.go                          [MODIFY]  §III.4
+  tools/internal/{consistency,dashboard,graph,
+    sittingwrite,verify,view,record/recordsql}/
+    *_test.go (fixture files among the 87)            [MODIFY]  §III.4
+  tools/internal/difftest/testdata/*.golden           regenerated, each changed line read
+  tools/releasegate/fuzz/*_test.go                    [MODIFY]  §III.4, census heading 11
+  tools/devcmd/enginegen/py_test.go                   [MODIFY]  §III.4 (the limit scenario)
+scripts/agentgen/src/lead-judge.md, red-chair.md,
+  fragments/blue-researcher-body.md,
+  fragments/lens-duties.md                            [MODIFY]  §III.3
+scripts/agentgen/main.go                              [MODIFY]  §III.1 (a comment)
+scripts/universe.sh                                   [MODIFY]  §III.1
+docs/local-development.md, AGENTS.md                  [MODIFY]  §III.1
+README.md                                             [MODIFY]  §III.1, §III.3 L12
+plans/question-drives-research.md                     [MODIFY]  §III.1 (one command)
+```
 
 ### III.0 Rulings (gblock, 2026-12-31 and 2027-01-01) and what they leave open
 
 Rulings 1 to 3 are of 2026-12-31 and rulings 4 to 6 of 2027-01-01. The statements below are this
 plan's wording of the option picked, not quotations.
+
+**Five forks await the owner.** Each is stated where its section is; the design there is the
+current one, and no section is built as if its fork were ruled. The six rulings below stand whatever
+the forks' answers.
+
+1. **One pull request or two (§III.6, Phase 1).** Current design: the removal lands whole, with one
+   epoch bump and no record in which both `impasse` and `epoch_limit` are live causes. Alternative:
+   land the limit's docket (rulings 2, 4, 5 and 6) and ruling 1 first, then the removal with its
+   87-file fixture sweep, fuzz rework and archive translation; its cost is a second epoch bump and
+   an interim in which both causes are live.
+2. **What migration does with an archived impasse ruling (§III.5).** Current design: the
+   translation drops the 33 impasse docketings, their rulings and the remands answering them from
+   13 archives, a migrated run's outcome can differ from the one it shipped with, and one
+   tool-written docketing is left in the whole archive. Alternative: a translation that leaves each
+   archived ruling's effect in the migrated record; its cost is a translation per kind of ruling,
+   and rows in the migrated record that no live rule writes.
+3. **The limit's rulings in the cross-run stores (§III.2, "Other readers").** Current design:
+   capture's precedent rows (`law/`) and the scorecard's (`feov-memory/`) take a ruling at the new
+   cause as they take any, so a run that ends at its limit adds up to nine, about half of them on a
+   mint and two closings, and a ruling for the author carries `not_a_defect` where blue's closing
+   states no word. Alternative: a rule that holds the limit's rulings out of both stores; its cost
+   is a second class of ruling in capture and in the scorecard.
+4. **A ruling that leaves a gap open, on the board (this section's last "Decided" bullet; §IV
+   R11).** Current design: no renderer changes, so `report.md` and `docket.md` do not tell a gap the
+   bench upheld from one ruling 6 left unruled. Alternative: a line per bench ruling in the board's
+   open-gap block of `docket.md`; its cost is the board's goldens and a fact of the debate printed
+   on the board.
+5. **Whether Phase 0's figures go to the owner before Phase 1 (§III.6, Phase 0).** Current design:
+   Phase 1 proceeds on any measured cost of the docket; the plan holds a decision rule for the
+   smoke's N and for the sweep's bound, and none for the docket's cost. Alternative: the figures at
+   n = 1, 5 and 9, the fuzz's run time and the smoke's N go to the owner first; its cost is a stop
+   between the phases.
 
 **Ruling 1: one remand per gap, every remand counted.** The bench may send a gap back once. A
 second remand of the gap is refused at the write, whatever docketed the gap either time and however
@@ -207,14 +330,13 @@ This replaces the rule of 2026-10-25 under which a remand ruled below impasse sp
   no seat; with `routeRemandOwed` keyed on the latest remand it would reach one, and the reason is
   the rule's purpose, that the run does not cycle between the bench and the debate.
 
-**Ruling 2: stuck gaps are docketed at the final sitting.** This was the option the first draft
-recommended against. When the limit ends the debate, the tool dockets every open material gap that
-no docketing or proposal already stands on (ruling 6); each party files its closing in the
-closings-only sitting the limit already gives it, or a sitting earlier for a gap docketed in the
-epoch that holds blue out (ruling 5); the terminal bench rules each docketing at the exit, in the
-order written. The cause is a value of the existing enum, `epoch_limit`, replacing `impasse`: it
-names what dockets the gap, as `grade_movement` and `proposal` do (census heading 9 holds the name
-search and what each candidate already means).
+**Ruling 2: stuck gaps are docketed at the final sitting.** When the limit ends the debate, the tool
+dockets every open material gap that no docketing or proposal already stands on (ruling 6); each
+party files its closing in the closings-only sitting the limit already gives it, or a sitting
+earlier for a gap docketed in the epoch that holds blue out (ruling 5); the terminal bench rules
+each docketing at the exit, in the order written. The cause is a value of the existing enum,
+`epoch_limit`, replacing `impasse`: it names what dockets the gap, as `grade_movement` and
+`proposal` do (census heading 9 holds the name search and what each candidate already means).
 
 - **What the bench may do there** follows from what exists. A remand at the exit is refused, and so
   is a ruling for the raiser that applies text (`requireSitsAfter`, unchanged): rulings 1 and 2 meet
@@ -233,9 +355,13 @@ removed.
 
 - **The floor is structural.** Under a limit of N the last epoch blue answers in is N−2 and the last
   a lens audits in is N−1 (`isFinalEpoch`, `blueHeldOut`). At N = 2 blue never answers. At N = 3
-  blue answers only if it sits in epoch 1 on gaps minted in that epoch (the engagement of
-  `engagement.go:116-124`, `:160-165`; read, not run). At N = 4 the ordinary dispatch gives one
-  exchange: mint in epoch 1, blue's answer in 2, the raiser's audit in 3, the docket in 4.
+  blue answers only where a plan of epoch 1 sits it, and the first plan of a run does not: no gap is
+  open when that plan is asked, and the tool engages blue on a gap minted after its dispatch only
+  from a sitting blue already has (`engagement.go:13-37`, `:96-104`, `:117-124`, `:160-165`). So by
+  this reading a run at N = 3 has a mint, a docketing in epoch 2 (ruling 5), closings and a ruling,
+  and no answer of blue's. At N = 4 the ordinary dispatch gives one exchange: mint in epoch 1,
+  blue's answer in 2, the raiser's audit in 3, the docket in 4. Read, not run: §V 2k is the record
+  test, and Phase 0's runs at 3, 4 and 5 measure it.
 - **With ruling 2, every smoke that ends at its limit over a material gap the limit dockets
   reaches** that docketing, both closings, the closings-only sittings, the terminal bench sitting
   and a ruling, which lands for whichever side the bench names (ruling 4).
@@ -245,7 +371,8 @@ removed.
   sitting of epoch 1, §II); any sitting after a ruling; and, at a low N, the chair's PASS and the
   VERIFIED or QUALIFIED assembly (archived smoke runs that passed did so at sittings 2 to 12,
   census heading 9). Those paths stay covered by the fuzz and the record tests, which force them
-  (§IV R2).
+  (§IV R2): census heading 11 names the tally that counts each, and §V 6 is the check that none is
+  lost.
 
 **Ruling 4: at the limit's docketing both answers land, and the raiser's leaves the gap open.** The
 raiser's position is the gap as it stands: its closing argues and states no text. A ruling for the
@@ -266,8 +393,9 @@ the final sitting's plan, and, for a material gap that waits on blue's act, the 
 that holds blue out. A docketing written in that epoch readies both closings there: blue sits for
 its closings alone, and the raiser's lens sits an ordinary sitting, where its close of the gap ends
 the docketing as a concession. The run goes on to its final sitting, which keeps closing parties
-only, and the terminal bench rules at the exit. Blue can owe closings in two epochs. Read from
-`dispatch.go:859-897`, not run; pinned in §V 2.
+only, and the terminal bench rules at the exit. Blue can owe closings in two epochs, and so can a
+lens: its ordinary sitting in the epoch that holds blue out, then the final sitting. Read from
+`dispatch.go:859-897`, not run; §V 2c is the record test.
 
 - Not chosen: the final sitting's plan alone. Where every open gap waits on blue in the epoch that
   holds it out, the run ends a sitting early and those gaps would end open and unruled. None of the
@@ -286,6 +414,7 @@ with no ruling on whether it holds. No record shape is added.
 
 **Decided here and disclosed.** None of these was put to the owner as a question, and each is
 reversible in review. The owner was told that the first two are decided here, and on what ground.
+The last is fork 4 above: it is the current design until the owner rules it.
 
 - **The outcome is CEILING when every docketed gap is ruled.** This is the standing rule, applied
   (`epochLimitHeldTheBench`; ruled for positions 2026-10-30): no lens audits after the rulings and
@@ -300,13 +429,14 @@ reversible in review. The owner was told that the first two are decided here, an
 - The cause is named `epoch_limit`. `final_sitting` names a sitting, not what docketed the gap, and
   is false of a row written in the epoch that holds blue out (ruling 5); the other candidates, with
   what each already means, are in census heading 9. The prose here calls it the limit's docket.
-- Grade movement's lens-first deferral is restated as "the lens has an audit still to come since the
-  movement" (§III.2). At the final sitting no audit is to come, so the movement is docketed at once.
+- Grade movement's lens-first deferral is restated without the counts: a moved gap waits for one
+  audit of its lens's after the regrade that moved it, and for no more (§III.2 has the predicate).
+  At the final sitting no audit is to come, so the movement is docketed at once.
 - An explicit `--max-epochs` beside `--smoke` is the operator's term and replaces the smoke's
   number, as an operator's `--k-max` reaches the command today (`scripts/universe.sh:913`).
 - The author's closing word stays, keyed on the new cause; the raiser's text road at a tool-written
   docketing goes. Both follow from ruling 4.
-- No renderer changes for a ruling that leaves a gap open. It is read in `judgments.md` and
+- No renderer changes for a ruling that leaves a gap open (fork 4). It is read in `judgments.md` and
   `debate.md`, found by the gap's id, as every such ruling is today (a remand, a regrade proposal's
   ruling, grade movement's keep and restore); §III.2, "Where an upheld gap is read", holds the
   lines. Not chosen: a line per bench ruling in the board's open-gap block of `docket.md`, which
@@ -320,19 +450,29 @@ reversible in review. The owner was told that the first two are decided here, an
 
 - `[MODIFY] internal/record/params.go` — `Params` keeps `MaxEpochs` alone; `DefaultParams`, the
   `gapLimit` refusals for `k` and `kMax` and their doc go, with "A smoke run is KMax = 2". The
-  `MaxEpochs` doc says what the final sitting does: it dockets the open material gaps and
-  dispatches the closings owed.
+  `MaxEpochs` doc says what the final sitting does (§III.3, L6).
 - `[MODIFY] internal/record/runconfig.go` — `RunConfig.K`, `.KMax` deleted; the strict decode then
-  refuses a config that states either.
+  refuses a config that states either (§V 2l).
 - `[MODIFY] internal/flags/names.go`, `internal/cli/setup.go`, `internal/setup/run.go` — the two
   flags, their help lines and their defaults. `--max-epochs` keeps its refusal below 1.
-- `[MODIFY] skills/research/SKILL.md` — the argument hint loses `[--k-max N]`; the `--max-epochs`
-  sentence says what the final sitting does; the `--smoke` paragraph states `--max-epochs N` and
-  what a smoke still reaches (ruling 3).
-- `[MODIFY] scripts/universe.sh` — the agy path's ` --k-max 2` becomes ` --max-epochs N`; the two
-  die messages and the comment at :77 name the limit.
-- `[MODIFY] docs/local-development.md`, `README.md`, the plugin README, `AGENTS.md:88` — the lines
-  that name `--k-max`.
+- `[MODIFY] skills/research/SKILL.md` — the argument hint (`:4`) and the setup command (`:22`) lose
+  `--k-max`; `:28` names `--max-epochs` alone; in `:7` the `--max-epochs` sentence says what the
+  final sitting does (§III.3, L6) and the `--smoke` paragraph states `--max-epochs N` and what a
+  smoke still reaches (ruling 3).
+- `[MODIFY] scripts/universe.sh` — the agy path's ` --k-max 2` (`:892`) becomes ` --max-epochs N`;
+  the two die messages (`:890`, `:895`) and the comment at `:77` name the limit.
+- `[MODIFY] docs/local-development.md` (`:254`, `:263`, `:414-415`), `README.md:154`, the plugin's
+  `README.md` (`:7`, "the docket (gaps at impasse)"; `:9`, the argument list) and `AGENTS.md:88` —
+  the lines that name `--k-max` or impasse.
+- `[MODIFY] scripts/agentgen/main.go:46-49` — the comment says every bound the record holds "counts
+  epochs, exchanges or sittings"; no bound counts exchanges once the terms go.
+- `[MODIFY] plans/question-drives-research.md:493` — that plan is approved for building and its
+  verification command passes `--k-max 2`, which `setup` refuses after the removal. The command
+  takes `--max-epochs N` in whichever of the two pull requests lands second. The other plans whose
+  commands or prose pass the flag (`avenue-becomes-inquiry.md:604`, `contradiction-is-a-gap.md:3231`,
+  `gap-class-enum.md:1645`, `one-item-per-dispatch.md:174`, `ocr-end-to-end-evidence.md:14`, `:39`)
+  are design records and stay as written (census heading 4): a reader who runs one of those
+  commands after the removal drops the flag, which `setup` refuses by name.
 
 ### III.2 Impasse goes; the epoch limit takes its docketing
 
@@ -341,12 +481,20 @@ reversible in review. The owner was told that the first two are decided here, an
 - `[DELETE]` in `internal/record/remand.go`: `impasseOf`, `countedRemands`, `routeRedocket`, the
   doctrine comment's impasse half.
 - `[DELETE]` in `internal/record/impasse.go`: `Stalled`, `Impasse`, `lensFirst` as an impasse
-  preference, `auditSpent`, the `movement` map and `exchangeRound.moved` if nothing else reads them
-  once "stalled" is no longer printed (census: read, not compiled). `Exchanges` (the count), the
-  turn fields and `gapSittingsOf` stay: the proposal gate and the engine's no-progress valve read
-  them.
-- `[MODIFY]` grade movement: `routeLensFirst` for a moved gap tests "its minter has an audit still
-  to come since the movement" in place of `lensFirst || lensAudit`.
+  preference, `lensGoesFirst`, and the `movement` map with `exchangeRound.moved` if nothing else
+  reads them once "stalled" is no longer printed (census heading 2: read, not compiled; §V 3 holds
+  the build and the reader search that decide it). `Exchanges` (the count), the turn fields and
+  `gapSittingsOf` stay: the proposal gate and the engine's no-progress valve read them. `amended`
+  and `amendEndPlaces` stay: the fold reads them for where a round starts after an amend that ended
+  a docketing (`impasse.go:439`, `:467`).
+- `[MODIFY]` grade movement's deferral (`routeLensFirst` for a moved gap, `remand.go:325`;
+  `auditSpent`, `impasse.go:212-232`). The test `lensFirst || lensAudit` becomes: the lens's turn
+  on the gap stands (`lensTurn`), and no sitting of that lens engaged on the gap has ended since
+  the regrade that put the unruled movement past its threshold. One audit spends the deferral, so
+  the movement is docketed by the next plan. Where the minter's own regrade is what moved the
+  grades, and blue has not acted since, the lens has no turn to wait for and the movement is
+  docketed at once. A deferral resting on the turn alone never files (`impasse.go:192-199`); the
+  place of the regrade is what bounds it, and the final sitting bounds whatever is left. §V 2j.
 - `[DELETE] EarlyDocket`, `EarlyDockets` and capture's `docket-order` audit. `EarlyLensDispatches`
   and `lens-turn` stay.
 
@@ -369,12 +517,16 @@ reversible in review. The owner was told that the first two are decided here, an
 - `[MODIFY] internal/record/dispatch.go` — the `routeDocket` arm (`:600-601`) calls `toBench` with
   the new cause; its reason reads "open and material, and the run's epoch limit leaves no exchange
   to be had on it — docketed for the bench" and its basis replaces `impasseBasis`. `toBench` keeps
-  its closings branch: every cause but grade movement owes both closings. The final sitting's
-  block (`:874-897`) is unchanged: the closing parties sit, `epoch_limit_reached` and `ceiling` are
-  set. The early ending (`:863-873`) fires only where no material gap waits on blue (ruling 5), and
-  its comment is restated. `Counted()` prints "N exchange(s)" with no stalled count; the `why`
-  lines at `:586-:603` and `:633` are restated; the comments at `:74-79`, `:104-106` and `:986-992`
-  are restated for the cause.
+  its closings branch: every cause but grade movement owes both closings. The final sitting's block
+  (`:874-897`) is unchanged: the closing parties sit, `epoch_limit_reached` and `ceiling` are set.
+  The early ending (`:863-873`) fires only where no material gap waits on blue (ruling 5), and its
+  comment is restated. A remand whose one more exchange waits on blue's act in the epoch that holds
+  blue out (`:625-626`, and the comment at `:908-911`): a material gap in that state is docketed
+  there by ruling 5, and its `why` line says so; the line and the comment as they stand ("that
+  exchange cannot be had before the run ends", "the gap stays open and holds the PASS") hold only of
+  a gap that is not material, and are restated to say that. `Counted()` prints "N exchange(s)" with
+  no stalled count; the `why` lines at `:586-:603` and `:633` are restated; the comments at
+  `:74-79`, `:104-106` and `:986-992` are restated for the cause.
 - `[MODIFY] internal/record/dispatchnext.go` — the writer's comment (`:116-119`). The refold after
   the write (`:146-164`) already puts the new docketings and the closings they owe on the stored
   plan.
@@ -383,14 +535,17 @@ reversible in review. The owner was told that the first two are decided here, an
   its impasse test; the close-proposal arm stays). `AuthorWord` and the author arm of `AnswerWord`
   are keyed on the new cause (`:231`, `:285`). With no text side at this cause the raiser's position
   is stated by the record itself (`Stated`, `:82-87`), and `AnswerWord` gives a ruling for it no
-  closing word (`:279-296`). The positions row (rulings 4 and 5):
+  closing word (`:279-296`). A ruling for either side places the ruling tombstone every docket
+  ruling but a remand places (`tombstone.go:290-309`, unchanged). The positions row (rulings 4 and
+  5):
 
   | Cause | Raiser's position | Author's position | For the raiser | For the author | Remand | Concession |
   |---|---|---|---|---|---|---|
   | epoch limit | the gap as it stands | its word, else `not_a_defect` | writes no text, closing word or act on the gap; the gap stays open, and the ruling row says the bench upheld it. Always lands | the gap closes with the word. Always lands | refused: the parties do not both sit after | the raiser's close of the gap, where the row is written in the epoch that holds blue out (ruling 5); none at the final sitting or from blue, whose sittings there admit a closing and nothing else |
 
 - **Where an upheld gap is read (ruling 4).** Read at ab6f21e3f, where the files cited here are as
-  at e53468b1c; read, not run. Paths under `tools/internal/`.
+  at e53468b1c; read, not run, and §V 2g is the test that assembles these documents. Paths under
+  `tools/internal/`.
   - *The mark is the ruling's own row.* A ruling for the raiser at this cause is a `MotionRule`
     naming the docketing, whose docket arm holds `sided_with` raiser, the principle, the tension and
     the review flag, with the opinion beside them. It holds no closing word, and no edit, regrade or
@@ -398,7 +553,7 @@ reversible in review. The owner was told that the first two are decided here, an
   - *`judgments.md`, under Motions.* A docketing that holds no proposal is a row of its own: its id,
     the gap, the cause's word and the basis, then "ruled for raiser" with the ruling seat and the
     opinion (`report/motions.go:27-31`, `:45-56`; the word is the side's,
-    `record/record.go:1763-1768`). No golden or test prints that row today; §V 2 pins it. A
+    `record/record.go:1763-1768`). No golden or test prints that row today; §V 2g prints it. A
     docketing ended by its raiser's close in the epoch that holds blue out prints "ended unruled"
     and names the close (`report/motions.go:60-61`, `:71-72`).
   - *`debate.md`, under LEAD in the epoch the record holds the ruling in.* Each docket ruling of the
@@ -414,14 +569,17 @@ reversible in review. The owner was told that the first two are decided here, an
     (`report/assemble.go:996-998`).
   - *`report.md` is unchanged:* its tool-written text is the subject's (`report/basis.go:11-23`),
     and a ruling is the debate's. Neither the board nor the basis table points to the ruling
-    (§III.0, decided and disclosed).
+    (§III.0, fork 4).
   - *Other readers of a ruling* take this one as they take any: the dashboard's tally, the
     scorecard, the graph and `verify`'s count of gaps with a disposition count by `Ruled()` and the
     ruling's word, and capture's precedent rows and the seats' debate view print that word (census
-    heading 9 holds the search). Ruling news names it by the arm for a ruling that sides with a
-    party (`record/retirement.go:371-372`); no lens sits after the exit to be handed it. The
-    comment above that arm lists the rulings that leave a material gap open (`:342-347`) and gains
-    this one; the code there is unchanged.
+    heading 9 holds the search; §V 2n is the test). Capture's precedent rows and the scorecard's are
+    the two stores that outlive the run (`capture/capture.go:1492-1534`,
+    `scorecard/scorecard.go:330-338`): the limit's rulings reach them as any ruling does, which is
+    fork 3 (§III.0). Ruling news names it by the arm for a ruling that sides with a party
+    (`record/retirement.go:371-372`); no lens sits after the exit to be handed it. The comment above
+    that arm lists the rulings that leave a material gap open (`:342-347`) and gains this one; the
+    code there is unchanged.
 - `[MODIFY] internal/report/layout.go:198` — the Motions row's path text names the causes: "at
   impasse" becomes the limit's docketing. The layout's description is rendered into the bench's
   `assemble` help and the synthesizer's definition (`report/layoutview.go:194-200`,
@@ -439,196 +597,500 @@ reversible in review. The owner was told that the first two are decided here, an
 
 - `[MODIFY] internal/record/remand.go` — every remand sitting counts: `remandPastLimit` loses its
   `Impasse` test, `requireRemandWithinLimit` and `RemandLimitRule` are restated without the word and
-  with the reason of ruling 1. `remandStage` keeps `owed` and `spent`; `spent` means the gap has had
-  its remand and that remand's exchange.
+  with the reason of ruling 1. `remandStage` keeps `owed` and `spent`. `spent` is reached when the
+  gap's author has acted on it in an exchange since the remand's ruling, before the raiser's
+  re-audit (`remand.go:259-267`, `latestRemandOwed`): it says the remand's direction has been
+  answered, and from then a second remand is the only thing the stage refuses.
 - `[MODIFY] internal/record/positionheard.go:142-166` — the same refusal on an upheld position
   naming gaps, restated; comments at `:27-29`.
 - `[MODIFY] internal/record/sitting.go:560-576` — the bench item's suffix "a remand of X is
   refused" stays and is restated; `viewjson.go` keeps the remand stage and limit on the work lists.
 - `[MODIFY] internal/record/record.go:1365-1375` — the comment on the second-remand refusal.
 
-Schema epoch bump: the cause enum's table rows.
+**Schema epoch bump.** The cause enum's table rows change, and the `means` of
+`RUN_OUTCOME_CEILING` with them (§III.3, L1), so the epoch moves once: the number is stated in
+`plugins/frank-exchange-of-views/requirements.json`, from which `go -C scripts run ./schemagen`
+writes `record.EventSchema`; `recordsql/testdata/schema.epoch.json` is restamped with
+`UPDATE_GOLDENS=1` after it; and `TestEveryDDLChangeBumpsTheEpoch` fails until both have moved.
 
-### III.3 What seats are told
+### III.3 What seats and readers are told
 
 Sources, then the generators (`agentgen`, `cmdtreegen`, `vocabgen`, `enginegen`, `vocabdoc`). Each
-paragraph is restated for the model that remains, not cut to a hole: a gap is before the bench
-because a party put it there, because the open gaps' grades moved, or because it stood open and
-material where the limit left no exchange to be had on it. **These are seat definitions: the
-wording goes to gblock before it lands.**
+paragraph is restated for the model that remains, not cut to a hole. **Every entry below states the
+MEANING its text must carry, not its words. Seat definitions, help pages and the `means` of an enum
+value go to gblock as before-and-after pairs before they land (§V 9).**
 
-- `scripts/agentgen/src/lead-judge.md` :44 (the answers, and one remand per gap), :46, :74-75 (a
-  gap an upheld position sends back has had its one remand), :83 (the paragraph naming `k` and
-  `kMax` becomes the limit's docketing: what reaches the bench when the limit ends the debate, that
-  it answers for a side, and what each side's answer does), :89, :93 (the last already stale: it
-  names mints per lens).
-- `red-chair.md` :12 (who the dispatch readies, and that the limit dockets what is open and
-  material); `fragments/blue-researcher-body.md` :22 (the closing word, at an `epoch_limit`
-  docketing);
-  `fragments/lens-duties.md` :9 (the raiser's closing there argues and states no text).
-- Help documents: `dispatch.md` (:15-23), `regrade.md`, `closing-blue.md`, `closing-red.md`, the
-  docket ruling's page and manual text (`cli/motion/docketrule.go`, `verbs.go`, `command.go`,
-  `cli/seat/verbs.go:348`), and the "puts it before the bench at impasse" sentence shared by
-  `close.md`, `mint.md`, `reproduce.md`, `verify.md` and `demand.go`; the sentences about stalls
-  and spending an exchange in `retire.md`, `question-split.md`, `question-cover.md`, `record.md`,
-  `amend.md`.
-- The two sides' words where the bench reads them: the `means` of `SIDED_WITH_RAISER` and
-  `SIDED_WITH_AUTHOR` (`record.proto:2255-2256`) and the `--for-raiser` and `--for-author` lines of
-  the ruling's flag table (`cli/motion/docketrule.go:29-30`). The raiser's `means` says the bench
-  applies its statement, which does not hold where its position is the gap as it stands: at this
-  cause, and at a regrade proposal today. The report layout's Motions path text
+**The model every restated text carries.** A gap is before the bench because a party put it there,
+because the open gaps' grades moved, or because it stood open and material where the limit left no
+exchange to be had on it. A run that ends at its limit ends CEILING. Each material gap open at that
+end is one the bench ruled and upheld at its `epoch_limit` docketing, or one that another docketing
+or a proposal held (ruling 6); a CEILING can stand over a board the bench closed whole. Either way
+it is not a verification: no lens audits after the rulings, and the chair records no PASS.
+
+**Texts that say what a run that ended at its limit means.** Census heading 10 holds each with the
+search that finds it; L and U are its row numbers.
+
+- `[MODIFY]` **L1** `recordpb/record.proto:352`, the `means` of `RUN_OUTCOME_CEILING`, and its
+  comment (`:346-348`). It carries: the run ended at its epoch limit with no PASS; the bench ruled
+  every material gap the limit docketed; a material gap still open is one the bench upheld, or one
+  another docketing or a proposal held; and the outcome is not a verification whatever the board
+  holds. It stops saying that what is open is unjudged and that it leaves the run for re-audit.
+  `verdictGloss` prints it in `run.md` (`report/assemble.go:639`) and the `outcome` page lists it
+  (`agents/lead-judge.md:665`); the mirrors regenerate (`protogen`, `vocabgen`, `agentgen`).
+- `[MODIFY]` **L2** `record/enums.go:228` and **L3** `seatprobe/boards.go:724` quote L1's caveat as
+  the reason the outcome word's spelling matters. Each quotes what L1 then carries.
+- `[MODIFY]` **L4** `debate.js:1152`, the assembly prompt's CEILING clause. It carries: the run
+  ended at the limit it was set up with, and what is open is as L1 says. It names no command.
+- `[MODIFY]` **L5** `scripts/agentgen/src/lead-judge.md:131`, "On CEILING or UNVERIFIED, YOU MUST
+  list the outstanding gaps with their dispositions and record the compromise rationale". It
+  carries: at a CEILING the outstanding material gaps are the ones the bench upheld at the limit's
+  docketing, with any that ruling 6 left, and the rationale is about those rulings. **For the
+  owner:** the sentence has the bench assemble a list the record holds and the tool prints (the
+  basis table of `report.md`, `report/basis.go:54-80`). The tool and its hooks deliver a seat's
+  work, and a seat reads what it is handed and answers; whether this stays a duty of the seat is
+  the owner's call with the wording, and this plan does not redesign it.
+- `[MODIFY]` **L6** the `--max-epochs` help (`cli/setup.go:86`), the `MaxEpochs` doc
+  (`record/params.go:13-14`) and `skills/research/SKILL.md:7`. Each carries: the final sitting
+  dockets every open material gap nothing else holds and dispatches the closings owed and nothing
+  else, the bench rules at the exit, and a run that reaches that sitting with a party still ready
+  ends CEILING.
+- `[MODIFY]` **L7** `cli/seat/help/dispatch.md`. `:25` carries: with `ceiling` the plan is the
+  final sitting's, which dockets the open material gaps and keeps the closing parties, or the plan
+  of the sitting before it where held-out blue is the only party readied and no material gap waits
+  on it. `:17` carries: a remanded gap whose exchange waits on blue in the epoch that holds blue
+  out is docketed there where it is material (ruling 5); where it is not material it stays open,
+  off `remand_owed`, as the sentence says today.
+- `[MODIFY]` **L8** `scripts/agentgen/src/red-chair.md:12`, its closing sentence. It carries:
+  `ceiling` comes with `epoch_limit_reached` and for no other reason. The arm about a gap "at its
+  limit" goes with the counts.
+- `[MODIFY]` **L9** `debate.js:901`, the chair's line at `final_sitting`. It carries: the plan of
+  that sitting dockets the open material gaps, and only closings are filed after the chair.
+- `[MODIFY]` **L10** `debate.js:1126`, the terminal sitting's prompt. It carries: each docketing is
+  ruled for a side; at a docketing the limit wrote, a ruling for the raiser applies nothing and
+  leaves the gap open and upheld, and a ruling for the author closes it with the author's word;
+  nothing is remanded. "A side that stated nothing cannot win" holds of a proposal's docketing and
+  not of the limit's.
+- `[MODIFY]` **L11** `skills/research-protocol/references/run-directory.md:70-71`, with the rest
+  of its paragraph (`:72-77`, census heading 4). It carries: a run ends on the PASS or at its epoch
+  limit; at the limit the open material gaps are docketed and ruled; a gap is remanded once; the
+  run's one term is its chair sittings; and the engine's own stop on a plan unchanged for three
+  sittings stays as written.
+- `[MODIFY]` **L12** `README.md:115`. It carries: a run ends on the chair's PASS or at its epoch
+  limit, where the bench rules what is open, and CEILING is not "verified". "Detected deadlock"
+  names the per-gap mechanism this plan deletes.
+- **Unchanged**, each true of a run whose open material gaps the bench upheld and of one whose
+  every gap the bench closed, with the reason in census heading 10:
+  - **U1** the derivation's reason (`record/verdict.go:149`) and the engine's (`debate.js:1102`),
+    and **U2** the plan's `why` lines at the limit (`record/dispatch.go:870`, `:891`, `:893`): each
+    says who was and was not dispatched, which is the same in both runs, and names no gap.
+  - **U3** the `desc` of `final_sitting` and `epoch_limit_reached` (`record/dispatch.go:117`,
+    `:123`), for the same reason.
+  - **U4** the chair's printed line "nobody is dispatched, and the run ends CEILING"
+    (`cli/chair/dispatch.go:71`): it prints for an empty plan alone, and a plan that dockets is not
+    empty.
+  - **U5** `cli/seat/help/outcome.md:7`, `cli/bench/outcome.go:134`, `report/assemble.go:704`: the
+    limit as one of the three derivations.
+  - **U6** "the run ends at its ceiling however you rule it" (`lead-judge.md:81`, `:128`;
+    `debate.js:899`): the standing rule, which §III.0 applies.
+  - **U7** the basis table of `report.md` (`report/layout.go:156`, `report/basis.go:54-80`): a row
+    per open material gap in the first run and "none" in the second. It names no ruling (fork 4).
+  - **U8** to **U13**: the `outcome` term and the `means` of `RUN_OUTCOME_UNVERIFIED`;
+    `skills/research/SKILL.md:28` and `docs/local-development.md:285`; `README.md:180`, which
+    describes one shipped run's own report; the two affirmed precedents in `law/precedents.md`
+    (`:111-128` is the second run's rule already, and `:130-147` does not reach a gap the bench
+    ruled); and the dashboard's progress heading.
+
+**How a gap reaches the bench, and the one remand**
+
+- `[MODIFY] scripts/agentgen/src/lead-judge.md` `:44` (the answers, and one remand per gap), `:46`,
+  `:74-75` (a gap an upheld position sends back has had its one remand), `:83` (the paragraph
+  naming `k` and `kMax` becomes the limit's docketing: what reaches the bench when the limit ends
+  the debate, that it answers for a side, and what each side's answer does), `:89`, `:93` ("the
+  run's terms — exchanges per gap, mints per lens" becomes the one term).
+- `[MODIFY] red-chair.md:12` (who the dispatch readies, and that the limit dockets what is open and
+  material); `fragments/blue-researcher-body.md:22` (the closing word, at an `epoch_limit`
+  docketing); `fragments/lens-duties.md:9` (the raiser's closing there argues and states no text).
+- `[MODIFY]` Help documents in `cli/seat/help/`: `dispatch.md` (`:15-23`), `regrade.md`,
+  `closing-blue.md`, `closing-red.md`; the sentence "puts it before the bench at impasse" shared by
+  `close.md`, `mint.md`, `reproduce.md`, `verify.md` and `record/demand.go:141`; and the sentences
+  about stalls and spending an exchange in `retire.md`, `question-split.md`, `question-cover.md`,
+  `record.md`, `amend.md`. The docket ruling's page and manual text (`cli/motion/docketrule.go`,
+  `verbs.go`, `command.go`, `cli/seat/verbs.go:348`).
+- `[MODIFY]` What a seat's work list and refusals say, in the record package:
+  - `record/available.go:278-346`, the remand item. It carries: after its remand's exchange a gap
+    is in the debate like any other, and a second remand of it is refused. The lines for
+    `routeRedocket` and for a gap "at its limits" go with the route and the counts.
+  - `record/record.go:1810`, the refusal of another seat's act on a lens's gap. It carries: a gap
+    that needs the bench reaches it by its author's proposal, by grade movement or by the limit's
+    docket.
+  - `cli/seat/closure.go:41`, the refusal of a close by a bench word. It carries the same three
+    ways.
+  - `cli/chair/dispatch.go:16-31`, the verb's doc: "each open material gap below its limits", and
+    the paragraph that makes "docketed" and "at impasse" one fact. It carries: the verb writes a
+    docketing where the limit leaves no exchange to be had on an open material gap, at grade
+    movement, and for a proposal its raiser did not take.
+  - `record/gapacts.go:196`, `:220`, comments: a gap its author never acts on is docketed by the
+    limit, and the archived case at `:220` is described without the word.
+- `[MODIFY] seatprobe/boards.go:504-877` and `seatprobe/build.go:281` — the staged boards dock by
+  a proposal or at the limit, and their `Why` and `Basis` text carries the three ways.
+- `[MODIFY]` The two sides' words where the bench reads them: the `means` of `SIDED_WITH_RAISER`
+  and `SIDED_WITH_AUTHOR` (`record.proto:2255-2256`) and the `--for-raiser` and `--for-author` lines
+  of the ruling's flag table (`cli/motion/docketrule.go:29-30`). The raiser's `means` says the
+  bench applies its statement, which does not hold where its position is the gap as it stands: at
+  this cause, and at a regrade proposal today. The report layout's Motions path text
   (`report/layout.go:198`) names the causes.
-- `terms.json`: the `docketing` definition names the three causes that remain; `exchange` and
-  `movement (an exchange's)` lose their impasse clauses. No term is added; "movement" is checked
-  for a surviving reader before it goes.
-- `debate.js`: the `maxRounds` refusal; the chair's line at `final_sitting` (:901) says the open
-  material gaps are docketed there; the terminal bench's prompt (:1126) and the closings-only
-  clause (:883) already say what holds; the judge, blue and bench prompt lines and the comments
-  that name impasse. `debate.py` convenes no terminal sitting: after the closings its chair sits
-  again, the plan readies nobody, and the assembly sitting, which is convened on every standing
-  docketing, rules them (read, not run; pinned in §V 2).
+- `[MODIFY] terms/terms.json` — the `docketing` definition names the three causes that remain;
+  `exchange` and `movement (an exchange's)` lose their impasse clauses. No term is added;
+  "movement" goes only if §V 3's reader search finds its field unread.
+- `[MODIFY]` Documents under `docs/` in the plugin, which hold none of the three words criterion 2
+  tests:
+  - `docs/propagation-and-anchoring.md:117-118`, "the run's terms terminate (exchanges per gap,
+    mints per lens)". It carries: the run's one term, its chair sittings, ends it.
+  - `docs/record-flow.md:64-66`, a regrade that keeps the grade "counts as an exchange that moved
+    nothing". It carries: the regrade moves nothing on the board and its reason reaches blue and the
+    bench; nothing counts it.
+  - `docs/seat-command-triggers.md:112`, the docket ruling's row: "the tool applies the named
+    side's statement … A side that stated nothing cannot win". It carries L10's meaning, and one
+    remand per gap.
+
+**The engine**
+
+- `[MODIFY] debate.js` — the `maxRounds` refusal (`:50-57`); L4, L9 and L10 above; the judge, blue
+  and bench prompt lines and the comments that name impasse (census heading 4). The closings-only
+  clause (`:883`) already says what holds.
+- `[MODIFY] debate.py` — the `maxRounds` refusal (`:16-20`); its generated regions follow
+  `enginegen`. Its loop is not edited. At the limit it takes a path `debate.js` does not: it
+  convenes no terminal sitting, so after the closings its chair sits again, that plan readies
+  nobody, and the one assembly sitting, which the record convenes on every standing docketing
+  (`record/benchsitting.go:125-134`), rules them all (`debate.py:470-487`, `:553-558`). The script
+  hands the bench nothing about the rulings: the seat's work list does. Read, not run; §V 2h, §V 8
+  and §V 10 are the checks, and §IV R12 is what they leave open.
 
 ### III.4 Tests, fuzz, goldens
 
-- Tests whose subject is the terms are deleted; those on the counted remand are rewritten to
-  ruling 1 (census heading 5 lists them by name).
-- About 88 test files dock a gap with `DOCKETING_CAUSE_IMPASSE` as a fixture. They move to a
-  proposal docketing through one shared helper; the helper is written first and the sweep is
-  mechanical. A test that needs a tool-written docketing with both closings uses the final sitting.
-- 53 test, golden and simulator files reach the limit as it is today (census heading 9 lists each
-  with its hit count). Those whose subject is who sits and what is docketed there are restated by
-  hand, never swept: `record/epochlimit_test.go`, `record/m38heldout_test.go`,
+Paths under `tools/internal/` unless prefixed.
+
+- `[DELETE]` Tests whose subject is the terms; `[MODIFY]` those on the counted remand, rewritten to
+  ruling 1 (census heading 5 lists both by name, with each one's verdict).
+- `[MODIFY]` 87 test files dock a gap with `DOCKETING_CAUSE_IMPASSE` as a fixture (`git grep -l
+  'DOCKETING_CAUSE_IMPASSE' -- '*_test.go'`). They move to a proposal docketing through one shared
+  helper, `[NEW]` and written first; the sweep is mechanical and changes no assertion (§V 3). A
+  test that needs a tool-written docketing with both closings uses the final sitting.
+- `[MODIFY]` 53 test, golden and simulator files reach the limit as it is today (census heading 9
+  lists each with its hit count). Those whose subject is who sits and what is docketed there are
+  restated by hand, never swept: `record/epochlimit_test.go`, `record/m38heldout_test.go`,
   `record/sitsafter_test.go`, `cli/epochlimitexit_test.go`, `cli/finalclosings_test.go`,
   `cli/exitdockets_test.go`, the simulator's limit cases (`tests/simulator/debate.test.mjs` and its
   relay fixtures) and the golden `record/testdata/seeded_sitting_delivery_answers.golden`. The
   rest are read for a changed `why` line or cause word.
-- Fuzz: `fuzzRunConfig` loses two parameters; the sweep's time bound moves to the sitting limit.
-  The tallies keyed on the old cause are re-keyed where the path survives (`docketing:…`,
-  `answer:…:raiser|author`, `gog:author_word`, and `conceded:raiser:…`, which the epoch that holds
-  blue out still reaches (ruling 5)) and deleted where it does not (`answer:impasse:remand`,
-  `conceded:author:impasse`, `unstated_side_refused:impasse:raiser`). The
-  second-remand gates (`remandroute_test.go:474-496`, `sweeptally_test.go:1307`) are driven by a
-  proposal docketing. `limitSeed` (`forcedseeds_test.go:30`) already drives the exit at a limit of
-  2; it gains the docket's gates. The directive weights that keep both VERIFIED and CEILING in the
-  sweep are re-measured (Phase 0).
+- `[MODIFY]` Tests whose subject is an archived impasse ruling or remand, which the translation
+  drops (§III.5). Each fails at `go test` until it is rewritten, and each is rewritten to what the
+  migrated record holds:
+  - `record/m37replay_test.go`: the five tests on m37's dockets and its remand (`:38`, `:151`,
+    `:177`, `:197`, `:313`) lose their subject with the archived rulings; `:544`
+    (`TestGradeMovementWaitsOnTheLensToo`) is rewritten to §III.2's deferral; `:256`
+    (`TestAComputationOrAFateIsMovement`) goes with the movement bookkeeping if §V 3 finds it
+    unread. The other eight read the lens's turn and the work lists and stay, on the migrated
+    record. This split is by the tests' names; each is read when it is rewritten.
+  - `record/m38replay_test.go`: its helper `remandedAbout` (`:180`) stages a gap "stalled to
+    impasse under the default terms" and remanded; it stages the remand on a proposal docketing,
+    and the three tests that use it (`:30`, `:147`, `:192`) keep their subject, the lens's turn.
+  - `record/m38heldout_test.go`: its archive cases stay (who is held out and who is readied); the
+    cases that stage a board "at impasse" (`:160-161`) are restated for the limit's docketing.
+  - `record/migrate/partbresidue_test.go`: `TestEachArchivedDocketingStatesWhetherItsGapWasAtImpasse`
+    (`:254`) and its table `wantImpasseAtRow` are deleted; `TestArchivedRegradesUnderADocketingAreKept`
+    (`:142`) is restated for the regrades that stay once their docketing is dropped.
+  - `record/migrate/docketingarchive_test.go`: `wantDocketings` (`:94`) becomes, per run, the
+    docketings dropped and the one that stays (m29's grade-movement row).
+  - `scorecard/remanded_test.go` (`:36` stages an impasse docketing; `:65` reads the bench's card
+    off it): restaged on a proposal docketing. `report/archived_test.go` (`benchConvenedOn`,
+    `:45-47`, which seats the bench on an archived run's docketed gaps): restated for the gaps the
+    migrated record still dockets.
+- `[MODIFY]` Assertions that pin the words of a text §III.3 restates. Each is rewritten to the
+  restated text before the text changes, and is red until it does: `report/assemble_test.go:99`
+  (the gloss of a CEILING), `report/conductplacement_test.go:90`, and
+  `tests/simulator/debate.test.mjs:301` (the assembly prompt's clause).
+- `[MODIFY]` **Fuzz** (`tools/releasegate/fuzz/`). Census heading 11 names every tally of the sweep
+  as kept, re-keyed or deleted, and this plan follows it row for row:
+  - `fuzzRunConfig` loses two parameters; the sweep's time bound moves to the sitting limit Phase 0
+    measures.
+  - Re-keyed, the path surviving under the new cause: `docketing:epoch_limit`,
+    `answer:epoch_limit:raiser`, `answer:epoch_limit:author` and `conceded:raiser:epoch_limit`;
+    `gog:author_word`, which keeps its key and is described for the new cause; and the
+    docket-order oracle with its count.
+  - Kept whole: the gates written inline in `judgeSweep`, `lifecycleTally.gates()` and
+    `readingTally.gates()`. None is removed (§V 6).
+  - Deleted, each with its product path: `answer:impasse:remand`,
+    `unstated_side_refused:impasse:raiser`, `conceded:author:impasse`. No other key leaves the
+    tables.
+  - Kept with a moved drive: the 28 keys that need a docketing whose raiser states text, wording or
+    grades, and the second remand's refusal. Their drives reach the docketing by the author's close
+    proposal, which the raiser leaves untaken, where today they stall the gap to impasse; the
+    second remand is driven by two proposal docketings of one gap.
+  - A tally is never deleted for being unreached. Where Phase 0 or the pull request's CI shows a
+    kept key at zero, the key gets a forced step on its seed, tied to the seed by `partyMust`
+    (`partydrive_test.go:28-40`) so that the seed's run is red when the key is short.
+  - `limitSeed` (`forcedseeds_test.go:30`) drives the exit. Its forced limit becomes 3, the
+    smallest that reaches both of the limit's dockets (census heading 11), and its run must count
+    each of `docketing:epoch_limit`, `answer:epoch_limit:raiser`, `answer:epoch_limit:author`,
+    `conceded:raiser:epoch_limit`, `final_sitting_closings:red`, `final_sitting_closings:blue`,
+    `bench_sitting:terminal` and `remand_no_parties_after_refused`, by the same table.
+  - `TestEveryProposalGateKeyIsOneItsCountersWrite` (`proposalgates_test.go:234`) lists the causes
+    and the drives' keys and is edited with the tables; it fails on a key no counter writes.
+  - The directive weights that keep both VERIFIED and CEILING in the sweep are re-measured
+    (Phase 0).
+- `[MODIFY] tools/devcmd/enginegen/py_test.go` — `TestDebatePyCompilesAndSimulatesWorkflowPrimitives`
+  (`:13`) gains a scenario for the limit (§V 10): its scripted plans are a final sitting that keeps
+  two closing parties, then an empty plan with `ceiling` true.
+- `[DELETE] capture/docketorder_test.go`, with the audit it tests; `capture/lensturn_test.go`
+  loses `seedKMax1` (`:131-139`) and its assertion that capture runs the audit (`:87-90`).
 - Goldens regenerated at `-count=1` and every changed line read; each affected `--help` read before
   and after.
 
 ### III.5 Migration
 
-- `[MODIFY] internal/record/migrate` — one translation at the new epoch:
+What the translation does with an archived impasse ruling is fork 2 (§III.0). The design below is
+the current one: the rulings are dropped and the residue is stated.
+
+- `[MODIFY] internal/record/migrate`, with one `[NEW]` translation at the new epoch and its test:
   - `runConfigDrops` gains `k` and `kMax` (the manifest records each dropped key and value).
-  - Archived impasse docketings: 33 in 13 archives (census heading 7 names the runs). The live
+  - **Archived impasse docketings: 33 in 13 archives** (census heading 7 names the runs). The live
     record has no cause for them, and none is kept for history: a docketing written mid-run on a
     count is not one the limit wrote, so it does not take the new cause either. The translation
-    drops each impasse docketing with the closings and the bench answer that hang on it, and the
-    manifest names each one dropped. **Residue, stated:** in those 13 migrated records the gaps the
-    bench ruled at impasse read as the debate left them before the docketing, and a migrated run's
-    outcome can differ from the one it shipped with. The shipped reports in the archives are
-    unchanged files and remain the record of what the run said.
-  - Remands. Six archives hold one remanded gap each and none holds a gap remanded twice (each
-    archive's stored `remand` view, read for this plan; census heading 9). A remand that answers a
-    dropped docketing is dropped with it and named. Ruling 1 therefore refuses no archived ruling;
-    the per-archive test below re-reads this on the migrated records.
+    drops each impasse docketing, and the manifest names each one dropped.
+  - **The word is refused before any rule runs.** Once the enum holds no `impasse`, the decoder
+    (`recordsql/decode_gen.go:2730`) and `enumValue` (`migrate/valuerenames.go:40-45`) refuse the
+    word in a source from epoch 86 on, and three native rows hold it (2026-12-09
+    great-wall-leo-visibility, one; 2026-12-17 great-wall-leo, two). The translation therefore
+    writes such a row as no event before the row is decoded against the live enum. `valueRenames`
+    gains no entry: no live cause stands for the word.
+  - **What hangs on a dropped docketing**, after the pattern of translations 3 and 4
+    (`migrate/docketing.go:14-39`). The two closings and the bench's ruling go with it. Each of
+    these goes where the live rules refuse it on the migrated record, and the manifest counts each
+    kind beside `DocketResidue`: the acts the ruling applied (the raiser's text as an edit, a
+    closing word, a regrade); a remand that answers the docketing; the bench's dispatch rows and its
+    sitting for that docket occasion; a spot-check or an inquiry check that names a gap the dropped
+    ruling closed; and a chair PASS, with the outcome recorded after it, that stood on a gap a
+    dropped ruling closed. Replay judges every row it writes, so one of these left standing
+    against the live rules fails `TestEveryArchivedRunMigrates` on its archive.
+  - **Residue, stated:** in those 13 migrated records the gaps the bench ruled at impasse read as
+    the debate left them before the docketing, and a migrated run's outcome can differ from the one
+    it shipped with. Stored plans keep the `docket` entries, `blockers` and bench party they were
+    stored with for a dropped docketing: those are not `why` strings, nothing reads them after
+    migration, and no gate does. One tool-written docketing is left in the whole archive (m29's
+    grade-movement row). The shipped reports in the archives are unchanged files and remain the
+    record of what each run said.
+  - **Remands.** Six archives hold one remanded gap each and none holds a gap remanded twice (each
+    archive's stored `remand` view; census heading 9). A remand that answers a dropped docketing is
+    dropped with it and named. Ruling 1 therefore refuses no archived ruling; §V 7 asserts it on
+    the migrated records.
   - Stored plans hold "at impasse" and "(N stalled)" `why` strings under the plan key; one plan
     translation, after the pattern of `planverdict.go`.
-  - `DocketingCauseAt`'s fallback (anything not grade movement is impasse) is deleted; the census
-    flags that it would overwrite a native proposal docketing, which is checked and fixed here.
-- A test per translation on an archived run, per the repository rule; `everyarchive_test` passes.
+  - `DocketingCauseAt`'s fallback (anything not grade movement is impasse, `archivedocket.go:13-30`)
+    is deleted. Census heading 7 reads that it overwrites a native proposal docketing's cause;
+    §V 7 holds the test, a staged native proposal docketing that migrates with its cause.
+- A test per translation on an archived run, per the repository rule; `TestEveryArchivedRunMigrates`
+  passes. The archive tests whose subject is dropped are in §III.4.
 
 ### III.6 Phases
 
-- **Phase 0, measurement, not merged.** Output: the sweep's new bound, the list of gates to delete,
-  the smoke's N, and the cost of the docket.
+- **Phase 0, measurement, not merged.** Output: the sweep's new bound; for each tally census
+  heading 11 keeps, whether a sweep with the two terms out of reach still reaches it; the smoke's
+  N; and the cost of the docket. Phase 0 decides no deletion: the three keys that go are named in
+  §III.4 by the product path each counted.
   - *The fuzz.* A draft pull request that sets the sweep's `k` and `kMax` out of reach and reads
-    CI's four fuzz parts and tally: run time per seed, which gates go unreached, and the
-    VERIFIED/CEILING mix.
+    CI's four fuzz parts and tally: run time per seed, which tallies read zero, and the
+    VERIFIED/CEILING mix. A kept tally at zero gets the drive census heading 11 names for it.
   - *The smoke's N.* From each archived smoke run that stores its plans: the sitting of blue's
     first answer, of the first re-audit, and of the PASS or the limit. Of the 18 that do, 9 reached
     sitting 12 and the 8 that passed did so at sittings 2 to 12 (census heading 9), so `--k-max 2`
     did not keep a smoke short. Then at most three universe smoke runs on main with the counts set
     out of reach, at `--max-epochs` 3, 4 and 5: N is the smallest at which the run has a blue
     answer, a raiser's audit of it and a material gap open at its final sitting, with each run's
-    cost beside it.
+    cost beside it. The run at 3 also measures §III.0's reading that blue does not answer there.
   - *The docket's cost.* Per measured and archived run that ended at its limit: the material gaps
-    open at its final plan (n), and the lenses that raised them (l). The docket adds l closing
-    sittings in parallel, one for blue, or two where gaps are docketed in the epoch that holds
-    blue out and again at the final sitting (ruling 5), and n rulings in one terminal sitting.
-    From the 13 archives with impasse docketings: the wall clock of a closing and of a ruling,
-    from the sittings' own spans. Stated at n = 1, 5 and 9, with whether nine rulings fit the
-    bench's one sitting under its turn bound (`maxTurns`, `scripts/agentgen/main.go:103`).
-- **Phase 1, the removal.** §III.1 to §III.5 in one pull request: the epoch bump, the translation
-  and the live change cannot land apart under the no-compatibility rule. The fixture helper and the
-  fuzz bound land first inside it as their own commits.
-- Nothing here is independently shippable ahead of the rest except Phase 0's measurement.
+    open at its final plan (n), and the lenses that raised them (l). The docket adds a closing
+    sitting for each of the l lenses and one for blue, or two each where gaps are docketed in the
+    epoch that holds blue out and again at the final sitting (ruling 5: the lens's sitting in that
+    epoch is an ordinary one it may have had anyway), and n rulings in one terminal sitting. From
+    the 13 archives with impasse docketings: the wall clock of a closing and of a ruling, from the
+    sittings' own spans, and the turns a ruling takes. Stated at n = 1, 5 and 9, with whether nine
+    rulings fit one bench sitting under its turn bound (`maxTurns`, 430,
+    `scripts/agentgen/main.go:103`), read twice: for `debate.js`'s terminal sitting, which the
+    assembly sitting follows, and for `debate.py`'s assembly sitting, which nothing follows (§IV
+    R12).
+  - *What the figures decide.* The plan holds a rule for N and for the sweep's bound. It holds none
+    for the docket's cost: as the design stands Phase 1 proceeds on whatever Phase 0 measures, and
+    the figures travel in the pull request. Putting them to the owner first is fork 5 (§III.0).
+- **Phase 1, the removal.** As the design stands, §III.1 to §III.5 land in one pull request, with
+  one epoch bump and no record in which both `impasse` and `epoch_limit` are live causes. The
+  no-compatibility rule binds each schema change to its own epoch bump and translation in the pull
+  request that makes it; it does not decide how many pull requests the plan is, and landing the
+  limit's docket and ruling 1 ahead of the removal is fork 1 (§III.0). The fixture helper and the
+  fuzz bound land first inside the pull request as their own commits.
+- Nothing here is independently shippable ahead of the rest except Phase 0's measurement, unless
+  fork 1 is ruled for the split.
 
 ## IV. Risk & Mitigation
 
 | # | Risk | L × I × cost to mitigate | Mitigation |
 |---|---|---|---|
 | R1 | The fuzz sweep's run time and its VERIFIED/CEILING mix rest on `k=1, kMax=2`; without them runs go to the sitting limit, each docketing every open material gap there, and the sweep outgrows its budget or loses an outcome | high × high × medium | Phase 0 measures it in CI before any removal; the sweep's sitting limit is set from that measurement |
-| R2 | The bench's mid-run paths are exercised less: a docket sitting the plan convenes, an applied ruling for the raiser and its audit, a remand and its exchange are reached only by a proposal or grade movement, and no smoke reaches them; a low-limit smoke seldom reaches a PASS | medium × medium × low | The fuzz's forced seeds (`verifiedSeed`, the proposal and remand gates) and the record tests keep each path reached; §V names the gates that must stay reached; development-configuration runs keep the shipped limit |
-| R3 | A routing conclusion taken by reading is wrong (a remanded material gap; grade movement's deferral; blue's engagement in epoch 1 under a limit of 3) | medium × high × low | Each is pinned by a record test written before the deletion (§V 2), and the census is re-run at build |
-| R4 | The 88-file fixture sweep changes what a test means, not only how it dockets | medium × medium × medium | One helper, reviewed alone; a test that asserted impasse-specific behaviour is in the named list and is rewritten by hand, never swept |
-| R5 | A migrated archive no longer replays, or replays to a different outcome silently | medium × medium × medium | The manifest names every dropped docketing and remand; `everyarchive_test` and a per-run outcome table in the pull request state each change |
+| R2 | The bench's mid-run paths are exercised less: a docket sitting the plan convenes, an applied ruling for the raiser and its audit, a remand and its exchange are reached only by a proposal or grade movement, and no smoke reaches them; a low-limit smoke seldom reaches a PASS. A kept tally whose drive is rewritten can go unreached and be dropped to make CI green | medium × medium × low | Census heading 11 names every tally as kept, re-keyed or deleted, and a key leaves the tables only with its product path. §V 6 holds the pull request to that: the tables' diff against main removes the three named keys, no other key and no gate of the sweep's other tables, each kept key is gated and reached on the final head, and a seed's run short of a key `partyMust` ties to it is red. Development-configuration runs keep the shipped limit |
+| R3 | A routing conclusion taken by reading is wrong | medium × high × low | Each is a record test written before the deletion: a remanded material gap (§V 2i), grade movement's deferral (§V 2j), blue under a limit of 3 and of 4 (§V 2k), the docketing in the epoch that holds blue out (§V 2c), the no-progress valve on a gap blue ignores (§V 2m). Census heading 12 lists every claim taken by reading with its check, and the census is re-run at build |
+| R4 | The 87-file fixture sweep changes what a test means, not only how it dockets | medium × medium × medium | One helper, reviewed alone; the sweep's commit changes docketing calls and no assertion, which §V 3 reads off its diff; a test that asserted impasse-specific behaviour is in the named list and is rewritten by hand, never swept |
+| R5 | A migrated archive no longer replays, or replays to a different outcome silently | medium × medium × medium | The manifest names every dropped docketing and remand and counts each kind of dependent; `TestEveryArchivedRunMigrates` and a per-run outcome table in the pull request state each change (§V 7) |
 | R6 | A non-converging run now has only the sitting limit between it and unbounded spend | low × high × none | Unchanged from today in every measured run: the sitting limit is what ended all five; `setup` keeps refusing a limit below 1 and offers no "none" |
-| R7 | Seat text loses a duty along with the vocabulary | medium × high × low | Each changed paragraph goes to gblock as before and after; each affected help page is read before and after |
-| R8 | The docket's cost lands on every run that ends at its limit: up to nine rulings in one bench sitting, each with a four-part opinion, a closing sitting for each raising lens, and one for blue or two (ruling 5). No bound on the items of one bench sitting exists but the seat's turn bound; a sitting that ends short leaves docketings standing | high × medium × low | Phase 0 states the cost at 1, 5 and 9 gaps before anything is built. The assembly sitting is convened on every standing docketing and the outcome is refused while one stands (`benchsitting.go:125-134`, `requireBenchMotionsRuled`), so a short terminal sitting delays rulings and loses none; §V 2 pins it |
-| R9 | The bench rules gaps on which no exchange was had (about half of the gate-holding gap-sittings were gaps raised in the last sitting), on a mint and two closings, and a ruling for the author closes in the shipped report a gap blue never answered in it | medium × medium × low | Ruling 4 lets the bench uphold such a gap, which leaves it open; each ruling carries its review flag, printed beside it in `debate.md` (`report/assemble.go:1224-1229`) |
-| R10 | Ruling 1 refuses at replay a second remand an archive holds | low × medium × low | None found: no archived gap holds two remands (§III.5); the per-archive test re-reads it on the migrated records |
-| R11 | A reader of `report.md` cannot tell an open material gap the bench upheld from one that ruling 6 leaves with no ruling on whether it holds: the two have the same rows there and on the board | medium × low × low | `judgments.md` holds, for each such gap, its docketing's row with the cause and the ruling, or the row of the proposal that held it (`report/motions.go:24-34`; §III.2); the board does not point there (§III.0, decided and disclosed); §V 8 reads both kinds off the live run |
+| R7 | Seat text loses a duty along with the vocabulary, or a text about the limit is left saying what no longer holds | medium × high × low | Each changed paragraph goes to gblock as before and after; each affected help page is read before and after; §V 9 is the check on the limit's texts, restated and unchanged |
+| R8 | The docket's cost lands on every run that ends at its limit: up to nine rulings in one bench sitting, each with a four-part opinion, and a closing sitting or two for each raising lens and for blue (ruling 5). No bound on the items of one bench sitting exists but the seat's turn bound of 430; a sitting that ends short leaves docketings standing | high × medium × low | Phase 0 states the cost at 1, 5 and 9 gaps before anything is built (fork 5 is whether the owner sees it first). In `debate.js` the assembly sitting follows the terminal one, is convened on every standing docketing (`benchsitting.go:125-134`), and is sat again while no outcome is on the record, which `requireBenchMotionsRuled` refuses while a docketing stands (`debate.js:1168-1182`): a short terminal sitting delays rulings across up to three more sittings and loses none, and past three in a row the engine stops with an error and the run has no outcome. §V 2h is the check on the record and §V 10 in the simulator. `debate.py` is R12 |
+| R9 | The bench rules gaps on which no exchange was had (about half of the gate-holding gap-sittings were gaps raised in the last sitting), on a mint and two closings, and a ruling for the author closes in the shipped report a gap blue never answered in it | medium × medium × low | Ruling 4 lets the bench uphold such a gap, which leaves it open; each ruling carries its review flag, printed beside it in `debate.md` (`report/assemble.go:1224-1229`; §V 2g asserts the flag is printed) |
+| R10 | Ruling 1 refuses at replay a second remand an archive holds | low × medium × low | None found: no archived gap holds two remands in the records as stored (§III.5). §V 7 asserts it on each migrated record, and `TestEveryArchivedRunMigrates` fails on a refused ruling |
+| R11 | A reader of `report.md` cannot tell an open material gap the bench upheld from one that ruling 6 leaves with no ruling on whether it holds: the two have the same rows there and on the board | medium × low × low | As the design stands (fork 4): `judgments.md` holds, for each such gap, its docketing's row with the cause and the ruling, or the row of the proposal that held it (`report/motions.go:24-34`; §III.2). §V 2g assembles both kinds from one record and asserts each row; §V 8 reads both kinds off the live run |
+| R12 | `debate.py`, the second harness's engine, convenes no terminal sitting and sits the assembly once with no second sitting (`debate.py:553-558`). Under ruling 2 every run it ends at its limit puts every ruling into that one sitting, and under Antigravity a run with a lens ends at its limit or UNVERIFIED (`docs/local-development.md:283-285`). A sitting that ends short leaves docketings standing, the outcome refused, and the run with no outcome and no assembled documents | medium × high × medium | §V 2h shows the record convenes the assembly sitting, with no terminal sitting before it, on every standing docketing; §V 10 runs the script through the limit on scripted plans; §V 8 runs it live under Antigravity where the box has the sign-in. Not covered by any check: that a seat rules nine docketings inside that one sitting. Phase 0's turns-per-ruling figure is read against the bound for it. A terminal sitting or a second assembly sitting in `debate.py` is new engine design: it is not in this plan and is reported to the owner with it |
 
 ## V. Verification Plan
 
 Every Go command runs with the seat environment cleared: `unset $(env | grep -o '^FEOV_[A-Z_]*')`.
+Items are numbered, and item 2's tests lettered, so that a reference elsewhere in this plan or in
+the census names one check. Census heading 12 lists every claim taken by reading with the item
+that fails when the claim is false.
 
 1. `go -C scripts run ./check` on the final tree: read the `N gate(s): P passed, F failed` line.
-2. Record tests written BEFORE the deletion, red on main where they state the new rule:
-   - a material gap with any number of unmoved exchanges routes to debate before the limit and is
-     never docketed on a count;
-   - at the final sitting every open material gap with no docketing or proposal on it is docketed
-     with cause `epoch_limit`, its raiser and its author owe closings, and the plan keeps exactly
-     those parties; a gap that is not material is not docketed; a moved gap is docketed for its
-     grade movement and for nothing else;
-   - in the epoch that holds blue out, a material gap that waits on blue's act is docketed, blue
-     and the raiser's lens are readied for their closings, the raiser's close of the gap there
-     ends the docketing, and the next plan is the final sitting's, with the bench left to the exit;
-   - at the terminal sitting a ruling for the raiser lands, writes nothing and leaves the gap open
-     with its ruling; a ruling for the author closes it with the author's word, or `not_a_defect`;
-     a remand is refused by `requireSitsAfter`'s existing words;
-   - a gap ruled at its `epoch_limit` docketing is not docketed again, and the outcome derives
-     CEILING after the rulings;
-   - a material gap that a grade-movement docketing or a proposal holds at the final sitting gets
-     no `epoch_limit` docketing; the terminal sitting rules what holds it, and the outcome derives
-     CEILING with the gap open (ruling 6);
-   - the documents assembled from a record with one gap ruled for its raiser and one for its author
-     at the limit: `judgments.md` prints each docketing's row with its ruling's word and opinion,
-     `debate.md` prints each ruling with its review flag, the upheld gap keeps its rows in the risk
-     matrix, the basis table and the board's open gaps, and the other is in the closure index with
-     the author's word (a test in `internal/report`);
-   - a terminal sitting that rules only the docket's first leaves the rest to the assembly sitting,
-     and the outcome is refused until each is ruled;
-   - a remanded material gap readies its author, then its raiser, and carries `remand_owed`; a
-     second remand of it is refused where the first answered a proposal docketing below any count,
-     and an upheld position naming it is refused; two remands in one sitting are one;
-   - a moved gap's lens audits once before the grade movement dockets.
-3. `go -C plugins/frank-exchange-of-views/tools test -count=1 ./...`.
-4. The census's searches re-run from the repository root: no hit outside `run-archive/` fixtures,
-   `plans/` and migrate's translation.
-5. `go -C scripts run ./agentgen -check`, `cmdtreegen`, `vocabgen`, `enginegen` report nothing
-   stale; every changed golden line read; each affected `--help` read before and after.
-6. The release fuzz on the pull request's final head: four parts and the tally pass; the tally's
-   kept gates are all reached, the docket's among them; compared against main's latest scheduled
-   run, not a local one.
+2. Record tests written BEFORE the deletion, red on main where they state the new rule. Each
+   drives the record through the dispatch and the seats' verbs, as a run does. They live in
+   `internal/record` unless a package is named.
+   - **2a.** A material gap with any number of unmoved exchanges routes to debate before the limit
+     and is never docketed on a count.
+   - **2b.** At the final sitting every open material gap with no docketing or proposal on it is
+     docketed with cause `epoch_limit`, its raiser and its author owe closings, and the plan keeps
+     exactly those parties; a gap that is not material is not docketed; a moved gap is docketed for
+     its grade movement and for nothing else.
+   - **2c.** In the epoch that holds blue out, a material gap that waits on blue's act is docketed.
+     Blue is readied for its closings alone and the raiser's lens for an ordinary sitting; the
+     raiser's close of the gap there ends the docketing; the bench is not convened there; and the
+     next plan is the final sitting's. With a second gap docketed at that final sitting, blue and
+     the lens each owe a closing in both epochs. The ending a sitting early fires only where no
+     material gap waits on blue. A remanded gap whose exchange waits on blue is docketed there
+     where it is material, and stays open and off `remand_owed` where it is not.
+   - **2d.** At the terminal sitting a ruling for the raiser at an `epoch_limit` docketing lands,
+     writes no text, closing word or act on the gap, leaves it open with its ruling, and places the
+     ruling tombstone; a ruling for the author closes the gap with the author's word, or
+     `not_a_defect` where its closing states none; a remand is refused by `requireSitsAfter`'s
+     existing words.
+   - **2e.** A gap ruled at its `epoch_limit` docketing is not docketed again. The outcome derives
+     CEILING after the rulings in both runs: the one where an upheld gap stays open and the one
+     where the bench closes every gap, each with the derivation's reason as it stands today
+     (`verdict.go:149`).
+   - **2f.** A material gap that a grade-movement docketing or a proposal holds at the final
+     sitting gets no `epoch_limit` docketing; the terminal sitting rules what holds it, and the
+     outcome derives CEILING with the gap open (ruling 6).
+   - **2g.** In `internal/report`: the documents assembled from one record that ends at its limit
+     with a gap ruled for its raiser, a gap ruled for its author and a gap a proposal held (ruling
+     6). `judgments.md` prints each docketing's row with its cause, its ruling's word and the
+     opinion, and the proposal's row for the third; `debate.md` prints each ruling with its review
+     flag; the upheld gap and the third keep their rows in the risk matrix, the basis table and the
+     board's open gaps; the gap ruled for its author is in the closure index with the author's
+     word; and `run.md` prints the restated meaning of CEILING (§III.3, L1). A second record, in
+     which the bench closes every gap, prints the same meaning and "none" for the open material
+     defects.
+   - **2h.** A terminal sitting that rules only the docket's first leaves the rest standing; the
+     assembly sitting is convened on each and the outcome is refused until each is ruled. The same
+     with no terminal sitting at all, which is `debate.py`'s path: after the closings the chair's
+     next plan readies nobody and says `ceiling`, and the assembly sitting alone is convened on
+     every standing `epoch_limit` docketing and rules them in the order written.
+   - **2i.** A remanded material gap readies its author, then its raiser, and carries
+     `remand_owed`; its `remand_stage` reads `owed` until the author acts on it and `spent` from
+     that act, before the raiser's re-audit; a second remand of it is refused where the first
+     answered a proposal docketing below any count, and an upheld position naming it is refused;
+     two remands in one sitting are one.
+   - **2j.** A moved gap's lens audits once after the regrade that moved it, and the next plan
+     dockets the movement; where the minter's own regrade moved the grades and blue has not acted
+     since, the movement is docketed by the next plan with no audit between; at the final sitting
+     it is docketed at once.
+   - **2k.** Under a limit of 3, on a board whose first gaps are minted in epoch 1: no plan readies
+     blue for an answer and no engagement sits it, epoch 2's plan dockets each material gap (ruling
+     5), and the run holds no answer of blue's. Under a limit of 4 the same board has blue's answer
+     in epoch 2, the raiser's audit in 3 and the docketing in 4.
+   - **2l.** `DecodeRunConfig` refuses a config that states `k` and one that states `kMax`; in
+     `internal/cli`, `setup` refuses `--k` and `--k-max` and writes a config with neither key.
+   - **2m.** Over a material gap blue sits on and never acts on, each epoch's plan states one more
+     exchange than the last, so no two plans in a row share a key and the engine's no-progress
+     stop does not end the run before the limit dockets the gap.
+   - **2n.** One staged record holding a ruling for the raiser at an `epoch_limit` docketing, read
+     by each reader outside the document set, in its own package (`dashboard`, `scorecard`,
+     `graph`, `verify`, `capture`, `view`): each counts it once as ruled, by the word "for raiser",
+     with no closing word, and none reads it as a bench closure. Capture's precedent row and the
+     scorecard's row are asserted present, which is the current design of fork 3.
+3. `go -C plugins/frank-exchange-of-views/tools test -count=1 ./...`, read by its fail count.
+   - Deleting `DOCKETING_CAUSE_IMPASSE` fails each of the 87 fixture files at compile, so none is
+     missed. The fixture sweep is its own commit, and its diff is read: it changes docketing calls
+     and no assertion line. A file whose assertions change is one §III.4 names.
+   - After `Stalled` goes, the build and `git grep -nE '\.moved\b|\bmovement\b' --
+     plugins/frank-exchange-of-views/tools/internal/record ':!*_test.go'` decide the `movement` map
+     and `exchangeRound.moved`: deleted where no reader is left, kept and named in the pull request
+     where one is.
+   - The tests an edit of these surfaces meets: `TestVocabularyProse`
+     (`tools/integration/surface/vocabulary_prose_test.go:47`), `TestNoPromptGrowsItsCommandCatalogue`
+     (`tools/integration/surface/promptverbs_test.go:701`), `TestTheSeatPromptsNameNoVerb`
+     (`internal/seatprobe/promptnaming_test.go:40`), `TestNoSeatPromptGrowsPastItsCeiling`
+     (`internal/seatprobe/promptsize_test.go:149`), `TestEveryDDLChangeBumpsTheEpoch`
+     (`internal/record/recordsql/schemaepoch_test.go:40`),
+     `TestTheWorkListStatesTheRemandStageAsAField` (`internal/record/remand_test.go:443`), and the
+     fuzz package's table tests, which plain `go test` runs: `TestForcedSeedsAreOneTable`
+     (`releasegate/fuzz/forcedseeds_test.go:73`), `TestEveryProposalGateKeyIsOneItsCountersWrite`
+     (`proposalgates_test.go:234`) and `TestThePartyOraclesCountAPlantedDefect`
+     (`partygatesplant_test.go:89`).
+4. The census's searches, re-run from the repository root.
+   - **These return nothing** outside `run-archive/`, `plans/` and
+     `tools/internal/record/migrate` (the census lists each with today's count): `impasse`, in any
+     case; `--k-max` and `--k`; the words `KMax` and `kMax`; `k-max`, `k_max` and `kmax`; "below
+     its limits" and "at its limits"; `exchange(s) (N stalled`; `EarlyDockets`, `DocketOrderAudit`
+     and `EarlyDocket`; and `DOCKETING_CAUSE_IMPASSE`, `routeRedocket`, `impasseOf`,
+     `countedRemands`, `lensGoesFirst`, `impasseBasis`.
+   - **These return hits that stay**, and each hit is read for a site the census omits:
+     `exchange`, `DOCKETING_CAUSE`, `routeOf`, `Params`, "run's terms", `remand_stage`, "one
+     remand", `--smoke|max-epochs`, and `\bK\b` with `kMax` as a prefix (the native `kMaxIds`, the
+     fuzz's `sweepPart.K`). `docket-order` returns the fuzz oracle's label alone.
+5. The generators report nothing stale: `go -C scripts run ./schemagen -check`, `./protogen
+   -check`, `./agentgen -check` and `./vocabdoc -check`; and `go -C
+   plugins/frank-exchange-of-views/tools run ./devcmd/enginegen -check`, `./devcmd/vocabgen -check`
+   and `./devcmd/cmdtreegen -check`. Every changed golden line is read, and each affected `--help`
+   is read before and after.
+6. The release fuzz on the pull request's final head, which is the only place it runs: the four
+   `release-fuzz` parts and `release-fuzz-tally` pass, compared against main's latest scheduled
+   run and never a local one.
+   - The tables against census heading 11, by `git diff main` in `tools/releasegate/fuzz`. In
+     `proposalgates_test.go`, `partygates_test.go`, `partydrive_test.go` and `forcedseeds_test.go`
+     the diff removes `answer:impasse:remand`, `unstated_side_refused:impasse:raiser` and
+     `conceded:author:impasse`, renames the four keys that name the cause, changes the description
+     of `gog:author_word`, and removes no other key. In `sweeptally_test.go`,
+     `lifecycleseed_test.go` and `readingdebt_test.go` it removes no gate: `judgeSweep` holds no
+     fewer failure lines than the 94 it holds at 7686622ca (`sweeptally_test.go:898-1617`),
+     `lifecycleTally.gates()` and `readingTally.gates()` lose no entry, and each failure line the
+     diff changes is read beside the line that replaces it. A key or a gate the diff removes beyond
+     the three named fails this check whatever CI says.
+   - Every kept and re-keyed key is gated and reached: the tally passes with each in its table,
+     and the run on `limitSeed` counts each key §III.4 ties to it.
+   - The docket-order oracle reports no `epoch_limit` docketing written before its lens sat, and
+     its count is above zero.
 7. **Real data, archived.** Every archive in `run-archive/` through `feov-migrate` and replay
    (`go -C plugins/frank-exchange-of-views/tools test -count=1 -run TestEveryArchivedRunMigrates
-   ./internal/record/migrate/`), with the per-run table of dropped docketings and remands and the
-   outcome before and after. And one archived run that ended at its limit over open material gaps,
-   `2026-12-17_great-wall-leo` (five `material_gap` blockers on its final stored plan, at epoch 12
-   with `final_sitting` true): a test migrates it, cuts a copy of the migrated record after the
-   opening of its last chair sitting, asks the dispatch for that sitting's plan and asserts one
-   `epoch_limit` docketing for each material gap the cut record holds open with no docketing or
-   proposal on it, both closings owed on each, and exactly the closing parties kept.
+   ./internal/record/migrate/`), with the per-run table of dropped docketings, the dependents
+   dropped with each, and the outcome before and after.
+   - The dropped impasse docketings sum to 33 in 13 archives, and one tool-written docketing is
+     left.
+   - No migrated record holds a gap with two remand rulings, and replay refuses no ruling under
+     ruling 1.
+   - A staged source holding a native proposal docketing migrates with cause `proposal`.
+   - The three native rows that hold the word `impasse` (one in 2026-12-09
+     great-wall-leo-visibility, two in 2026-12-17 great-wall-leo) migrate to no event, and the
+     manifest names them.
+   - One archived run that ended at its limit over open material gaps, `2026-12-17_great-wall-leo`
+     (five `material_gap` blockers on its final stored plan, at epoch 12 with `final_sitting`
+     true): a test migrates it, cuts a copy of the migrated record after the opening of its last
+     chair sitting, asks the dispatch for that sitting's plan and asserts one `epoch_limit`
+     docketing for each material gap the cut record holds open with no docketing or proposal on
+     it, both closings owed on each, and exactly the closing parties kept.
 8. **Real data, live.** `scripts/universe.sh build`, then a grep of the staged marketplace
    (`$WORKDIR.marketplace/plugins/frank-exchange-of-views`) for the new cause's `means` text, then
    `scripts/universe.sh run "<topic>"` at the smoke defaults, on the topic of the archived
@@ -644,10 +1106,50 @@ Every Go command runs with the seat environment cleared: `unset $(env | grep -o 
    - each gap ruled for its raiser is open in the risk matrix of `report.md`, and each ruled for its
      author is in the board's closure index with the author's word;
    - each material gap the run ends over with no `epoch_limit` docketing is one that a
-     grade-movement docketing or a proposal held (ruling 6), and is counted.
+     grade-movement docketing or a proposal held (ruling 6), and is counted;
+   - `run.md` prints the restated meaning of CEILING.
 
    A run that passes before its limit proves the removal and not the docket: the docket's live
    check is then reported as not measured, and the run is repeated once. The run's cost and its
    count of closings and rulings are set beside Phase 0's estimate.
-9. The auditor gate (`/prosthetic-conscience:plan-audit`) on this plan; its notes travel into the
-   pull request.
+
+   The same run under the second harness, `scripts/universe.sh --harness agy`, where the box holds
+   an Antigravity sign-in: the run reaches its limit, its chair sits once more to a plan that
+   readies nobody, its one assembly sitting rules every `epoch_limit` docketing, and its record
+   holds an outcome. Where the harness cannot be run, this half is reported as not measured and
+   §IV R12 stands as written.
+9. **The texts about the limit** (census heading 10; §III.3).
+   - The three assertions that pin the old words (`report/assemble_test.go:99`,
+     `report/conductplacement_test.go:90`, `tests/simulator/debate.test.mjs:301`) are rewritten to
+     the restated text first and are red until L1 and L4 change.
+   - Heading 10's first search, `git grep -nE 'judged failure|travels OUT|nobody left to
+     dispatch|dispatches nobody' -- . ':!plans' ':!run-archive'`, returns the nine lines heading 10
+     lists as not about the limit and no other. A restated text does not reuse one of the four
+     phrases; a tenth line is a text left saying the old thing.
+   - Its second and third searches are re-run and each hit is matched against heading 10: a
+     restated text (L1 to L12) is read in its new form, an unchanged one (U1 to U13) is the text
+     the table names, and a hit in neither list is given a decision before the pull request
+     merges.
+   - Golden read, line by line: the outcome page's CEILING row and the `--max-epochs` line in
+     `difftest/testdata/manual_runs_every_help_page_live.golden`, the dispatch page's paragraphs
+     there, `error_catalogue.golden`, and the simulator's `prompt-judge-terminal.golden` and
+     `prompt-red-chair.golden`.
+   - The unchanged tool-written texts are printed for both runs by 2e and 2g: the derivation's
+     reason, the plan's `why` lines and the basis table read true of the run the bench upheld gaps
+     in and of the run it closed whole.
+   - gblock has the before-and-after pair of each of L1 to L12, and of each paragraph of §III.3,
+     before the text lands.
+10. **The engines at the limit.**
+    - `debate.js`, in the simulator (`node --test
+      plugins/frank-exchange-of-views/tests/simulator/debate.test.mjs`, a gate of `check`): a
+      final-sitting plan that dockets two gaps and keeps their closing parties; the terminal
+      sitting's prompt carries L10; a terminal sitting that leaves one docketing standing is
+      followed by an assembly sitting that is sat again until the record holds an outcome.
+    - `debate.py`: `go -C plugins/frank-exchange-of-views/tools test -count=1 -run
+      TestDebatePyCompilesAndSimulatesWorkflowPrimitives ./devcmd/enginegen/` with the limit
+      scenario of §III.4. It asserts the script sits both closing parties, sits the chair again,
+      stops on the empty plan, sits the assembly once and returns CEILING. The test skips where
+      `python3` is absent, and a skip is reported as not measured.
+11. The auditor gate (`/prosthetic-conscience:plan-audit`) on this plan, re-run after the owner has
+    ruled the five forks of §III.0 and the plan states each ruling; its notes travel into the pull
+    request.
