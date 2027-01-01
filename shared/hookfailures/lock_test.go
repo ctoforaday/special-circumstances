@@ -17,7 +17,7 @@ import (
 const (
 	writerEnv    = "HOOKFAILURES_TEST_WRITER"
 	writers      = 8
-	writerRounds = 15
+	writerRounds = 40
 )
 
 // TestWriterProcess is one hook process of TestProcessesEndingTogetherKeepEveryFailure, and nothing on
@@ -29,7 +29,7 @@ func TestWriterProcess(t *testing.T) {
 	}
 	for i := range writerRounds {
 		// The two entries of one dispatch: neither event displays, so nothing here is ever shown.
-		r := New("test-plugin", "test-hook", "SubagentStart", noon, io.Discard)
+		r := New("test-plugin", "test-hook", "SubagentStart", noon, os.Stderr)
 		r.FailIn(stageA, fmt.Sprintf("%s-%02d", name, i), "boom")
 		r.Settle()
 	}
@@ -40,13 +40,16 @@ func TestWriterProcess(t *testing.T) {
 func TestProcessesEndingTogetherKeepEveryFailure(t *testing.T) {
 	_, path := isolate(t)
 	var wg sync.WaitGroup
+	said := make([]string, writers)
 	for w := range writers {
 		wg.Go(func() {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestWriterProcess$")
 			cmd.Env = append(os.Environ(), fmt.Sprintf("%s=w%d", writerEnv, w))
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Errorf("writer %d: %v\n%s", w, err, out)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Errorf("writer %d: %v", w, err)
 			}
+			said[w] = string(out)
 		})
 	}
 	wg.Wait()
@@ -64,7 +67,7 @@ func TestProcessesEndingTogetherKeepEveryFailure(t *testing.T) {
 		}
 	}
 	if len(missing) > 0 {
-		t.Fatalf("%d of %d failures are not on the record: %s", len(missing), writers*writerRounds, strings.Join(missing, " "))
+		t.Fatalf("%d of %d failures are not on the record: %s\nthe writers said:\n%s", len(missing), writers*writerRounds, strings.Join(missing, " "), strings.Join(said, ""))
 	}
 }
 
