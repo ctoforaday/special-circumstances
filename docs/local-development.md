@@ -38,7 +38,7 @@ scripts/universe.sh doctor           # what is installed, binaries per plugin, s
 ```
 
 `build` is isolated: `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PLUGIN_CACHE_DIR` point inside
-`WORKDIR` (default `~/.claude/scratch/universe`), so nothing touches `~/.claude` and other sessions
+`WORKDIR` (default `~/sc-universes/universe`), so nothing touches `~/.claude` and other sessions
 on the box are unaffected. Under either harness `XDG_RUNTIME_DIR` is `$WORKDIR/run`, so Claude
 Code's inbox sockets (`cc-socks/`) are under `$WORKDIR/run`, and the user's systemd bus is out of
 reach: `systemctl --user` fails inside the universe, and telepathy finds the remote-control daemon
@@ -87,7 +87,7 @@ cents, `DONE success`. `build` now asserts that the recorded path exists and is 
 and prove it in the staged marketplace, because that is the tree a universe session runs:
 
 ```sh
-M=~/.claude/scratch/universe.marketplace/plugins
+M=~/sc-universes/universe.marketplace/plugins
 grep -c '<a phrase from your change>' $M/frank-exchange-of-views/skills/research-protocol/scripts/debate.js
 ```
 
@@ -155,7 +155,7 @@ No line at all means the supervisor itself was killed, so a wait has to stop on 
 `tail` bound to the pid does:
 
 ```sh
-W=~/.claude/scratch/universe
+W=~/sc-universes/universe
 tail -n +1 -f --pid="$(cat $W/run.pid)" $W/run-current.log | grep -m1 '^EXIT '
 ```
 
@@ -206,15 +206,25 @@ when you want the new code, and the next `run` picks it up.
 It isolates the other way too: the run's project is `$WORKDIR/src`, so its `.claude/run-live.json`,
 its pins and its push freeze sit there, away from the tree you develop in.
 
-**The project is a consumer's, never a checkout of this repository.** A client hands the instruction
-files of its working directory, and of every directory above it, to the lead and to every seat. From a
-checkout of this repository that is `CLAUDE.md`, `AGENTS.md` and the always-on skills, about 50 KB at
-the head of every sitting, which no consumer's seat is handed. `run` and `shell` refuse a `$WORKDIR/src`
-that is inside one. For a run *about* this repository, put the checkout beside the project and name it
-in the topic; a seat reads it by path and is handed none of its instructions:
+**The project is a consumer's: no instruction file at or above it.** A client hands the instruction
+files of its working directory, and of every directory above it, to the lead and to every seat, and a
+consumer's seat is handed none of the ones on a developer's machine. `build`, `run`, `resume` and
+`shell` refuse a `$WORKDIR/src` with one at or above it, name the file, and create nothing. The files
+are the ones a Claude Code session was observed being handed: `CLAUDE.md`, `CLAUDE.local.md`,
+`.claude/CLAUDE.md` and any `.md` under `.claude/rules/`, in the project and in each directory above it
+(by its physical path). The home directory's own `.claude/CLAUDE.md` is the one exception, because a
+session elsewhere under the home directory is not handed it. So a universe under `~/.claude/`, which
+includes `~/.claude/scratch/`, is refused wherever the user has a `~/.claude/CLAUDE.md`: it sits above
+the project as a plain `CLAUDE.md`. What `agy` hands a session from the directories above it is not
+tested, and under `--harness agy` the refusal covers the same files and no others.
+
+From a checkout of this repository the files are `CLAUDE.md`, `AGENTS.md` and the always-on skills,
+about 50 KB at the head of every sitting, and the refusal says what to do instead. For a run *about*
+this repository, put the checkout beside the project and name it in the topic; a seat reads it by path
+and is handed none of its instructions:
 
 ```sh
-git worktree add --detach ~/.claude/scratch/universe/subject origin/main
+git worktree add --detach ~/sc-universes/universe/subject origin/main
 scripts/universe.sh run "<topic> The repository is checked out at ../subject."
 ```
 

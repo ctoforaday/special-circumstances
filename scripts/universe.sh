@@ -48,7 +48,9 @@
 #   scripts/universe.sh doctor                    # what is installed, which binaries, what version
 #
 # Env:
-#   WORKDIR   where the universe lives (default ~/.claude/scratch/universe)
+#   WORKDIR   where the universe lives (default ~/sc-universes/universe); --dir sets it too. build,
+#             run, resume and shell refuse one whose project ($WORKDIR/src) has an instruction file
+#             at or above it, because a client hands that file to every seat
 #   BULK / JUDGMENT   default haiku/haiku — the engine's own --smoke tier
 #   SEAT_OVERRIDES    optional space-separated `<seat-id>=<[harness:]model>` overrides
 #   LANES     default 1
@@ -67,7 +69,11 @@ HOST_XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}"
 HOST_XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOST_HOME/.config}"
 HOST_XDG_DATA_HOME="${XDG_DATA_HOME:-$HOST_HOME/.local/share}"
 HOST_XDG_STATE_HOME="${XDG_STATE_HOME:-}"
-WORKDIR="${WORKDIR:-$HOST_HOME/.claude/scratch/universe}"
+# THE DEFAULT HAS NO CLIENT CONFIGURATION DIRECTORY ABOVE IT BUT THE HOME DIRECTORY'S. A user's own
+# instruction file is ~/.claude/CLAUDE.md, and a universe under ~/.claude/ has ~/.claude above its
+# project, so every seat is handed that file (see refuse_instructions_above_project). A directory of
+# its own keeps a universe's three paths ($WORKDIR, $WORKDIR.marketplace, $WORKDIR.release) together.
+WORKDIR="${WORKDIR:-$HOST_HOME/sc-universes/universe}"
 MARKETPLACE_NAME=special-circumstances
 PLUGINS=(prosthetic-conscience frank-exchange-of-views sleeper-service gray-area)
 HARNESS="${HARNESS:-claude}"
@@ -261,30 +267,86 @@ guard_no_live_run() {
   exit 3
 }
 
-# THE ENVIRONMENT IS THE UNIVERSE. Everything below runs under these.
-# THE UNIVERSE'S PROJECT IS A CONSUMER'S, NEVER THIS REPOSITORY. A client hands the instruction
-# files of its working directory, and of every directory above it, to the lead and to every seat.
-# From a checkout of this repository that is CLAUDE.md, AGENTS.md and the always-on skills: about
-# 50 KB at the head of every sitting (measured on a 43-seat run: about a sixth of each seat's
-# opening context), which no consumer's seat is handed. The repository is recognised by its root
-# commit, which a worktree and a full clone both hold; a shallow clone cut elsewhere is not recognised. A run ABOUT this repository puts the checkout
-# BESIDE the project and names it in the topic: a seat reads it by path and is handed none of its
-# instructions (measured: a Workflow seat whose project sits beside the checkout reads its files
-# and receives no line of its CLAUDE.md or AGENTS.md).
-refuse_this_repository_as_project() {
-  local src="$1" ours
+# THE UNIVERSE'S PROJECT IS A CONSUMER'S: NO INSTRUCTION FILE AT OR ABOVE IT. A client hands the
+# instruction files of its working directory, and of every directory above it, to the lead and to
+# every seat, and a consumer's seat is handed none of the ones found here.
+#
+# WHICH FILES, FROM OBSERVATION. The client writes the files it hands a session into that session's
+# transcript (an `attachment` line of type `instructions`, one path each). Two one-turn sessions
+# started by `shell` (client 2.1.358), each in a project with every candidate three directories above
+# it and a different word in each file:
+#   handed:      <dir>/CLAUDE.md, <dir>/CLAUDE.local.md, <dir>/.claude/CLAUDE.md, and every *.md under
+#                <dir>/.claude/rules/, subdirectories included (2 of 2 sessions each); a CLAUDE.md in
+#                the universe directory and one in the project itself (1 of 1 each).
+#   not handed:  <dir>/AGENTS.md (0 of 2), and the home directory's own .claude/CLAUDE.md (0 of 2,
+#                with the other files of the same session handed; 0 of 6 seats in universes under
+#                ~/sc-universes), which is what lets a universe live under the home directory at all.
+# The directories are those of the PHYSICAL path: through a symlink, the files above the link's target
+# are handed and the one above the link is not (1 of 1).
+# NOT COVERED, NOT TESTED: the home directory's .claude/rules/; the filesystem root; what `agy` hands
+# a session (AGENTS.md or any file of its own), so under --harness agy this refuses the files above
+# and nothing else. Refused on the form alone, untested in that place: CLAUDE.md and CLAUDE.local.md
+# directly in the home directory, and the other three forms in the universe directory and the project.
+#
+# A CHECKOUT OF THIS REPOSITORY IS THE SAME REFUSAL WITH ITS OWN WAY OUT. From one, the files are
+# CLAUDE.md, AGENTS.md and the always-on skills: about 50 KB at the head of every sitting (measured on
+# a 43-seat run: about a sixth of each seat's opening context). The repository is recognised by its
+# root commit, which a worktree and a full clone both hold; a shallow clone cut elsewhere is not
+# recognised. A run ABOUT this repository puts the checkout BESIDE the project and names it in the
+# topic: a seat reads it by path and is handed none of its instructions (measured: a Workflow seat
+# whose project sits beside the checkout reads its files and receives no line of its CLAUDE.md or
+# AGENTS.md).
+#
+# Called before anything is created, so a refused location is left as it was found: the project may
+# not exist yet, and the walk starts from the path it will have. `resume` is refused like the rest:
+# the seats still to sit would be handed the file, whatever the ones before them were handed.
+refuse_instructions_above_project() {
+  local what="$1" src home dir ours found=""
+  src="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$WORKDIR/src" 2>/dev/null)"
+  home="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$HOST_HOME" 2>/dev/null)"
+  [[ "$src" == /* && "$home" == /* ]] || die "could not resolve $WORKDIR/src and $HOST_HOME to physical paths, so nothing says which instruction files a seat would be handed"
+
+  dir="$src"
+  until [ -d "$dir" ]; do dir="$(dirname "$dir")"; done
   ours="$(git -C "$REPO" rev-list --max-parents=0 HEAD 2>/dev/null | tail -n 1)"
-  [ -n "$ours" ] || return 0
-  git -C "$src" cat-file -e "$ours^{commit}" 2>/dev/null || return 0
-  printf '[universe] ERROR: %s is inside a checkout of this repository.\n' "$src" >&2
-  printf '  Every seat would be handed its developer instructions (CLAUDE.md, AGENTS.md, the always-on\n' >&2
-  printf '  skills), which no consumer has. The universe keeps a project of its own.\n' >&2
-  printf '  For a run ABOUT this repository, put the checkout beside the project and name it in the topic:\n' >&2
-  printf '    git -C %s worktree add --detach %s/subject <ref>\n' "$REPO" "$WORKDIR" >&2
-  printf '    %s --dir %s run "<topic> The repository is checked out at ../subject."\n' "${BASH_SOURCE[0]}" "$WORKDIR" >&2
+  if [ -n "$ours" ] && git -C "$dir" cat-file -e "$ours^{commit}" 2>/dev/null; then
+    printf '[universe] ERROR: %s is inside a checkout of this repository.\n' "$src" >&2
+    printf '  Every seat would be handed its developer instructions (CLAUDE.md, AGENTS.md, the always-on\n' >&2
+    printf '  skills), which no consumer has. The universe keeps a project of its own.\n' >&2
+    printf '  For a run ABOUT this repository, put the checkout beside the project and name it in the topic:\n' >&2
+    printf '    git -C %s worktree add --detach %s/subject <ref>\n' "$REPO" "$WORKDIR" >&2
+    printf '    %s --dir %s run "<topic> The repository is checked out at ../subject."\n' "${BASH_SOURCE[0]}" "$WORKDIR" >&2
+    exit 1
+  fi
+
+  dir="$src"
+  while [ "$dir" != / ] && [ -z "$found" ]; do
+    if [ -e "$dir/CLAUDE.md" ]; then
+      found="$dir/CLAUDE.md"
+    elif [ -e "$dir/CLAUDE.local.md" ]; then
+      found="$dir/CLAUDE.local.md"
+    elif [ "$dir" != "$home" ] && [ -e "$dir/.claude/CLAUDE.md" ]; then
+      found="$dir/.claude/CLAUDE.md"
+    elif [ "$dir" != "$home" ] && [ -d "$dir/.claude/rules" ]; then
+      found="$(find "$dir/.claude/rules/" -name '*.md' -print -quit 2>/dev/null)"
+    fi
+    dir="$(dirname "$dir")"
+  done
+  [ -n "$found" ] || return 0
+  printf '[universe] ERROR: %s is an instruction file at or above the project, %s.\n' "$found" "$src" >&2
+  printf '  A client hands the instruction files of its working directory, and of every directory above\n' >&2
+  printf '  it, to the lead and to every seat: every seat would be handed this file, which no consumer has.\n' >&2
+  if [ "$what" = resume ]; then
+    printf '  A run is resumed where it started, so this one is resumed only with that file gone. A new run\n' >&2
+    printf '  takes a --dir with no instruction file above it.\n' >&2
+  else
+    printf '  Pick a --dir with no instruction file above it:\n' >&2
+    printf '    %s --dir <other> %s\n' "${BASH_SOURCE[0]}" "$what" >&2
+  fi
   exit 1
 }
 
+# THE ENVIRONMENT IS THE UNIVERSE. Everything below runs under these.
 universe_env() {
   export SC_RELEASE_BASE_URL="file://$WORKDIR.release"
   # A runtime directory of its own, for both harnesses: Claude Code's inbox sockets live under
@@ -450,6 +512,7 @@ cmd_build() {
   else
     command -v claude >/dev/null || die "claude CLI not on PATH"
   fi
+  refuse_instructions_above_project "build"
   guard_no_live_run "build"
   command -v go >/dev/null     || die "go not on PATH — the hook binaries cannot be built"
   universe_env; clear_seat_env
@@ -859,12 +922,12 @@ report_launch() {
 cmd_run() {
   local topic="${1:-}"; shift || true
   [ -n "$topic" ] || die "usage: universe.sh run \"<topic>\" [extra /research flags]"
+  refuse_instructions_above_project "run"
   universe_env; clear_seat_env
 
   guard_no_live_run "run"
   local src="$WORKDIR/src"
   mkdir -p "$src"
-  refuse_this_repository_as_project "$src"
   local agy_tok="$WORKDIR/home/.gemini/antigravity-cli/antigravity-oauth-token"
   if [ "$HARNESS" = "agy" ]; then
     # Clean up the lent token if pre-launch validation or launch_detached fails; once launched,
@@ -928,6 +991,7 @@ cmd_run() {
 # one record, and an unknown process state is not evidence of a dead one.
 cmd_resume() {
   [ "$HARNESS" != "agy" ] || die "resume is not supported for --harness agy (Antigravity run_workflow has no resumeFromRunId)"
+  refuse_instructions_above_project "resume"
   universe_env; clear_seat_env
   case "$(process_state)" in
     running)
@@ -1066,10 +1130,10 @@ cmd_watch() {
 }
 
 cmd_shell() {
+  refuse_instructions_above_project "shell"
   universe_env; clear_seat_env
   guard_no_live_run "open a shell"
   local src="$WORKDIR/src"; mkdir -p "$src"
-  refuse_this_repository_as_project "$src"
   if [ "$HARNESS" = "agy" ]; then
     local agy_tok="$WORKDIR/home/.gemini/antigravity-cli/antigravity-oauth-token"
     local cleanup_cmd
