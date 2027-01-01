@@ -152,7 +152,7 @@ func TestALensTurnComesWithAFateAboutItsGap(t *testing.T) {
 	}{
 		{"a changed fate the gap's section prints", "Research areas", fateOn("Q-1", recordpb.InquiryStatus_INQUIRY_STATUS_CONFIRMED, "found"), true},
 		{"a reworded underway on a gap about other text", "Findings", fateOn("Q-1", recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY, "r, narrowed"), false},
-		{"a repeated fate the gap's section prints", "Research areas", fateOn("Q-1", recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY, "r"), false},
+		{"a repeated fate the gap's section prints", "Future research directions", fateOn("Q-1", recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY, "r"), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			st := mintedAbout(t, c.section)
@@ -199,7 +199,7 @@ func TestAChangedFateAnswersARemandOnlyOfAGapAboutIt(t *testing.T) {
 		{"a changed fate the gap's section prints, naming it", "Research areas", named(fateOn("Q-1", recordpb.InquiryStatus_INQUIRY_STATUS_CONFIRMED, "found")), true, true},
 		{"a changed fate the gap's section prints, naming no gap", "Research areas", fateOn("Q-1", recordpb.InquiryStatus_INQUIRY_STATUS_CONFIRMED, "found"), false, true},
 		{"an unrelated changed fate", "Findings", fateOn("Q-1", recordpb.InquiryStatus_INQUIRY_STATUS_CONFIRMED, "found"), false, false},
-		{"a repeated fate", "Research areas", fateOn("Q-1", recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY, "r"), false, false},
+		{"a repeated fate", "Future research directions", fateOn("Q-1", recordpb.InquiryStatus_INQUIRY_STATUS_UNDERWAY, "r"), false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			st := remandedAbout(t, c.section)
