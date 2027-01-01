@@ -8,6 +8,7 @@
 > **Measurements** marked *bench* are from the 250-page public benchmark and our 12 corpus pages, 2026-12-26/27:
 > branches `bench/ocr-granite-public` and `bench/ocr-granite-docling`, runs 52024309765, 52033460428, 52033526841,
 > 51899829294 and 51903781396. They ran on GitHub's 4-CPU Linux machines inside gVisor.
+> **Open:** one question for gblock (§I.4, last paragraph).
 > **It ends** `plans/native-helpers.md` Part 2's engine and every `plans/ocr-*.md` and `plans/local-ocr.md` design that
 > tunes Tesseract. It uses the shared helper of `plans/feov-embed-persistent.md` and does not change its protocol.
 
@@ -38,9 +39,17 @@ Character error against IBM's reference, 250 public pages (*bench*):
 - Formulas come out as LaTeX, where Tesseract gives none.
 - About 3,700 lines of table and layout reconstruction go, with the open defects that live in them (§III.C.8).
 
-**What it costs.** 47 s a page (median) against 4.5 s. 5.0 GB of memory at peak against about 200 MB a process. A first
-download of about 1 GB. Tiny text gets worse. It is wrong without a warning more often: of the pages with over 10%
-error, outside math and handwriting, 27 of 38 carry no signal (Tesseract: 18 of 52, with 26 false alarms).
+**What gets worse:**
+
+- Time: 47 s a page (median) against 4.5 s.
+- Memory: 5.0 GB at peak against about 200 MB a process. A machine without it reads no scans.
+- A first download of about 1 GB.
+- Tiny text: 9.2% error against 3.0%.
+- A dense page can be cut off. The page says so.
+- Pages scanned sideways are no longer turned, until the quality passes.
+- Musl systems (Alpine) read no scans.
+- It is wrong without a warning more often: of the pages with over 10% error, outside math and handwriting, 27 of 38
+  carry no signal (Tesseract: 18 of 52, with 26 false alarms).
 
 **The naive version** is to swap the engine and change nothing else. It fails on time: a 24-page scan, the one real
 scan found in the runs this machine still holds (1 of 56 PDFs), takes about 19 minutes, and a seat's command is killed
@@ -56,7 +65,8 @@ at 10. That is why Part B exists.
 5. No page is reported as read that is not, and no quote from an unread page is refused as absent (§III.B.3).
 6. A page the window cuts says so in the fetch summary, in the page's facts and beside its text.
 7. On each of the five targets a real scan is fetched, read and cited in CI.
-8. `git grep -i tesseract` finds nothing outside `plans/`, `run-archive/` and test data that quotes the word.
+8. `git grep -i tesseract` finds nothing outside `plans/`, `run-archive/`, `research/` and test data that quotes the word.
+9. While any page of a scan is unread, no citation of it is recorded without a quote, and no lens records `absent` from it.
 
 ### 4. Forks, ruled by gblock
 
@@ -68,6 +78,11 @@ at 10. That is why Part B exists.
 - **A scan is read in the background**, and `fetch` returns at once (same).
 - **The model is downloaded on the first scan**, not at install (same).
 
+**Open, gblock's:** whether the downloaded library and model may run outside the sandbox. The bench ran both only in gVisor
+with no network. gVisor is Linux only, so macOS and Windows runs, any run on a developer's machine, and the product itself
+are outside it. gblock's sandbox ruling of 2026-12-15 was for the conversion tools of `gte-small`, and does not settle this.
+Parts A and C, and every item of Part 0 but the last, wait for the answer.
+
 ### 5. Decided here, and what would reverse each
 
 - **The helper keeps the name `feov-ocr`.** It is the OCR helper, whatever reads. Its contents are replaced.
@@ -76,8 +91,8 @@ at 10. That is why Part B exists.
   79 MB) is downloaded with the model, so an install grows by nothing. On Linux it needs glibc 2.27, so `feov-ocr` stops
   being a static executable there; `feov-embed` stays one. *Reversed by* Part 0 finding a target where it does not load.
   **Cost:** a musl system (Alpine) reads no scans, and says why.
-- **One process, shared by every command of the user**, as `feov-embed` is: two would need 10 GB. On Windows, where
-  helpers are not shared yet, the background reader holds its own.
+- **One process, shared by every command of the user**, as `feov-embed` is: two would need 10 GB. On Windows, where helpers are not shared yet, the background reader holds its own, and a lock of the user's lets one document be read
+  at a time.
 - **The helper leaves after 1 minute without a page.** Loading takes 2.6 s against 47 s for a page, so staying longer
   saves little and holds 3.4 GB. `feov-embed`'s 10 minutes are not touched.
 - **A page may take 10 minutes.** The slowest page in the bench took 216 s. LiteRT-LM has an open report of a hang on
@@ -170,7 +185,8 @@ On each of the five targets, a small C++ program loads the library and reads the
 4. The 7 cut typed scans drawn at 11 inches: how many are read whole, and at what error?
 5. Seconds a page outside gVisor. Memory with and without the weight cache, and the cache's size on disk.
 6. Hashing the model: seconds. Ending a page half-way: does the process recover, or must it exit?
-7. Does a background process started by a command outlive that command on Windows and macOS runners?
+7. Does a background process started by a command outlive that command on Windows and macOS runners? This one runs only our
+   own code, so it goes first and alone.
 
 **It stops the plan** if a target fails 1 or 2. A failure of 4 goes to gblock with the numbers, because it changes what
 "ship the file as it is" costs.
@@ -186,6 +202,10 @@ every action pinned by commit, `contents: write` in the publishing job alone.
 
 Useful alone: pages become usable as they finish. It also lets Part C change only the engine.
 
+**The rule it keeps.** Hooks and the workflow drive the tool; a seat reads its inputs and answers. So no seat is told to
+poll. `fetch`, which a seat already calls for a source, starts the reader. Every command that touches the scan states which
+pages are read, so a seat learns it from the answer it was getting anyway.
+
 1. **`fetch`** caches the document, then starts `feov-record ocr read --sha <sha>` detached and returns. The summary
    gains three facts: pages in the document, pages read, and whether a reader is running. Fetching again reports the
    same facts, and starts a reader if none runs and pages are missing.
@@ -196,6 +216,20 @@ Useful alone: pages become usable as they finish. It also lets Part C change onl
    - A quote is looked for in the pages read. If it is not there and pages are missing, the refusal says that those pages
      are not read yet, and never that the source lacks the words.
    - Search covers the pages read and names the ones it did not cover.
+      - **A citation with no quote is refused while pages are unread.** Today a scan nobody has read counts as a source with
+     no text, and `cite` accepts it bare. Left alone, citing early would be the way round the quote check. A scan whose
+     reading failed on every page still counts as having no text.
+   - **`absent` is refused while pages are unread**, for the reason it is refused on an abstract today: silence in a part is
+     not silence in the work.
+   - **What today's refusal of an incomplete reading protects** is that a part is not reported as the whole. The three rules
+     above carry that duty, and a page whose text does not match its receipt is refused as now.
+   - Recorded citations do not move. Each holds its own words, the text around them, its page and the hash of that page's
+     text. Line numbers are counted in one page's text, named by its hash.
+   - **`cite.ocr_text_sha` is removed.** It is the hash of the whole assembled reading, which now changes with every page. Its
+     one reader is the evidence view, which prints it; `span_text_sha` names the page the words were found in. This changes
+     a table, so **the epoch moves by one** and `feov-migrate` drops the column.
+   - Meaning vectors are computed once when the reader ends, not after each page. A ranked search before that computes them
+     for the pages read.
    - The assembled text file is rewritten after each page. A missing page holds one line saying it is not read yet. That
      line is in no page's own text, so it cannot be quoted.
 4. **A page that fails** is recorded with its reason and the reader goes on. The next `fetch` tries failed pages again.
@@ -229,36 +263,57 @@ Useful alone: pages become usable as they finish. It also lets Part C change onl
 
 ### Consumer census
 
-Searches run at `8a6ac38e1`.
+Run at `8a6ac38e1`, main's head when this was written. `X` is `':!plans' ':!run-archive' ':!plugins/frank-exchange-of-views/tools/internal/tessocr'`;
+`FI` is `plugins/frank-exchange-of-views/tools/internal`.
 
-**`git grep -l 'internal/tessocr"'`**: 2 product packages outside it, `internal/cli` (`fetch.go`) and `internal/fetchcache`
-(`pageread.go`, `pagerender.go`, `readscanned.go`, `sourcevectors.go`), and 15 test files. All change or go in C. The
-package is 170 files, 7,610 lines of Go with its tests.
+**1. Who reads a reading.** `git grep -lE 'ReadReadingRecord|ReadingRecord\b|OCRTextPath|TextOrigin|readingComplete|AssembleReading'`, product
+code, generated files and the enum's own declaration left out:
 
-**Readers of a reading** (`ReadReadingRecord`, `ReadingRecord`, `OCRTextPath`), outside `pageread.go`:
-
-| Reader | Part B | Part C |
+| File | Part B | Part C |
 |---|---|---|
-| `cli/fetch.go`, `cli/fetchsummary.go` | starts the reader; new facts | facts of C.5 |
-| `cli/ocr.go` | `pages` and `--force` go | text |
-| `cli/lens/renderpage.go`, `cli/lens/verify.go` | a page not read yet is said to be so | draws at C's size |
-| `fetchcache/pagelocate.go`, `sourcelines.go`, `sourcesearch.go` | partial readings | removed-lines refusal goes |
-| `fetchcache/sourcevectors.go` | the assembled text with missing pages | identity |
-| `fetchcache/pagerender.go` | none | the resolution policy goes |
-| `seatprobe/build.go` | waits for the reading | facts |
+| `FI/cli/fetch.go`, `fetchsummary.go` | starts the reader; new facts | facts of C.5 |
+| `FI/cli/ocr.go` | `pages` and `--force` go | text |
+| `FI/cli/blue/cite.go` | bare citation refused while pages are unread; no `ocr_text_sha` | none |
+| `FI/cli/lens/verify.go` | `absent` refused while pages are unread; a page not read yet is said to be so | none |
+| `FI/cli/lens/renderpage.go` | same | draws at C's size |
+| `FI/fetchcache/pageread.go`, `readscanned.go` | the reader, derived reading | engine, facts |
+| `FI/fetchcache/pagelocate.go` | partial readings | removed-lines refusal goes |
+| `FI/fetchcache/sourcelines.go` | `ReadingSha` goes; comment on `--force` | none |
+| `FI/fetchcache/sourcevectors.go`, `sourcesearch.go` | unread pages named; vectors at the end | `AssembleReading` moves |
+| `FI/fetchcache/pagerender.go` | none | the resolution policy goes |
+| `FI/record/record.go`, `actjudge.go` | `record.go` stops requiring `ocr_text_sha` beside pages | none |
+| `FI/record/evidenceview.go` | the field goes | none |
+| `FI/record/migrate/` | drops the column (`remap.go`, `entries_test.go`) | none |
+| `FI/seatprobe/build.go`, `scanned.go` | waits for the reading | facts |
 
-**`ocr read`** in text a seat reads: `seat/help/cite.md`, `seat/help/render-page.md` and, generated from them, `help_gen.go`, 22
-agent definitions and the `manual` golden. Also `docs/citations-and-bibliography.md`, `docs/vocabulary.md`, `terms.json`.
+`FI/report/assemble.go` prints a citation's page and reads no reading: no change.
 
-**The word Tesseract** in live files: `docs/c-stack.md`, `docs/setup-script.md`, `native/build.sh`, `native/feov-ocr/*`,
-`devcmd/nativedigest`, `internal/nativehelper` (`client.go`, `digest_gen.go`, `nativesrc`), `cli`, `fetchcache`, and
-`scripts/internal/staticproof`.
+**2. Who names the helper, the verbs or the package.** `git grep -lE 'feov-ocr|ocr (read|pages)|ocr_reason|ocr_engine_absent|tessocr|eng\.traineddata' -- . X`:
+92 files. Beside those above:
 
-**Installing and proving helpers**: `fetch-bin.sh` (generated, three copies), `sc-doctor`, `releaseassets`, `staticproof`, `hooks.yml`,
-`universe.sh`. The executable's name and `ASSETS` shape do not change. `staticproof` must learn that `feov-ocr` on Linux links
-glibc and what it may import.
+| Files | Change |
+|---|---|
+| 22 agent definitions (the `evidence` JSON they print lists `ocr_text_sha`), the `manual` golden, `help_gen.go`'s sources | regenerated in B and C |
+| `native/build.sh`, `native/feov-ocr/*` | C |
+| `devcmd/corpusadd`, `devcmd/nativedigest` | C: the corpus tool writes transcriptions; the pins name the library and the model |
+| `FI/nativehelper/` (`client.go`, `digest_gen.go`, `nativesrc`, 2 tests) | C |
+| `.github/workflows/hooks.yml` | C: the corpus job |
+| `scripts/check/gates.go` | C: the corpus gate's command and its skip reason |
+| `scripts/internal/staticproof/*`, `scripts/staticproof` | C: `feov-ocr` on Linux links glibc; its allowed imports and size bound |
+| `scripts/releaseassets/*` | C: the path scope names `tessocr`; asset names do not change |
+| `docs/c-stack.md`, `docs/local-development.md`, `docs/setup-script.md` | C |
+| tests in `FI/cli`, `FI/fetchcache`, `FI/seatprobe`, `FI/setup`, `releasegate/fuzz`, `doctor/native_fix_test.go` | with their subject |
 
-**The record**: no event, field or enum changes, so no epoch. `source_text_origin` already says OCR.
+**3. The word Tesseract.** `git grep -il tesseract -- . X`: 21 files. All are in the lists above except
+`FI/vecembed/testdata/{len200,speed}.jsonl` and `research/2026-08-23_sleeper-service-plan/report.md`, which quote it and stay.
+
+**4. Who carries `ocr_text_sha`.** `git grep -l ocr_text_sha -- . ':!plans' ':!run-archive'`: the agent definitions, the `manual` and
+`plans` goldens, `schema.sql`, `evidenceview.go`, `record.go`, `record.proto` with its two generated files, and migrate's `remap.go`
+and test; and by its Go name `cite.go` and three tests. All change in B.
+
+**5. Text that describes the engine.** `record.proto`'s meaning for `ocr` ("deterministic, and it can misread"), `terms.json`,
+`docs/citations-and-bibliography.md`, `docs/vocabulary.md`, `seat/help/cite.md`, `seat/help/render-page.md`: C, and the generated
+copies with them.
 
 ## IV. Risk & Mitigation
 
@@ -271,6 +326,7 @@ glibc and what it may import.
 | R5 | A page never finishes | low | medium | the 10-minute bound ends the helper; the page is recorded as failed |
 | R6 | The library or the file disappears upstream | medium | low | our own release, by sha256. A third party disputes LiteRT-LM's licence upstream (#5203); not assessed, gblock should know of it |
 | R7 | 1 GB on a slow or metered line | medium | low | only on a first scan; continues after a break |
+| R10 | Two scans at once on Windows take 10 GB | low | high | the user's lock: one document at a time (§I.5) |
 | R8 | CI slows down | high | low | its own job, cached, and only for OCR changes |
 | R9 | Runs stop checking a source because its reading is slow | medium | medium | V.6 measures it in a real run |
 
@@ -281,13 +337,15 @@ glibc and what it may import.
    origin/main`: no issues.
 3. New tests, each shown to fail without its code: a reader killed mid-document continues; two fetches start one reader; a
    quote from an unread page is refused as unread; the "not read yet" line cannot be quoted; a failed page does not stop
-   the others; a download cut in half continues and a wrong sha256 is refused; a cut page is reported; the DocLang parser
+   the others; a bare citation and an `absent` are refused on a half-read scan; a
+   migrated record opens without `ocr_text_sha`; a download cut in half continues and a wrong sha256 is refused; a cut page is reported; the DocLang parser
    on every output of the bench (253 files) without a loss of text.
 4. Criteria 1 and 2 of §I.3 on the bench branch with the shipped helper.
 5. **On real data:** fetch `https://math.dartmouth.edu/~carlp/PDF/paper25.pdf` (24 scanned pages) with the built binary on
-   this machine: time to return, progress on a second fetch, a citation from page 1 while later pages are unread, kill the
+   this machine: time to return, progress on a second fetch, a citation from page 1 while later pages are unread, a bare citation refused, kill the
    reader, fetch again, and a citation from the last page.
 6. One research run in an isolated universe on a question that rests on a scan: the scan is cited and its page image
    checked, and the run does not wait on the reading.
 7. The pull requests' CI by fail count on the final head, `release-fuzz` parts and tally included.
-8. `/prosthetic-conscience:plan-audit` on this plan until two consecutive PASS verdicts, Part 0's answers in hand.
+8. `/prosthetic-conscience:plan-audit`, two consecutive PASS verdicts, in two steps: Part B once item 7 of Part 0 is answered;
+   Parts A and C once the rest of Part 0 is.
