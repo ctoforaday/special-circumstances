@@ -266,6 +266,31 @@ func (r *runner) foundSourceQuote(cur, outcome string) (quote string, marked boo
 	return "", false
 }
 
+// markedRefusalQuote is the marked sentence a backing found-source reading reads a source for while this
+// run has yet to see one refused, "" where it has, or where the report holds no such sentence to draw.
+// A backing reading otherwise takes the first sentence of foundSourceSentences, which is marked only
+// once blue has cited it for a debt, so a whole sweep could draw no refusal (run 53205569157 drew none,
+// and run 53208617692, of the same tree, 26).
+func (r *runner) markedRefusalQuote(cur string) string {
+	r.mu.Lock()
+	seen := r.markedSentenceRefused > 0
+	r.mu.Unlock()
+	if seen {
+		return ""
+	}
+	for _, s := range foundSourceSentences {
+		if m, once := sentenceMarked(cur, s); once && m && !r.reservedDebtSubject(s) {
+			return s
+		}
+	}
+	return ""
+}
+
+// backsSentence is whether a reading's outcome backs the sentence it reads a source for.
+func backsSentence(outcome string) bool {
+	return outcome != "refutes" && outcome != "absent" && outcome != "unreachable"
+}
+
 // readFoundSource is a lens's reading of a source it found, which blue never cited, for a sentence
 // of the report: a backing outcome on a sentence no citation or computation marks is recorded; one
 // on a marked sentence is refused naming its anchor; a negative outcome is recorded on any sentence.
@@ -278,6 +303,12 @@ func (r *runner) readFoundSource(seatID, outcome string, kindless, fresh bool, a
 		return
 	}
 	quote, marked := r.foundSourceQuote(cur, outcome)
+	// A KINDLESS READING IS REFUSED FOR ITS BRIDGE, so it is not spent on this refusal.
+	if backsSentence(outcome) && !kindless {
+		if q := r.markedRefusalQuote(cur); q != "" {
+			quote, marked = q, true
+		}
+	}
 	if quote == "" {
 		return
 	}
@@ -292,7 +323,7 @@ func (r *runner) readFoundSource(seatID, outcome string, kindless, fresh bool, a
 		return
 	}
 	c, wantCopy, wantCopyURL := r.foundSourceReading(seatID, outcome, quote, url, axes)
-	backing := outcome != "refutes" && outcome != "absent" && outcome != "unreachable"
+	backing := backsSentence(outcome)
 	out, err := c.result()
 	env, isEnv := refusalEnvelopeIn(out)
 	switch {
