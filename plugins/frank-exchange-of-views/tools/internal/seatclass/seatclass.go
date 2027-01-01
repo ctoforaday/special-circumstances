@@ -58,11 +58,13 @@ var needles = []struct {
 	{"Final assembly", "judge"},
 	{"Blue synthesis", "blue-synthesize"},
 	{"Blue lane", "blue-lane"},
-	{"frontier hypotheses", "frontier"},
-	// The heads whose prompts carried the question themselves, kept for the archive.
+	{"Research debate opening, on the question", "frontier"},
+	// The heads whose prompts carried the question themselves, and the words that named the opening's,
+	// kept for the archive.
 	{"Red chair, topic", "red-chair"},
 	{"Blue response, topic", "blue-respond"},
 	{"Adjudication, topic", "judge"},
+	{"frontier hypotheses", "frontier"},
 	// The heads the epoch-shaped engine wrote, kept for the archive.
 	{"Red audit, round", "red-lens"},
 	{"Red chair, round", "red-chair"},

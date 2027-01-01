@@ -18,12 +18,28 @@ import (
 // choosing. So an inquiry gets what a gap has — an id, a status that moves with a stated
 // reason, and a judge: the lens that checks it (inquirycheck.go).
 
-// InquiryStatuses are the fates an inquiry may hold. `proposed` is an inquiry blue has put
-// forward and not yet resolved. `deferred` is an inquiry worth taking, and not by THIS run.
-// It is not `declined` (weighed, never run) and not `abandoned` (started, no answer) — it is kept,
-// and it is the carrier for bootstrapping a later run. Deliberately a PROPOSAL for a human
-// to select rather than a seed: a run that queues its own successor is a loop with no human
-// in it.
+// WHICH FATE SETTLES AN INQUIRY, AND ONE PREDICTION PER HYPOTHESIS, each in one text: the work items,
+// the PASS gate's lines, the refusal of a fate with no reason and the help pages of the acts that write
+// and judge an inquiry all print these, and the meaning of `declined` renders the same clause
+// (recordpb.DeclineClause), so none can teach another rule.
+// TestTheFatesReadOneWayWhereverASeatMeetsThem reads each as its seat is shown it.
+//
+// THE TEST IS THE QUESTION'S NEED, NOT WHETHER THE APPROACH RAN: what the question still needs prints
+// as future research and what it does not need, or another inquiry asks, as an alternative
+// (reportheading.InquirySections).
+const (
+	// DeclineRule is the two reasons to decline and the limit on both.
+	DeclineRule = "`declined` where " + recordpb.DeclineClause
+	// SettlingRule is every fate that settles an inquiry, by when it is the one to record.
+	SettlingRule = "`confirmed` or `refuted` where its one prediction held or failed; `abandoned` where the question the run was asked needs it and it was tried without an answer; `deferred` where the question needs it and it was not tried to an answer; " + DeclineRule
+	// OnePredictionRule is what a hypothesis holds, and SplitRule what is done with one that holds more.
+	OnePredictionRule = "ONE HYPOTHESIS MAKES ONE PREDICTION, one that could turn out true or false by itself: a second prediction is a second inquiry"
+	SplitRule         = "Where a hypothesis on the record joins several predictions and they came out differently, its inquiry is neither `confirmed` nor `refuted`: propose each prediction as an inquiry of its own, record the fate each one had, and record the joined inquiry `declined`, as asked piece by piece. A clause nobody tested is no contradiction: it becomes an inquiry of its own, `deferred` where the question needs it and `declined` where it does not"
+)
+
+// InquiryStatuses are the fates an inquiry may hold. `deferred` and `abandoned` are the carrier for
+// bootstrapping a later run. Deliberately a PROPOSAL for a human to select rather than a seed: a
+// run that queues its own successor is a loop with no human in it.
 // DERIVED FROM THE ENUM'S OWN `means`, like every other vocabulary with a declaration. This was a
 // hand-kept second copy whose glosses had already drifted from the proto's, so a seat's --help and
 // the record's vocabulary table described the same five words differently.
@@ -41,8 +57,8 @@ type Inquiry struct {
 	Hypothesis string
 	Status     string
 	Reason     string // the reason attached to the CURRENT status
-	// Method is the CURRENT fate's, exactly as Reason is: what an approach that ran actually did,
-	// what would settle the question of a deferred or declined one, what an abandoned one tried. A
+	// Method is the CURRENT fate's, exactly as Reason is: what was done for the approach a fate settles,
+	// or what would settle the question of a deferred one. A
 	// proposal holds none — it is written before any research, and a method printed beside the
 	// question from then reads as what was consulted, with nothing to check it against.
 	Method  string
@@ -126,8 +142,9 @@ func (a *Inquiry) LaneFates() []LaneFate {
 // sit only in the base phase, and what the synthesizer settles afterwards does not make them agree.
 //
 // A DIFFERENT SETTLED FATE IS A DISAGREEMENT FOR EVERY PAIR the fates' meanings give: confirmed
-// against refuted; an approach that ran (confirmed, refuted, abandoned) against one never run or
-// left to a later run (declined, deferred); abandoned, which gave no answer, against one that did.
+// against refuted; one that answered against one that gave no answer (abandoned, deferred); and any
+// fate of an inquiry the question needs against declined, which says it does not, or that another
+// inquiry asks it.
 func (a *Inquiry) LanesDisagree() bool {
 	latest := map[string]string{}
 	for _, s := range a.Steps {

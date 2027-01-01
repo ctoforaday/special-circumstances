@@ -333,19 +333,19 @@ report.md
 
 - `## Risk matrix`
   composed by: tool, from the open gaps on the board, one row for each: its problem, its grades and its required fix
-  how content reaches it: No act of blue's adds a row. A lens's `mint` opens a gap and with it a row, and the lens's `close` takes the row out; blue's `edit` answering the gap is what the lens closes on. A risk the report itself argues for is prose in the section that makes the claim.
+  how content reaches it: No act of blue's adds a row. A lens's `mint` opens a gap and with it a row, and the lens's `close` takes the row out; blue's `edit` answering the gap is what the lens closes on. With no gap open the report carries no Risk matrix, neither heading nor table. A risk the report itself argues for is prose in the section that makes the claim.
 
 - `## Research areas`
-  composed by: tool, from the inquiries on the record that are proposed, underway, confirmed or refuted, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
-  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `proposed`, `underway`, `confirmed` or `refuted` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
+  composed by: tool, from the inquiries on the record that are confirmed or refuted, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
+  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `confirmed` or `refuted` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
 
 - `## Future research directions`
-  composed by: tool, from the inquiries on the record that are deferred, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
-  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `deferred` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
+  composed by: tool, from the inquiries on the record that are proposed, underway, deferred or abandoned, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
+  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `proposed`, `underway`, `deferred` or `abandoned` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
 
 - `## Alternatives considered`
-  composed by: tool, from the inquiries on the record that are declined or abandoned, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
-  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `declined` or `abandoned` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
+  composed by: tool, from the inquiries on the record that are declined, one row for each, labelled: the question it asks, its hypothesis, its fate with the method it states, and what was found or why it stands there, in their author's words
+  how content reaches it: Blue's `inquiry propose` puts an approach on the record as `proposed`, and blue's `inquiry record` records its fate. An inquiry that is `declined` is listed under this heading; the heading is not written into the report's text, and neither is a list of approaches under another one.
 
 - `## Open questions`
   composed by: blue, from the section of this name in the report's text, which closes it

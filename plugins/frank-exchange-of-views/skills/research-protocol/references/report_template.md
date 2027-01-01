@@ -32,10 +32,15 @@ argument.
 
 - The TL;DR is 3–6 sentences: the answer, the confidence, the sharpest caveat.
 - The Catechism is the agreed answers and the case against at full strength (`catechism_template.md`).
-- Open questions are what the debate could not resolve; a question nobody could answer is a finding.
+- Open questions are what the answers raise and nobody took up. A question the research took up is
+  never listed there alone: it is an inquiry on the record, deferred or abandoned where nothing
+  answered it.
 
-A deferred inquiry reaches the report under Future research directions as a proposal a human selects,
-never an automatic seed of another run.
+**What the tool's inquiry sections mean.** Research areas is what was answered: the inquiries confirmed
+or refuted. Future research directions is what the question still needs: those deferred or abandoned,
+and any a run that ended without a PASS left unfinished. Alternatives considered is what was declined:
+what the question does not need, or another inquiry asks. A future research direction is a proposal a
+human selects, never an automatic seed of another run.
 
 **Why a set.** Measured on the archived runs, 70–76% of a single report.md was about the run, not
 the subject — the transcript, the board in full, an operator log LARGER THAN THE ENTIRE RESEARCH

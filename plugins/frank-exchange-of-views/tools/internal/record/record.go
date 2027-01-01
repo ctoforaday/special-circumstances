@@ -1561,7 +1561,10 @@ func validate(w writeView, seatID string, typ recordpb.EventType, body proto.Mes
 			if st == recordpb.InquiryStatus_INQUIRY_STATUS_CONFIRMED || st == recordpb.InquiryStatus_INQUIRY_STATUS_REFUTED {
 				return fmt.Errorf("a %s inquiry requires --reason — what the approach found, in the subject's terms. It is printed in the report on the inquiry's row, and an approach that ran with nothing said about what it found reads as one that was dropped", recordpb.Word(st))
 			}
-			return fmt.Errorf("a %s inquiry requires --reason (why it was not run, or what stopped it — the part a future run actually needs; a bare list of roads not taken is decoration)", recordpb.Word(st))
+			if st == recordpb.InquiryStatus_INQUIRY_STATUS_DECLINED {
+				return fmt.Errorf("a declined inquiry requires --reason — %s", DeclineRule)
+			}
+			return fmt.Errorf("a %s inquiry requires --reason — what was tried and what stopped it, in the subject's terms: the part later research needs, printed on the inquiry's row under Future research directions", recordpb.Word(st))
 		}
 		if err := requireInquiryAnswers(q, seatID, b); err != nil {
 			return err

@@ -373,6 +373,41 @@ print("ALL_PY_SIM_OK")
 		t.Fatalf("unexpected simulator output: %s", out)
 	}
 	headsNameTheirSeats(t, promptsPath)
+	promptsStateTheOpening(t, promptsPath)
+}
+
+// promptsStateTheOpening checks what this engine's prompts tell the seats that write hypotheses and the
+// report's Open questions, which debate.js's goldens cannot answer for: one prediction per hypothesis to
+// the frontier and the lanes, and to the synthesizer what Open questions holds and the one reason it has
+// to propose an inquiry.
+func promptsStateTheOpening(t *testing.T, path string) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prompts []struct{ Type, Prompt string }
+	if err := json.Unmarshal(b, &prompts); err != nil {
+		t.Fatal(err)
+	}
+	const one = "one that could turn out true or false by itself"
+	want := map[string][]string{
+		"blue-frontier": {one, "cannot say that half of a hypothesis held"},
+		"blue-lane":     {one, "cannot say that half of a hypothesis held"},
+		"blue-synthesizer": {"what the answers raise and nobody took up", "never listed there alone", "propose one only to split a hypothesis",
+			"decline the joined one as asked piece by piece"},
+	}
+	for _, p := range prompts {
+		for _, w := range want[p.Type] {
+			if !strings.Contains(p.Prompt, w) {
+				t.Errorf("debate.py's %s prompt does not say %q:\n%s", p.Type, w, p.Prompt)
+			}
+		}
+		delete(want, p.Type)
+	}
+	if len(want) != 0 {
+		t.Errorf("debate.py dispatched no seat of these types, so its prompts were not read: %v", want)
+	}
 }
 
 // headsNameTheirSeats checks that each prompt debate.py wrote classifies to the seat it was dispatched

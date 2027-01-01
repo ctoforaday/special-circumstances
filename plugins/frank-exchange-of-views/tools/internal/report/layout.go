@@ -80,8 +80,10 @@ type Section struct {
 	first []string
 	// fate, on an inquiry section, is which inquiry statuses it holds.
 	fate func(status string) bool
-	// none, on an inquiry section, is the sentence it holds when no inquiry has its fate: what that
-	// absence says about the subject, true for that fate alone.
+	// none, on an inquiry section, is the sentence it holds when no inquiry has its fate. IT SAYS THAT
+	// ITS OWN LIST IS EMPTY AND NOTHING MORE: the tool reads the inquiries and never the body's prose, so
+	// the sentence has to be true beside a full Open questions section, a body that weighs options of its
+	// own, a record with no inquiry at all, and a question the report leaves unanswered.
 	none string
 	// compose renders the section's body; nil for one a later pass over the whole document writes.
 	compose func(a *assembly, s Section) string
@@ -170,13 +172,13 @@ var layout = []Section{
 		compose: func(a *assembly, _ Section) string { return a.blue.body }},
 	{File: FileReport, Heading: "Risk matrix", Composer: Tool,
 		From:    "the open gaps on the board, one row for each: its problem, its grades and its required fix",
-		Path:    "No act of blue's adds a row. A lens's `mint` opens a gap and with it a row, and the lens's `close` takes the row out; blue's `edit` answering the gap is what the lens closes on. A risk the report itself argues for is prose in the section that makes the claim.",
+		Path:    "No act of blue's adds a row. A lens's `mint` opens a gap and with it a row, and the lens's `close` takes the row out; blue's `edit` answering the gap is what the lens closes on. With no gap open the report carries no Risk matrix, neither heading nor table. A risk the report itself argues for is prose in the section that makes the claim.",
 		compose: func(a *assembly, _ Section) string { return riskMatrix(a.bj) }},
 	// THREE DESCRIPTIVE AREAS, and every inquiry lands in exactly one: reportheading.InquirySections,
 	// in its order, says why three and which fates each holds.
-	inquiryLayoutRow(0, "No approach was put forward or pursued."),
-	inquiryLayoutRow(1, "No approach was kept for later research."),
-	inquiryLayoutRow(2, "No approach was weighed and set aside."),
+	inquiryLayoutRow(0, "No question is listed separately here."),
+	inquiryLayoutRow(1, "No question taken up here was kept for later research."),
+	inquiryLayoutRow(2, "No question taken up here was set aside."),
 	{File: FileReport, Heading: "Open questions", Composer: Blue,
 		From:    "the section of this name in the report's text, which closes it",
 		Path:    blueTextPath + " The write holds it last in the text, and a report with no section of this name ships without one.",

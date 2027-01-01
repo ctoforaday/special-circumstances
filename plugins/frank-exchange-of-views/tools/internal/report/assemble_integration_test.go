@@ -564,7 +564,7 @@ func TestAssemblyRefusesAReportItCannotReplay(t *testing.T) {
 			t.Errorf("a run with no report ingested ships %q in report.md: a line for a section nobody wrote\n%s", not, docs[0].Body)
 		}
 	}
-	if !strings.Contains(docs[0].Body, "## Risk matrix") {
+	if !strings.Contains(docs[0].Body, "## Research areas") {
 		t.Errorf("a run with no report ingested does not ship the sections the tool composes:\n%s", docs[0].Body)
 	}
 

@@ -511,7 +511,7 @@ const (
 	GapClass_GAP_CLASS_UNSOURCED_CLAIM                        GapClass = 29
 	GapClass_GAP_CLASS_UNCLASSIFIED                           GapClass = 30
 	// OUT OF SCOPE IS AN INQUIRY'S DEFECT (ruled by gblock 2026-11-01: a wanting inquiry holds the PASS
-	// until it is sound or out of scope). Blue answers it with a fate, declined or deferred with why,
+	// until it is sound or out of scope). Blue answers it by declining the inquiry, with why,
 	// and the mint is the judgement, so the class does not go by grade.
 	GapClass_GAP_CLASS_OUT_OF_SCOPE GapClass = 31
 	// COVERAGE MISSTATED IS A QUESTION PART'S DEFECT, as out_of_scope is an inquiry's: the coverage the
@@ -1071,9 +1071,10 @@ const (
 	// confirmed inquiries; `abandoned` is left for the inquiry that produced none.
 	InquiryStatus_INQUIRY_STATUS_REFUTED  InquiryStatus = 7
 	InquiryStatus_INQUIRY_STATUS_DEFERRED InquiryStatus = 3 // a deferral with no stated reason is indistinguishable from forgetting, and the report prints it under Future research directions
-	// DECLINED IS AN APPROACH NOBODY RAN, and the meaning says so because the word alone does not. The
-	// record holds no link from a computation or a section to an inquiry, so no write can tell a declined
-	// inquiry that was run from one that was not; the fate's own meaning is where the seat is told.
+	// DECLINED SAYS NOTHING OF WHETHER THE APPROACH RAN: one found beside the question, or asked again by
+	// narrower inquiries, is declined after it answered as well as before. No write can tell whether the
+	// question needs an inquiry; the fate's own meaning is where the seat is told, and the logic lens's
+	// check judges it.
 	InquiryStatus_INQUIRY_STATUS_DECLINED  InquiryStatus = 4
 	InquiryStatus_INQUIRY_STATUS_ABANDONED InquiryStatus = 5 // what stopped it is the part a future run needs: it stops a later run re-walking it
 )
@@ -5551,8 +5552,8 @@ type Inquiry struct {
 	// could not be stored either.
 	Question   *string `protobuf:"bytes,2,opt,name=question,proto3,oneof" json:"question,omitempty"`
 	Hypothesis *string `protobuf:"bytes,3,opt,name=hypothesis,proto3,oneof" json:"hypothesis,omitempty"`
-	// method is a FATE's account, as reason is: what an approach that ran actually did, what would
-	// settle the question of a deferred or declined one, what an abandoned one tried. A proposal holds
+	// method is a FATE's account, as reason is: what was done for the approach a fate settles, or what
+	// would settle the question of a deferred one. A proposal holds
 	// none (record.go's Inquiry arm refuses one), and the latest fate's method is the one printed.
 	Method *string        `protobuf:"bytes,4,opt,name=method,proto3,oneof" json:"method,omitempty"`
 	Status *InquiryStatus `protobuf:"varint,5,opt,name=status,proto3,enum=feov.record.v1.InquiryStatus,oneof" json:"status,omitempty"`
@@ -9093,7 +9094,7 @@ const file_record_proto_rawDesc = "" +
 	"\x1aCLASS_MATERIAL_UNSPECIFIED\x10\x00\x12\xcd\x01\n" +
 	"\x15CLASS_MATERIAL_ALWAYS\x10\x01\x1a\xb1\x01\x8a\xb5\x18\xac\x01every gap of this class is material, whatever its grade or the reader decision it is judged to change — the class decides it, and no ruling or holding makes it immaterial\x12\x85\x01\n" +
 	"\x14CLASS_MATERIAL_NEVER\x10\x02\x1ak\x8a\xb5\x18gno gap of this class is material, whatever its grade — it stays on the board and never holds the gate\x12m\n" +
-	"\x17CLASS_MATERIAL_BY_GRADE\x10\x03\x1aP\x8a\xb5\x18La gap of this class is material when its current severity is medium or above*\xf7a\n" +
+	"\x17CLASS_MATERIAL_BY_GRADE\x10\x03\x1aP\x8a\xb5\x18La gap of this class is material when its current severity is medium or above*\xeba\n" +
 	"\bGapClass\x12\x19\n" +
 	"\x15GAP_CLASS_UNSPECIFIED\x10\x00\x12\xda\x02\n" +
 	"%GAP_CLASS_CROSS_SECTION_CONTRADICTION\x10\x01\x1a\xae\x02\x8a\xb5\x18}two passages of the report state things that cannot both be true — figures, verdicts, grades, or the reasons given for themص\x18\x01\xe2\xb5\x18\x1cclaim_contradicts_own_record\xea\xb5\x18\x84\x01are both statements in the report's text, or is one of them the run's record — an inquiry's fate, an edit, a computation's output?\x12\xc3\x03\n" +
@@ -9126,8 +9127,8 @@ const file_record_proto_rawDesc = "" +
 	"\x1bGAP_CLASS_LIVE_SOURCE_DRIFT\x10\x1b\x1a\xb5\x02\x8a\xb5\x18\xa7\x01a claim or computation rests on a source's or tree's current state rather than the state the report cites or pins, so it reads differently now from when it was writtenص\x18\x01\xe2\xb5\x18\x15artifact_preservation\xea\xb5\x18his the artifact present and changed or read live, or missing or broken where the report says it is kept?\x12\xd3\x02\n" +
 	"\x1fGAP_CLASS_ARTIFACT_PRESERVATION\x10\x1c\x1a\xad\x02\x8a\xb5\x18\xa3\x01an artifact a reader needs to check the report — a computation, program, cached source or data file — is not kept, or does not run, where the report says it isص\x18\x03\xe2\xb5\x18\x11live_source_drift\xea\xb5\x18his the artifact present and changed or read live, or missing or broken where the report says it is kept?\x12\xac\x04\n" +
 	"\x19GAP_CLASS_UNSOURCED_CLAIM\x10\x1d\x1a\x8c\x04\x8a\xb5\x18\xd8\x02a claim of fact or a quotation the REPORT states with no citation or computation of its own behind it — no anchor, an anchor that resolves to nothing in the evidence, or an appeal to a result it never names. A source a lens read that backs the sentence, or says nothing of it, is not the report's citation: the gap stands until blue cites oneص\x18\x03\xe2\xb5\x18\x1ecitation_figure_misattribution\xea\xb5\x18\x84\x01does the report cite a source for the sentence that does not back it, or does the report cite nothing for it, whatever a lens found?\x12\x86\x01\n" +
-	"\x16GAP_CLASS_UNCLASSIFIED\x10\x1e\x1aj\x8a\xb5\x18bno other value fits this gap. The mint's reason names the nearest value and what it does not coverص\x18\x03\x12\xed\x02\n" +
-	"\x16GAP_CLASS_OUT_OF_SCOPE\x10\x1f\x1a\xd0\x02\x8a\xb5\x18\xb5\x01an inquiry asks a real question, but not the question this run was asked — its fate should set it aside, declined or deferred with why, rather than carry it as this run's researchص\x18\x01\xe2\xb5\x18\x11invalid_inference\xea\xb5\x18ydoes the inquiry's question bear on the question this run was asked, or does it bear on it and its fate's reasoning fail?\x12\x86\x04\n" +
+	"\x16GAP_CLASS_UNCLASSIFIED\x10\x1e\x1aj\x8a\xb5\x18bno other value fits this gap. The mint's reason names the nearest value and what it does not coverص\x18\x03\x12\xe1\x02\n" +
+	"\x16GAP_CLASS_OUT_OF_SCOPE\x10\x1f\x1a\xc4\x02\x8a\xb5\x18\xa9\x01an inquiry asks a real question, but not the question this run was asked — its fate should set it aside, declined with why, rather than carry it as this run's researchص\x18\x01\xe2\xb5\x18\x11invalid_inference\xea\xb5\x18ydoes the inquiry's question bear on the question this run was asked, or does it bear on it and its fate's reasoning fail?\x12\x86\x04\n" +
 	"\x1cGAP_CLASS_COVERAGE_MISSTATED\x10!\x1a\xe3\x03\x8a\xb5\x18\xb0\x02the report's coverage of the question is misstated on the record: a question part's coverage says covered where the report does not answer it, or not obtained or excluded where it does or where the reason given does not hold, or a part of the question the run was asked is on the record as no part at allص\x18\x01\xe2\xb5\x18\fout_of_scope\xea\xb5\x18\x95\x01is the defect in what the record states of the question the run was asked — its parts and their coverage — or in an inquiry the research took up?\x12\x88\x03\n" +
 	"\"GAP_CLASS_CLAIM_CONTRADICTS_SOURCE\x10 \x1a\xdf\x02\x8a\xb5\x18\xea\x01a source read against the sentence — cited by blue or found by red — states otherwise than the report; minted on your own standing reading that refutes: of the citation you name, or of a source you found for the sentence you quoteص\x18\x01\xe2\xb5\x18\x1ecitation_figure_misattribution\xea\xb5\x18Fdoes the source say otherwise than the sentence, or not say it at all?*\xc7\v\n" +
 	"\vDisposition\x12\x1b\n" +
@@ -9171,16 +9172,16 @@ const file_record_proto_rawDesc = "" +
 	"\x19PART_COVERAGE_UNSPECIFIED\x10\x00\x12K\n" +
 	"\x15PART_COVERAGE_COVERED\x10\x01\x1a0\x8a\xb5\x18,the report answers this part of the question\x12\xfd\x01\n" +
 	"\x1aPART_COVERAGE_NOT_OBTAINED\x10\x02\x1a\xdc\x01\x8a\xb5\x18\xd7\x01the report does not answer this part because the sources that would answer it could not be obtained — REQUIRES a reason naming them and what was tried; report.md states the part is not answered here for that cause\x12\xce\x01\n" +
-	"\x16PART_COVERAGE_EXCLUDED\x10\x03\x1a\xb1\x01\x8a\xb5\x18\xac\x01the report does not answer this part because it lies outside the answer the report gives — REQUIRES a reason saying why; report.md states the part lies outside its answer*\xcb\x0e\n" +
+	"\x16PART_COVERAGE_EXCLUDED\x10\x03\x1a\xb1\x01\x8a\xb5\x18\xac\x01the report does not answer this part because it lies outside the answer the report gives — REQUIRES a reason saying why; report.md states the part lies outside its answer*\xca\x10\n" +
 	"\rInquiryStatus\x12\x1e\n" +
 	"\x1aINQUIRY_STATUS_UNSPECIFIED\x10\x00\x12\xb2\x01\n" +
 	"\x17INQUIRY_STATUS_PROPOSED\x10\x01\x1a\x94\x01\x8a\xb5\x18\x8f\x01put forward and undecided — the state `inquiry propose` gives an inquiry; it owes a fate, and holds the PASS until it has one that settles it\x12\xc7\x01\n" +
 	"\x17INQUIRY_STATUS_UNDERWAY\x10\x02\x1a\xa9\x01\x8a\xb5\x18\xa4\x01you are working the question and it is still open — say what you learned in --reason. Each sitting re-records it with what changed, or records the fate it reached\x12\x96\x02\n" +
-	"\x18INQUIRY_STATUS_CONFIRMED\x10\x06\x1a\xf7\x01\x8a\xb5\x18\xf2\x01you RAN the approach and the hypothesis HELD — REQUIRES a reason saying what it found, which is in the report; it owes no further fate. An approach that ran and refuted its hypothesis is `refuted`, and one that gave no answer is `abandoned`\x12\xc3\x02\n" +
-	"\x16INQUIRY_STATUS_REFUTED\x10\a\x1a\xa6\x02\x8a\xb5\x18\xa1\x02you RAN the approach and what it found CONTRADICTED the hypothesis — REQUIRES a reason saying what it found, which is in the report; it owes no further fate. A refutation is an answer, and the row prints beside the confirmed ones. An approach that gave no answer is `abandoned`, not this\x12\xea\x01\n" +
-	"\x17INQUIRY_STATUS_DEFERRED\x10\x03\x1a\xcc\x01\x8a\xb5\x18\xc7\x01left for later research — kept, not set aside, and not yet answered. REQUIRES a reason saying, in the subject's terms, what the question still leaves unsettled; the method says what would settle it\x12\xc7\x02\n" +
-	"\x17INQUIRY_STATUS_DECLINED\x10\x04\x1a\xa9\x02\x8a\xb5\x18\xa4\x02you considered it and did NOT run it, and set it aside: one worth a later run is `deferred`. REQUIRES a reason. An approach you ran is not this, whatever it found: `confirmed` if the hypothesis held, `refuted` if what it found contradicted it, `abandoned` if it was started and no answer came\x12\x84\x02\n" +
-	"\x18INQUIRY_STATUS_ABANDONED\x10\x05\x1a\xe5\x01\x8a\xb5\x18\xe0\x01you STARTED it and NO ANSWER CAME — the method broke, the data was unavailable, or the question was given up. REQUIRES a reason saying what stopped it. An approach that ran and refuted its hypothesis is `refuted`, not this*\xf9\x04\n" +
+	"\x18INQUIRY_STATUS_CONFIRMED\x10\x06\x1a\xf7\x01\x8a\xb5\x18\xf2\x01you RAN the approach and the hypothesis HELD — REQUIRES a reason saying what it found, which is in the report; it owes no further fate. An approach that ran and refuted its hypothesis is `refuted`, and one that gave no answer is `abandoned`\x12\xd4\x03\n" +
+	"\x16INQUIRY_STATUS_REFUTED\x10\a\x1a\xb7\x03\x8a\xb5\x18\xb2\x03you RAN the approach and the hypothesis's ONE PREDICTION FAILED — REQUIRES a reason saying what it found, which is in the report; it owes no further fate. A refutation is an answer, and the row prints beside the confirmed ones. A hypothesis that joins several predictions, of which some held, is not this: each becomes an inquiry of its own, and the joined one is `declined`. An approach that gave no answer is `abandoned`, not this\x12\xa7\x02\n" +
+	"\x17INQUIRY_STATUS_DEFERRED\x10\x03\x1a\x89\x02\x8a\xb5\x18\x84\x02the question NEEDS it, and it was not tried to an answer — kept for later research. REQUIRES a reason saying, in the subject's terms, what the question still leaves unsettled; the method says what would settle it. One the question does not need is `declined`\x12\x81\x02\n" +
+	"\x17INQUIRY_STATUS_DECLINED\x10\x04\x1a\xe3\x01\x8a\xb5\x18\xde\x01set aside, REQUIRING a reason in the subject's words, because {{.DeclineClause}}. One the question needs and nothing else asks is `deferred` where it was not tried to an answer, `abandoned` where it was tried and none came\x12\xfb\x02\n" +
+	"\x18INQUIRY_STATUS_ABANDONED\x10\x05\x1a\xdc\x02\x8a\xb5\x18\xd7\x02the question NEEDS it, it was TRIED, and NO ANSWER CAME — the method broke, or the data was unavailable. REQUIRES a reason saying what was tried and what stopped it; the report prints it under Future research directions. An approach that ran and refuted its hypothesis is `refuted`, not this, and one the question does not need is `declined`*\xf9\x04\n" +
 	"\rMotionSubject\x12\x1e\n" +
 	"\x1aMOTION_SUBJECT_UNSPECIFIED\x10\x00\x12\x89\x01\n" +
 	"\x17MOTION_SUBJECT_PETITION\x10\x02\x1al\x8a\xb5\x18_you ask the bench to intervene — the constitutional short-circuit available to any party seat\xa2\xb5\x18\x05bench\x12\xbb\x01\n" +
