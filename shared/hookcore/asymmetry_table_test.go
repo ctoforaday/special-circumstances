@@ -313,11 +313,12 @@ var harnessAsymmetries = []asymmetryRow{
 	},
 	{
 		ID:              "bash-oauth-token-stripping",
-		Claim:           "Claude Code strips CLAUDE_CODE_OAUTH_TOKEN from a Bash tool's environment so lent subscription access tokens cannot leak into archived transcripts; Antigravity passes an inherited CLAUDE_CODE_OAUTH_TOKEN through to run_command.",
-		ClaudeBehaviour: "A Bash tool invoked inside `claude -p` sees an unset/empty CLAUDE_CODE_OAUTH_TOKEN even when the parent process authenticated with it.",
+		Claim:           "Claude Code strips CLAUDE_CODE_OAUTH_TOKEN from a Bash tool's environment so lent subscription access tokens cannot leak into archived transcripts, and passes an ordinary inherited variable (FEOV_LENT_SUBSCRIPTION) through to it unchanged; Antigravity passes an inherited CLAUDE_CODE_OAUTH_TOKEN through to run_command.",
+		ClaudeBehaviour: "A Bash tool invoked inside `claude -p` sees an unset/empty CLAUDE_CODE_OAUTH_TOKEN even when the parent process authenticated with it, and sees FEOV_LENT_SUBSCRIPTION with the value the parent process held.",
 		AgyBehaviour:    "A run_command tool invoked inside `agy -p` inherits CLAUDE_CODE_OAUTH_TOKEN from the parent process environment.",
 		RelyingOn: []string{
 			"scripts/universe.sh",
+			"plugins/frank-exchange-of-views/tools/internal/setup/billing.go",
 		},
 		Claude: asymBashOAuthTokenStrippingClaude,
 		Agy:    asymBashOAuthTokenStrippingAgy,
