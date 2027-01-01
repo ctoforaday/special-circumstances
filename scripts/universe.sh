@@ -49,8 +49,12 @@
 #
 # Env:
 #   WORKDIR   where the universe lives (default ~/sc-universes/universe); --dir sets it too. build,
-#             run, resume and shell refuse one whose project ($WORKDIR/src) has an instruction file
-#             at or above it, because a client hands that file to every seat
+#             run and shell refuse one whose project ($WORKDIR/src) has an instruction file at or
+#             above it that the harness hands a session: under claude CLAUDE.md, CLAUDE.local.md,
+#             .claude/CLAUDE.md and .claude/rules/ in any directory above; under --harness agy
+#             AGENTS.md, GEMINI.md and an always-on rule of .agents/rules/, up to the root of the
+#             repository the project is in. resume is not guarded: it continues a run whose seats
+#             already sat in that project
 #   BULK / JUDGMENT   default haiku/haiku — the engine's own --smoke tier
 #   SEAT_OVERRIDES    optional space-separated `<seat-id>=<[harness:]model>` overrides
 #   LANES     default 1
@@ -267,41 +271,54 @@ guard_no_live_run() {
   exit 3
 }
 
-# THE UNIVERSE'S PROJECT IS A CONSUMER'S: NO INSTRUCTION FILE AT OR ABOVE IT. A client hands the
-# instruction files of its working directory, and of every directory above it, to the lead and to
-# every seat, and a consumer's seat is handed none of the ones found here.
+# THE UNIVERSE'S PROJECT IS A CONSUMER'S: NO INSTRUCTION FILE AT OR ABOVE IT. A client hands a session
+# the instruction files of its working directory and of directories above it, and a consumer's seat
+# is handed none of the ones found on a developer's machine.
 #
-# WHICH FILES, FROM OBSERVATION. The client writes the files it hands a session into that session's
-# transcript (an `attachment` line of type `instructions`, one path each). Two one-turn sessions
-# started by `shell` (client 2.1.358), each in a project with every candidate three directories above
-# it and a different word in each file:
-#   handed:      <dir>/CLAUDE.md, <dir>/CLAUDE.local.md, <dir>/.claude/CLAUDE.md, and every *.md under
-#                <dir>/.claude/rules/, subdirectories included (2 of 2 sessions each); a CLAUDE.md in
-#                the universe directory and one in the project itself (1 of 1 each).
-#   not handed:  <dir>/AGENTS.md (0 of 2), and the home directory's own .claude/CLAUDE.md (0 of 2,
-#                with the other files of the same session handed; 0 of 6 seats in universes under
-#                ~/sc-universes), which is what lets a universe live under the home directory at all.
-# The directories are those of the PHYSICAL path: through a symlink, the files above the link's target
-# are handed and the one above the link is not (1 of 1).
-# NOT COVERED, NOT TESTED: the home directory's .claude/rules/; the filesystem root; what `agy` hands
-# a session (AGENTS.md or any file of its own), so under --harness agy this refuses the files above
-# and nothing else. Refused on the form alone, untested in that place: CLAUDE.md and CLAUDE.local.md
-# directly in the home directory, and the other three forms in the universe directory and the project.
+# WHICH FILES IS AN OBSERVATION, AND A LIVE TEST HOLDS IT: the `instruction-files-above-project` row
+# of harnessAsymmetries in shared/hookcore. It writes every file named below, each with a word of its
+# own, into a project and into each of the three directories above it, runs one turn under each
+# client, and reads what the client records having handed the session: Claude Code, the transcript's
+# `attachment` lines of type `instructions`; Antigravity, the rule paths in the conversation's
+# database, checked against the words the model names. Observed on Claude Code 2.1.358 and agy 1.6.7.
 #
-# A CHECKOUT OF THIS REPOSITORY IS THE SAME REFUSAL WITH ITS OWN WAY OUT. From one, the files are
-# CLAUDE.md, AGENTS.md and the always-on skills: about 50 KB at the head of every sitting (measured on
-# a 43-seat run: about a sixth of each seat's opening context). The repository is recognised by its
-# root commit, which a worktree and a full clone both hold; a shallow clone cut elsewhere is not
-# recognised. A run ABOUT this repository puts the checkout BESIDE the project and names it in the
-# topic: a seat reads it by path and is handed none of its instructions (measured: a Workflow seat
-# whose project sits beside the checkout reads its files and receives no line of its CLAUDE.md or
-# AGENTS.md).
+# CLAUDE CODE hands, from the project and from EVERY directory above it: CLAUDE.md, CLAUDE.local.md,
+# .claude/CLAUDE.md and every *.md under .claude/rules/, subdirectories included (22 of 22 files, the
+# home directory's CLAUDE.md and CLAUDE.local.md among them). It hands no AGENTS.md, GEMINI.md or
+# .agents/rules/ file (0 of 25), and, with CLAUDE_CONFIG_DIR naming another directory, nothing of
+# the HOME DIRECTORY's own .claude/, neither its CLAUDE.md nor its rules/ (0 of 3), which is what
+# lets a universe live under the home directory at all. The directories are those of the PHYSICAL
+# path: through a symlink, a session is handed the file above the link's target and not the one
+# above the link (1 of 1, in a session started by `shell`; the live test does not hold this one).
+#
+# ANTIGRAVITY hands, from the project and from each directory above it UP TO THE ROOT OF THE
+# REPOSITORY THE PROJECT IS IN: AGENTS.md, GEMINI.md, and a *.md directly in .agents/rules/ whose
+# frontmatter says `trigger: always_on` (9 of 9 files with a repository root two directories above
+# the project, and nothing from the directory above that root). With no repository around the
+# project it hands the project's own three and nothing from above (0 of 9). It hands no rule without
+# that frontmatter line, none in a subdirectory of .agents/rules/, and none of Claude Code's files
+# (0 of 28 in each session). So each harness is refused its own files and not the other's.
+#
+# NOT COVERED, NOT TESTED: the filesystem root; under Antigravity a rule with another `trigger:`, a
+# repository whose .git is a file (a worktree's, taken here as a root like any other) and whether
+# its walk follows the physical path; a seat of one harness in a run the other leads.
+#
+# A CHECKOUT OF THIS REPOSITORY IS THE SAME REFUSAL WITH ITS OWN WAY OUT, under either harness. From
+# one, the files are CLAUDE.md, AGENTS.md and the always-on skills: about 50 KB at the head of every
+# sitting (measured on a 43-seat run: about a sixth of each seat's opening context). The repository
+# is recognised by its root commit, which a worktree and a full clone both hold; a shallow clone cut
+# elsewhere is not recognised. A run ABOUT this repository puts the checkout BESIDE the project and
+# names it in the topic: a seat reads it by path and is handed none of its instructions (measured: a
+# Workflow seat whose project sits beside the checkout reads its files and receives no line of its
+# CLAUDE.md or AGENTS.md).
 #
 # Called before anything is created, so a refused location is left as it was found: the project may
-# not exist yet, and the walk starts from the path it will have. `resume` is refused like the rest:
-# the seats still to sit would be handed the file, whatever the ones before them were handed.
+# not exist yet, and the walk starts from the path it will have.
+#
+# `resume` DOES NOT CALL IT. It continues a run whose seats already sat in that project: a refusal
+# takes the file from none of them and leaves the run with no way to finish.
 refuse_instructions_above_project() {
-  local what="$1" src home dir ours found=""
+  local what="$1" src home dir ours top found=""
   src="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$WORKDIR/src" 2>/dev/null)"
   home="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$HOST_HOME" 2>/dev/null)"
   [[ "$src" == /* && "$home" == /* ]] || die "could not resolve $WORKDIR/src and $HOST_HOME to physical paths, so nothing says which instruction files a seat would be handed"
@@ -316,6 +333,37 @@ refuse_instructions_above_project() {
     printf '  For a run ABOUT this repository, put the checkout beside the project and name it in the topic:\n' >&2
     printf '    git -C %s worktree add --detach %s/subject <ref>\n' "$REPO" "$WORKDIR" >&2
     printf '    %s --dir %s run "<topic> The repository is checked out at ../subject."\n' "${BASH_SOURCE[0]}" "$WORKDIR" >&2
+    exit 1
+  fi
+
+  if [ "$HARNESS" = "agy" ]; then
+    # The walk ends at the root of the repository the project is in, and at the project itself when
+    # it is in none.
+    top="$src"
+    dir="$src"
+    while [ "$dir" != / ]; do
+      if [ -e "$dir/.git" ]; then top="$dir"; break; fi
+      dir="$(dirname "$dir")"
+    done
+    dir="$src"
+    while [ -z "$found" ]; do
+      if [ -e "$dir/AGENTS.md" ]; then
+        found="$dir/AGENTS.md"
+      elif [ -e "$dir/GEMINI.md" ]; then
+        found="$dir/GEMINI.md"
+      elif [ -d "$dir/.agents/rules" ]; then
+        found="$(find "$dir/.agents/rules/" -maxdepth 1 -name '*.md' -exec grep -lE '^trigger:[[:space:]]*always_on[[:space:]]*$' {} + 2>/dev/null | head -n 1)"
+      fi
+      [ "$dir" != "$top" ] || break
+      dir="$(dirname "$dir")"
+    done
+    [ -n "$found" ] || return 0
+    printf '[universe] ERROR: %s is an instruction file at or above the project, %s.\n' "$found" "$src" >&2
+    printf '  Antigravity hands a session the rule files of its working directory, and of each directory\n' >&2
+    printf '  above it up to the root of the repository it is in: the run would be handed this file, which\n' >&2
+    printf '  no consumer has.\n' >&2
+    printf '  Pick a --dir with no instruction file above it:\n' >&2
+    printf '    %s --harness agy --dir <other> %s\n' "${BASH_SOURCE[0]}" "$what" >&2
     exit 1
   fi
 
@@ -334,15 +382,10 @@ refuse_instructions_above_project() {
   done
   [ -n "$found" ] || return 0
   printf '[universe] ERROR: %s is an instruction file at or above the project, %s.\n' "$found" "$src" >&2
-  printf '  A client hands the instruction files of its working directory, and of every directory above\n' >&2
+  printf '  Claude Code hands the instruction files of its working directory, and of every directory above\n' >&2
   printf '  it, to the lead and to every seat: every seat would be handed this file, which no consumer has.\n' >&2
-  if [ "$what" = resume ]; then
-    printf '  A run is resumed where it started, so this one is resumed only with that file gone. A new run\n' >&2
-    printf '  takes a --dir with no instruction file above it.\n' >&2
-  else
-    printf '  Pick a --dir with no instruction file above it:\n' >&2
-    printf '    %s --dir <other> %s\n' "${BASH_SOURCE[0]}" "$what" >&2
-  fi
+  printf '  Pick a --dir with no instruction file above it:\n' >&2
+  printf '    %s --dir <other> %s\n' "${BASH_SOURCE[0]}" "$what" >&2
   exit 1
 }
 
@@ -991,7 +1034,6 @@ cmd_run() {
 # one record, and an unknown process state is not evidence of a dead one.
 cmd_resume() {
   [ "$HARNESS" != "agy" ] || die "resume is not supported for --harness agy (Antigravity run_workflow has no resumeFromRunId)"
-  refuse_instructions_above_project "resume"
   universe_env; clear_seat_env
   case "$(process_state)" in
     running)

@@ -206,17 +206,27 @@ when you want the new code, and the next `run` picks it up.
 It isolates the other way too: the run's project is `$WORKDIR/src`, so its `.claude/run-live.json`,
 its pins and its push freeze sit there, away from the tree you develop in.
 
-**The project is a consumer's: no instruction file at or above it.** A client hands the instruction
-files of its working directory, and of every directory above it, to the lead and to every seat, and a
-consumer's seat is handed none of the ones on a developer's machine. `build`, `run`, `resume` and
-`shell` refuse a `$WORKDIR/src` with one at or above it, name the file, and create nothing. The files
-are the ones a Claude Code session was observed being handed: `CLAUDE.md`, `CLAUDE.local.md`,
-`.claude/CLAUDE.md` and any `.md` under `.claude/rules/`, in the project and in each directory above it
-(by its physical path). The home directory's own `.claude/CLAUDE.md` is the one exception, because a
-session elsewhere under the home directory is not handed it. So a universe under `~/.claude/`, which
-includes `~/.claude/scratch/`, is refused wherever the user has a `~/.claude/CLAUDE.md`: it sits above
-the project as a plain `CLAUDE.md`. What `agy` hands a session from the directories above it is not
-tested, and under `--harness agy` the refusal covers the same files and no others.
+**The project is a consumer's: no instruction file at or above it.** A client hands a session the
+instruction files of its working directory and of directories above it, and a consumer's seat is
+handed none of the ones on a developer's machine. `build`, `run` and `shell` refuse a `$WORKDIR/src`
+with one at or above it, name the file, and create nothing. Which files depends on the harness: each
+set is what that client hands a one-turn session, and
+`TestLiveAsymmetries/instruction-files-above-project` holds both.
+
+- **Claude Code**: `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md` and any `.md` under
+  `.claude/rules/`, in the project and in every directory above it (by its physical path). The home
+  directory's own `.claude/` is the one exception: with `CLAUDE_CONFIG_DIR` naming the universe's
+  directory, a session is handed neither its `CLAUDE.md` nor its `rules/`. So a universe under
+  `~/.claude/`, which includes `~/.claude/scratch/`, is refused wherever the user has a
+  `~/.claude/CLAUDE.md`: it sits above the project as a plain `CLAUDE.md`.
+- **Antigravity** (`--harness agy`): `AGENTS.md`, `GEMINI.md` and any `.md` directly in
+  `.agents/rules/` whose frontmatter says `trigger: always_on`, in the project and in each directory
+  above it up to the root of the repository the project is in. A project in no repository is handed
+  its own and nothing from above.
+
+Neither client hands a session the other's files, so each refusal covers its own. `resume` is not
+guarded: it continues a run whose seats already sat in that project, and a refusal takes the file
+from none of them.
 
 From a checkout of this repository the files are `CLAUDE.md`, `AGENTS.md` and the always-on skills,
 about 50 KB at the head of every sitting, and the refusal says what to do instead. For a run *about*
@@ -308,11 +318,13 @@ credentials for either, so it skips them; a run here is the check.
 | `TestLiveAntigravityEventContract` | `shared/hookcore` | agy's SessionStart fires once per new conversation and not on resume; PreInvocation fires every model step, `invocationNum` from 0 each turn; an injected ephemeral message is acted on; hooks never receive the language server's address or token, the agent's shell does |
 | `TestLiveAntigravityMailboxWake` (`ChosenTokenIsHonoured`, `SendWakesIdle`, `SendHeldElsewhere`, `WakeOnlyRealMail`, `SessionRowOnce`, `DeferSurvivesCompaction`, `MidTurnReachesNextStep`) | `plugins/gray-area/tools` (`./cmd/telepathy`) | a language server started with `ANTIGRAVITY_SERVER_CSRF_TOKEN` takes that token and refuses another; `send` queues a message and its wake makes an idle conversation answer it; a conversation another server holds gets no wake and no second holder; `agy-wake` wakes only for real mail; gray-area's hooks, built from the checkout, write one session row per conversation and none on resume; a deferred ledger request survives real `/compact` (`CHECKPOINT`) via `PreInvocation(0)` reminder; a mid-turn send reaches the model at the next step |
 | `TestLiveAntigravityContract`, `TestLiveClaudeContract`, `TestLiveShipped*` | `shared/hookcore` | the PreToolUse block and rewrite and the shipped plugins under each client |
+| `TestLiveAsymmetries/instruction-files-above-project` | `shared/hookcore` | which instruction files each client hands a session from the project and the directories above it, which is the set `universe.sh` refuses under that harness; three one-turn sessions. Run it after an upgrade of either client and after a change to that refusal |
 
 ```sh
 unset $(env | grep -o '^FEOV_[A-Z_]*')
 HOOKCORE_LIVE=1 go -C shared/hookcore test -count=1 -run 'TestLiveShippedAntigravity|TestLiveAntigravity' .
 HOOKCORE_LIVE=1 go -C plugins/gray-area/tools test -count=1 -run TestLiveAntigravityMailboxWake ./cmd/telepathy
+HOOKCORE_LIVE=1 go -C shared/hookcore test -count=1 -v -run 'TestLiveAsymmetries/instruction-files-above-project' .
 ```
 
 Each live test runs in a throwaway home created with `shared/testhome.NewLiveHome` and
