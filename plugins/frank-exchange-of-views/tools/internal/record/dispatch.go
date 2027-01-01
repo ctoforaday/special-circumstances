@@ -609,7 +609,11 @@ func foldPlan(params Params, r planReads) Plan {
 		case routeRemandOwed:
 			lens, blue := debate(g, route, x)
 			author, heldOut := seatName(closings.author(g.id)), heldOut && closings.author(g.id) == blueRespondSeat
-			plan.RemandOwed = append(plan.RemandOwed, RemandOwed{GapID: g.id, Direction: g.direction})
+			// AN EXCHANGE THAT WAITS ON BLUE'S ACT CANNOT BE HAD WHERE BLUE IS HELD OUT, whoever else the gap
+			// readies: the lens's turn there comes from a change that names no gap, which answers no remand.
+			if !(blue && heldOut) {
+				plan.RemandOwed = append(plan.RemandOwed, RemandOwed{GapID: g.id, Direction: g.direction})
+			}
 			ready := author + " is ready for the one more exchange the remand grants, and it begins with " + author + "'s act"
 			switch {
 			case x.subjectClosed && lens:
@@ -617,13 +621,13 @@ func foldPlan(params Params, r planReads) Plan {
 			case x.subjectClosed:
 				ready = "the gap it is about is closed, so no act of its author's answers it, and its raiser has had its turn on that: its author is ready"
 			case lens && blue && heldOut:
-				ready = "its raiser is ready for the one more exchange the remand grants, and " + blueHeldOutClause
+				ready = "its raiser is ready on a change to what it is about; " + remandWaitsOnHeldBlue
 			case lens && blue:
 				ready = "its raiser and " + author + " are ready for the one more exchange the remand grants"
 			case lens:
 				ready = author + " has acted, and its raiser is ready to audit that answer, which ends the one more exchange the remand grants"
 			case heldOut:
-				ready = "the one more exchange the remand grants begins with blue's act, and " + blueHeldOutClause + ", so that exchange cannot be had before the run ends"
+				ready = remandWaitsOnHeldBlue
 			}
 			if !g.material {
 				plan.Why = append(plan.Why, fmt.Sprintf("%s: open and not material (%s), and remanded by the bench, whose remand outranks materiality — %s, "+RemandDirectionPrefix+"%s",
@@ -905,10 +909,10 @@ func foldPlan(params Params, r planReads) Plan {
 			}
 		}
 	}
-	// A REMAND IS OWED WORK ONLY WHERE THIS PLAN READIES A PARTY FOR ITS EXCHANGE. In the epoch that
-	// holds blue out, a remand whose exchange still waits on blue's act can no longer be had before the
-	// run ends — blue sits neither there nor at the final sitting — and at the final sitting nobody sits:
-	// such a remand is not on remand_owed, and its line says why. The gap stays open and holds the PASS.
+	// A REMAND IS OWED WORK ONLY WHERE THIS PLAN READIES A PARTY FOR ITS EXCHANGE: at the final sitting
+	// nobody sits for one. A remand whose exchange waits on blue in the epoch that holds blue out is not
+	// listed above, since blue sits neither there nor at the final sitting. Its line says why, and the gap
+	// stays open and holds the PASS.
 	owedNow := []RemandOwed{}
 	for _, o := range plan.RemandOwed {
 		if seen[o.GapID] {
@@ -939,6 +943,9 @@ func (p Plan) BlueHeldOut() bool { return blueHeldOut(Params{MaxEpochs: p.MaxEpo
 
 // blueHeldOutClause is the plan's words for blue in the epoch blueHeldOut names.
 const blueHeldOutClause = "blue is held out of this epoch, the last that dispatches a lens under the run's epoch limit"
+
+// remandWaitsOnHeldBlue is the plan's words for a remand whose exchange waits on blue in that epoch.
+const remandWaitsOnHeldBlue = "the one more exchange the remand grants begins with blue's act, and " + blueHeldOutClause + ", so that exchange cannot be had before the run ends"
 
 // HeardAtTheExit reports whether a motion of subj filed at the run's final sitting still reaches a
 // seat that can change how the run ends. A petition does: the terminal bench hears a petition standing

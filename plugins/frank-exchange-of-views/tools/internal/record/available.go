@@ -320,8 +320,11 @@ func remandedGapForChair(g WorkGapState, blueOut bool) string {
 		return head + g.ID + " is open because the BENCH REMANDED it, and the gap it is about, " + g.AboutRef + ", is closed — the dispatch readies its raiser to close it or keep it: " + g.DocketDirection
 	case g.route == routeRemandOwed && g.subjectClosed:
 		return head + g.ID + " is open because the BENCH REMANDED it, and the gap it is about, " + g.AboutRef + ", is closed — its raiser has had its turn on that, and the dispatch readies its author: " + g.DocketDirection
-	case g.route == routeRemandOwed && blueOut && g.lensDue:
+	case g.route == routeRemandOwed && blueOut && !g.blueDue:
 		return head + g.ID + " is open because the BENCH REMANDED it — blue has acted on it, and the dispatch readies its raiser to audit that answer, which ends the one more exchange; " + blueHeldOutClause + ": " + g.DocketDirection
+	case g.route == routeRemandOwed && blueOut && g.lensDue:
+		// A CHANGE THAT NAMES NO GAP gave the raiser its turn, and answers no remand.
+		return head + g.ID + " is open because the BENCH REMANDED it — the dispatch readies its raiser on a change to what it is about; the one more exchange begins with blue's act, and " + blueHeldOutClause + ", so that exchange cannot be had before the run ends; the gap stays open and holds the PASS: " + g.DocketDirection
 	case g.route == routeRemandOwed && blueOut:
 		return head + g.ID + " is open because the BENCH REMANDED it — its one more exchange begins with blue's act, and " + blueHeldOutClause + ", so that exchange cannot be had before the run ends; the gap stays open and holds the PASS: " + g.DocketDirection
 	}
