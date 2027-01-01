@@ -57,6 +57,7 @@ readlink /proc/$$/fd/1 > "$STUB_DIR/stdout.$n"
 pwd > "$STUB_DIR/cwd.$n"
 printf '%s\n' "$CLAUDE_CONFIG_DIR" > "$STUB_DIR/config.$n"
 printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN:-}" > "$STUB_DIR/token.$n"
+printf '%s\n' "${FEOV_LENT_SUBSCRIPTION-unset}" > "$STUB_DIR/lent_subscription.$n"
 printf '%s\n' "$CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS" > "$STUB_DIR/ceiling.$n"
 printf '%s\n' "${CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG:-}" > "$STUB_DIR/account_dialog.$n"
 sleep 600 &
@@ -899,6 +900,76 @@ func TestARunLendsTheAccessTokenAndHoldsNoCredentialFile(t *testing.T) {
 	}
 }
 
+// writeHostPlan gives the host login a plan: the subscription type and rate-limit tier in its
+// credential file, beside a token with ten hours to run, and the billing type in the account file
+// at the top of the home directory.
+func writeHostPlan(t *testing.T, home string) {
+	t.Helper()
+	creds := map[string]any{"claudeAiOauth": map[string]any{
+		"accessToken":      "lent-token",
+		"refreshToken":     "host-refresh",
+		"expiresAt":        time.Now().Add(600 * time.Minute).UnixMilli(),
+		"subscriptionType": "max",
+		"rateLimitTier":    "default_claude_max_20x",
+	}}
+	acct := map[string]any{"oauthAccount": map[string]any{
+		"billingType":  "stripe_subscription",
+		"emailAddress": "host@example.invalid",
+		"accountUuid":  "acct-1",
+	}}
+	for path, v := range map[string]any{
+		filepath.Join(home, ".claude", ".credentials.json"): creds,
+		filepath.Join(home, ".claude.json"):                 acct,
+	} {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// statedPlan is what a run started from writeHostPlan's login is told in FEOV_LENT_SUBSCRIPTION.
+const statedPlan = `{"billingType":"stripe_subscription","rateLimitTier":"default_claude_max_20x","subscriptionType":"max"}`
+
+// Setup runs in the lead's Bash tool, which is handed neither a credential file nor the lent token,
+// so the run that lends a token states the plan it is a token of: the three facts the host's files
+// name, and nothing else those files hold.
+func TestARunThatLendsATokenStatesThePlanToSetup(t *testing.T) {
+	u := newUniverse(t)
+	writeHostPlan(t, u.scratch)
+	out, rc := u.verb("run", "--no-follow", topic)
+	if rc != 0 {
+		t.Fatalf("run --no-follow exit %d:\n%s", rc, out)
+	}
+	u.stubStarted(1)
+	got := u.readStub("lent_subscription.1")
+	if got != statedPlan {
+		t.Errorf("the run's FEOV_LENT_SUBSCRIPTION is %q, want %q", got, statedPlan)
+	}
+	for _, never := range []string{"lent-token", "host-refresh", "example.invalid", "acct-1"} {
+		if strings.Contains(got, never) {
+			t.Errorf("the statement carries %q, which is not a fact about the plan: %s", never, got)
+		}
+	}
+	if !strings.Contains(out, "FEOV_LENT_SUBSCRIPTION: "+statedPlan) {
+		t.Errorf("the launch does not say what it stated:\n%s", out)
+	}
+}
+
+// The statement is this launch's reading of the host's files. One inherited from the caller is not
+// passed on: a login whose files name no plan states none, whatever the caller's shell held.
+func TestARunStatesOnlyWhatTheHostsFilesSay(t *testing.T) {
+	u := newUniverse(t)
+	u.extraEnv = []string{"FEOV_LENT_SUBSCRIPTION=" + statedPlan}
+	u.startDetached()
+	if got := u.readStub("lent_subscription.1"); got != "{}" {
+		t.Errorf("a login whose files name no plan ran with FEOV_LENT_SUBSCRIPTION=%q, want {}", got)
+	}
+}
+
 func TestARunWithNoHostLoginIsRefused(t *testing.T) {
 	u := newUniverse(t)
 	if err := os.Remove(filepath.Join(u.scratch, ".claude", ".credentials.json")); err != nil {
@@ -926,6 +997,7 @@ func TestAShortTokenIsRenewedThroughTheHostLoginFirst(t *testing.T) {
 		"CLAUDE_CODE_CLIENT_KEY=/etc/ssl/client.key",
 		"CLAUDE_CODE_CERT_STORE=system",
 		"CLAUDE_CODE_PROXY_RESOLVES_HOSTS=1",
+		"FEOV_LENT_SUBSCRIPTION=" + statedPlan,
 	}
 	// Pass a live pipe on stdin so checking /dev/null on the host renewal turn fails if </dev/null is removed.
 	pr, pw, err := os.Pipe()
@@ -962,7 +1034,7 @@ func TestAShortTokenIsRenewedThroughTheHostLoginFirst(t *testing.T) {
 		t.Errorf("the run was lent %q, want the renewed token", got)
 	}
 	renewEnv := u.readStub("renew_env.1")
-	for _, forbidden := range []string{"SC_RELEASE_BASE_URL=", "CLAUDE_CONFIG_DIR=", "CLAUDE_CODE_PLUGIN_CACHE_DIR=", "CLAUDE_CODE_OAUTH_TOKEN="} {
+	for _, forbidden := range []string{"SC_RELEASE_BASE_URL=", "CLAUDE_CONFIG_DIR=", "CLAUDE_CODE_PLUGIN_CACHE_DIR=", "CLAUDE_CODE_OAUTH_TOKEN=", "FEOV_LENT_SUBSCRIPTION="} {
 		if strings.Contains(renewEnv, forbidden) {
 			t.Errorf("host claude renewal inherited %s:\n%s", forbidden, renewEnv)
 		}

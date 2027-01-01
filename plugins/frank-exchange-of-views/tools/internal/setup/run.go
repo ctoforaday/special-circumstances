@@ -537,11 +537,20 @@ func gitHead(git GitFunc) string {
 // deliberately isolated environment — and refusing it would break those to protect a wallet the
 // tool cannot see. What is not legitimate is doing it SILENTLY, so this makes the quiet case loud
 // and leaves the decision where it belongs.
+//
+// A STATED PLAN IS PRINTED AS A STATEMENT. Where setup read no credential file and the launcher
+// states the plan (LentSubscriptionEnv), the line names the variable and says no credential was
+// read, so what setup was told never reads as what setup found.
 func reportBilling(b record.BillingIdentity, stdout, stderr io.Writer) {
 	if b.Subscription() {
 		where := "the default config"
 		if b.Isolated {
 			where = b.ConfigDir
+		}
+		if b.Stated() {
+			fmt.Fprintf(stdout, "run-setup: billing to %s (%s), as %s states; %s holds no credential file to read\n",
+				orUnknown(b.BillingType), orUnknown(b.SubscriptionType), LentSubscriptionEnv, where)
+			return
 		}
 		fmt.Fprintf(stdout, "run-setup: billing to %s (%s), from %s\n",
 			orUnknown(b.BillingType), orUnknown(b.SubscriptionType), where)
