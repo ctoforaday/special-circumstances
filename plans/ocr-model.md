@@ -216,11 +216,12 @@ pages are read, so a seat learns it from the answer it was getting anyway.
    - A quote is looked for in the pages read. If it is not there and pages are missing, the refusal says that those pages
      are not read yet, and never that the source lacks the words.
    - Search covers the pages read and names the ones it did not cover.
-      - **A citation with no quote is refused while pages are unread.** Today a scan nobody has read counts as a source with
+   - **A citation with no quote is refused while pages are unread.** Today a scan nobody has read counts as a source with
      no text, and `cite` accepts it bare. Left alone, citing early would be the way round the quote check. A scan whose
      reading failed on every page still counts as having no text.
    - **`absent` is refused while pages are unread**, for the reason it is refused on an abstract today: silence in a part is
-     not silence in the work.
+     not silence in the work. A page that failed or was cut does not refuse it: the answer names that page,
+     and the lens can look at its image.
    - **What today's refusal of an incomplete reading protects** is that a part is not reported as the whole. The three rules
      above carry that duty, and a page whose text does not match its receipt is refused as now.
    - Recorded citations do not move. Each holds its own words, the text around them, its page and the hash of that page's
