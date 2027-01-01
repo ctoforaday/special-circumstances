@@ -27,7 +27,8 @@ import (
 //     foreground `mv`). Sleep starts with SIGTERM ignored so group SIGTERM tests the stub's own
 //     STUB_AGY_IGNORE_TERM_ONCE handler rather than killing sleep on the first signal.
 //   - Otherwise, universe.sh is running the universe shell/run: it copies the lent universe token
-//     to a per-universe path $STUB_DIR/agy_lent.<workdir-base>.json and exits 0.
+//     to a per-universe path $STUB_DIR/agy_lent.<workdir-base>.json, writes its environment to
+//     $STUB_DIR/agy_env.<workdir-base> and exits 0.
 const stubAgy = `#!/usr/bin/env bash
 set -euo pipefail
 if [ "${1:-}" = "plugin" ] && [ "${2:-}" = "install" ]; then
@@ -92,6 +93,7 @@ PY
 fi
 wd_tag="$(basename "$(dirname "$HOME")")"
 cp "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" "$STUB_DIR/agy_lent.${wd_tag}.json"
+env > "$STUB_DIR/agy_env.${wd_tag}"
 exit 0
 `
 
@@ -500,6 +502,26 @@ func TestAgyTokenStagesWhenFreshStripsRefreshAndPreservesCompanions(t *testing.T
 	}
 	if b, err := os.ReadFile(filepath.Join(univDir, "installation_id")); err != nil || string(b) != "universe-install" {
 		t.Errorf("lend_agy_access_token overwrote installation_id: err=%v body=%q", err, string(b))
+	}
+}
+
+// Under Antigravity no Claude subscription token is lent, so nothing states a plan to setup: the
+// client starts without FEOV_LENT_SUBSCRIPTION even when the caller's shell holds one.
+func TestAnAntigravityShellStatesNoLentSubscription(t *testing.T) {
+	u := newAgyUniverse(t)
+	writeHostAgyToken(t, u.scratch, 45*time.Minute, "ya29.fresh-host")
+	writeHostPlan(t, u.scratch)
+	u.extraEnv = []string{"FEOV_LENT_SUBSCRIPTION=" + statedPlan}
+	out, rc := u.verb("--harness", "agy", "shell")
+	if rc != 0 {
+		t.Fatalf("exit %d:\n%s", rc, out)
+	}
+	env := u.readStub("agy_env." + filepath.Base(u.workdir))
+	if !strings.Contains(env, "HOME="+filepath.Join(u.workdir, "home")) {
+		t.Fatalf("the stub's environment is not the universe shell's:\n%s", env)
+	}
+	if strings.Contains(env, "FEOV_LENT_SUBSCRIPTION") {
+		t.Errorf("an Antigravity shell, which is lent no Claude token, started with a stated plan:\n%s", env)
 	}
 }
 
