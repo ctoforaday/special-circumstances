@@ -20,25 +20,25 @@ import (
 // the number the archives give: the comparison is of that many rows, and a count that moves — a new
 // archive, or a migration that writes another record — fails here with every total, to be read and
 // restated. Two are zero: no archive holds a close after the seat's next opening or a delivery in no
-// sitting; recordsql's seeded record holds each. The two deliveries to a seat that is no lens are the
-// chair's in 2026-12-26_report-doclang-tree, which bears the changes outside a retired lens's area
-// (EventSchema 87).
+// sitting; recordsql's seeded record holds each. The eight deliveries to a seat that is no lens are the
+// chair's, two in 2026-12-26_report-doclang-tree and six in 2026-12-30_auditing-constitutions: the chair bears
+// the changes outside a retired lens's area (EventSchema 87).
 func TestTheStoredSittingStateIsTheRulesOnEveryArchivedRun(t *testing.T) {
 	counts := []struct {
 		question, sql string
 		want          int
 	}{
-		{"agent sittings", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL`, 1946},
+		{"agent sittings", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL`, 2046},
 		{"sittings still open (not closed, no next opening)", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND "next_opening" IS NULL`, 130},
 		{"sittings over and never closed", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NOT NULL AND NOT "closed" AND "next_opening" IS NOT NULL`, 135},
-		{"sittings closed and not admitted", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "admitted"`, 80},
+		{"sittings closed and not admitted", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "admitted"`, 83},
 		{"sittings closed after the seat's next opening", `SELECT count(*) FROM "sitting_state" WHERE "closed" AND NOT "sat_through"`, 0},
 		{"sittings not sat through", `SELECT count(*) FROM "sitting_state" WHERE NOT "sat_through"`, 265},
 		{"openings with no agent", `SELECT count(*) FROM "sitting_state" WHERE "agent_id" IS NULL`, 86},
-		{"deliveries", `SELECT count(*) FROM "seat_delivery"`, 640},
-		{"whole deliveries", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 1`, 210},
-		{"deliveries of the changes", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 0`, 428},
-		{"deliveries to a seat that is no lens", `SELECT count(*) FROM "seat_delivery" WHERE "whole" IS NULL`, 2},
+		{"deliveries", `SELECT count(*) FROM "seat_delivery"`, 717},
+		{"whole deliveries", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 1`, 224},
+		{"deliveries of the changes", `SELECT count(*) FROM "seat_delivery" WHERE "whole" = 0`, 485},
+		{"deliveries to a seat that is no lens", `SELECT count(*) FROM "seat_delivery" WHERE "whole" IS NULL`, 8},
 		{"deliveries in a sitting not sat through", `SELECT count(*) FROM "seat_delivery" d JOIN "sitting_state" s ON s."sitting_id" = d."sitting_id" WHERE NOT s."sat_through"`, 3},
 		{"deliveries in no sitting", `SELECT count(*) FROM "seat_delivery" WHERE "sitting_id" IS NULL`, 0},
 		{"area changes", `SELECT count(*) FROM "area_change"`, 4350},

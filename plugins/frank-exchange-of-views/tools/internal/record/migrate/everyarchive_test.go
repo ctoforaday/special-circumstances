@@ -34,8 +34,8 @@ func TestEveryArchivedRunMigrates(t *testing.T) {
 		}
 		// NO MIGRATED LANE PART HOLDS A TOKEN: a part is text a lane wrote, and anchors reach the report
 		// only by the acts that place them. Counted, so the check is not passed on no part at all.
-		if parts != 44 && !t.Failed() {
-			t.Errorf("the migrated archives hold %d lane parts, want 44", parts)
+		if parts != 46 && !t.Failed() {
+			t.Errorf("the migrated archives hold %d lane parts, want 46", parts)
 		}
 	})
 	for _, tb := range tarballs {

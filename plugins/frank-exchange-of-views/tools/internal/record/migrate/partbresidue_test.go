@@ -178,8 +178,8 @@ func TestArchivedRegradesUnderADocketingAreKept(t *testing.T) {
 			}
 		}
 	}
-	if docketings != 34 {
-		t.Errorf("%d archived docketings read, want 34", docketings)
+	if docketings != 36 {
+		t.Errorf("%d archived docketings read, want 36", docketings)
 	}
 	if !maps.Equal(got, wantKeptRegrades) {
 		t.Errorf("raiser's regrades under an impasse docketing, by run %v, want %v", got, wantKeptRegrades)
@@ -457,5 +457,6 @@ var (
 		},
 		"2026-12-09_great-wall-leo-visibility.tar.gz": {"G-d00c430e impasse=true exchanges=3 stalled=0 k=2 kmax=2"},
 		"2026-12-17_great-wall-leo.tar.gz":            {"G-b7387ead impasse=true exchanges=2 stalled=0 k=2 kmax=2", "G-92e331c8 impasse=true exchanges=2 stalled=0 k=2 kmax=2"},
+		"2026-12-30_auditing-constitutions.tar.gz":    {"G-62d87d09 impasse=true exchanges=2 stalled=0 k=2 kmax=2", "G-17f818c8 impasse=true exchanges=2 stalled=1 k=2 kmax=2"},
 	}
 )

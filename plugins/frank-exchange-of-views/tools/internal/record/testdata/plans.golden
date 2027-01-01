@@ -512,6 +512,10 @@
 -- INSERT INTO "amend" ("event_id", "gap_id", "acceptance_check", "basis", "result_problem", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
+== stmt b4c4ee9e3d93
+-- INSERT INTO "amend" ("event_id", "gap_id", "acceptance_check", "basis", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
 == stmt 2e735e8842af
 -- INSERT INTO "amend" ("event_id", "gap_id", "fix_new", "basis", "result_problem", "result_acceptance_check", "result_fix_new") VALUES (?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
@@ -530,6 +534,10 @@
 
 == stmt 6d410b967388
 -- INSERT INTO "amend" ("event_id", "gap_id", "problem", "basis", "answers", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt f1c20c74669b
+-- INSERT INTO "amend" ("event_id", "gap_id", "problem", "basis", "answers", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_new", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt 8fa415ec3d14
@@ -574,6 +582,14 @@
 
 == stmt 038bfcf82cf5
 -- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "basis", "result_problem", "result_required_fix", "result_acceptance_check") VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 2289f436e28c
+-- INSERT INTO "amend" ("event_id", "gap_id", "problem", "required_fix", "basis", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt c24b44a95156
+-- INSERT INTO "amend" ("event_id", "gap_id", "required_fix", "acceptance_check", "basis", "result_problem", "result_required_fix", "result_acceptance_check", "result_fix_basis") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt 2c5e4ce59e65
@@ -785,6 +801,10 @@
 -- INSERT INTO "cite" ("event_id", "label", "url", "sha256", "title", "location", "cite_key", "text", "source_text_origin", "source_span", "span_start", "span_end", "span_text_sha", "source_before", "source_matched", "source_after", "work_status", "source_completeness", "copy_substitution", "copy_url", "answers") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   SEARCH cite_pages USING COVERING INDEX sqlite_autoindex_cite_pages_1 (event_id=?)
 
+== stmt 5e64843464d5
+-- INSERT INTO "cite" ("event_id", "label", "url", "sha256", "title", "location", "cite_key", "text", "source_text_origin", "source_span", "span_start", "span_end", "span_text_sha", "source_before", "source_matched", "source_after", "work_status", "source_completeness", "copy_substitution", "copy_url", "fetched_at", "answers") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  SEARCH cite_pages USING COVERING INDEX sqlite_autoindex_cite_pages_1 (event_id=?)
+
 == stmt fb3289092ed6
 -- INSERT INTO "cite" ("event_id", "label", "url", "sha256", "title", "location", "cite_key", "text", "source_text_origin", "source_span", "span_start", "span_end", "span_text_sha", "source_before", "source_matched", "source_after", "work_status", "source_completeness", "copy_substitution", "copy_url", "fetched_at", "copy_captured_at", "answers") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   SEARCH cite_pages USING COVERING INDEX sqlite_autoindex_cite_pages_1 (event_id=?)
@@ -875,6 +895,10 @@
 
 == stmt b0081933b4cd
 -- INSERT INTO "closing" ("event_id", "gap_id", "text", "problem", "likelihood") VALUES (?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt e79c26ec835e
+-- INSERT INTO "closing" ("event_id", "gap_id", "text", "problem", "required_fix", "acceptance_check", "severity", "likelihood", "impact") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt 8dd3bcf50e8e
@@ -2035,6 +2059,10 @@
 
 == stmt c58db911fea4
 -- INSERT INTO "verify" ("event_id", "claim", "url", "title", "outcome", "confidence", "text", "source_completeness", "bridge", "copy_substitution") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (no plan rows: the statement reads no table)
+
+== stmt 7748190de3d4
+-- INSERT INTO "verify" ("event_id", "claim", "url", "title", "outcome", "confidence", "text", "source_completeness", "bridge", "copy_substitution", "copy_url") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   (no plan rows: the statement reads no table)
 
 == stmt 44adb5c71035

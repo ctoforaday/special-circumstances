@@ -95,10 +95,10 @@ func TestEveryArchivedFatePrintsUnderItsSection(t *testing.T) {
 			}
 		}
 	}
-	if want := map[string]int{"confirmed": 110, "refuted": 34, "underway": 145, "deferred": 61, "abandoned": 35, "declined": 47}; !maps.Equal(latest, want) {
+	if want := map[string]int{"confirmed": 113, "refuted": 40, "underway": 145, "deferred": 61, "abandoned": 35, "declined": 47}; !maps.Equal(latest, want) {
 		t.Errorf("the archived inquiries end on %v, want %v", latest, want)
 	}
-	if want := map[string]int{"2026-12-09_great-wall-leo-visibility.tar.gz": 29, "2026-12-17_great-wall-leo.tar.gz": 34, "2026-12-26_report-doclang-tree.tar.gz": 6}; !maps.Equal(answers, want) {
+	if want := map[string]int{"2026-12-09_great-wall-leo-visibility.tar.gz": 29, "2026-12-17_great-wall-leo.tar.gz": 34, "2026-12-26_report-doclang-tree.tar.gz": 6, "2026-12-30_auditing-constitutions.tar.gz": 20}; !maps.Equal(answers, want) {
 		t.Errorf("the archived fates that answer a gap are %v, want %v", answers, want)
 	}
 }

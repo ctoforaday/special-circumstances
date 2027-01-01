@@ -82,6 +82,7 @@ var argumentResidue = map[string]struct {
 	"2026-12-09_great-wall-leo-visibility":    {0, 0, "blue:filed=1,lens:filed=1", "not_owed=12"},
 	"2026-12-17_great-wall-leo":               {0, 0, "blue:not_owed=2,lens:not_owed=2", "not_owed=12"},
 	"2026-12-26_report-doclang-tree":          {0, 0, "", "not_owed=10"},
+	"2026-12-30_auditing-constitutions":       {0, 0, "blue:filed=1,lens:filed=3", "not_owed=12"},
 }
 
 // EVERY ARCHIVED RUN'S REFUSED ARGUMENTS ARE WRITTEN AS NO EVENT, AND ONLY THEY. Per run, the

@@ -694,8 +694,8 @@ func TestActsSharingABundleHoldItsOneOutput(t *testing.T) {
 			runs++
 		}
 	}
-	// Measured over the 45 archives, the two in bundle-store/ adding 23 acts on 4 bundles in 2 runs
-	// to the 43 in run-archive/; the plan's census counted 110 acts on 27 bundles in 20 runs
+	// Measured over the 46 archives, the two in bundle-store/ adding 23 acts on 4 bundles in 2 runs
+	// to the 44 in run-archive/; the plan's census counted 110 acts on 27 bundles in 20 runs
 	// over 30, before 1565, m35, m36, mersenne-31-prime-sum (11 acts on 3 bundles),
 	// 2026-11-04_eiffel-tower-height (4 acts on 2 bundles), 2026-11-11_eiffel-tower-height (3 acts
 	// on 1 bundle), 2026-11-12_is-91-prime-1838 (8 acts on 2 bundles),
