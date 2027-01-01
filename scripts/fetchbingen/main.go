@@ -102,7 +102,7 @@ func runIn(root string, check bool, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "fetchbingen: edit %s and run `go -C scripts run ./fetchbingen`; a guard's event literal must be the key it sits under.\n", src)
 		return 1
 	}
-	fmt.Fprintf(stdout, "fetchbingen: %d plugin(s) match %s, every guard names its own event, and no event has more hooks than it may (one sync and one async; two sync on SubagentStart)\n", len(plugins), src)
+	fmt.Fprintf(stdout, "fetchbingen: %d plugin(s) match %s, every guard names its own event, and no event has more hooks than it may (one sync and one async; three sync on SubagentStart)\n", len(plugins), src)
 	return 0
 }
 
@@ -269,12 +269,13 @@ func guardProblems(plugin string, data []byte) []string {
 	return out
 }
 
-// syncLimit is how many synchronous hooks a plugin may have on an event. SubagentStart has two: the
-// client caps what ONE hook hands a subagent at 10,000 characters, so frank-exchange-of-views' two
-// deliveries there, the seat's work list and the run's question, do not fit in one hook.
+// syncLimit is how many synchronous hooks a plugin may have on an event. SubagentStart has three:
+// the client caps what ONE hook hands a subagent at 10,000 characters, so frank-exchange-of-views' three
+// deliveries there, the seat's work list, the run's question and the seat's opening text, do not fit in
+// one hook.
 func syncLimit(event string) int {
 	if event == "SubagentStart" {
-		return 2
+		return 3
 	}
 	return 1
 }

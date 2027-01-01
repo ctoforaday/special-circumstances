@@ -114,13 +114,14 @@ which it is spilled to a file in the PARENT session with a two-kilobyte preview 
 decoded characters arrive whole, 10,050 do not, and each hook on the event has the cap to itself);
 a delivery is held to 9,000 bytes (`sittingwrite.DeliveryBudget`) by construction: past it, parts of an
 ordinary item give way in a fixed order (`sittingwrite.fitted`) down to the current gap's own prose,
-and each cut is said in an `_omitted` or `_clipped` field.
+and each cut is said in an `_omitted` or `_clipped` field. A gap's passage is cut around the sentence the
+gap is about, its anchors as the report prints them; one that does not hold that sentence is left out, and
+`passage_unplaced` says so.
 
-REPORT TEXT IS HANDED HERE AND NOWHERE ELSE. A lens's, the chair's and the bench's queues open with
+REPORT TEXT IS HANDED HERE, past the first item a dispatch hands (SubagentStart). A lens's and the chair's queues open with
 the report text owed to them this sitting — a lens's whole report at its first sitting and its full
 re-read at its next, and otherwise each edit since its pin as the whole paragraphs it touched, before
-and after, with its own gaps' passages; the chair's unborne changes behind each stale area's pin; the
-bench's passages of the gaps its motions are about. The delivery is cut once, at its first item, from
+and after, with its own gaps' passages; the chair's unborne changes behind each stale area's pin. The delivery is cut once, at its first item, from
 the report as it then stands, and kept with its head in the sitting's `.work-delivery/` file; each
 call hands one item of it, whole — a report-text item is never clipped and is packed to fit the
 budget. When the last item is handed the writer records the delivery (`report_read`, its head the
@@ -152,14 +153,14 @@ the DISPATCHED SEAT's context and nothing else — one firing, verified three ti
 nine-firing loop described under SubagentStop is that event's and does not apply here. What this
 event injects is the head of the seat's own queue — its standing, the current item in full and an
 index of the rest — read from the record at the moment of dispatch and rendered by the writer, so a
-seat that owes nothing can end its turn having run no commands at all. IT NEVER HANDS REPORT TEXT:
+seat that owes nothing can end its turn having run no commands at all. THIS ENTRY HANDS NO REPORT TEXT:
 where the queue opens with it, the seat is handed its standing — a lens's pin, which decides its audit,
-its holdings and its notes — the rest of its own queue, and the statement that the text arrives one item
-after each of its tool calls, the first after its first call, or one call later where that call hands it
-the question. The lanes' configuration seats every lane, so this entry hands a lane no work. It is the
-projection's bytes, not a second author of the seat's duties.
+its holdings and its notes — the rest of its own queue, and the statement that the text's first item is
+handed beside it and each other one after a tool call. The lanes' configuration seats every
+lane, so this entry hands a lane no work. It is the projection's bytes, not a second author of the seat's
+duties.
 
-TWO ENTRIES RUN THE BINARY, AND EACH HANDS THE SEAT ONE THING. The harness caps what one hook injects at
+THREE ENTRIES RUN THE BINARY, AND EACH HANDS THE SEAT ONE THING. The harness caps what one hook injects at
 10,000 characters and gives every hook on this event that cap to itself, so the question the run was
 asked takes nothing from the work. The second entry passes `-deliver question`. It opens no sitting: it
 hands every seat of the run, lanes included, the operator's question whole from `inputs/run-config.json`,
@@ -170,6 +171,18 @@ a resumed run fires no SubagentStart, and a hook can fail — is handed the ques
 call, and its work starts on the next (PostToolUse). An agent that is no seat of the run is handed
 nothing. Its failures keep stages of their own on the hook record, so a delivered work list clears none
 of them, nor the reverse.
+
+The third entry passes `-deliver opening` and hands a seat whose queue opens with report text, a lens or
+the chair, the first item of it, so the seat starts by judging text and not by making a call to be handed
+some. The entries run at once, and the sitting this text is owed in is opened by the first, so the writer
+waits, for five seconds at most, until the record binds the agent to its seat; then it cuts the delivery,
+stores it and prints item 1 with nothing counted as handed. Once its response is written the hook runs the
+writer again (`-phase opening-reached`), which counts the item and, where it was the last, records the
+`report_read`: a record nothing can take back is never written of a text that did not go out. Whatever
+fails on the way leaves item 1 to the seat's first tool call (PostToolUse), the route of a resumed seat,
+and only that route ends a turn on a delivery that cannot advance. It opens no sitting, prints nothing for
+any other seat, and its failures keep stages of their own as the question's do. Under Antigravity it does
+not run: no later item could reach the seat there.
 
 FAILURE IS A DIFFERENT CHANNEL FROM INJECTION. This event displays nothing to a HUMAN, so a failure
 to record the span goes on the hook record and is read out by the seat's next Bash, Read or

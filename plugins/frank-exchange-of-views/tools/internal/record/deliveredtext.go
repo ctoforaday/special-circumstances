@@ -147,6 +147,10 @@ func DeliveryHolds(role string) string {
 	return "your envelope and every close of yours"
 }
 
+// OwedReportText is whether report text is delivered to a seat of role: a lens and the chair. No other
+// seat's act stands on it.
+func OwedReportText(role string) bool { return role == "lens" || role == "chair" }
+
 // requireDeliveredText refuses an act of seatID that depends on the text around anchors unless the
 // seat's current sitting holds its delivery and no head move after that delivery's head
 // changed any of those anchors' sentences. what names the act, and undone what
@@ -175,9 +179,7 @@ func requireDeliveredText(q recordsql.Querier, seatID, what, undone string, anch
 // lens or the chair; a second in the seat's sitting; one whose head is not a head move at
 // or before the report's head.
 func requireReportRead(q recordsql.Querier, seatID string, b *recordpb.ReportRead) error {
-	switch seatclass.RoleOfSeat(seatID) {
-	case "lens", "chair":
-	default:
+	if !OwedReportText(seatclass.RoleOfSeat(seatID)) {
 		return fmt.Errorf("a report read records report text delivered to a lens or the chair, and %s is neither", seatID)
 	}
 	if _, held, err := DeliveryThisSitting(q, seatID); err != nil {
@@ -209,7 +211,7 @@ func requireReportRead(q recordsql.Querier, seatID string, b *recordpb.ReportRea
 //
 // The bench is handed none: its rulings stand on the parties' statements on the record.
 func reportTextItems(run Run, role, seatID string, open []Item) ([]Item, error) {
-	if role != "lens" && role != "chair" {
+	if !OwedReportText(role) {
 		return nil, nil
 	}
 	var out []Item
@@ -238,9 +240,9 @@ func reportTextItems(run Run, role, seatID string, open []Item) ([]Item, error) 
 				return err
 			}
 			if whole {
-				item(about(SubjectReport, strconv.FormatInt(head, 10)), "the whole report arrives this sitting, one item after each of your tool calls, and "+DeliveryHolds(role)+" wait until all of it has been delivered to you. "+wholeDeliveryNote)
+				item(about(SubjectReport, strconv.FormatInt(head, 10)), "the whole report arrives this sitting, one numbered item at a time, each later one after a tool call of yours, and "+DeliveryHolds(role)+" wait until all of it has been delivered to you. "+wholeDeliveryNote)
 			} else {
-				item(about(SubjectReport, strconv.FormatInt(head, 10)), "the changes to the report since your pin — each edit as the whole paragraphs it touched, before and after — and the passages of your own gaps arrive this sitting, one item after each of your tool calls, and "+DeliveryHolds(role)+" wait until all of it has been delivered to you. Read anything else through the selector reads")
+				item(about(SubjectReport, strconv.FormatInt(head, 10)), "the changes to the report since your pin — each edit as the whole paragraphs it touched, before and after — and the passages of your own gaps arrive this sitting, one numbered item at a time, each later one after a tool call of yours, and "+DeliveryHolds(role)+" wait until all of it has been delivered to you. Read anything else through the selector reads")
 			}
 		case "chair":
 			for _, it := range open {
@@ -252,7 +254,7 @@ func reportTextItems(run Run, role, seatID string, open []Item) ([]Item, error) 
 					return err
 				}
 				if n > 0 {
-					item(about(SubjectArea, it.Subject.ID), fmt.Sprintf("the %d change(s) behind %s's pin that you have not borne arrive this sitting, each as the paragraphs it touched before and after, one item after each of your tool calls; %s wait until all of them have been delivered. The spot-check of this area gives each one bearing, in the order they are numbered", n, it.Subject.ID, DeliveryHolds(role)))
+					item(about(SubjectArea, it.Subject.ID), fmt.Sprintf("the %d change(s) behind %s's pin that you have not borne arrive this sitting, each as the paragraphs it touched before and after, one numbered item at a time, each later one after a tool call of yours; %s wait until all of them have been delivered. The spot-check of this area gives each one bearing, in the order they are numbered", n, it.Subject.ID, DeliveryHolds(role)))
 				}
 			}
 		}

@@ -1,4 +1,4 @@
-prompt sha256: 61bea0e0dcc9c4ab1908b6ea74480bd6f1cccbf72bd629d699f52b1178a8ff6f
+prompt sha256: 2e836fc5862ab739a7d2568cf91e36db39d06b4f30e8330239fa74597719bf20
 
 Research debate opening, on the question this run was asked, which is handed to you.
 Formulate the hypotheses the research opens on — what would be TRUE if each candidate answer were right — and RECORD EACH ONE AS AN INQUIRY — the verb is under a group of its own in your role's help.
@@ -13,7 +13,8 @@ THEN SPLIT THE QUESTION INTO ITS QUESTION PARTS — the act is under a group of 
 The report's coverage of the question is recorded part by part, the PASS waits for every question part's coverage and its check, and a part of the question never split out is one nothing holds the report to.
 SPEED: ONE MESSAGE IS ONE ROUND-TRIP, whatever it carries.
 Five independent tool calls in ONE message cost one round-trip; the same five in five messages cost five, and a round-trip is seconds.
-So batch every call that does not need a prior call's OUTPUT as its input: all your projections together, independent fetches together, several file reads together.
+So batch every call that does not need a prior call's OUTPUT as its input: independent fetches, file reads and acts go together.
+What you owe is handed to you.
 Serialize only where the second call cannot be written until the first has answered.
 If you are about to send a message with one tool call in it, ask what else you already know you will need.
 READ a file with the file-reading tool (offset/limit), never sed/awk/head/tail/cat through the shell: a shell spawn costs 10-100x a native read and buys nothing.

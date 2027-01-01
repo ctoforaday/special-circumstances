@@ -1,4 +1,4 @@
-prompt sha256: 68c00df442a6b61f5c223dabe58711848ea18ed9595d0840b7c6ab0099958183
+prompt sha256: 4a54f0c4f448c5a5032d23f636190dfa8c1533da06833672f1ea2e75e96fab77
 
 Final assembly, on the question this run was asked, which is handed to you, run directory research/2026-01-01_golden.
 Debate outcome: VERIFIED or QUALIFIED after 4 chair sitting(s) — the chair recorded PASS with the board permitting it.
@@ -21,7 +21,8 @@ THE AUTHORITATIVE OPEN COUNT IS THE BOARD'S, after every closure and ruling: rea
 LAW: read the law your work list names before ruling — statute > precedent > case-local argument; PRECEDENT IS ARGUMENT, NOT EVIDENCE (the artifact and the leaf are the only evidence; where a precedent conflicts with the leaf, the leaf wins and you flag the conflict for human review); a precedent either party cites MUST be addressed in your opinion; PERSUASIVE holdings persuade, only AFFIRMED ones bind; your rulings this run are harvested as PERSUASIVE proposals for human review — you propose law, you never enact it.
 SPEED: ONE MESSAGE IS ONE ROUND-TRIP, whatever it carries.
 Five independent tool calls in ONE message cost one round-trip; the same five in five messages cost five, and a round-trip is seconds.
-So batch every call that does not need a prior call's OUTPUT as its input: all your projections together, independent fetches together, several file reads together.
+So batch every call that does not need a prior call's OUTPUT as its input: independent fetches, file reads and acts go together.
+What you owe is handed to you.
 Serialize only where the second call cannot be written until the first has answered.
 If you are about to send a message with one tool call in it, ask what else you already know you will need.
 READ a file with the file-reading tool (offset/limit), never sed/awk/head/tail/cat through the shell: a shell spawn costs 10-100x a native read and buys nothing.

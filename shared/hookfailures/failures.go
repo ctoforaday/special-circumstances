@@ -44,7 +44,7 @@
 // dispatches in the same second. Whoever has something to change holds a lock BESIDE the record from
 // its load to its last save, so neither writer's failure is renamed away by the other. The lock is a
 // file of its own because the record is replaced by rename and removed when it empties. An invocation
-// with nothing to change and nothing to say takes no lock and writes nothing. The wait is bounded by
+// that failed at nothing and finds no record takes no lock and writes nothing. The wait is bounded by
 // lockWait, because a hook holds up the call it runs on; past it the merge goes ahead without the
 // lock, says so on stderr, and the last writer wins.
 package hookfailures
@@ -236,7 +236,7 @@ func (r *Recorder) Settle() string {
 	defer r.mu.Unlock()
 	path, pathErr := Path(r.plugin)
 	if pathErr == nil {
-		if r.nothingToDo(path, Displays(r.event)) {
+		if r.nothingToDo(path) {
 			return ""
 		}
 		defer r.hold(path)()
@@ -296,7 +296,7 @@ func (r *Recorder) Persist() {
 	defer r.mu.Unlock()
 	path, pathErr := Path(r.plugin)
 	if pathErr == nil {
-		if r.nothingToDo(path, false) {
+		if r.nothingToDo(path) {
 			return
 		}
 		defer r.hold(path)()
@@ -390,8 +390,9 @@ func JoinMessages(a, b string) string {
 }
 
 // lockWait bounds how long an invocation waits for the record. A holder keeps it for two small file
-// writes, so a wait this long means a holder that is stopped, not one that is busy.
-const lockWait = 2 * time.Second
+// writes, so a wait this long means a holder that is stopped, not one that is busy. A variable so a test can outwait
+// a crowd no plugin has.
+var lockWait = 2 * time.Second
 
 // hold takes the record's lock and returns its release. A lock that cannot be had is said on stderr and
 // not waited for further: a hook that hung on its own fault channel would be worse than an entry lost.
@@ -410,15 +411,15 @@ func (r *Recorder) hold(path string) (release func()) {
 	return func() { _ = lock.Unlock() }
 }
 
-// nothingToDo looks at the record without its lock: this invocation neither changes it nor, where it may
-// speak, has anything of it to say. What another writer adds after the look is that writer's to say, or the next hook's.
-func (r *Recorder) nothingToDo(path string, speaks bool) bool {
-	rec, err := load(path)
-	if err != nil {
+// nothingToDo reports that this invocation failed at nothing and there is no record for it to clear or to
+// say. IT ASKS WHETHER THE RECORD EXISTS AND NEVER OPENS IT: on Windows an open file cannot be replaced by
+// rename, so reading it outside the lock makes the holder's save fail.
+func (r *Recorder) nothingToDo(path string) bool {
+	if len(r.failed) > 0 {
 		return false
 	}
-	rec, changed := r.apply(rec)
-	return !changed && !(speaks && slices.ContainsFunc(rec.Failures, r.due))
+	_, err := os.Stat(path)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // due reports whether a displaying event says f now: one that recovered before it was shown, one never

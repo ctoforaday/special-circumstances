@@ -44,7 +44,7 @@ func TestTheOpeningEndRendersTheSeatsWorkList(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A LENS'S FIRST SITTING OPENS WITH THE WHOLE REPORT, so the opening end hands its standing and says
-	// the text arrives on its calls, and the list arrives whole after the text: the first item past it
+	// the text is handed beside it, and the list arrives whole after the text: the first item past it
 	// carries the standing as it is then.
 	opening := deliveredOf(t, forSeat.String(), textArrives("lens"))
 	if lr := opening.Sitting.LastRead; lr == nil || lr.Kind != "first" {

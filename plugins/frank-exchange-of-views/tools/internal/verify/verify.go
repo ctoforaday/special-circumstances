@@ -225,8 +225,8 @@ func passClosesAllGaps(f record.Family) Check {
 // WHAT THE TOOL WRITES ABOUT A SEAT IS NOT WHAT THE SEAT WROTE (record.ToolWritten). The harness
 // brackets a dispatched seat into a sitting before it has made a call, so the tool can write under
 // the seat before its register: a call it refuses is logged as the tool's own entry (source
-// `tool`), and when the seat's first call is a read, the PostToolUse hook hands the report's last
-// item after it and records the report_read. Those events' author is the tool, so they neither
+// `tool`), and the hooks hand it report text at its dispatch and after a read, and record the
+// report_read with the last item. Those events' author is the tool, so they neither
 // stand as the seat's first event nor excuse a seat-written one that follows them.
 func registerBeforeAppend(f record.Family) Check {
 	seen := map[string]bool{}

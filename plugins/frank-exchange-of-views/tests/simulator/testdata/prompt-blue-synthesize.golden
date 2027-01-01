@@ -1,4 +1,4 @@
-prompt sha256: 3059a4cfb9e6f0797dfced138ab81b3bc8c99f3487cdf206e9a67a53f2fddaf4
+prompt sha256: 93e1ac6a34e5814527ecb9179f2eeb153cffb2d6d66ccc6c571c4f4b2614e72a
 
 Blue synthesis, on the question this run was asked, which is handed to you.
 The lanes have recorded their parts of the report, and the report is those parts, joined in the order they were recorded.
@@ -29,7 +29,8 @@ This gives a fate to an inquiry already on the record.
 You propose one only to SPLIT a hypothesis that joins several predictions: where they came out differently, propose each as an inquiry of its own, record the fate each one had, and decline the joined one as asked piece by piece.
 SPEED: ONE MESSAGE IS ONE ROUND-TRIP, whatever it carries.
 Five independent tool calls in ONE message cost one round-trip; the same five in five messages cost five, and a round-trip is seconds.
-So batch every call that does not need a prior call's OUTPUT as its input: all your projections together, independent fetches together, several file reads together.
+So batch every call that does not need a prior call's OUTPUT as its input: independent fetches, file reads and acts go together.
+What you owe is handed to you.
 Serialize only where the second call cannot be written until the first has answered.
 If you are about to send a message with one tool call in it, ask what else you already know you will need.
 READ a file with the file-reading tool (offset/limit), never sed/awk/head/tail/cat through the shell: a shell spawn costs 10-100x a native read and buys nothing.
