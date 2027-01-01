@@ -600,7 +600,7 @@ for v in $(env | grep -o '^FEOV_[A-Z_]*'); do unset $v; done; export GOTOOLCHAIN
 8. **Real archives:** `go -C plugins/frank-exchange-of-views/tools test -count=1 ./internal/record/migrate/` → zero refusals over every archive. A new test on 12-09, 12-15, 12-17 and 12-26 asserts that the manifest lists 43, 11, 21 and 21 dropped covers, that no hypothesis has a part, that each stamped outcome is unchanged and is what `TerminalVerdict` answers, and that 12-26's `report.md` and `run.md` still say QUALIFIED with the bench's reason. Then open the re-rendered `report.md` and `run.md` of 12-09 and read them.
 9. **Real run, the driveable check.** The p247 question, chosen because part of its sources could not be reached:
    ```bash
-   export WORKDIR=~/.claude/scratch/universe-parts SMOKE=0 BULK=haiku JUDGMENT=haiku LANES=2
+   export WORKDIR=~/sc-universes/universe-parts SMOKE=0 BULK=haiku JUDGMENT=haiku LANES=2
    git worktree add --detach "$WORKDIR/subject" origin/main
    scripts/universe.sh build
    scripts/universe.sh run "<p247's question, from its prompt-*.txt, followed by: The repository is checked out at ../subject.>" --k-max 2
