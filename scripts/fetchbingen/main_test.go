@@ -162,17 +162,17 @@ func TestTwoHooksOnOneEventFail(t *testing.T) {
 	}
 }
 
-// SubagentStart admits two, one for each text its client caps on its own, and no third.
-func TestSubagentStartAdmitsTwoSynchronousHooks(t *testing.T) {
+// SubagentStart admits three, one for each text its client caps on its own, and no fourth.
+func TestSubagentStartAdmitsThreeSynchronousHooks(t *testing.T) {
 	doc := func(n int) []byte {
 		one := `{"type":"command","command":` + jsonQuote(guardCmd("x", "SubagentStart")) + `}`
 		return []byte(`{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":` + jsonQuote(guardCmd("x", "SessionStart")) + `}]}],` +
 			`"SubagentStart":[{"hooks":[` + strings.TrimSuffix(strings.Repeat(one+",", n), ",") + `]}]}}`)
 	}
-	if got := guardProblems("p", doc(2)); len(got) != 0 {
-		t.Errorf("two hooks on SubagentStart were refused: %v", got)
+	if got := guardProblems("p", doc(3)); len(got) != 0 {
+		t.Errorf("three hooks on SubagentStart were refused: %v", got)
 	}
-	if got := guardProblems("p", doc(3)); len(got) != 1 || !strings.Contains(got[0], "SubagentStart has 3 synchronous hooks — at most 2") {
+	if got := guardProblems("p", doc(4)); len(got) != 1 || !strings.Contains(got[0], "SubagentStart has 4 synchronous hooks — at most 3") {
 		t.Errorf("want the one problem naming SubagentStart's limit, got %v", got)
 	}
 }

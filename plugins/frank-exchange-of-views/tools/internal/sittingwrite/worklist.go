@@ -64,9 +64,9 @@ func injectWorkList(run record.Run, agentID, agentType, engine string, out io.Wr
 // against (WriteNextItem). A store that fails costs the comparison and never the delivery: the first
 // call after it hands the head of the queue again.
 //
-// SUBAGENTSTART HANDS NO REPORT TEXT. Where the head of the queue is report text, the seat is handed its
+// THIS DELIVERY HOLDS NO REPORT TEXT. Where the head of the queue is report text, the seat is handed its
 // standing — a lens's pin decides how it audits the text — with the text named as the current item, and
-// nothing is stored, so the first call hands the first item.
+// nothing is stored: the text's first item comes from an entry of its own (WriteOpening), which stores it.
 func injectSeatWork(run record.Run, agentID, seat, engine string, out io.Writer) {
 	role := seatclass.RoleOfSeat(seat)
 	w, err := record.WorkOfSeat(run, role, seat)

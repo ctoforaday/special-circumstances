@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/hookgate"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
@@ -91,8 +92,8 @@ func TestTheDeliveryFitsAndSaysWhatItCut(t *testing.T) {
 
 // THE OPENING END STORES WHAT IT HANDED, AND THE FIRST CALL AFTER IT COMPARES AGAINST THAT: nothing
 // moved, so nothing is said. A lost file hands the head of the queue again. The chain is every
-// seat's: the bench is the seat here, since a lens's first sitting opens with report text, which the
-// opening end never hands — its first call does — and the bench is handed no report text. The
+// seat's: the bench is the seat here, since a lens's first sitting opens with report text, which
+// WriteOpening and its calls hand and the opening end does not, and the bench is handed no report text. The
 // bench's item is the head of its queue: the docket sitting it was dispatched for.
 func TestAfterTheOpeningEndNothingMovedIsNothingSaid(t *testing.T) {
 	dir := newRun(t)
@@ -139,7 +140,7 @@ func TestAfterTheOpeningEndNothingMovedIsNothingSaid(t *testing.T) {
 	if !strings.Contains(out.String(), `"key": "`) {
 		t.Errorf("a lost file did not hand the head of the queue again:\n%s", out.String())
 	}
-	// A LENS'S FIRST CALL HANDS ITS REPORT TEXT, which its opening end did not.
+	// A LENS'S FIRST CALL HANDS ITS REPORT TEXT where no dispatch did: the opening end hands none.
 	const lens = "frank-exchange-of-views:red-lens-evidence"
 	var lensOpened bytes.Buffer
 	if err := Write(Sitting{RunDir: dir, Phase: Open, AgentID: "agent_01", AgentType: lens}, &lensOpened); err != nil {
@@ -251,7 +252,7 @@ func TestAGapPastTheBudgetIsCutAndSaysSo(t *testing.T) {
 		{"long prose, huge lists", 1000, 500, long},
 	} {
 		g := record.WorkGapJSON{ID: "G-1", MintedBy: "red-lens-architecture", YourTurn: true, Class: "false_universal", Material: true,
-			Location: "the sentence", Passage: long + "the sentence. " + long, Problem: "problem " + tc.prose, RequiredFix: "fix " + tc.prose,
+			Location: "the sentence", Passage: long + "the sentence" + strings.Repeat(anchor.Token("C-0a1b2c3d"), tc.backing) + ". " + long, Problem: "problem " + tc.prose, RequiredFix: "fix " + tc.prose,
 			AcceptanceCheck: "check " + tc.prose, FixBasis: "quoted", FixOld: "old " + tc.prose, FixNew: "new " + tc.prose,
 			Backing: backingOf(tc.backing), EditedSince: editsOf(tc.edits)}
 		w := record.WorkJSON{Sitting: record.SittingJSON{Seat: "red-lens-architecture", Role: "lens",

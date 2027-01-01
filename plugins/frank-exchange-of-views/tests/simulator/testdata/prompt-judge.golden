@@ -1,4 +1,4 @@
-prompt sha256: d1fb7dd18d14e76486b8dcb8ab262fa5d6c0cbb10f6bcf54b272d38e81aa6953
+prompt sha256: 0379bc8750e9be0c622924115c673e1c4704f373519404a420648bd13a4243f6
 
 Adjudication, on the question this run was asked, which is handed to you.
 YOUR WORK LIST NAMES THE DOCKETINGS BEFORE YOU: the record wrote each, and its cause and basis say why.
@@ -17,7 +17,8 @@ Rule every docketing and motion your work list names as the bench's.
 A bench sitting that rules nothing is a workflow error: the run cannot end in a verdict while a docketed gap stands unruled.
 SPEED: ONE MESSAGE IS ONE ROUND-TRIP, whatever it carries.
 Five independent tool calls in ONE message cost one round-trip; the same five in five messages cost five, and a round-trip is seconds.
-So batch every call that does not need a prior call's OUTPUT as its input: all your projections together, independent fetches together, several file reads together.
+So batch every call that does not need a prior call's OUTPUT as its input: independent fetches, file reads and acts go together.
+What you owe is handed to you.
 Serialize only where the second call cannot be written until the first has answered.
 If you are about to send a message with one tool call in it, ask what else you already know you will need.
 READ a file with the file-reading tool (offset/limit), never sed/awk/head/tail/cat through the shell: a shell spawn costs 10-100x a native read and buys nothing.

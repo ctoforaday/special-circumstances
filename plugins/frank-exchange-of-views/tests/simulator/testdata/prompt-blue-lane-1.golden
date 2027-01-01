@@ -1,4 +1,4 @@
-prompt sha256: e767857c0443d84601743c0c6c10676ce93343effa1fc80551cb1f52f292dfa4
+prompt sha256: 7353664628d923bff3d66fb95efc57a586c7c91281b3088121635bf917c72149
 
 Blue lane 1 of 3, on the question this run was asked, which is handed to you.
 Read the frontier hypotheses from the RECORD — the `inquiries` projection — where each carries an id and its hypothesis, and the question parts the frontier split the question into, each of which the report owes an answer or a stated reason it gives none.
@@ -25,7 +25,8 @@ Recording each approach with the fate it had is what makes "explore the alternat
 A LANE DOES NOT SETTLE AN INQUIRY ANOTHER LANE SETTLED OTHERWISE: where your result contradicts another lane's settled fate on it, or the lanes already disagree on it, a settled fate is refused — record it underway, with your own result as the reason, and the synthesizer, which reads every lane's part, settles it.
 SPEED: ONE MESSAGE IS ONE ROUND-TRIP, whatever it carries.
 Five independent tool calls in ONE message cost one round-trip; the same five in five messages cost five, and a round-trip is seconds.
-So batch every call that does not need a prior call's OUTPUT as its input: all your projections together, independent fetches together, several file reads together.
+So batch every call that does not need a prior call's OUTPUT as its input: independent fetches, file reads and acts go together.
+What you owe is handed to you.
 Serialize only where the second call cannot be written until the first has answered.
 If you are about to send a message with one tool call in it, ask what else you already know you will need.
 READ a file with the file-reading tool (offset/limit), never sed/awk/head/tail/cat through the shell: a shell spawn costs 10-100x a native read and buys nothing.

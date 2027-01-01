@@ -19,10 +19,10 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/testbuild"
 )
 
-// AT DISPATCH A SEAT IS HANDED ITS STANDING AND THE HEAD OF ITS QUEUE, AND NEVER REPORT TEXT (constitution-gaps §III.3.2, ruling 2026-11-14). The SubagentStart hook spawns
+// THE OPENING END HANDS A SEAT ITS STANDING AND THE HEAD OF ITS QUEUE, AND NEVER REPORT TEXT, which is the dispatch's other entry's (TestTheShippedHooksHandALensItsOpeningTextOnce). The SubagentStart hook spawns
 // feov-sitting-write's opening end; it hands a seat its configuration names the head of its queue, as
 // the record queues it — not the whole list, which `show work` still prints — and where that head is
-// report text, its standing and the statement that the text arrives one item per tool call. The
+// report text, its standing and the statement that the text arrives one item at a time. The
 // configuration that seats every lane is handed nothing. The bench is handed no report text at all: its queue's head
 // at a docket sitting is the sitting it was dispatched for, then the docketings in row order. The
 // writer is driven as the process the hook spawns, so what is asserted is what the shipped binary

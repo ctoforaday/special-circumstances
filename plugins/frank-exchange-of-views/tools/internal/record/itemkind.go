@@ -52,8 +52,8 @@ const (
 	ItemComposedSource ItemKind = "composed_source"
 	// ItemNothingOwed is the statement that a seat's list is complete, not empty.
 	ItemNothingOwed ItemKind = "nothing_owed"
-	// ItemReportText is report text owed into the seat's context this sitting, handed one item after
-	// each of its tool calls: a lens's whole report or the changes since its pin and its own
+	// ItemReportText is report text owed into the seat's context this sitting, handed one item at
+	// a time, the first at its dispatch and each other after a tool call of its: a lens's whole report or the changes since its pin and its own
 	// gap passages (subject the report), the chair's stale area's unborne changes (an area). The
 	// bench is owed none: a ruling stands on the parties' statements. It blocks until the sitting
 	// holds the delivery (report_read).

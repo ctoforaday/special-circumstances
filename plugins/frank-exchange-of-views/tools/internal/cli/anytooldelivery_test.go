@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,8 +25,8 @@ import (
 
 // ANY TOOL CALL ADVANCES A SEAT'S DELIVERY, AS THE HARNESS RUNS THE HOOK: hooks.json's own PostToolUse
 // registration matches a Read and a WebSearch, and its command, against the built hook with the built
-// writer beside it, hands a lens its report text one item per call — a lens that has made no call to
-// the record, not even its register. The delivery the Reads and WebSearches complete is the lens's
+// writer beside it, hands a lens its report text past the item its dispatch handed, one item per call —
+// a lens that has made no call to the record, not even its register. The delivery the Reads and WebSearches complete is the lens's
 // report_read in the sitting SubagentStart opened, and the close it then records stands on it.
 //
 // The stubbed hook test (hookcmd) proves the dispatch; this one proves the registration and the whole
@@ -44,7 +45,11 @@ func TestAnyToolCallHandsALensItsReportText(t *testing.T) {
 	agentType := seatclass.Seats[lensSeat].AgentType
 	cwd := t.TempDir()
 	runDir := newRun(t)
-	writeReport(t, runDir, servedReport)
+	report := servedReport
+	for i := range 5 {
+		report += fmt.Sprintf("\n## Area %d\n\nParagraph %d: %s\n", i, i, strings.Repeat("word ", 1200))
+	}
+	writeReport(t, runDir, report)
 	registerChairOnce(t, runDir)
 	if _, err := runlive.WriteRunLiveMarker(cwd, runDir, nil, time.Now(), "run_test", "", lead); err != nil {
 		t.Fatal(err)
@@ -96,7 +101,7 @@ func TestAnyToolCallHandsALensItsReportText(t *testing.T) {
 	if err := sittingwrite.WriteNextItem(runDir, agent, agentType, string(hookcore.EngineAntigravity), &agy); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(agy.String(), "Costs rose sharply") || len(readsOf(t, runDir)) != 0 {
+	if strings.Contains(agy.String(), "REPORT TEXT, item ") || strings.Contains(agy.String(), "Costs rose sharply") || strings.Contains(agy.String(), "Paragraph 0") || len(readsOf(t, runDir)) != 0 {
 		t.Fatalf("an Antigravity seat's call was handed report text: %q", agy.String())
 	}
 
@@ -115,7 +120,7 @@ func TestAnyToolCallHandsALensItsReportText(t *testing.T) {
 		if strings.Contains(out, asked) {
 			t.Error("the question the dispatch handed came again on a call")
 		}
-		if strings.Contains(out, "Costs rose sharply") {
+		if strings.Contains(out, "REPORT TEXT, item ") {
 			handed++
 		}
 	}
