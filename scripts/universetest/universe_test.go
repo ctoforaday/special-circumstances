@@ -63,7 +63,7 @@ sleep 600 &
 printf '%s\n' "$!" > "$STUB_DIR/child.$n"
 
 emit() { printf '%s\n' "$1"; }
-workflow='{"type":"assistant","session_id":"` + leadSession + `","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Workflow","input":{"scriptPath":"` + scriptPath + `","args":{"topic":"` + topic + `","runDir":"'"$STUB_RUNDIR"'","lanes":1}}}]}}'
+workflow='{"type":"assistant","session_id":"` + leadSession + `","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Workflow","input":{"scriptPath":"` + scriptPath + `","args":{"runDir":"'"$STUB_RUNDIR"'","lanes":1}}}]}}'
 result='{"type":"user","session_id":"` + leadSession + `","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"launched"}]},"tool_use_result":{"status":"async_launched","runId":"` + runID + `"}}'
 
 emit '{"type":"system","subtype":"init","session_id":"` + leadSession + `"}'
@@ -210,6 +210,7 @@ func (u *universe) verb(args ...string) (string, int) {
 	if ctx.Err() != nil || errors.Is(err, exec.ErrWaitDelay) {
 		u.t.Fatalf("%v did not return: %v\n%s", args, err, out)
 	}
+	u.refusedForTheTestsOwnTree(string(out))
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		return string(out), exit.ExitCode()
@@ -218,6 +219,24 @@ func (u *universe) verb(args ...string) (string, int) {
 		u.t.Fatalf("%v: %v\n%s", args, err, out)
 	}
 	return string(out), 0
+}
+
+// refusedForTheTestsOwnTree fails the test when the script refuses for an instruction file above the
+// test's own directory. Every universe here is under the test's temporary directory, so a file above
+// that one refuses them all, and the cause is where the temporary directory is, not the script.
+func (u *universe) refusedForTheTestsOwnTree(out string) {
+	u.t.Helper()
+	const refusal = " is an instruction file at or above the project"
+	own, err := filepath.EvalSymlinks(u.scratch)
+	if err != nil {
+		u.t.Fatal(err)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		file, _, refused := strings.Cut(strings.TrimPrefix(line, "[universe] ERROR: "), refusal)
+		if refused && !strings.HasPrefix(file, own+string(os.PathSeparator)) {
+			u.t.Fatalf("%s is an instruction file above this test's temporary directory, %s, and universe.sh refuses every universe below one. Run the tests with TMPDIR naming a directory that has no instruction file at or above it.", file, own)
+		}
+	}
 }
 
 func (u *universe) eventually(what string, ok func() bool) {
@@ -711,7 +730,7 @@ func TestResumeRestartsTheDebateFromTheOriginalCall(t *testing.T) {
 		t.Fatalf("argv: %q", argv)
 	}
 	prompt := argv[3]
-	wantArgs, err := json.Marshal(map[string]any{"topic": topic, "runDir": u.runDir, "lanes": 1})
+	wantArgs, err := json.Marshal(map[string]any{"runDir": u.runDir, "lanes": 1})
 	if err != nil {
 		t.Fatal(err)
 	}

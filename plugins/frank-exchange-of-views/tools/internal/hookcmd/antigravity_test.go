@@ -171,8 +171,8 @@ func TestAntigravityPostRunCommandQueuesNextItemForPreInvocation(t *testing.T) {
 	t.Setenv("PLUGIN_DATA", t.TempDir())
 	cwd, _ := hookRun(t)
 	prevNext := handNextItem
-	handNextItem = func(_, _, _, _ string) (string, error) {
-		return "NEXT ITEM: gap-42", nil
+	handNextItem = func(_, _, _, _ string) (hookgate.NextAnswer, error) {
+		return hookgate.NextAnswer{Text: "NEXT ITEM: gap-42"}, nil
 	}
 	t.Cleanup(func() { handNextItem = prevNext })
 
@@ -302,9 +302,9 @@ func TestAntigravityRunWorkflowSittingBindingInjectsRunAndAgentIdentity(t *testi
 	t.Cleanup(func() { recordFailure = prevFail })
 	nextCalled := false
 	prevNext := handNextItem
-	handNextItem = func(_, _, _, _ string) (string, error) {
+	handNextItem = func(_, _, _, _ string) (hookgate.NextAnswer, error) {
 		nextCalled = true
-		return "", nil
+		return hookgate.NextAnswer{}, nil
 	}
 	t.Cleanup(func() { handNextItem = prevNext })
 

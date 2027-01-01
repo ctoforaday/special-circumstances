@@ -183,6 +183,22 @@ func TestNoManifestIsRefusedRatherThanCheckedAgainstItself(t *testing.T) {
 // these guards a promise `skills/research/SKILL.md` makes to an operator in writing, so each one
 // silently not firing is a documented guarantee that is simply untrue.
 
+// SETUP REFUSES A RUN WITH NO QUESTION, before the run directory exists: every seat is handed what setup
+// stores, and a stand-in for the question would be handed as one.
+func TestSetupRefusesARunWithNoQuestion(t *testing.T) {
+	for _, question := range []string{"", " \n\t"} {
+		cfg, runDir := runCfg(t, reports(strconv.Itoa(record.EventSchema)))
+		cfg.Topic = question
+		var out, errb bytes.Buffer
+		if code := Run(cfg, &out, &errb); code != 2 || !strings.Contains(errb.String(), "NO QUESTION") {
+			t.Errorf("--topic %q: exit %d, want 2 and the refusal named:\n%s", question, code, errb.String())
+		}
+		if _, err := os.Stat(runDir); !os.IsNotExist(err) {
+			t.Errorf("--topic %q: the run directory was created with no question", question)
+		}
+	}
+}
+
 func TestMissingModelTierRefuses(t *testing.T) {
 	for _, drop := range []string{"bulk", "judgment"} {
 		t.Run(drop, func(t *testing.T) {

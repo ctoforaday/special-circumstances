@@ -26,9 +26,10 @@ research/<date>_<slug>/
 ├── judgments.md       # motions — every contested question and how it was ruled
 ├── inquiries.md       # each inquiry's fate, the path it took, each step's reason, and the check that stands on it
 ├── evidence.md        # the computations, with program, output and sha256; the citations, with every reading of each
-├── run.md             # the log, the record's invariant check, and cost
+├── run.md             # the question the run was asked, whole, and its coverage; the log, the record's invariant check, and cost
 ├── CHANGELOG.md       # this report's own provenance: superseded asks, every edit and its reason
 ├── report.html        # the same set with real tabs and cross-document links — one file, no server
+├── inputs/run-config.json  # the question the run was asked, as setup stored it and every seat is handed it, and the run's terms
 ├── inputs/PINNED.md   # the evidence base, pinned: repo HEAD at launch + cited corpora's commit/revision
 ├── blue/
 │                      # (the opening hypotheses are INQUIRIES on the record, not a file — read

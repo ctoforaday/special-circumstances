@@ -16,9 +16,9 @@ import (
 // THE LAYOUT SAYS A SECTION SHIPS WHEN ASSEMBLY COMPOSED IT, AND ITS SECTIONS ARE THE DOCUMENT.
 //
 // A line of the report's own text can open as a section's does: a paragraph that begins
-// "**Question:**", or, in a record from before the refusal, a "## Bibliography" typed by hand in a
+// "**Full title:**", or, in a record from before the refusal, a "## Bibliography" typed by hand in a
 // run that cites nothing. Read off the document alone, the first made the layout report the
-// Question line as shipping and every section after it as not in the set; the second gave the
+// Full title line as shipping and every section after it as not in the set; the second gave the
 // tool's Bibliography row the report's own text. The sections that ship, joined in order, are
 // report.md's body with nothing between them and nothing left over.
 func TestTheLayoutShipsWhatAssemblyComposed(t *testing.T) {
@@ -27,7 +27,7 @@ func TestTheLayoutShipsWhatAssemblyComposed(t *testing.T) {
 	if _, _, err := record.RegisterSeat(id, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	blue := "# On 91\n\nA line before any heading.\n\n## TL;DR\n\n**Question:** is 91 prime?\n\x00\n**Outcome:** it is not.\n\n## Appendix\n\n91 / 7 = 13.\n\x00\n## Risk matrix\n\n- a list typed by hand.\n\n## Bibliography\n\n- another.\n\n## Open questions\n\nWhether 13 is prime.\n"
+	blue := "# On 91\n\nA line before any heading.\n\n## TL;DR\n\n**Full title:** on whether 91 is prime.\n\x00\n**Outcome:** it is not.\n\n## Appendix\n\n91 / 7 = 13.\n\x00\n## Risk matrix\n\n- a list typed by hand.\n\n## Bibliography\n\n- another.\n\n## Open questions\n\nWhether 13 is prime.\n"
 	if _, err := record.Append(id, &recordpb.ReportPart{Text: proto.String(blue)}); err != nil {
 		t.Fatal(err)
 	}
@@ -43,8 +43,8 @@ func TestTheLayoutShipsWhatAssemblyComposed(t *testing.T) {
 			texts = append(texts, s.Text)
 		}
 	}
-	if s := by["Question"]; s.Ships || s.Text != "" {
-		t.Errorf("a paragraph of the report's text that opens \"**Question:**\" is reported as the Question line: %+v", s)
+	if s := by["Full title"]; s.Ships || s.Text != "" {
+		t.Errorf("a paragraph of the report's text that opens \"**Full title:**\" is reported as the Full title line: %+v", s)
 	}
 	if s := by["Outcome"]; !strings.HasPrefix(s.Text, "**Outcome:** PENDING") {
 		t.Errorf("the Outcome line is not the one assembly composed: %q", s.Text)
@@ -65,7 +65,7 @@ func TestTheLayoutShipsWhatAssemblyComposed(t *testing.T) {
 	// the tool's own row found past it. It is the text as written, up to the section that closes it.
 	s := by[bodyHeading]
 	if !s.Ships || !slices.Equal(s.AuthoredHeadings, []string{"TL;DR", "Appendix", "Risk matrix", "Bibliography"}) ||
-		!strings.HasPrefix(s.Text, "A line before any heading.\n\n## TL;DR\n\n**Question:** is 91 prime?") || !strings.HasSuffix(s.Text, "- another.") || !strings.Contains(s.Text, "**Outcome:** it is not.") {
+		!strings.HasPrefix(s.Text, "A line before any heading.\n\n## TL;DR\n\n**Full title:** on whether 91 is prime.") || !strings.HasSuffix(s.Text, "- another.") || !strings.Contains(s.Text, "**Outcome:** it is not.") {
 		t.Errorf("the body does not hold the report's text as written, from the text before the first heading to the section that closes it: %+v", s)
 	}
 	if md := got.Markdown(); !strings.Contains(md, "\n  as the record stands: TL;DR; Appendix; Risk matrix; Bibliography\n") {

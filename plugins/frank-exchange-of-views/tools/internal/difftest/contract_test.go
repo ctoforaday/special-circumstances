@@ -85,6 +85,7 @@ func scrubRevision(s string) string {
 func TestGoldenErrorCatalogue(t *testing.T) {
 	bin := buildBinary(t)
 	runDir := t.TempDir()
+	storeQuestion(t, runDir)
 	// The gap below anchors into the report with --quote "somewhere", so the lane's part must
 	// contain that quote or the mint is refused as a mis-quote; the section gaps name its Findings heading.
 	seed(t, runDir, map[string]string{

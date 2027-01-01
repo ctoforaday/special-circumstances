@@ -20,16 +20,13 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/seatclass"
 )
 
-// Next is the phase that hands a seat its next item, from the PostToolUse hook after a call of the
-// seat's, whichever tool (WriteNextItem).
+// Next is the phase that hands a seat what it is handed next, from the PostToolUse hook after a call of
+// the seat's, whichever tool (WriteNext).
 const Next Phase = "next"
 
-// deliveryDir holds, per seat sitting, what the seat was last handed: the current item's key and
-// digest, the keys queued beside it, and the sitting's report-text delivery as cut. It lives under the
-// run directory, keyed by the agent and its sitting; it is the writer's buffer, read by nothing else.
-const deliveryDir = ".work-delivery"
-
-// delivered is what a seat sitting was last handed.
+// delivered is what a seat sitting was last handed: the current item's key and digest, the keys queued
+// beside it, and the sitting's report-text delivery as cut. Its file is under hookgate.DeliveryDir, keyed
+// by the agent and its sitting; it is the writer's buffer, read by nothing else.
 type delivered struct {
 	// Key and Digest are the current item's (record.QueueEntry); Key is "" when nothing was queued. While
 	// report text is handed they stay the item it pre-empted, which resumes after it.
@@ -45,8 +42,8 @@ type delivered struct {
 	Listed bool `json:"listed,omitempty"`
 }
 
-// WriteNextItem prints what a seat is handed after any call of its, for the
-// PostToolUse hook to pass to the seat — or nothing, where nothing it was handed has changed.
+// WriteNextItem prints a seat's work after any call of its — or nothing, where nothing it was handed has
+// changed. It is WriteNext's answer once the seat holds the question.
 //
 // THE CURRENT ITEM STAYS CURRENT UNTIL IT LEAVES THE QUEUE: an item that arrives ahead of it in queue
 // order waits, because a seat moved off its work by every new arrival finishes none of it. So:
@@ -236,7 +233,7 @@ func joinKeys(ks []string) string {
 	return string(b)
 }
 
-// deliveryAgent refuses an agent id that cannot name a file in deliveryDir.
+// deliveryAgent refuses an agent id that cannot name a file in hookgate.DeliveryDir.
 func deliveryAgent(agentID string) error {
 	if agentID == "" || agentID == "." || agentID == ".." || filepath.Base(agentID) != agentID {
 		return fmt.Errorf("sittingwrite: %q names no agent whose delivery can be stored", agentID)
@@ -246,7 +243,7 @@ func deliveryAgent(agentID string) error {
 
 // deliveryPath is the file holding what one seat sitting was handed.
 func deliveryPath(runDir, agentID string, sitting int64) string {
-	return filepath.Join(runDir, deliveryDir, agentID+"-"+strconv.FormatInt(sitting, 10)+".json")
+	return filepath.Join(runDir, hookgate.DeliveryDir, agentID+"-"+strconv.FormatInt(sitting, 10)+".json")
 }
 
 func readDelivered(path string) (delivered, bool, error) {

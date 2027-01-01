@@ -26,7 +26,7 @@ func TestASucceededEnvelopeCallIsAdmitted(t *testing.T) {
 	}
 	t.Cleanup(func() { recordAdmission = prev })
 	prevNext := handNextItem
-	handNextItem = func(string, string, string, string) (string, error) { return "", nil }
+	handNextItem = func(string, string, string, string) (hookgate.NextAnswer, error) { return hookgate.NextAnswer{}, nil }
 	t.Cleanup(func() { handNextItem = prevNext })
 	post := func(tool, agent string) {
 		t.Helper()
@@ -76,9 +76,9 @@ func TestEverySeatCallIsHandedItsNextItem(t *testing.T) {
 	var asked []string
 	text, writeErr := "YOUR NEXT ITEM: …", error(nil)
 	prev := handNextItem
-	handNextItem = func(dir, agent, typ, _ string) (string, error) {
+	handNextItem = func(dir, agent, typ, _ string) (hookgate.NextAnswer, error) {
 		asked = append(asked, dir+" | "+agent+" | "+typ)
-		return text, writeErr
+		return hookgate.NextAnswer{Text: text}, writeErr
 	}
 	t.Cleanup(func() { handNextItem = prev })
 	prevAdmit := recordAdmission
@@ -155,8 +155,8 @@ func TestEverySeatCallIsHandedItsNextItem(t *testing.T) {
 func TestAHeldDeliveryHandsNothingAndRecordsNoFailure(t *testing.T) {
 	cwd, _ := hookRun(t)
 	prev := handNextItem
-	handNextItem = func(string, string, string, string) (string, error) {
-		return "", fmt.Errorf("feov-sitting-write: %w: (x.lock) past 5s", hookgate.ErrDeliveryHeld)
+	handNextItem = func(string, string, string, string) (hookgate.NextAnswer, error) {
+		return hookgate.NextAnswer{}, fmt.Errorf("feov-sitting-write: %w: (x.lock) past 5s", hookgate.ErrDeliveryHeld)
 	}
 	t.Cleanup(func() { handNextItem = prev })
 	b, _ := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]string{"command": "feov-record show report"},
@@ -182,8 +182,8 @@ func TestAStuckDeliveryEndsOnlyTheSeatsTurn(t *testing.T) {
 	cwd, _ := hookRun(t)
 	prev := handNextItem
 	const reason = "item 1 of red-lens-logic's delivery renders to 9100 bytes, over the item budget of 9000"
-	handNextItem = func(string, string, string, string) (string, error) {
-		return "", fmt.Errorf("feov-sitting-write: %w: %s", hookgate.ErrDeliveryStuck, reason)
+	handNextItem = func(string, string, string, string) (hookgate.NextAnswer, error) {
+		return hookgate.NextAnswer{}, fmt.Errorf("feov-sitting-write: %w: %s", hookgate.ErrDeliveryStuck, reason)
 	}
 	t.Cleanup(func() { handNextItem = prev })
 	post := func(agentID string) (map[string]any, *hookfailures.Recorder) {

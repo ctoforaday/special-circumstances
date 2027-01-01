@@ -27,6 +27,8 @@ import (
 // shapes the record declares: `billing` is BillingIdentity, which the record declares, and each
 // entry of `seats` is modeltier.SeatSpec, whose shape moves only with an epoch bump.
 type RunConfig struct {
+	// Topic is the question the run was asked, in the operator's words, and its ONE carrier: setup
+	// stores it here as it was given, and every reader asks AskedQuestion for it.
 	Topic string `json:"topic"`
 	// RunDir is the ABSOLUTE path of this run.
 	//
@@ -130,7 +132,7 @@ func ReadRunConfig(run Run) (*RunConfig, error) { return readRunConfig(run.Dir()
 // configuration": the terms it holds are what the run's limits are checked against. feov-migrate's
 // copy of the file (translateRunConfig) refuses the same files.
 func readRunConfig(dir string) (*RunConfig, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "inputs", "run-config.json"))
+	b, err := os.ReadFile(filepath.Join(dir, InputsDir, RunConfigName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

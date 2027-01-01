@@ -228,11 +228,15 @@ func writeSetup(path string, data []byte) error {
 	return nil
 }
 
+// fuzzQuestion is the question every driven run is asked: the settings hold it, and no prompt does.
+const fuzzQuestion = "Does the driven debate's report hold?"
+
 func fuzzRunConfig(lanes, k, kMax, maxEpochs int) []byte {
 	// THE LANE COUNT IS A STRING, as setup writes the --lanes flag it was given: the record's reader
 	// of the configuration refuses a number there.
 	cfg := map[string]any{
-		"topic": "fuzz", "seats": debatejs.TieredSeats("haiku", "haiku"),
+		"topic": fuzzQuestion,
+		"seats": debatejs.TieredSeats("haiku", "haiku"),
 		"lanes": strconv.Itoa(lanes), "k": k, "kMax": kMax,
 		"maxEpochs": maxEpochs,
 	}

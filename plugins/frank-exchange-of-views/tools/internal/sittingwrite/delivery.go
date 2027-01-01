@@ -63,7 +63,7 @@ const (
 // text is `current` and arrives on the seat's calls, so the standing it is worked under comes ahead of it.
 func textArrives(role string) string {
 	return "YOUR STANDING, read from this run's record as it is handed to you. YOUR WORK THIS SITTING OPENS WITH REPORT TEXT (`current`), " +
-		"and it arrives one item after each of your tool calls, whichever tool — the first after your first call. Work each item as it arrives; " + record.DeliveryHolds(role) +
+		"and it arrives one item after each of your tool calls, whichever tool — the first after your first call, or one call later where that call hands you the question this run was asked. Work each item as it arrives; " + record.DeliveryHolds(role) +
 		" wait until all of the report text owed to you has been delivered, and the rest of your work follows it on the same chain. " + standingFields +
 		" `index` is one line for each other item queued for you, and `estopped` one line for each bench ruling you may not re-raise; the other open gaps on the board come as one line each with the first item after the text. " +
 		"Your whole work list is on your own surface when you want it."

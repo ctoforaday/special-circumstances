@@ -53,6 +53,7 @@ func TestGolden(t *testing.T) {
 	for _, sc := range scenarios() {
 		t.Run(sc.name, func(t *testing.T) {
 			runDir := t.TempDir()
+			storeQuestion(t, runDir)
 			m := newMapper()
 			prepareRun(t, bin, runDir, m, sc.seed, sc.cast)
 

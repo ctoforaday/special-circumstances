@@ -267,7 +267,7 @@ func copyChannels(fromDir, toDir string) (*migration.RunConfigTranslation, error
 }
 
 // runConfigPath is the run's terms file, relative to the run directory.
-var runConfigPath = filepath.Join("inputs", "run-config.json")
+var runConfigPath = filepath.Join(record.InputsDir, record.RunConfigName)
 
 // runConfigDrops are the keys of an archived run-config.json the run's configuration no longer
 // declares. The record's reader of the file refuses a key it does not declare, so a key carried
