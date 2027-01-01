@@ -1,11 +1,13 @@
 # Census for impasse-removal.md: every carrier and consumer of `k`, `kMax` and impasse
 
 Headings 1 to 8 are taken on main at e53468b1c by reading and searching; no test, build or generator
-is run for them. Heading 9 holds the searches for the six rulings in `impasse-removal.md` §III.0, run
+is run for them. Heading 9 holds the searches for rulings 1 to 6 of `impasse-removal.md` §III.0, run
 at e53468b1c, with archive figures from a read-only scan of the tarballs; its block on where a ruling
 is rendered is searched and read at ab6f21e3f, where `T/` is as at e53468b1c. Headings 10 to 12 are
 searched and read at 7686622ca, where no file outside `plans/` differs from e53468b1c; nothing under
-`T/releasegate/` is run for heading 11.
+`T/releasegate/` is run for heading 11. Heading 13 holds the searches for ruling 10, run and read at
+d95c53eb5, where no file outside `plans/` differs from e53468b1c either, with its archive figures
+from a read-only scan of the stored records.
 
 **Path prefixes**:
 - `F/` = `plugins/frank-exchange-of-views/`
@@ -312,7 +314,7 @@ Counts are case-insensitive "impasse" hits, one per matching line. Names omit `_
 - Stored plans: `R/migrate/planids.go` parses `why` lines (`planIDPhrases`, `remandDirectionPrefix`). Archived plan JSON holds `exchanges` and "at impasse" strings, and the plan `key` covers them. Changing Plan's fields needs a plan translation; precedents are `planverdict.go`, `plankinds.go` and `planparties.go` in `R/migrate/`. **Changes** (§III.5).
 - Tests: `partbresidue_test.go`, `docketingarchive_test.go`, `everyarchive_test.go:48`, `runconfig_internal_test.go`; in `R/`: `m37replay`, `m38replay`, `m38heldout` **Change** (§III.4, the archive tests).
 
-**Archived runs holding an impasse docketing: 13, with 33 impasse docketings** (plus 1 grade_movement, 34 in all) Each is **dropped** by the translation and named in its manifest (§III.5; one of the five forks the plan lists).
+**Archived runs holding an impasse docketing: 13, with 33 impasse docketings** (plus 1 grade_movement, 34 in all) Each is **dropped** by the translation and named in its manifest (§III.5; plan ruling 8).
 - Source: the `wantDocketings` table in `R/migrate/docketingarchive_test.go`, which asserts 34. Read from the table, and the count is the auditor's too; the test is not run for this census (heading 12, C11).
 - By run: m28 2; m29 3; m30 1; 1565 5; m32 1; m35 6; mersenne-31 1; 2026-11-04 eiffel 2; 2026-11-11 eiffel 1; bundle-store m37 6; bundle-store m38 2; 2026-12-09 great-wall-leo-visibility 1; 2026-12-17 great-wall-leo 2
 - Only the last two runs (3 rows) hold native Docketing rows. The rest are archived docket motions that migration turns into docketings.
@@ -393,8 +395,8 @@ Searches run at e53468b1c from `T/` unless a path says otherwise. "Changes" mean
 - `T/internal/report/motions.go:18`, `:27-31`, `:45-64` `docketingRow` (judgments.md, Motions): a docketing that holds no proposal prints its id, gap, cause word, basis, and "ruled <word> by <seat>" with the opinion; "NOT RULED" while it stands; "ended unruled" with the act that ended it. Relied on: this is where a ruling for the raiser is read. A docketing that holds a proposal is answered on the proposal's row (`:24-34`, `:94-132`), which prints no cause. No golden or test prints "ruled for raiser" today (`git grep -cE 'ruled for raiser|: for raiser' -- '*.golden' '*_test.go'` finds none). Goldens change with the cause's word.
 - `T/internal/report/assemble.go:1126`, `:1209-1233` (debate.md, LEAD): each docket ruling of the bench's, by epoch, with the gap, the word, the principle, tension and review flag, and the opinion. Relied on.
 - `T/internal/report/assemble.go:996-998` `closureDetail` (docket.md, closure index): a gap the bench closed prints "closed by the bench's ruling" with the closing word and a pointer to debate.md. Relied on for a ruling for the author.
-- `T/internal/report/assemble.go:845-863` (docket.md, open gaps): the open block prints the problem, location, grades, regrades, required fix, acceptance check, mint reason and readings, and no ruling. Unchanged in the design as it stands: a line per bench ruling there is one of the five forks the plan lists (§III.0).
-- `T/internal/report/assemble.go:720-741` `riskMatrix` and `T/internal/report/basis.go:57-88` `basisTable` (report.md): one row per open gap, and at a CEILING or a halt one "Open material defect" row per open material gap, linking to the board. Neither reads a ruling. `T/internal/report/basis.go:11-23`: tool-written report text is the subject's. Unchanged in the design as it stands (§III.0, the same fork).
+- `T/internal/report/assemble.go:845-863` (docket.md, open gaps): the open block prints the problem, location, grades, regrades, required fix, acceptance check, mint reason and readings, and no ruling. Changes: the block gains one line per bench ruling on the gap (plan ruling 10; heading 13 holds the block's readers).
+- `T/internal/report/assemble.go:720-741` `riskMatrix` and `T/internal/report/basis.go:57-88` `basisTable` (report.md): one row per open gap, and at a CEILING or a halt one "Open material defect" row per open material gap, linking to the board. Neither reads a ruling. `T/internal/report/basis.go:11-23`: tool-written report text is the subject's. Unchanged: `report.md` names no ruling, and the basis table's row links to the board (plan ruling 10).
 - `T/internal/report/layout.go:196-199` the Motions row; `:198` its path text names "at impasse" (also under heading 2). Changes. `:210-234` run.md's five sections: none holds a ruling. `T/internal/report/layoutview.go:194-200` `LayoutDescription` and `T/internal/cli/bench/assemble.go:15` render the layout into the bench's `assemble` help and the synthesizer's definition; the path text is in `T/internal/difftest/testdata/manual_runs_every_help_page_live.golden`.
 - `R/recordpb/record.proto:2255-2256` the `means` of `SIDED_WITH_RAISER` and `SIDED_WITH_AUTHOR`; the raiser's says the bench applies its statement. `C/motion/docketrule.go:29-30` the `--for-raiser` and `--for-author` flag lines, which name impasse. Changes: wording, with the plan's §III.3.
 - Readers outside the document set, each keyed on `Ruled()` or the ruling's word and on no closing word: `T/internal/dashboard/model.go:480-484` (a tally by word); `T/internal/scorecard/scorecard.go:330-338`; `T/internal/graph/graph.go:90-100`; `T/internal/verify/verify.go:326-330` (gaps with a disposition); `T/internal/capture/capture.go:1492`, `:1529-1534` (precedent rows); `T/internal/view/view.go:550`, `:658-665` (the seats' debate view), `:344-346` (a bench closure on the gap view); `C/motion/docketrule.go:118`, `C/motion/verbs.go:424` (the ruling's echo). Relied on. `R/gapacts.go:318-323`, `R/viewjson.go:1897`, `R/gapstates.go:118-127` and `R/replay.go:280-294` read a bench closure: a ruling for the author at the new cause is one, as a ruling at impasse is today, and a ruling for the raiser closes nothing.
@@ -467,7 +469,7 @@ Generated or pinned copies that follow a restated text: `R/recordpb/annotations_
 | U4 | `C/chair/dispatch.go:71`, "nobody is dispatched, and the run ends CEILING" | Printed only for an empty plan at the limit (`:68-70`): the final sitting with no closing owed, so with no open material gap to docket, or the ending a sitting early |
 | U5 | `C/seat/help/outcome.md:7` ("the dispatch plan's ceiling (the run's epoch limit reached)"); `C/bench/outcome.go:134`; `T/internal/report/assemble.go:704` | Each names the limit as one of the three derivations and says nothing of the board |
 | U6 | `scripts/agentgen/src/lead-judge.md:81` ("the run ends at its ceiling however you rule it"), `:128`; `debate.js:899`, its closing clause ("with ceiling the run is at its epoch limit") | The standing rule the plan applies (§III.0): the outcome at the limit does not turn on the rulings |
-| U7 | `T/internal/report/layout.go:156` and `basis.go:54-80`, the basis table of `report.md` | "at a ceiling or a halt, each open material gap": one row per upheld gap in run A, "none" in run B. It names no ruling (one of the plan's five forks) |
+| U7 | `T/internal/report/layout.go:156` and `basis.go:54-80`, the basis table of `report.md` | "at a ceiling or a halt, each open material gap": one row per upheld gap in run A, "none" in run B. It names no ruling; its row links to the board, where the gap's block holds the ruling's line (plan ruling 10; heading 13) |
 | U8 | `T/internal/terms/terms.json:640`, the `outcome` term; `R/recordpb/record.proto:354`, the `means` of `RUN_OUTCOME_UNVERIFIED` | Lists of the words; neither says what CEILING means |
 | U9 | `F/skills/research/SKILL.md:28` ("at the epoch limit the record derives CEILING"); `docs/local-development.md:285` | True of both; the first line changes for `--k-max` (heading 4) |
 | U10 | `README.md:180` | It describes the shipped run under `research/2026-08-23_research-loop-counterparts/`, whose `report.md:3` is that run's own output |
@@ -531,22 +533,84 @@ The sweep, over both files: `git grep -nE 'pinned in §V|§V names|§V [0-9]+|re
 | C2 | A material gap that waits on blue's act is docketed by the plan of the epoch that holds blue out, both closings are readied there, and blue or a lens can owe closings in two epochs (plan ruling 5; `R/dispatch.go:859-897`) | §V 2c |
 | C3 | The paths a low-limit smoke does not reach stay reached: a docket sitting the plan convenes, an applied ruling for the raiser and its audit, a remand, its exchange and the second's refusal (plan ruling 3, R2) | §V 6, by the keys heading 11 keeps: `bench_sitting:docket`, `answer:proposal:raiser|author|remand`, `bench:close:*`, `bench:regrade:*`, the remand gates at `sweeptally_test.go:1305-1320`, and the forced VERIFIED run on `verifiedSeed`; §V 2i |
 | C4 | The `movement` map and `exchangeRound.moved` feed only `Stalled` (heading 2) | §V 3: the build after `Stalled` goes, and the reader search there |
-| C5 | Where a ruling for the raiser at the new cause is read: `judgments.md`, `debate.md`, and the three places every open gap has (plan §III.2; heading 9) | §V 2g |
+| C5 | Where a ruling for the raiser at the new cause is read: `judgments.md`, `debate.md`, and the three places every open gap has, of which the board's block holds the ruling's line (plan §III.2; headings 9 and 13) | §V 2g, §V 2o |
 | C6 | The other readers of a ruling take this one as any: the dashboard, the scorecard, the graph, `verify`, capture's precedent rows, the seats' debate view, the ruling's echo (heading 9). `R/gapacts.go:320-324`, `R/viewjson.go:1897`, `R/gapstates.go:118-127` and `R/replay.go:280-294` read a bench closure, which a ruling for the raiser is not | §V 2n |
-| C7 | `debate.py` at the limit: closings at the final sitting, a further chair sitting whose plan readies nobody, then every ruling in the one assembly sitting (`debate.py:470-487`, `:553-558`) | §V 2h for the record's side; §V 10 for the script's. Not held by any check: that a real assembly sitting rules every docketing in its one sitting (plan R12) |
+| C7 | `debate.py` at the limit: closings at the final sitting, a further chair sitting whose plan readies nobody, then every ruling in the one assembly sitting (`debate.py:470-487`, `:553-558`) | §V 2h for the record's side; §V 10 for the script's. Not held by any check: that a real assembly sitting rules every docketing in its one sitting (plan R12). Phase 0's turns-per-ruling figure for it goes to the owner at Phase 0's stop (plan ruling 11; §V 12) |
 | C8 | A terminal sitting that ends short delays rulings and loses none, in `debate.js` (`debate.js:1170-1182`; `R/benchsitting.go:125-134`; plan R8) | §V 2h; §V 10 |
 | C9 | No archived gap holds two remands, so ruling 1 refuses no archived ruling at replay (heading 9; plan §III.5, R10) | §V 7, on the migrated records |
 | C10 | `DocketingCauseAt`'s fallback overwrites a native proposal docketing's cause (heading 7) | §V 7: a staged native proposal docketing migrates with its cause |
 | C11 | 33 impasse docketings in 13 archives, read from `wantDocketings` (heading 7) | §V 7: the per-run table of dropped rows sums to it |
-| C12 | An open material gap the bench upheld and one ruling 6 left unruled read alike in `report.md` and on the board, and apart in `judgments.md` (plan R11) | §V 2g, both kinds in one record; §V 8 |
+| C12 | An open material gap the bench upheld and one ruling 6 left unruled read alike in `report.md`, and apart on the board, by the cause on each one's ruling line, and in `judgments.md` (plan R11; ruling 10) | §V 2g, both kinds in one record; §V 2o; §V 8 |
 | C13 | The strict decode refuses a config that states `k` or `kMax` once the fields go (finding 3; plan criterion 1) | §V 2l |
 | C14 | A gap blue never acts on still advances its exchange count, so the engine's no-progress valve does not stop the run before the limit dockets the gap ("Behaviour changes", item 1; `R/impasse.go:14-24`) | §V 2m |
 | C15 | A remanded material gap takes `routeRemandOwed` once the route is keyed on `latestRemandOwed`, and grade movement's deferral ends after one audit ("Behaviour changes", items 3 and 4) | §V 2i, §V 2j |
 | C16 | `limitSeed` at a forced limit of 3 reaches both of the limit's dockets, and the docket-order oracle holds at the new cause (heading 11) | §V 6: the seed's run is short of a gated key and red |
 | C17 | Which docketing each fuzz drive reaches today (heading 11) | Phase 0's list of tallies left at zero; §V 6 |
 | C18 | Each text heading 10 leaves unchanged is true of run A and of run B | §V 9, and §V 2e and 2g, which print the tool-written ones for both runs |
+| C19 | The board's line prints for every kind of ruling the plan's ruling 10 names, from the ruling's row by the two reads `motions()` takes, and a block with the line in it still ends at its blank line for the readers that find it there (plan §III.2; heading 13) | §V 2o |
+| C20 | Once the translation drops the impasse rulings, no migrated archive holds a bench ruling on a docketing or an upheld position that names a gap, and m29's G-6f6f47fb is open under a docketing that stands unruled (heading 13; plan §III.5) | §V 7: the count of ruling lines over every migrated archive's board is zero, and m29's block is read |
+| C21 | Before the translation, `2026-10-27_is-91-prime-m35` migrates with its remand of G-91f0c8e6 and the gap open at the run's end (heading 13, from the stored record and `wantKept`) | §V 7: the one reading at the commit that adds the line |
 
 Not claims the design rests on, and held by no check of their own: the list of tests restated by hand (heading 9) is by hit count and file name, and each of those files fails at compile or at `go test` once the enum value goes (§V 3); `R/dispatchnext.go`, `R/closingowed.go` and `R/grademovement.go` are read in part (Limits).
+
+---
+## 13. The board's open-gap block and its line per bench ruling (plan ruling 10)
+
+Searched and read at d95c53eb5; nothing is run but the searches and a read-only scan of the stored records. Each consumer gets one line with its verdict: **changes**, or **unchanged** with the reason.
+
+**Searches**
+- B1, the renderer and its callers, from `T/`: `git grep -nE 'boardSection\('`. 6 lines in 5 files.
+- B2, every tracked file that holds a rendered board, from the repository root: `git grep -lE 'Open gaps \(|Closure index \(' -- . ':!plans' ':!run-archive' ':!research'`. One file, `T/internal/report/assemble.go`: the two sub-headings the renderer prints are in no golden, fixture or document.
+- B3, every test that reads the board or names `docket.md`, from `T/`: `git grep -lE 'FileDocket\b|docket\.md|boardSection\(|gapBlock(Of)?\(' -- '*_test.go'`. 20 files.
+- B4a, the carriers of the board's description, from the repository root: `git grep -nE "the gaps on the record and the chair's spot-checks|the board red and the bench wrote" -- . ':!plans' ':!run-archive' ':!research'`. 8 lines.
+- B4b, every other text or code line that names the document, from the repository root: `git grep -nE 'docket\.md|FileDocket\b' -- . ':!plans' ':!run-archive' ':!research' ':!*_test.go' ':!*.golden' ':!plugins/frank-exchange-of-views/agents' ':!plugins/frank-exchange-of-views/agents-claude'`. 18 lines. The same pattern over `F/agents` and `F/agents-claude` finds 26 files, each a generated copy of a line below.
+- B5, what the report package reads of a ruling today, from `T/`: `git grep -nE 'DocketingsOf\(|MotionsOf\(|Work\.GapIDs|DocketRulingGap\(' -- internal/report ':!*_test.go'`. 6 lines.
+
+**The renderer (B1)**
+- `T/internal/report/assemble.go:838-906` `boardSection`; the open block is `:845-863`. **Changes:** one line per bench ruling on the gap, after the readings, joined by the block's hard break (plan §III.2).
+- `T/internal/report/layout.go:191`, the board's row of the layout: the one caller outside tests. Unchanged: it passes the run and the family, which hold the rulings.
+- `T/internal/report/assemble_test.go:933`, `:958`; `amendedrow_test.go:30`; `amendedwording_test.go:30`: each renders a board of gaps with no ruling and reads it by substring. Unchanged.
+
+**What the line reads (B5)**
+- `T/internal/report/motions.go:17-18`: `record.MotionsOf` and `record.DocketingsOf`, the two reads the Motions section takes. The line takes the same two: a ruled docketing by `Docketing.GapID`, and an upheld position by `Motion.Work.GapIDs` (`:121-122` prints those ids today).
+- `R/docketing.go:27-45`, `:77-99`: `Docketing.ID`, `GapID`, `Cause`, `MotionID`, `RulingSeat`, `Ruled()`, `Standing()`, `Word()`. Relied on: every word of a docket ruling's line is one of these fields.
+- `R/motion.go:167-203`: `Motion.ID`, `Subject`, `Ruling`, `RulingBy`, `RulingSitting`, `Work`. Relied on, for a position's line.
+- `R/retirement.go:342-374`: ruling news takes the gap's ruled docketings as the bench's rulings that leave a gap open (a remand, a proposal's ruling for either side, the moved grades kept or restored). Relied on as the statement of the set; the board's line takes it without that reader's test for a material gap.
+- `T/internal/report/assemble.go:1126`, `:1209-1233` (debate.md, LEAD) prints docket rulings and no position ruling; `:1285` counts petitions. Unchanged; it is why the line points to `judgments.md`.
+- `T/internal/report/assemble.go:996-998` `closureDetail`: its pointer's words are reused. Unchanged.
+
+**Readers of the block or of `docket.md` (B3, and the non-test readers)**
+- `T/internal/cli/mintreason_test.go:87` `gapBlock` and `R/migrate/readingmints_test.go:433` `gapBlockOf`: a gap's block runs to the next blank line. Unchanged, and a constraint on the design: the line is inside the block, with no blank line before it. `T/internal/cli/readingsource_test.go` reads blocks through `gapBlock` for the `read for the sentence` line; unchanged.
+- `T/internal/report/assemble_integration_test.go`: its two tests remand G1 (`:126-140`, `:472-483`) and assemble the set; the first reads `docket.md` (`:170`, `:225`) and lists what `report.md` never carries (`:216`). **Changes:** G1's block holds the remand's line, asserted there, and the line joins the never list.
+- `T/internal/report/seatinput_test.go:152-161`: a remand of G1 in `assembleHostile`'s record (`:95`), whose every seat field is hostile text. Its board holds the line. Unchanged: the line prints ids, a seat id and enum words, and no text a seat wrote.
+- `T/internal/report/showsthework_test.go:98-101`: a ruling for the author that closes its gap, read in the closure index. Unchanged: the closure index is not edited.
+- `T/internal/report/assemble_test.go:691-699`: a remand in the record of `TestDebateTranscriptFromEvents`, which renders the transcript and no board. Unchanged.
+- `R/migrate/readingmints_test.go:188-205`: `docket.md` of the migrated 2026-11-04 eiffel archive through event 845, read for the readings of two gaps. Unchanged: it reads each block by substring, for the `read for the sentence` line.
+- `T/internal/capture/footnoteintegrity_test.go:114` and `capture.FootnoteIntegrity` (`T/internal/capture/capture.go:449`): footnote labels across the shipped documents. Unchanged: the line holds no footnote.
+- `T/internal/cli/composedsection_test.go:158`, `subjectheading_test.go:163`, `wovennote_test.go:177`, `seattextnotes_test.go:63`: the refusal of text written under the board's heading, and a footnote on the board. Unchanged. `T/internal/report/basis_test.go:84-101`: the basis table's links to the board. Unchanged.
+- `T/internal/report/md_test.go`, `site_test.go`, `sitehtml_test.go`, `sitejs_test.go`, `spotcheckreaders_test.go`: the site's rendering of hand-written fixture documents, and the spot-checks. Unchanged: `md_test.go:134` pins that a hard break renders as a line break, which the line relies on, and `linkIDs` (`T/internal/report/md.go:845`) links an id wherever the set anchors it.
+- No seat reads `docket.md`: a seat reads the board through the record tool (`F/skills/research-protocol/references/run-directory.md:20-21`), and its own gap view is `T/internal/view/view.go`, which is not edited (plan §III.2).
+
+**Carriers of the board's description (B4a, B4b)**
+- `T/internal/report/layout.go:189-190`, the board's row: `From` and `Path`. **Changes** (plan §III.3). Regenerated copies: `C/seat/help_gen.go:16`; `F/agents/lead-judge.md:361-362`, `F/agents/blue-synthesizer.md:1112-1113` and their `F/agents-claude/` twins; and the golden `T/internal/difftest/testdata/manual_runs_every_help_page_live.golden:207-208`.
+- `T/internal/report/docs.go:188`, the document's blurb, printed in the run's index (`:473`) and on the site's tab (`T/internal/report/site.go:101`, `site.html.tmpl:19`, `:28`). **Changes** (plan §III.3). No test or golden holds its words.
+- `README.md:168`, "the board all three parties wrote". Unchanged: it names the writers.
+- `F/README.md:9`: the list of the run's documents. Unchanged here; the line changes for `--k-max` (heading 4).
+- `F/skills/research-protocol/references/run-directory.md:24`, "the board: every gap, why it was minted and how it closed, red's spot-checks". Unchanged: a one-line gloss that names no line of an open gap's block.
+- `F/docs/citations-and-bibliography.md:224`, `C/seat/verbs.go:306` (in 26 agent definitions) and `R/standingreading.go:896`: the `read for the sentence` line. Unchanged.
+- `T/internal/report/assemble.go:749`, `basis.go:21`, `:70`, `layout.go:156`, `:188`, `site.go:186`, `docs.go:51`, `:62`, `:182`, `:187`: the file's name, its place in the set, and `report.md`'s links to the board. Unchanged: `report.md` names no ruling.
+
+**Goldens.** One changes: `manual_runs_every_help_page_live.golden:207-208`, with the layout's row. No golden renders a board (B2), so the line's own text is pinned by the test strings of the plan's §V 2o.
+
+**Archives: which hold a bench ruling on a gap** (read-only scan of each stored record, 39 SQLite records: its `remand` view, its `docketing` and `motion_rule_docket` tables where it has them, `motion_rule.ruling_case`, `motion_rule_position_gap_ids`, and `gap.open`; and the event files of the six archives older than SQLite)
+- Docket rulings that survive migration today are 16, by `wantKept` (`R/migrate/docketingarchive_test.go:207-218`): 10 for the author with `not_a_defect`, which close their gaps, and 6 remands. Each answers an impasse docketing, so the translation drops all 16 (plan ruling 8).
+- The six remanded gaps, by each stored record's `remand` view and `gap.open` at the run's end: m35 G-91f0c8e6 is open; 2026-11-04 eiffel G-72aab1f2, 2026-11-11 eiffel G-6e7c400f, m37 G-deced912, m38 G-845422d8 and 2026-12-09 great-wall-leo-visibility G-d00c430e are closed.
+- Upheld positions that name a gap: none, and no archive holds a position ruling of any word. 11 stored records hold `motion_rule_position_gap_ids`, each with no row; the other 28 predate the table. In the 38 records that hold `motion_rule.ruling_case` it reads `docket` (48 rows) or is empty (78 rows, each a ruling on a grade or an inquiry motion); the one older SQLite record, 2026-09-02 quadratic-formula, holds rulings on `direction`, `grade` and `petition` subjects; the six archives older than SQLite hold no ruling whose subject is a position and no `upheld`.
+- The migration writes no position ruling and gives none a gap: `git grep -nE 'PositionHearing|PositionRuling|motion_rule_position' -- R/migrate ':!*_test.go'` returns three lines, each a field list of `remap.go` (`:173`, `:182`, `:191`), and `R/migrate/eraentries.go:182-215` translates a ruling on a grade or an inquiry motion to no event. So the migrated records hold none either: read from the stored records and the migration's code, not run.
+- The one docketing the translation leaves, m29 G-6f6f47fb (grade movement), stands unruled at the run's end with its gap open (`R/migrate/docketingarchive_test.go:198-204`).
+- So on the final head no archived board holds a ruling line, and before the translation one does: m35's, on G-91f0c8e6. The plan's §V 7 holds both, and the line on a real gap under a ruling the test drives.
+
+**Limits of this heading.** The scan reads the records as stored, each under its own schema; no migration is run for it, and the migrated records are read by the plan's §V 7, whose count of ruling lines over every migrated board is the check that an archive holds no upheld position naming a gap. B3 finds a test by the file's name or the renderer's: a test that reads a board through another helper is not found by it, and fails at `go test` where it pins a block the line changes.
 
 ---
 ## Behaviour changes the plan must decide
@@ -620,6 +684,16 @@ git diff main -- proposalgates_test.go partygates_test.go partydrive_test.go for
 For heading 12, over the two plan files:
 ```
 git grep -nE 'pinned in §V|§V names|§V [0-9]+|read, not run|not run|not compiled|not verified|Inferred|Apparent|not read|not from running' -- plans/impasse-removal.md plans/impasse-removal-census.md
+```
+
+For heading 13 (B1, B3 and B5 from `plugins/frank-exchange-of-views/tools`; B2, B4a and B4b from the repo root). A golden or fixture B2 finds at build, other than the test of the plan's §V 2o, is a rendered board the heading omits.
+```
+git grep -nE 'boardSection\('
+git grep -lE 'FileDocket\b|docket\.md|boardSection\(|gapBlock(Of)?\(' -- '*_test.go'
+git grep -nE 'DocketingsOf\(|MotionsOf\(|Work\.GapIDs|DocketRulingGap\(' -- internal/report ':!*_test.go'
+git grep -lE 'Open gaps \(|Closure index \(' -- . ':!plans' ':!run-archive' ':!research'
+git grep -nE "the gaps on the record and the chair's spot-checks|the board red and the bench wrote" -- . ':!plans' ':!run-archive' ':!research'
+git grep -nE 'docket\.md|FileDocket\b' -- . ':!plans' ':!run-archive' ':!research' ':!*_test.go' ':!*.golden' ':!plugins/frank-exchange-of-views/agents' ':!plugins/frank-exchange-of-views/agents-claude'
 ```
 
 **Searches that return nothing once the plan lands**, each from the repo root with `-- . ':!plans' ':!run-archive' ':!plugins/frank-exchange-of-views/tools/internal/record/migrate'` (counts are today's, at 7686622ca):
