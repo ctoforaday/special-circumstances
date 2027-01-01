@@ -8,7 +8,7 @@ import { loadDebateScript, makeWorld, makeResponder, makeSeats, blueEnv, chairEn
 // dispatches the parties the plan names, and the debate ends when the plan is empty. So a
 // stubbed chair IS a stubbed plan, and a scenario is a sequence of plans.
 const script = loadDebateScript(new URL('../../skills/research-protocol/scripts/debate.js', import.meta.url))
-const ARGS = { topic: 'test topic', runDir: 'research/2026-01-01_test', lanes: 3, seats: makeSeats('sonnet', 'sonnet'), binDir: '/opt/feov/bin' }
+const ARGS = { runDir: 'research/2026-01-01_test', lanes: 3, seats: makeSeats('sonnet', 'sonnet'), binDir: '/opt/feov/bin' }
 const labelsOf = (world, prefix) => world.calls.filter((c) => c.opts.label.startsWith(prefix))
 const firstPrompt = (world, prefix) => labelsOf(world, prefix)[0].prompt
 const CITATION_CLAUSE = 'THE REPORT DOES NOT NAME ITS SOURCES'
@@ -45,10 +45,35 @@ test('founding regression 1: JSON-stringified args parse; no undefined leaks int
   for (const c of world.calls) assert.ok(!c.prompt.includes('undefined'), `undefined in: ${c.opts.label}`)
 })
 
-test('founding regression 1b: unbound topic/runDir refuses dispatch before any agent spawns', async () => {
+test('founding regression 1b: an unbound runDir refuses dispatch before any agent spawns', async () => {
   const world = makeWorld(makeResponder())
   await assert.rejects(world.run(script, '{}'), /refusing dispatch/)
   assert.equal(world.calls.length, 0)
+})
+
+// THE QUESTION HAS ONE CARRIER, the run's settings, and the hooks hand it to each seat (#2026). The engine
+// holds no copy: whatever a launch types into its arguments beside the run directory reaches no seat, and
+// each head says the question is handed to it.
+test('no prompt carries a question typed into the arguments, and every one says the question is handed over', async () => {
+  const typed = 'whether the moon is made of cheese'
+  const owed = (owner) => ({ kind: 'closing_owed', subject: 'G-00000001', owner })
+  const world = makeWorld(makeResponder({
+    chair: [
+      chairEnv({ plan: plan([party('red-lens-evidence'), party('blue-respond', 'G-00000002')], { head: 2, docket: ['G-00000001'], blockers: [owed('red-lens-evidence')] }) }),
+      chairEnv({ plan: plan([party('red-lens-logic'), party('judge', 'G-00000001')], { head: 9 }) }),
+      passChair({ plan: passPlan({ blockers: [blocker('M-00000001', 'judge')] }) }),
+    ],
+    judge: [judgeEnv({ dispositions: [{ gap_id: 'G-00000001', disposition: 'remanded', rationale: 'r' }] })],
+  }))
+  await world.run(script, { ...ARGS, topic: typed })
+  for (const seat of ['frontier', 'blue-lane', 'blue-synthesize', 'red-chair', 'red-lens-evidence', 'blue-respond', 'judge · terminal', 'judge · assemble']) {
+    assert.ok(labelsOf(world, seat).length, `the run seats no ${seat}, so this test says nothing of its prompt`)
+  }
+  for (const c of world.calls) {
+    assert.ok(!c.prompt.includes(typed), `${c.opts.label} was sent the question typed into the arguments`)
+    assert.match(c.prompt.slice(0, 200), /the question this run was asked, which is handed to you/, `${c.opts.label} is not told the question is handed to it`)
+  }
+  assert.ok(!world.logs.some((m) => m.includes(typed)), 'the progress line prints a question typed into the arguments')
 })
 
 test('maxRounds is refused as an argument, with the terms that replaced it', async () => {
@@ -288,7 +313,7 @@ test('VERIFIED: the chair records PASS on a plan that permits it; phases in orde
     { verdict: 'VERIFIED', epochs: 1, gaps: 0, term: { pass_permitted: true, ceiling: false, epoch_limit_reached: false, no_progress: null, seat_stop: null, read_stop: null } })
   assert.deepEqual(world.phases, ['Frontier', 'Blue', 'Red', 'Assemble'])
   assert.equal(labelsOf(world, 'blue-lane').length, 3)
-  assert.ok(world.logs.some((m) => m.includes('researching: test topic')))
+  assert.ok(world.logs.some((m) => m.includes(`run directory: ${ARGS.runDir}`)))
   assert.ok(!world.calls.some((c) => c.opts.label.startsWith('judge · terminal')), 'no unruled motion, no terminal sitting')
 })
 
@@ -1473,13 +1498,13 @@ test('per-seat models are required and every dispatch carries its configured mod
   await world.run(script, { ...ARGS, seats })
   for (const c of world.calls) assert.ok(['haiku', 'sonnet', 'opus'].includes(c.opts.model), `${c.opts.label} is dispatched on a model the run named`)
   assert.deepEqual([...new Set(world.calls.map((c) => c.opts.model))].sort(), ['haiku', 'opus', 'sonnet'], 'per-seat override and both tiers are in use')
-  const base = { topic: 't', runDir: 'research/x', binDir: '/b' }
+  const base = { runDir: 'research/x', binDir: '/b' }
   await assert.rejects(makeWorld(makeResponder()).run(script, base), /refusing dispatch — seats unset/)
   const missing = makeSeats('sonnet', 'sonnet')
   delete missing['red-lens-dark-side']
   await assert.rejects(makeWorld(makeResponder()).run(script, { ...base, seats: missing }), /refusing dispatch — seats\["red-lens-dark-side"\]\.model unset/)
   await assert.rejects(makeWorld(makeResponder()).run(script, { ...base, seats: makeSeats('sonnet', 'sonnet', { 'red-lens-dark-side': { harness: 'antigravity', model: 'gpt-oss-120b-medium' } }) }), /refusing dispatch — seat red-lens-dark-side specifies harness "antigravity"/)
-  await assert.rejects(makeWorld(makeResponder()).run(script, { topic: 't', runDir: 'research/x', seats: makeSeats('sonnet', 'sonnet') }), /binDir unset/)
+  await assert.rejects(makeWorld(makeResponder()).run(script, { runDir: 'research/x', seats: makeSeats('sonnet', 'sonnet') }), /binDir unset/)
 })
 
 test('the lenses dispatched are the plan\'s, each under a configuration of its own', async () => {

@@ -34,10 +34,10 @@ func TestADeliveryThatCannotBeStoredIsStuckAndLogged(t *testing.T) {
 	if err := Write(Sitting{RunDir: dir, Phase: Open, AgentID: "agent_01", AgentType: lens}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(filepath.Join(dir, deliveryDir)); err != nil {
+	if err := os.RemoveAll(filepath.Join(dir, hookgate.DeliveryDir)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, deliveryDir), []byte("not a directory"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, hookgate.DeliveryDir), []byte("not a directory"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

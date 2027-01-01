@@ -138,12 +138,18 @@ import (
 // Raised 2026-11-06 for the lens's work arriving one item at a time (gblock): every lens prompt says
 // so in one sentence, 59 characters. red-lens-logic had no headroom and rises to its measured size,
 // 9,215; red-lens-evidence absorbs it.
+//
+// Raised 2026-12-30 for the question's one carrier (issue #2026). Every head names the question the run
+// was asked and says it is handed to the seat, where it held the question itself. The boards here ask in
+// a few words, so the clause measures 38 characters longer on them; a dispatched prompt is shorter by
+// the whole of what the operator asked. Each seat without that headroom rises to its measured size:
+// blue-respond 9,595, red-lens-evidence 10,858, judge 6,092. The chair and red-lens-logic hold.
 var ceilings = map[string]int{
-	"blue-respond":      9557,
+	"blue-respond":      9595,
 	"red-chair":         6335,
-	"red-lens-evidence": 10820,
+	"red-lens-evidence": 10858,
 	"red-lens-logic":    9215,
-	"judge":             6057,
+	"judge":             6092,
 }
 
 func TestNoSeatPromptGrowsPastItsCeiling(t *testing.T) {

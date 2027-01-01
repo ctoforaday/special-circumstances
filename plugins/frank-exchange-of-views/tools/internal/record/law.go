@@ -11,7 +11,7 @@ import (
 // LawDir is where setup stages the repository's law corpus for a run: the read-only copy the bench
 // reads before ruling. Setup writes it and the ruling seats' work lists read it, through this one
 // path.
-func LawDir(run Run) string { return filepath.Join(run.Dir(), "inputs", "law") }
+func LawDir(run Run) string { return filepath.Join(run.Dir(), InputsDir, LawName) }
 
 // lawLine is the ruling seats' statement of whether this run has law staged, and where.
 //

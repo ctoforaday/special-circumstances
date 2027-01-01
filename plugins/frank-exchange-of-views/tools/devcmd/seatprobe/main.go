@@ -163,7 +163,11 @@ func main() {
 		if err := promptNamesTheBinary(b.Name, d.Prompt, *bin); err != nil {
 			fail("%v", err)
 		}
-		fmt.Print(d.Prompt)
+		run, err := record.OpenRun(filepath.Join(*dir, b.Name))
+		if err != nil {
+			fail("%v", err)
+		}
+		fmt.Print(seatprobe.Handed(d.Prompt, run))
 		return
 	}
 
@@ -329,6 +333,9 @@ func probe(b seatprobe.Board, runDir, bin, constDir, pluginDir, model, debatePat
 		}
 		if probeRun, err = record.OpenRun(runDir); err != nil {
 			return "", err
+		}
+		if err := seatprobe.StoreQuestion(runDir, b); err != nil {
+			return "", fmt.Errorf("storing the question: %w", err)
 		}
 		// THE RECORD LEAVES THE RUN DIRECTORY, and that is what makes the probe's number mean
 		// something. On the first dispatch the seat never called `show` — it ran `ls` and parsed
@@ -577,7 +584,12 @@ func dispatch(b seatprobe.Board, runDir, bin, constDir, pluginDir, model, debate
 	if err := promptNamesTheBinary(b.Name, d.Prompt, bin); err != nil {
 		return err
 	}
-	prompt := d.Prompt
+	run, err := record.OpenRun(runDir)
+	if err != nil {
+		return err
+	}
+	handed := seatprobe.Handed(d.Prompt, run)
+	prompt := handed
 	if !strings.Contains(prompt, bin) {
 		return fmt.Errorf("board %q: the dispatched prompt does not name %s.\n\n"+
 			"debate.js builds the tool path from the DIRECTORY it is given, so the seat will run a\n"+
@@ -599,7 +611,7 @@ func dispatch(b seatprobe.Board, runDir, bin, constDir, pluginDir, model, debate
 	// definition supplies the set; this only takes the two write verbs off it.
 	var deny []string
 	if ask {
-		prompt = seatprobe.ElicitPrompt(role, b.Seat, runDir, bin, d.Prompt)
+		prompt = seatprobe.ElicitPrompt(role, b.Seat, runDir, bin, handed)
 		deny = []string{"Write", "Edit"}
 	}
 	// THE BOARD'S OWN WITHHOLDING, on both arms. `blocked` is a sitting about an unreachable

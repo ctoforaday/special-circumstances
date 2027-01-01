@@ -147,7 +147,7 @@ func (rd readers) assemble(run record.Run, mark string) ([]Doc, map[string]bool,
 	// their rows put them in the documents behind it.
 	a := &assembly{run: run, fam: fam, bj: bj, outcome: outcomeOf(evs), parts: parts, blue: part(rd.text(blue)), about: aboutTexts(blue, bj.Open, record.InquiriesOf(evs, fam.At), parts), rd: rd}
 	// The title enters composition here, so its tokens leave here (stripTokens), by the weave's rule:
-	// the Question line composes the title into a section the weave reads, so a citation's or a
+	// the Full title line composes the title into a section the weave reads, so a citation's or a
 	// computation's token stays for the weave to make a note of. The H1 is read by no weave, so it is cut
 	// from the title with no token in it: a token's bytes are no part of the length a reader sees,
 	// and the cut is at a boundary in what ships.
@@ -195,7 +195,7 @@ func (rd readers) assemble(run record.Run, mark string) ([]Doc, map[string]bool,
 		{File: FileEvidence, Nav: "Evidence", Title: "evidence",
 			Blurb: "the computations this run ran, with the exact program, the output, the sha256, and red's independent re-run; then each citation with the sentence it backs and every reading of it — its outcome, its confidence and what was read", Body: ""},
 		{File: FileRun, Nav: "Run", Title: "the run",
-			Blurb: "how the machinery behaved: what the seats logged, the record's own invariant check, and what the run cost", Body: body[FileRun].String()},
+			Blurb: "the question the run was asked, whole, with its parts and which of them the report answers, and how the machinery behaved: what the seats logged, the record's own invariant check, and what the run cost", Body: body[FileRun].String()},
 		{File: FileChangelog, Nav: "Changelog", Title: "changelog",
 			Blurb: "the provenance of this report: every ask a later certification superseded, and every edit made to it, blue's and the bench's, with its seat's reason and the span it replaced", Body: body[FileChangelog].String()},
 	}
@@ -406,8 +406,8 @@ func (s *sections) String() string { return strings.Join(s.parts, "\n\n") }
 func masthead(d Doc, title string, set []Doc) string {
 	h1 := title
 	if d.Title != "" {
-		// The siblings drop the template's "research report" suffix rather than stack a second
-		// noun on it: "<topic> — research report — the docket" names two documents.
+		// The siblings drop a title's "research report" suffix rather than stack a second
+		// noun on it: "<title> — research report — the docket" names two documents.
 		h1 = strings.TrimSuffix(title, " — research report") + " — " + d.Title
 	}
 	return h1 + "\n\n" + navBar(d.File, set) + "\n\n---\n\n"
@@ -460,7 +460,7 @@ func navBar(current string, set []Doc) string {
 	return strings.Join(cells, " · ")
 }
 
-// indexDoc is the run directory's front door: what this run asked, what it answered, and which
+// indexDoc is the run directory's front door: what this run's report is about, what it answered, and which
 // document holds what. It is written for a human opening an archived run months later with no
 // memory of it, which is the only reader a run directory reliably gets.
 func indexDoc(run record.Run, title string, set []Doc, fam record.Family) string {

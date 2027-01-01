@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/hookgate"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordtest"
@@ -125,7 +126,7 @@ func TestAfterTheOpeningEndNothingMovedIsNothingSaid(t *testing.T) {
 	if out.Len() != 0 {
 		t.Errorf("nothing moved and the bench was handed:\n%s", out.String())
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, deliveryDir, "agent_02-*.json"))
+	files, _ := filepath.Glob(filepath.Join(dir, hookgate.DeliveryDir, "agent_02-*.json"))
 	if len(files) != 1 {
 		t.Fatalf("delivery files = %v, want the one the opening end stored", files)
 	}

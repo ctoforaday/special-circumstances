@@ -115,7 +115,7 @@ func TestEveryEnvelopeFieldThatMustTravelReachesAReader(t *testing.T) {
 		t.Fatalf("locating the shipped debate.js: %v", err)
 	}
 	ds, err := debatejs.Capture(script, debatejs.Config{
-		Topic: "delivery", RunDir: t.TempDir(), BinDir: t.TempDir(), Lanes: 1,
+		RunDir: t.TempDir(), BinDir: t.TempDir(), Lanes: 1,
 		Seats: debatejs.TieredSeats("haiku", "haiku"), Backend: backend, Timeout: 2 * time.Minute,
 	})
 	if err != nil {

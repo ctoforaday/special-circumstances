@@ -12,46 +12,45 @@ import (
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/runtest"
 )
 
-// A 240-CHARACTER H1 IS A PARAGRAPH IN A FONT SIZE. Blue writes the whole research brief into
-// its title — both archived runs did — and that heading is what a table of contents, a tab
-// strip, a window title and a link all have to carry. The brief is not dropped; it moves to the
-// field it always was.
+// A 240-CHARACTER H1 IS A PARAGRAPH IN A FONT SIZE, and that heading is what a table of contents, a tab
+// strip, a window title and a link all have to carry. The whole title is not dropped; it prints
+// beneath as the Full title, which is what it is: blue's title, never the question the run was asked.
 func TestALongTitleIsCutAtTheAuthorsOwnBoundary(t *testing.T) {
 	blue := "# Sleeper-service as an automated research loop built on FEOV: compare and contrast with known automated-research systems, and with its in-repo counterparts — research report\n"
-	title, question := heading(blue)
+	title, whole := heading(blue)
 	if title != "# Sleeper-service as an automated research loop built on FEOV" {
 		t.Errorf("the title was not cut at the colon blue itself wrote: %q", title)
 	}
-	if !strings.Contains(question, "compare and contrast with known automated-research systems") {
-		t.Errorf("the full brief must survive as the question field: %q", question)
+	if !strings.HasPrefix(whole, "**Full title:** Sleeper-service") || !strings.Contains(whole, "compare and contrast with known automated-research systems") {
+		t.Errorf("the whole title must survive beneath: %q", whole)
 	}
-	if strings.Contains(question, "research report") {
-		t.Errorf("the template's suffix is a convention, not part of the subject: %q", question)
+	if strings.Contains(whole, "research report") {
+		t.Errorf("the suffix is not part of the subject: %q", whole)
 	}
 }
 
-// A title already short enough is left ALONE — no question line, no ellipsis, no change.
+// A title already short enough is left ALONE — no Full title line, no ellipsis, no change.
 func TestAShortTitleIsUntouched(t *testing.T) {
-	title, question := heading("# Whether the cache is coherent — research report\n")
+	title, whole := heading("# Whether the cache is coherent — research report\n")
 	if title != "# Whether the cache is coherent — research report" {
 		t.Errorf("a short title was rewritten: %q", title)
 	}
-	if question != "" {
-		t.Errorf("a short title must not produce a question line: %q", question)
+	if whole != "" {
+		t.Errorf("a short title must not produce a Full title line: %q", whole)
 	}
 }
 
 // With no boundary inside the limit, the cut takes whole words and SAYS it truncated.
 func TestATitleWithNoBoundaryIsTruncatedVisibly(t *testing.T) {
 	long := "# " + strings.Repeat("word ", 40) + "— research report\n"
-	title, question := heading(long)
+	title, whole := heading(long)
 	if !strings.HasSuffix(title, "…") {
 		t.Errorf("a truncation must be visible as one: %q", title)
 	}
 	if len([]rune(title)) > titleLimit+4 {
 		t.Errorf("the cut did not respect the limit: %q", title)
 	}
-	if question == "" {
+	if whole == "" {
 		t.Errorf("the full subject must survive the truncation")
 	}
 }

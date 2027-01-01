@@ -433,7 +433,7 @@ func selectorNoun(view string) string {
 	case "inquiries":
 		return "inquiries"
 	case "question":
-		return "question parts"
+		return "staged files and question parts"
 	}
 	return "entries"
 }

@@ -34,13 +34,14 @@ var needles = []struct {
 	needle string
 	seat   string
 }{
-	// The live heads (debate.js: lensPrompt, chairPrompt, bluePrompt, benchPrompt, synthesis, the
-	// lanes, the frontier). The bench's five sittings all head `Adjudication` or their own text and
+	// The live heads, the same in both engines (debate.js: lensPrompt, chairPrompt, bluePrompt,
+	// benchPrompt, synthesis, the lanes, the frontier; debate.py's prompts, which devcmd/enginegen's
+	// test classifies). The bench's five sittings all head `Adjudication` or their own text and
 	// all resolve to `judge`: WHICH of the five a sitting was is the register's `occasion`, off the
 	// record, and is no longer recovered from prompt wording here.
 	{"Red lens sitting, area", "red-lens"},
-	{"Red chair, topic", "red-chair"},
-	{"Blue response, topic", "blue-respond"},
+	{"Red chair, on the question", "red-chair"},
+	{"Blue response, on the question", "blue-respond"},
 	// THE BENCH'S FIVE HEADS ALL NAME ONE SEAT. They used to resolve to four different values —
 	// `judge`, `judge-terminal`, `judge-petition`, `assemble` — which made this table answer two
 	// questions at once: WHO sat, and WHAT they were asked. The second is the register's
@@ -50,7 +51,7 @@ var needles = []struct {
 	// They cannot be dropped: a head that matches nothing is `other`, and cost.go reports an
 	// `other` seat as a tier it could NOT check — so deleting them would turn three of the
 	// bench's five sittings into an unexplained warning on every run.
-	{"Adjudication, topic", "judge"},
+	{"Adjudication, on the question", "judge"},
 	{"Terminal disposition", "judge"},
 	{"Petition sitting", "judge"},
 	{"Position sitting", "judge"},
@@ -58,6 +59,10 @@ var needles = []struct {
 	{"Blue synthesis", "blue-synthesize"},
 	{"Blue lane", "blue-lane"},
 	{"frontier hypotheses", "frontier"},
+	// The heads whose prompts carried the question themselves, kept for the archive.
+	{"Red chair, topic", "red-chair"},
+	{"Blue response, topic", "blue-respond"},
+	{"Adjudication, topic", "judge"},
 	// The heads the epoch-shaped engine wrote, kept for the archive.
 	{"Red audit, round", "red-lens"},
 	{"Red chair, round", "red-chair"},

@@ -242,6 +242,7 @@ func replay(t *testing.T, bin, writer string, cmds []cmd, cast []string) replayR
 		cast = castOf("evidence", "logic", "dark-side")
 	}
 	prepareRun(t, bin, runDir, m, nil, cast)
+	storeQuestion(t, runDir)
 	// A BOARD BEFORE THE FUZZ STARTS, as every sitting after the first has: GAP001 open, GAP002
 	// before the bench as MOTION001, docketed as DOCKETING001 — the placeholders the prologue's own output is given below,
 	// which is how a generated command names an id it cannot predict. Without it, every gap verb — close, regrade, carry, both

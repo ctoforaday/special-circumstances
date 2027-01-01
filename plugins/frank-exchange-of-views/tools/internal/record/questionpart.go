@@ -449,18 +449,37 @@ func requireQuestionPartCheck(w writeView, seatID string, b *recordpb.QuestionPa
 	return nil
 }
 
-// QuestionJSON is the wire form of the question's parts, in proposal order: `show question --json`.
+// QuestionJSON is the `question` projection: the question the run was asked, the files staged for it,
+// and the question's parts in proposal order. `show question --json` is its wire form.
 type QuestionJSON struct {
-	Parts []QuestionPartRow `json:"parts"`
+	// Question is the operator's words, whole (AskedQuestion); QuestionUnreadable is why it holds none.
+	Question           string `json:"question"`
+	QuestionUnreadable string `json:"question_unreadable"`
+	// StagedFiles is every entry of the run's inputs/ a person put there (StagedInputs);
+	// StagedFilesUnreadable is why the list is empty where it could not be made.
+	StagedFiles           []StagedInput     `json:"staged_files"`
+	StagedFilesUnreadable string            `json:"staged_files_unreadable"`
+	Parts                 []QuestionPartRow `json:"parts"`
 }
 
-// QuestionJSONOf is the run's question parts, as the projection serves them.
+// QuestionJSONOf is the run's question as the projection serves it. A question or a list of files that
+// cannot be read is its reason, and the parts print all the same.
 func QuestionJSONOf(run Run) (QuestionJSON, error) {
+	q := QuestionJSON{StagedFiles: []StagedInput{}, Parts: []QuestionPartRow{}}
 	parts, err := QuestionParts(run)
-	if parts == nil {
-		parts = []QuestionPartRow{}
+	if err != nil {
+		return q, err
 	}
-	return QuestionJSON{Parts: parts}, err
+	q.Parts = append(q.Parts, parts...)
+	if q.Question, err = AskedQuestion(run); err != nil {
+		q.QuestionUnreadable = err.Error()
+	}
+	staged, err := StagedInputs(run)
+	if err != nil {
+		q.StagedFilesUnreadable = err.Error()
+	}
+	q.StagedFiles = append(q.StagedFiles, staged...)
+	return q, nil
 }
 
 // QuestionBody is the question projection without its heading: one line per part with its judged

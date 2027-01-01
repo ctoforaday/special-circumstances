@@ -1,5 +1,5 @@
 {
-  "description": "Run and identity injection, the envelope gate and its admission, a seat's next item, and the sitting span for frank-exchange-of-views; why each is wired this way is in hooks/README.md.",
+  "description": "Run and identity injection, the envelope gate and its admission, a seat's question and next item, and the sitting span for frank-exchange-of-views; why each is wired this way is in hooks/README.md.",
   "hooks": {
     "PreToolUse": [
       {
@@ -18,6 +18,10 @@
           {
             "type": "command",
             "command": "B=\"${CLAUDE_PLUGIN_ROOT}/libexec/feov-subagentstart\"; if [ -x \"$B\" ] || [ -x \"$B.exe\" ]; then exec \"$B\"; fi; F=\"${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh\"; if [ -f \"$F\" ]; then exec sh \"$F\" hook SubagentStart; fi; echo 'frank-exchange-of-views: hook binaries missing — run /prosthetic-conscience:doctor --fix' >&2"
+          },
+          {
+            "type": "command",
+            "command": "B=\"${CLAUDE_PLUGIN_ROOT}/libexec/feov-subagentstart\"; if [ -x \"$B\" ] || [ -x \"$B.exe\" ]; then exec \"$B\" -deliver question; fi; F=\"${CLAUDE_PLUGIN_ROOT}/hooks/fetch-bin.sh\"; if [ -f \"$F\" ]; then exec sh \"$F\" hook SubagentStart; fi; echo 'frank-exchange-of-views: hook binaries missing — run /prosthetic-conscience:doctor --fix' >&2"
           }
         ]
       }

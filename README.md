@@ -73,7 +73,7 @@ Then, inside an Antigravity session, run `/prosthetic-conscience:doctor --fix` (
 ## Try it
 
 - **`/prosthetic-conscience:doctor`** — check the environment before anything assumes a toolchain.
-- **`/frank-exchange-of-views:research <topic>`** — run a full research debate and watch the argument happen.
+- **`/frank-exchange-of-views:research <question>`** — run a full research debate and watch the argument happen.
 - **`/prosthetic-conscience:plan-audit <file>`** — put an implementation plan through a PASS/FAIL gate before you build from it.
 - **`/prosthetic-conscience:checkpoint`** and **`/prosthetic-conscience:resume`** — write and re-read the note that carries your work across a context compaction.
 - **`/gray-area:audit-checkpoint`** — check that note's claims against what the session actually ran.
@@ -106,7 +106,7 @@ It also ships `/prosthetic-conscience:plan-audit` — a binary PASS/FAIL auditor
 
 ### frank-exchange-of-views — the research debate engine
 
-Give it a topic; it gives back a verified research report with the whole record of the debate preserved beside it. Three seats with genuinely different mandates:
+Give it a question; it gives back a verified research report with the whole record of the debate preserved beside it. Three seats with genuinely different mandates:
 
 - **Blue** is *additive*. It researches, drafts, and synthesizes by **union, never summary** — its terminal goal is to be true *at the leaf node*, meaning every claim traces to a source somebody can open.
 - **Red** is *subtractive*, and **owns the PASS gate**. It opens blue's citations at the source, grades **trust** (corroboration confidence) and **risk** (likelihood × impact × complexity), and files every defect as a tracked *gap*.
@@ -151,7 +151,7 @@ The learning plugin, designed to improve the suite while you sleep: a `/self-imp
 
 ## Anatomy of a research run
 
-Run `/frank-exchange-of-views:research <topic>` (or `/frank-exchange-of-views:research <topic> [--lanes N] [--k-max N] [--max-epochs N]`). One end-to-end run:
+Run `/frank-exchange-of-views:research <question>` (or `/frank-exchange-of-views:research <question> [--lanes N] [--k-max N] [--max-epochs N]`). One end-to-end run:
 
 1. **Blue builds.** Parallel lanes research the topic, one method each; each lane records its part of the report and blue synthesizes the parts additively through the record, carrying a frontier of hypotheses.
 2. **Red audits at the leaf.** Red opens each citation at its source, grades trust and risk, and files every defect as a gap. Red owns the verdict.
