@@ -210,6 +210,7 @@ func (u *universe) verb(args ...string) (string, int) {
 	if ctx.Err() != nil || errors.Is(err, exec.ErrWaitDelay) {
 		u.t.Fatalf("%v did not return: %v\n%s", args, err, out)
 	}
+	u.refusedForTheTestsOwnTree(string(out))
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		return string(out), exit.ExitCode()
@@ -218,6 +219,24 @@ func (u *universe) verb(args ...string) (string, int) {
 		u.t.Fatalf("%v: %v\n%s", args, err, out)
 	}
 	return string(out), 0
+}
+
+// refusedForTheTestsOwnTree fails the test when the script refuses for an instruction file above the
+// test's own directory. Every universe here is under the test's temporary directory, so a file above
+// that one refuses them all, and the cause is where the temporary directory is, not the script.
+func (u *universe) refusedForTheTestsOwnTree(out string) {
+	u.t.Helper()
+	const refusal = " is an instruction file at or above the project"
+	own, err := filepath.EvalSymlinks(u.scratch)
+	if err != nil {
+		u.t.Fatal(err)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		file, _, refused := strings.Cut(strings.TrimPrefix(line, "[universe] ERROR: "), refusal)
+		if refused && !strings.HasPrefix(file, own+string(os.PathSeparator)) {
+			u.t.Fatalf("%s is an instruction file above this test's temporary directory, %s, and universe.sh refuses every universe below one. Run the tests with TMPDIR naming a directory that has no instruction file at or above it.", file, own)
+		}
+	}
 }
 
 func (u *universe) eventually(what string, ok func() bool) {
