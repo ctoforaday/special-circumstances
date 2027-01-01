@@ -148,9 +148,9 @@ import (
 // Raised 2026-12-31 for what Open questions holds (issue #2038): blue's responding seat writes that
 // section, and its prompt names the section's place and says which unanswered questions stand there and
 // which are inquiries the tool prints, the JOB. blue-respond had no headroom and rises to its measured
-// size, 9,741.
+// size, 9,735.
 var ceilings = map[string]int{
-	"blue-respond":      9741,
+	"blue-respond":      9735,
 	"red-chair":         6335,
 	"red-lens-evidence": 10858,
 	"red-lens-logic":    9215,
