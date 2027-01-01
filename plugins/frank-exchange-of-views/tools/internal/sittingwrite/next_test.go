@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/hookgate"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record/recordpb"
@@ -251,7 +252,7 @@ func TestAGapPastTheBudgetIsCutAndSaysSo(t *testing.T) {
 		{"long prose, huge lists", 1000, 500, long},
 	} {
 		g := record.WorkGapJSON{ID: "G-1", MintedBy: "red-lens-architecture", YourTurn: true, Class: "false_universal", Material: true,
-			Location: "the sentence", Passage: long + "the sentence. " + long, Problem: "problem " + tc.prose, RequiredFix: "fix " + tc.prose,
+			Location: "the sentence", Passage: long + "the sentence" + strings.Repeat(anchor.Token("C-0a1b2c3d"), tc.backing) + ". " + long, Problem: "problem " + tc.prose, RequiredFix: "fix " + tc.prose,
 			AcceptanceCheck: "check " + tc.prose, FixBasis: "quoted", FixOld: "old " + tc.prose, FixNew: "new " + tc.prose,
 			Backing: backingOf(tc.backing), EditedSince: editsOf(tc.edits)}
 		w := record.WorkJSON{Sitting: record.SittingJSON{Seat: "red-lens-architecture", Role: "lens",

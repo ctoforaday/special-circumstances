@@ -114,7 +114,9 @@ which it is spilled to a file in the PARENT session with a two-kilobyte preview 
 decoded characters arrive whole, 10,050 do not, and each hook on the event has the cap to itself);
 a delivery is held to 9,000 bytes (`sittingwrite.DeliveryBudget`) by construction: past it, parts of an
 ordinary item give way in a fixed order (`sittingwrite.fitted`) down to the current gap's own prose,
-and each cut is said in an `_omitted` or `_clipped` field.
+and each cut is said in an `_omitted` or `_clipped` field. A gap's passage is cut around the sentence the
+gap is about, its anchors as the report prints them; one that does not hold that sentence is left out, and
+`passage_unplaced` says so.
 
 REPORT TEXT IS HANDED HERE, past the first item a dispatch hands (SubagentStart). A lens's and the chair's queues open with
 the report text owed to them this sitting — a lens's whole report at its first sitting and its full

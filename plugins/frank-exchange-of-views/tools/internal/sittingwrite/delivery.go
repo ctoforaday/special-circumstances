@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchor"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/anchortext"
+	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/bluedoc"
 	"github.com/ctoforaday/special-circumstances/plugins/frank-exchange-of-views/tools/internal/record"
 )
 
@@ -25,6 +28,10 @@ import (
 // harness's 10,000-character cap with room for the document that carries it. A delivery over it
 // gives way in a fixed order until it fits (fitted), and says what it cut in a field.
 const DeliveryBudget = 9000
+
+// passageUnplaced is what an item says where its gap's sentence is not in the gap's passage.
+const passageUnplaced = "the sentence in `location` was not found in its section of the report, so no passage is " +
+	"handed here; your work list holds the section whole"
 
 // clipContext is how much of a clipped passage is kept on each side of the gap's location.
 const clipContext = 400
@@ -139,6 +146,9 @@ type deliveredGap struct {
 	// PassageClipped marks a passage cut to its anchor's sentence and the context around it, to keep
 	// the delivery within DeliveryBudget; the whole passage is on the work list.
 	PassageClipped bool `json:"passage_clipped,omitempty"`
+	// PassageUnplaced stands in for a passage over the budget that does not hold the gap's sentence
+	// (passageUnplaced): nothing could be kept of it that is about the gap.
+	PassageUnplaced string `json:"passage_unplaced,omitempty"`
 	// Backing and EditedSince shadow the row's own: the row's lists where the delivery fits, and the
 	// short forms (anchorIDs, editMarks) where it does not — marked BackingClipped and
 	// EditedSinceClipped, with entries cut from the end counted in BackingOmitted and
@@ -206,14 +216,16 @@ func renderNext(w record.WorkJSON, q []record.QueueEntry, at int, changed bool) 
 // ALWAYS DELIVERED, whole but for its gap's passage; everything else gives way, in a fixed order,
 // until the delivery fits:
 //
-//  1. the current gap's passage is cut to its anchor's sentence and the context around it;
+//  1. the current gap's passage is cut to the sentence the gap is about and the context around it, or left
+//     out, and passage_unplaced says so, where that sentence is not in it;
 //  2. the header's notes, declarations and relief become one line an entry;
 //  3. lines are cut from the end of the index, then of the estopped lines, then of the notes,
 //     the declarations, the relief and the gaps found closed, each cut counted in its *_omitted field;
-//  4. the current gap's passage is cut to its location alone;
+//  4. the current gap's passage is cut to that sentence alone, as the report prints it;
 //  5. its backing becomes its anchor ids (backing_clipped), and its edited_since each edit's epoch and
 //     editor (edited_since_clipped) — what a seat needs to ask the evidence and changes views;
-//  6. anchor ids, then edit marks, are cut from the end, counted in backing_omitted and
+//  6. the passage goes, since location holds its sentence and the anchors on it have no limit; then
+//     anchor ids, then edit marks, are cut from the end, counted in backing_omitted and
 //     edited_since_omitted — each is a pointer the views hold, where the prose below is the work;
 //  7. its problem, required fix, acceptance check and fix pair are cut, each to a length halved until
 //     the delivery fits, down to nothing, each cut marked in its *_clipped field.
@@ -235,8 +247,12 @@ func fitted(preamble string, d seatDelivery) string {
 		g = d.Current.Gap
 	}
 	if g != nil {
-		if clipped, ok := clipPassage(g.Passage, g.Location); ok {
-			g.Passage, g.PassageClipped = clipped, true
+		if whole := g.Passage; len(whole) > 2*clipContext+len(g.Location) {
+			if g.Passage = clipPassage(whole, g.ID, g.Location, clipContext); g.Passage == "" {
+				g.PassageUnplaced = passageUnplaced
+			} else {
+				g.PassageClipped = true
+			}
 			if fits() {
 				return text
 			}
@@ -292,8 +308,8 @@ func fitted(preamble string, d seatDelivery) string {
 		}
 		return text
 	}
-	if g.Passage != g.Location {
-		g.Passage, g.PassageClipped = g.Location, true
+	if alone := clipPassage(g.Passage, g.ID, g.Location, 0); alone != "" {
+		g.Passage, g.PassageClipped = alone, true
 		if fits() {
 			return text
 		}
@@ -303,6 +319,12 @@ func fitted(preamble string, d seatDelivery) string {
 	g.EditedSince, g.EditedSinceClipped = marks, len(marks) > 0
 	if fits() {
 		return text
+	}
+	if g.Passage != "" {
+		g.Passage, g.PassageClipped = "", true
+		if fits() {
+			return text
+		}
 	}
 	for len(ids) > 0 {
 		ids = ids[:len(ids)-1]
@@ -533,33 +555,32 @@ func estoppedLines(w record.WorkJSON) []string {
 	return out
 }
 
-// clipPassage cuts a passage to the sentence holding location and clipContext bytes either side,
-// widened to sentence ends; ok is false where it is already that short.
-func clipPassage(passage, location string) (string, bool) {
-	if len(passage) <= 2*clipContext+len(location) {
-		return passage, false
+// clipPassage cuts a gap's passage to the sentence it is about and context bytes either side, widened to
+// sentence ends where context is given, and prints what it keeps as the report does, its anchors whole.
+// It is "" where the sentence is not in the passage.
+func clipPassage(passage, gapID, location string, context int) string {
+	from, to, ok := sentenceIn(passage, gapID, location)
+	if !ok {
+		return ""
 	}
-	at := -1
-	if location != "" {
-		at = strings.Index(passage, location)
-	}
-	if at < 0 {
-		at = 0
-	}
-	start, end := at-clipContext, at+len(location)+clipContext
-	if start < 0 {
-		start = 0
-	}
-	if end > len(passage) {
-		end = len(passage)
-	}
-	if i := strings.LastIndex(passage[:start], ". "); start > 0 && i >= 0 && start-i < clipContext/2 {
-		start = i + 2
-	}
-	if i := strings.Index(passage[end:], ". "); end < len(passage) && i >= 0 && i < clipContext/2 {
-		end += i + 1
+	start, end := max(from-context, 0), min(to+context, len(passage))
+	if context > 0 {
+		if i := strings.LastIndex(passage[:start], ". "); start > 0 && i >= 0 && start-i < context/2 {
+			start = i + 2
+		}
+		if i := strings.Index(passage[end:], ". "); end < len(passage) && i >= 0 && i < context/2 {
+			end += i + 1
+		}
 	}
 	start, end = runeStart(passage, start), runeStart(passage, end)
+	anchor.Each(passage, func(s, e int, _ string) {
+		if s < start && start < e {
+			start = s
+		}
+		if s < end && end < e {
+			end = e
+		}
+	})
 	out := passage[start:end]
 	if start > 0 {
 		out = "…" + out
@@ -567,7 +588,26 @@ func clipPassage(passage, location string) (string, bool) {
 	if end < len(passage) {
 		out += "…"
 	}
-	return out, true
+	return out
+}
+
+// sentenceIn is where passage holds the sentence gap gapID is about, its anchors and its full stop
+// included. LOCATION IS THE SENTENCE WITH ITS ANCHORS STRIPPED and the passage is the report's own text, so
+// it is matched as an acting verb matches a quote (anchortext.LocateAll), which reads past anchors. A
+// section may say one sentence twice: the gap's own anchor says which is its.
+func sentenceIn(passage, gapID, location string) (from, to int, ok bool) {
+	for _, sp := range anchortext.LocateAll(passage, location) {
+		run, punct := bluedoc.AbuttingRun(passage, sp[1])
+		end := sp[1] + punct + len(run)
+		end += len(passage[end:]) - len(strings.TrimLeft(passage[end:], anchortext.TrailingPunct))
+		if its := strings.Contains(passage[sp[0]:end], anchor.Token(gapID)); its || !ok {
+			from, to, ok = sp[0], end, true
+			if its {
+				break
+			}
+		}
+	}
+	return from, to, ok
 }
 
 // runeStart moves i back to the start of the rune it falls in.
