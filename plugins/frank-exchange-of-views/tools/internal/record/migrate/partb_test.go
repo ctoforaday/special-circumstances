@@ -185,6 +185,7 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 		"2026-12-09_great-wall-leo-visibility.tar.gz":    8,
 		"2026-12-17_great-wall-leo.tar.gz":               6,
 		"2026-12-26_report-doclang-tree.tar.gz":          39,
+		"2026-12-30_auditing-constitutions.tar.gz":       2,
 	}
 	wantEnded := map[string][]string{
 		"2026-10-24_is-91-prime-1565.tar.gz":             {"G-82c43e74"},
@@ -194,6 +195,7 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 		"2026-12-09_great-wall-leo-visibility.tar.gz":    {"G-47167d55", "G-a5d515d9"},
 		"2026-12-17_great-wall-leo.tar.gz":               {"G-2d1268d7", "G-c9b2267b", "G-ea1bf1fc", "G-3bc7afea"},
 		"2026-12-26_report-doclang-tree.tar.gz":          {"G-c7bca9fe", "G-2d1c46fe", "G-0ac93bef", "G-4924b3e3", "G-93f49fa0", "G-a7771a35", "G-075fdbc3"},
+		"2026-12-30_auditing-constitutions.tar.gz":       {"G-b135425a"},
 	}
 	wantRuled := map[string][]string{
 		"2026-10-18_is-91-prime-m28.tar.gz":              {"G-1e4a7bb0", "G-3a2c77c1"},
@@ -297,8 +299,8 @@ func TestArchivedRunsCarryTheirTombstones(t *testing.T) {
 	if native == 0 {
 		t.Error("no archive holds its own tombstones — the carried rows went unchecked")
 	}
-	if total != 120 {
-		t.Errorf("%d tombstone rows over the archives, want 120: 90 estoppel placements, 18 ends, 10 rulings, 2 ruling ends", total)
+	if total != 123 {
+		t.Errorf("%d tombstone rows over the archives, want 123: 92 estoppel placements, 19 ends, 10 rulings, 2 ruling ends", total)
 	}
 }
 
