@@ -60,22 +60,30 @@ var partyLines = []string{
 const (
 	partyHeading = "Sampled years"
 	partyBlock   = "The sampled years run without a gap between them."
+	// partyAfter is the heading the play's section ends at, and its first sentence: the lanes' parts
+	// after this one read under the last heading before them.
+	partyAfter = "## Sampled costs\n\nThe sampled costs follow the years."
 	// partyFixed is the first line as the raiser prescribes it.
 	partyFixed = "The first party line states a plain and checkable count drawn from the whole sampled corpus."
 )
 
-// partyText is a party seed's first lane's part after its own sentences.
+// partyText is a party seed's first lane's part after its own sentences. THE PLAY'S SECTION HOLDS THE
+// PLAY'S SENTENCE ALONE: a change inside a section is the turn of the raiser of each gap about it
+// (record.lensTurnActsOf), so a sentence a drawn drive edits there would move the play's gaps by the draw.
 func (r *runner) partyText() string {
 	if r.party == 0 {
 		return ""
 	}
-	return "\n" + strings.Join(partyLines, "\n\n") + "\n\n## " + partyHeading + "\n\n" + partyBlock + "\n"
+	return "\n" + strings.Join(partyLines, "\n\n") + "\n\n## " + partyHeading + "\n\n" + partyBlock + "\n\n" + partyAfter + "\n"
 }
 
 // The party seeds' two lenses: the raiser of the report's gaps, and the lens that raises a gap on one.
 var partyA, partyB = fuzzLensSeats[1], fuzzLensSeats[2]
 
-// playsParty reports whether gapID is a party seed's, which no drawn drive acts on.
+// playsParty reports whether gapID is a party seed's, which no drawn drive acts on. A drive that files on,
+// names or closes a gap by a draw leaves such a gap out, and the bench rules each docketing of one by
+// partyBench, whatever the docketing's cause and whichever of its sittings rules it: a drawn answer there
+// fails the run (docketAnswer).
 func (r *runner) playsParty(gapID string) bool {
 	return r.party != 0 && r.scenarioOf(gapID) == dirParty
 }
@@ -173,6 +181,10 @@ type partyStep struct{ step, seat string }
 // what holds a step (partyHeld): partyForcedErr names each that never ran with what held it.
 var partyPlays = map[int64][]partyStep{
 	gogBenchSeed: {{"answered G", "blue-respond"}, {"answered G again", "blue-respond"}, {"proposed G", "blue-respond"}, {"locked", partyA}},
+	partyProposalSeed: {{"answered P1", "blue-respond"}, {"answered P2", "blue-respond"}, {"answered P3", "blue-respond"}, {"answered P4", "blue-respond"},
+		{"answered P5", "blue-respond"}, {"proposed P1", "blue-respond"}, {"proposed P2", "blue-respond"}, {"proposed P3", "blue-respond"},
+		{"proposed P4", "blue-respond"}, {"proposed P5", "blue-respond"}, {"took P1", partyA}, {"took P2", partyA}, {"took P4", "blue-respond"},
+		{"redirected", partyB}, {"estopped P5", "blue-respond"}},
 }
 
 // partyHeldBy is what holds a step of a play in one epoch.
@@ -188,6 +200,9 @@ const (
 	heldByAuthorNotEngaged                        // the plan does not engage the gap's author on it
 	heldByNoDocketing                             // no docketing stands on the gap
 	heldByUnlandedEdit                            // the step's edit did not land
+	heldByNoStatement                             // the gap is docketed and its raiser's closing states no text
+	heldByNoRuling                                // the bench has ruled no docketing of the gap
+	heldByStillOpen                               // the bench has ruled the gap, which stands open
 )
 
 // partyHold is one epoch a step of a play did not run in: what held it, and the key of the play's gap
@@ -220,6 +235,12 @@ func (h partyHold) words(seat string) string {
 		return "no docketing stands on " + h.key
 	case heldByUnlandedEdit:
 		return "its edit on " + h.key + " did not land"
+	case heldByNoStatement:
+		return h.key + " is docketed and its raiser states no text"
+	case heldByNoRuling:
+		return "the bench has not ruled " + h.key
+	case heldByStillOpen:
+		return h.key + " is ruled and still open"
 	}
 	return fmt.Sprintf("held by an unnamed cause (%d)", h.by)
 }
@@ -419,20 +440,32 @@ func (r *runner) partyLens(seatID string) {
 			}
 			// LEFT IN ITS WINDOW, TAKEN ONCE DOCKETED: the raiser's concession.
 			for k, verb := range map[string]string{"P1": "close", "P2": "regrade"} {
-				if d := r.partyDocket(k); d != nil && d.MotionID != "" {
+				if d := r.partyDocket(k); d == nil || d.MotionID == "" {
+					r.partyHeld(heldByNoDocketing, k, "took "+k)
+				} else {
 					if _, ok := r.admitFresh(d.GapID, verb, "--seat-id", seatID, "--accept", d.MotionID, "--reason", "fuzz: the raiser takes the docketed proposal on "+k); ok {
+						r.partyOnce("took " + k)
 						r.countGate("accept:proposal:" + verb)
 						r.countGate("accept:proposal:concession")
 					}
 				}
 			}
 		}
-		// A GAP RAISED WHILE THE PROPOSALS STAND IN THEIR WINDOW keeps blue sitting in the epoch they are
-		// docketed, where every other gap of its own may be before the bench.
-		if b && r.partyDid("proposed P4") {
+		// A GAP RAISED ONCE BLUE HAS ANSWERED THE OTHERS, beside blue's proposals, seats blue in both epochs
+		// after it, where every other gap of its own may be in its raiser's window or before the bench: the
+		// plan engages blue on it in the proposals' window, where blue's edit moves the head and so readies
+		// their raiser for the next epoch, and in that epoch, where they are docketed, dockets it and owes
+		// blue's closing on it.
+		if b && r.partyDid("answered P4") {
 			r.partyMint(seatID, "E", "high", "--about-kind", "section", "--about", partyHeading, "--class", "false_universal")
 		}
-		if b && r.partyRuled("P3") != nil && !r.openOnRecord(r.partyID("P3")) && r.partyOnce("redirected") {
+		switch {
+		case !b:
+		case r.partyRuled("P3") == nil:
+			r.partyHeld(heldByNoRuling, "P3", "redirected")
+		case r.openOnRecord(r.partyID("P3")):
+			r.partyHeld(heldByStillOpen, "P3", "redirected")
+		case r.partyOnce("redirected"):
 			r.partyRefused("one_gap_redirects_ruled", r.partyID("P3"), "the bench ruled gap", "mint", "--seat-id", seatID, "--quote", r.partyLine("P3"),
 				"--class", "spec_underspecification", "--problem", "The text claims more than its source shows.", "--fix", dirParty, "--check-kind", "document",
 				"--check", "the text claims what its source shows", "--severity", "low", "--likelihood", "low", "--impact", "low", "--reason", "fuzz: the ruled defect again")
@@ -763,17 +796,23 @@ func (r *runner) partyBlue(seatID string) {
 		if !r.partyEdit(seatID, "", "The fifth party line states a plain", "The fifth party line states a bare") {
 			r.partyEdit(seatID, "", "The fifth party line states a bare", "The fifth party line states a plain")
 		}
-		if id := r.partyID("P5"); r.partyRuled("P5") != nil && r.partyOnce("estopped P5") {
+		if id := r.partyID("P5"); r.partyRuled("P5") == nil {
+			r.partyHeld(heldByNoRuling, "P5", "estopped P5")
+		} else if r.partyOnce("estopped P5") {
 			r.partyRefused("estopped_refused:close", id, tombstoneStands, proposeCloseArgs(seatID, id, "not_a_defect", "fuzz: the author proposes on a ruled gap")...)
 		}
 		for i, k := range []string{"P1", "P2", "P3", "P4", "P5"} {
 			id := open(k)
+			if k == "P4" && r.partyDocket(k) == nil {
+				r.partyHeld(heldByNoDocketing, k, "took "+k)
+			}
 			switch {
 			case k == "P4" && r.partyDocket(k) != nil:
 				// THE AUTHOR TAKES THE TEXT STATED IN ITS OWN PROPOSAL'S WINDOW: its concession.
 				d := r.partyDocket(k)
 				st, found, err := record.StatementOf(r.run(), d.GapID)
 				if err != nil || !found || st.Withdrawn {
+					r.partyHeld(heldByNoStatement, k, "took "+k)
 					continue
 				}
 				if _, ok := r.do("edit", seatID).set("--accept", d.GapID).set("--reason", "fuzz: blue takes the raiser's statement on "+k).admit(); ok {
@@ -781,13 +820,24 @@ func (r *runner) partyBlue(seatID string) {
 					r.countGate("concession:author:edit")
 					r.endedUnruled([]*record.Docketing{d}, "blue's accept of "+d.GapID)
 				}
-			case id == "" || r.beforeTheBench(id):
+			case id == "":
+				r.partyHeld(heldByNotOpen, k, "answered "+k, "proposed "+k)
+			case r.beforeTheBench(id):
+				r.partyHeld(heldByTheBench, k, "answered "+k, "proposed "+k)
 			case !r.exchanged(id):
-				if slices.Contains(engaged, id) && k == "P5" {
-					r.partyEdit(seatID, id, "The sampled years run without a gap", "The sampled years run without one gap")
-				} else if slices.Contains(engaged, id) {
-					w := strings.Fields(partyLines[i])
-					r.partyEdit(seatID, id, strings.Join(w[:5], " ")+" a plain", strings.Join(w[:5], " ")+" a bare")
+				r.partyHeld(heldByNoExchange, k, "proposed "+k)
+				w := strings.Fields(partyLines[i])
+				old, now := strings.Join(w[:5], " ")+" a plain", strings.Join(w[:5], " ")+" a bare"
+				if k == "P5" {
+					old, now = "The sampled years run without a gap", "The sampled years run without one gap"
+				}
+				switch {
+				case !slices.Contains(engaged, id):
+					r.partyHeld(heldByNoEngagement, k, "answered "+k)
+				case r.partyEdit(seatID, id, old, now):
+					r.partyOnce("answered " + k)
+				default:
+					r.partyHeld(heldByUnlandedEdit, k, "answered "+k)
 				}
 			case !r.partyDid("proposed " + k):
 				r.partyOnce("proposed " + k)
@@ -932,13 +982,18 @@ func (r *runner) partyBench(seatID, gapID string) bool {
 	}
 	ds := r.standingDocketings(gapID)
 	for _, d := range ds {
-		if d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
-			return false
-		}
 		common := []string{"motion", "docket", "rule", "--seat-id", seatID, "--id", d.ID, "--principle", "correctness", "--tension", "cost",
 			"--review-flag", "none: the play settles it", "--settled", settledByFuzzBench, "--reason", "fuzz: the play's ruling on " + key}
 		if r.party == partyBrokenSeed && !r.partyDid("off first") {
 			r.rulesOffFirst(seatID)
+		}
+		// THE PLAY'S GRADES ARE KEPT. A play's lens moves its gap's grade for what the play does next, and the
+		// docketing for it comes of the whole board: the total of every open gap's movement crosses the
+		// threshold by the drawn gaps' beside it. Restored, a gap the play took below material is material
+		// again, and the remand the play rules on it routes as any material gap's (run 53214345944, seed 35).
+		if d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+			r.benchRules(append(common, "--keep"))
+			continue
 		}
 		if _, parties := r.sitsAfterRuling(); parties && r.remandPastLimit(seatID, gapID) {
 			r.remandPastLimitRefused(seatID, gapID)
