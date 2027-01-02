@@ -295,7 +295,8 @@ func (r *runner) rulePositions(seatID, occasion string) {
 	epoch, _ := planEpochs(r.planThisSitting)
 	for _, id := range r.unruledPositions() {
 		const opinion = "fuzz: the bench's reasoning on the PASS withheld"
-		open := r.openGaps()
+		// A PLAY'S GAP IS NAMED BY NO DRAWN RULING: the upholding remands the gap it names.
+		open := slices.DeleteFunc(r.openGaps(), r.playsParty)
 		var form string
 		switch {
 		case r.forcePosition != "":

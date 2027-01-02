@@ -139,6 +139,10 @@ func (r *runner) docketAnswer(id, want string, extra []string) (answer []string,
 		r.noteActErr("docketing " + id + " is not on the record")
 		return nil, false, 0
 	}
+	if r.playsParty(p.GapID) {
+		r.noteActErr("the bench drew its answer to docketing " + id + " on " + p.GapID + ", a play's gap, which its play alone rules")
+		return nil, false, 0
+	}
 	gradeMovement := p.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT
 	if want == "remanded" && !gradeMovement {
 		return append([]string{"--remand"}, extra...), true, 0

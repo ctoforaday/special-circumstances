@@ -80,7 +80,10 @@ func (r *runner) partyText() string {
 // The party seeds' two lenses: the raiser of the report's gaps, and the lens that raises a gap on one.
 var partyA, partyB = fuzzLensSeats[1], fuzzLensSeats[2]
 
-// playsParty reports whether gapID is a party seed's, which no drawn drive acts on.
+// playsParty reports whether gapID is a party seed's, which no drawn drive acts on. A drive that files on,
+// names or closes a gap by a draw leaves such a gap out, and the bench rules each docketing of one by
+// partyBench, whatever the docketing's cause and whichever of its sittings rules it: a drawn answer there
+// fails the run (docketAnswer).
 func (r *runner) playsParty(gapID string) bool {
 	return r.party != 0 && r.scenarioOf(gapID) == dirParty
 }
@@ -979,13 +982,18 @@ func (r *runner) partyBench(seatID, gapID string) bool {
 	}
 	ds := r.standingDocketings(gapID)
 	for _, d := range ds {
-		if d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
-			return false
-		}
 		common := []string{"motion", "docket", "rule", "--seat-id", seatID, "--id", d.ID, "--principle", "correctness", "--tension", "cost",
 			"--review-flag", "none: the play settles it", "--settled", settledByFuzzBench, "--reason", "fuzz: the play's ruling on " + key}
 		if r.party == partyBrokenSeed && !r.partyDid("off first") {
 			r.rulesOffFirst(seatID)
+		}
+		// THE PLAY'S GRADES ARE KEPT. A play's lens moves its gap's grade for what the play does next, and the
+		// docketing for it comes of the whole board: the total of every open gap's movement crosses the
+		// threshold by the drawn gaps' beside it. Restored, a gap the play took below material is material
+		// again, and the remand the play rules on it routes as any material gap's (run 53214345944, seed 35).
+		if d.Cause == recordpb.DocketingCause_DOCKETING_CAUSE_GRADE_MOVEMENT {
+			r.benchRules(append(common, "--keep"))
+			continue
 		}
 		if _, parties := r.sitsAfterRuling(); parties && r.remandPastLimit(seatID, gapID) {
 			r.remandPastLimitRefused(seatID, gapID)

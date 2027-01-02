@@ -35,6 +35,9 @@ const (
 	// lens mints a gap of a class never material and holds it open (mintHeldTrifle), so the chair's last
 	// sitting withholds the PASS over a board holding it.
 	redHoldsATrifleAndWithholds
+	// redHoldsAPlaysGapAndWithholds is redHoldsATrifleAndWithholds with a party seed's gap held open in place
+	// of the trifle: the play's gap G, below material.
+	redHoldsAPlaysGapAndWithholds
 )
 
 // converseRun is a record at its epoch limit, over one gap that ends as path says: at epoch 1 the
@@ -48,7 +51,7 @@ func converseRun(t *testing.T, path conversePath) (*runner, record.Plan) {
 	const sentence = "A § fuzz sentence to anchor findings."
 	maxEpochs := 2
 	switch path {
-	case redClosesAndWithholdsEarly, redHoldsATrifleAndWithholds:
+	case redClosesAndWithholdsEarly, redHoldsATrifleAndWithholds, redHoldsAPlaysGapAndWithholds:
 		maxEpochs = 3
 	case benchCloses:
 		// blue's exchange on the gap before its proposal, and the parties' closings before the bench.
@@ -97,7 +100,7 @@ func converseRun(t *testing.T, path conversePath) (*runner, record.Plan) {
 		t.Fatalf("the board holds %v open after one mint, want one gap", open)
 	}
 	switch path {
-	case redCloses, redClosesAndPetitions, redClosesAndWithholds, redClosesAndWithholdsEarly, redClosesAndWithholdsWithRoom, redHoldsATrifleAndWithholds:
+	case redCloses, redClosesAndPetitions, redClosesAndWithholds, redClosesAndWithholdsEarly, redClosesAndWithholdsWithRoom, redHoldsATrifleAndWithholds, redHoldsAPlaysGapAndWithholds:
 		must("--seat-id", converseLens, "close", "--id", open[0], "--as", "not_a_defect", "--reason", "fuzz: the argument held",
 			"--verified-by", converseLens, "--verified-with", "fuzz", "--verified-against", "the report")
 		if path == redClosesAndPetitions {
@@ -134,9 +137,16 @@ func converseRun(t *testing.T, path conversePath) (*runner, record.Plan) {
 		r.mintHeldTrifle(converseLens)
 		r.dispatchReturns(converseLens, false)
 	}
+	if path == redHoldsAPlaysGapAndWithholds {
+		r.chairPlans(t)
+		r.party = gogRemandSeed
+		r.dispatchSits("lens", converseLens)
+		r.partyMint(converseLens, "G", "low", "--quote", sentence, "--class", "unclassified")
+		r.dispatchReturns(converseLens, false)
+	}
 	r.dispatchSits("chair", "red-chair")
 	out := must("--json", "dispatch", "next", "--seat-id", "red-chair")
-	if path == redClosesAndWithholds || path == redClosesAndWithholdsEarly || path == redClosesAndWithholdsWithRoom || path == redHoldsATrifleAndWithholds {
+	if path == redClosesAndWithholds || path == redClosesAndWithholdsEarly || path == redClosesAndWithholdsWithRoom || path == redHoldsATrifleAndWithholds || path == redHoldsAPlaysGapAndWithholds {
 		must("--json", "position", "--seat-id", "red-chair", "--reason", "fuzz: the PASS is withheld, the core claim rests on one source")
 		out = must("--json", "dispatch", "next", "--seat-id", "red-chair")
 	}

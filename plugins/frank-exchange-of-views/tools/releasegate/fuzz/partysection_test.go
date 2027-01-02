@@ -98,6 +98,10 @@ type stagedPlay struct {
 	drawn  bool
 	gap    string // the drawn gap
 	noText string // the key of the play's gap whose raiser states no text, "" for none
+	// moves is the epoch the drawn gap's raiser regrades it in, far enough that it takes the board past the
+	// threshold with what the play moved; 0 for none. The bench of such a run rules its docket as the sweep's
+	// does (benchRulesDocket), the drawn gap's answer drawn.
+	moves int
 }
 
 // stagePlay is a party seed's run as its base phase leaves it: the three lanes' parts on the record, the
@@ -145,6 +149,7 @@ func (r *stagedPlay) epoch(t *testing.T) {
 	r.planEpoch, r.planLimit = planEpochs(plan)
 	r.mu.Unlock()
 	r.partyPlanHolds()
+	r.tallyTrifleRoutes(plan)
 	r.dispatchReturns("red-chair", true)
 	lenses := []string{partyA, partyB}
 	if r.drawn {
@@ -160,12 +165,16 @@ func (r *stagedPlay) epoch(t *testing.T) {
 	}
 	if r.planReadies("judge") {
 		r.dispatchSits("bench", "judge", "docket")
-		for _, id := range r.engaged("judge") {
-			if !r.playsParty(id) {
-				r.benchDisposes("judge", id, "not_a_defect", "--reason", "fuzz: the drawn gap is settled")
-				continue
+		if r.moves != 0 {
+			r.benchRulesDocket("judge")
+		} else {
+			for _, id := range r.engaged("judge") {
+				if !r.playsParty(id) {
+					r.benchDisposes("judge", id, "not_a_defect", "--reason", "fuzz: the drawn gap is settled")
+					continue
+				}
+				r.partyBench("judge", id)
 			}
-			r.partyBench("judge", id)
 		}
 		r.dispatchReturns("judge", r.envelopeEnds("judge"))
 	}
@@ -195,6 +204,8 @@ func (r *stagedPlay) lensSits(t *testing.T, seat string) {
 			"--verified-by", seat, "--verified-with", "fuzz", "--verified-against", "rec")
 	case r.planEpoch == 2:
 		r.gap = raises("The sample closed with costs rising steeply.")
+	case r.planEpoch == r.moves && r.openOnRecord(r.gap):
+		r.mustExec(t, "--json", "regrade", "--seat-id", seat, "--id", r.gap, "--severity", "low", "--likelihood", "low", "--impact", "low", "--reason", "fuzz: the drawn gap's grades moved")
 	}
 	r.dispatchReturns(seat, r.envelopeEnds(seat))
 }
@@ -226,5 +237,6 @@ func (r *stagedPlay) blueSitsOnce(t *testing.T) {
 		}
 		r.mustExec(t, "--json", "edit", "--seat-id", seat, "--quote", old, "--new", now, "--reason", drawnEdit)
 	}
+	r.answerRemands(seat)
 	r.dispatchReturns(seat, r.envelopeEnds(seat))
 }

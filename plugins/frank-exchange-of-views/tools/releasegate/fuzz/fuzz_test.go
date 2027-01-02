@@ -7162,43 +7162,7 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 		// re-readied for them.
 		// THE BENCH'S ENVELOPE CARRIES NOTHING: every ruling is on the record, and each later seat
 		// reads it there (its work list's estopped rows and the remand's items), never from the engine.
-		stillOpen := map[string]bool{}
-		for _, id := range r.openGaps() {
-			stillOpen[id] = true
-		}
-		for _, id := range r.engaged(seatID) {
-			if r.playsParty(id) && r.partyBench(seatID, id) {
-				continue
-			}
-			const direction = "blue pursuing the stated direction and reporting what it found"
-			// A GAP CLOSED SINCE THE BENCH WAS ENGAGED ON IT IS NOT REMANDED: the bench answers it with
-			// a side, as for a lost dispute.
-			closed := !stillOpen[id]
-			// A GAP AT ITS REMAND LIMIT IS NOT REMANDED EITHER: the bench's work list says a remand of it
-			// is refused, the bench reaches for one and is refused naming the dispositions that close
-			// the gap, and it rules one of them.
-			atLimit := !closed && r.scenarioOf(id) != dirDisputeLost && r.remandPastLimit(seatID, id)
-			// Where the gap's parties do not both sit after the ruling, that refusal comes first, and
-			// benchDisposes drives it.
-			if _, parties := r.sitsAfterRuling(); atLimit && parties {
-				r.remandPastLimitRefused(seatID, id)
-			}
-			if !closed && !atLimit && r.scenarioOf(id) != dirDisputeLost {
-				if r.benchDisposes(seatID, id, "remanded", "--direction", direction, "--reason", "fuzz: carried with a stated direction for "+id) {
-					r.remandRouted(id)
-				}
-			}
-			if closed || atLimit || r.scenarioOf(id) == dirDisputeLost {
-				want := pick(r.rng, []string{"repaired", "not_a_defect"})
-				// A RULING THAT CLOSES THE GAP ANSWERS WHAT WOULD REOPEN IT ONE OF TWO WAYS, and the
-				// drive takes both: nothing would (--final), or a stated condition (--reopens-on).
-				answer := []string{"--final"}
-				if r.coin(50) {
-					answer = []string{"--reopens-on", "a source the ruling did not weigh"}
-				}
-				r.benchDisposes(seatID, id, want, append(answer, "--reason", "docket-rationale-for-"+id)...)
-			}
-		}
+		r.benchRulesDocket(seatID)
 		return map[string]any{}
 
 	case debatejs.OccasionOf(prompt) == "assemble":
@@ -7352,12 +7316,6 @@ func (r *runner) envelopeFor(seatID, prompt string) map[string]any {
 						"--reason", "amend-basis-for-"+id)
 				})
 				r.maybe(30, func() {
-					// THE REMAND SEED'S ONE MOVED GRADE IS ITS PLAY'S: drawn movement beside it takes the board
-					// past the threshold, and the gap it remands is docketed for its grades before a plan
-					// routes the remand.
-					if r.party == gogRemandSeed {
-						return
-					}
 					held := r.benchGrades(id)
 					keep := func(dim string) string {
 						if g, ok := held[dim]; ok {
@@ -11436,6 +11394,48 @@ func (r *runner) standingProposals(gapID string) []string {
 // settledByFuzzBench is the proposition every fuzz ruling bars, on the record and on the envelope.
 const settledByFuzzBench = "the proposition this ruling bars"
 
+// benchRulesDocket is the bench ruling each gap its sitting is engaged on: a play's gap by its play, and
+// every other by the scenario it was minted with.
+func (r *runner) benchRulesDocket(seatID string) {
+	stillOpen := map[string]bool{}
+	for _, id := range r.openGaps() {
+		stillOpen[id] = true
+	}
+	for _, id := range r.engaged(seatID) {
+		if r.playsParty(id) && r.partyBench(seatID, id) {
+			continue
+		}
+		const direction = "blue pursuing the stated direction and reporting what it found"
+		// A GAP CLOSED SINCE THE BENCH WAS ENGAGED ON IT IS NOT REMANDED: the bench answers it with
+		// a side, as for a lost dispute.
+		closed := !stillOpen[id]
+		// A GAP AT ITS REMAND LIMIT IS NOT REMANDED EITHER: the bench's work list says a remand of it
+		// is refused, the bench reaches for one and is refused naming the dispositions that close
+		// the gap, and it rules one of them.
+		atLimit := !closed && r.scenarioOf(id) != dirDisputeLost && r.remandPastLimit(seatID, id)
+		// Where the gap's parties do not both sit after the ruling, that refusal comes first, and
+		// benchDisposes drives it.
+		if _, parties := r.sitsAfterRuling(); atLimit && parties {
+			r.remandPastLimitRefused(seatID, id)
+		}
+		if !closed && !atLimit && r.scenarioOf(id) != dirDisputeLost {
+			if r.benchDisposes(seatID, id, "remanded", "--direction", direction, "--reason", "fuzz: carried with a stated direction for "+id) {
+				r.remandRouted(id)
+			}
+		}
+		if closed || atLimit || r.scenarioOf(id) == dirDisputeLost {
+			want := pick(r.rng, []string{"repaired", "not_a_defect"})
+			// A RULING THAT CLOSES THE GAP ANSWERS WHAT WOULD REOPEN IT ONE OF TWO WAYS, and the
+			// drive takes both: nothing would (--final), or a stated condition (--reopens-on).
+			answer := []string{"--final"}
+			if r.coin(50) {
+				answer = []string{"--reopens-on", "a source the ruling did not weigh"}
+			}
+			r.benchDisposes(seatID, id, want, append(answer, "--reason", "docket-rationale-for-"+id)...)
+		}
+	}
+}
+
 // benchDisposes is the bench answering each docketing standing on gapID, for the outcome want: the
 // dispatch writes the docketing — at impasse, at grade movement, or holding a proposal — and convenes the bench on it, and the bench answers it (docketAnswer). A
 // gap the bench sits on with no docketing standing is open only where the dispatch convened it on
@@ -11620,6 +11620,12 @@ func (r *runner) ruleStandingDockets(seatID string) {
 // ruleDocketAtExit is the bench answering docketing id at the run's exit with a side of its pair, or a
 // grade answer: nothing can be remanded, there being no next sitting to remand it to.
 func (r *runner) ruleDocketAtExit(seatID, id string) {
+	// A PLAY'S GAP IS ITS PLAY'S TO RULE HERE TOO: the exit draws the other gaps' answers alone.
+	for _, d := range r.standingDocketings("") {
+		if d.ID == id && r.playsParty(d.GapID) && r.partyBench(seatID, d.GapID) {
+			return
+		}
+	}
 	want := pick(r.rng, []string{"repaired", "not_a_defect"})
 	answer, _, unstated := r.docketAnswer(id, want, []string{"--final"})
 	if answer == nil {
